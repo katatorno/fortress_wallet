@@ -37,11 +37,24 @@ const Instruments = (() => {
   }
 
   /**
+   * A row's price symbol as it is saved: trimmed, empty or a symbol
+   * (`PriceHistory.isSymbol`). A text the instrument holds already, sent back as it is,
+   * stays whatever it is: the file's own value refuses no save. `row` names the row.
+   */
+  function _symbol(value, held, row) {
+    const text = value === null ? "" : typeof value === "string" ? value.trim() : null;
+    if(text !== null && (!text || PriceHistory.isSymbol(text))) return text;
+    if(value === held) return held;
+    throw new Rules.RuleError("err_price_symbol", { name: row });
+  }
+
+  /**
    * Saves the rows of an instrument table: edits, moves and deletions. A moved
    * instrument starts at 0 in its new bucket, and the buckets that lost or gained
    * one are brought back to 100. Every row is checked before any is saved: it names an
    * instrument and, unless it deletes it, passes the checks of `add`, its sell alert
-   * empty or 0 or more. Throws Rules.RuleError and leaves the data as it was.
+   * empty or 0 or more, and its price symbol that of `_symbol`; a row without one
+   * leaves it as it was. Throws Rules.RuleError and leaves the data as it was.
    * @param {object[]} rows  an instrument each: id, delete and the editable fields
    * @returns {string[]} the buckets whose targets were recalculated
    */
@@ -55,10 +68,12 @@ const Instruments = (() => {
       _checkFields(data, r, row);
       const price = Rules.number(data, r.price || 0, "col_price", 0, Infinity, row);
       if(r.alert_price) Rules.number(data, r.alert_price, "col_alert", 0, Infinity, row);
-      return { r, a: byId[r.id], price };
+      const symbol = r.price_symbol === undefined ? {}
+        : { price_symbol: _symbol(r.price_symbol, byId[r.id].price_symbol, row) };
+      return { r, a: byId[r.id], price, symbol };
     });
     const gone = new Set(), changed = new Set();
-    for(const { r, a, price } of checked) {
+    for(const { r, a, price, symbol } of checked) {
       if(r.delete) { gone.add(r.id); changed.add(a.bucket); continue; }
       const moved = r.bucket !== a.bucket;
       if(moved) changed.add(a.bucket).add(r.bucket);
@@ -68,6 +83,7 @@ const Instruments = (() => {
         name: r.name, ticker: String(r.ticker || ""), category: data.buckets[r.bucket].category, bucket: r.bucket,
         currency: r.currency, unit: String(r.unit || "pcs"), price,
         target_in_bucket: moved ? 0 : a.target_in_bucket, alert_price: r.alert_price || null,
+        ...symbol,
       });
     }
     data.assets = data.assets.filter(a => !gone.has(a.id));

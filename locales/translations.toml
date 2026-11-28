@@ -193,6 +193,11 @@ en = "{currency}: enter an exchange rate above 0."
 pl = "{currency}: wpisz kurs większy od 0."
 pt = "{currency}: indique uma taxa de câmbio acima de 0."
 
+[err_price_symbol]
+en = "{name}: a price symbol is 1 to 20 letters, digits, dots and dashes, or empty."
+pl = "{name}: symbol ceny to od 1 do 20 liter, cyfr, kropek i myślników albo puste pole."
+pt = "{name}: um símbolo de preço tem 1 a 20 letras, algarismos, pontos e hífenes, ou fica vazio."
+
 [flash_instruments_saved]
 en = "Instruments saved."
 pl = "Zapisano instrumenty."
@@ -257,6 +262,11 @@ pt = "Estratégia guardada."
 en = "Settings saved."
 pl = "Zapisano ustawienia."
 pt = "Definições guardadas."
+
+[err_price_key]
+en = "A price service key is 8 to 128 letters, digits, dots, dashes and underscores. An empty field removes the key."
+pl = "Klucz serwisu cen to od 8 do 128 liter, cyfr, kropek, myślników i znaków podkreślenia. Puste pole usuwa klucz."
+pt = "A chave do serviço de preços tem 8 a 128 letras, algarismos, pontos, hífenes e sublinhados. Um campo vazio remove a chave."
 
 # -----------------------------------------------------------------------------
 #  Charts and legends

@@ -1,0 +1,345 @@
+// .tests/download.test.cjs
+//
+// The page's run over a list of questions (Online.fetchPrices) with both services stood
+// in for: what goes out, what the receiver hears, a stop, the limit, a question which
+// fails, a wallet put in place of the open one, no key, and that the wallet changes
+// once, at the end. Nothing leaves the machine, nobody waits.
+// Run: tonka test fortress_wallet   (or: node .tests/download.test.cjs)
+
+const { loadCore } = require("../tools/wallet.cjs");
+
+let pass = 0, fail = 0;
+function ok(name, cond, detail = "") {
+  if(cond) pass++; else fail++;
+  console.log(`  ${cond ? "ok  " : "FAIL"} ${name}${cond ? "" : "\n       " + detail}`);
+}
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+// a run which waits for what never comes leaves Node nothing to do, and it would end well
+let finished = false;
+process.on("exit", () => {
+  if(finished) return;
+  console.log("  FAIL the suite ran to its end");
+  process.exitCode = 1;
+});
+
+const KEY = 'se"cr et&1';
+const TODAY = "2026-03-11"; // a Wednesday: the last session is Tuesday the 10th
+const DAYS = ["2026-03-02", "2026-03-03", "2026-03-04", "2026-03-05", "2026-03-06", "2026-03-09", "2026-03-10"];
+
+// ---------------------------------------------------------------- answers
+const daily = (close) => ({ "Time Series (Daily)": Object.fromEntries(DAYS.map(d => [d, { "1. open": "9", "4. close": close }])) });
+const GOOD = {
+  "TIME_SERIES_DAILY|ONE": daily("11"),
+  "TIME_SERIES_DAILY|TWO": daily("22"),
+  "GOLD_SILVER_HISTORY|GOLD": { data: DAYS.map(date => ({ date, price: "3000" })) },
+  rates: { rates: Object.fromEntries(DAYS.map(d => [d, { USD: 1.2, PLN: 4.25 }])) },
+};
+const LIMIT = { Information: "Our standard API rate limit is 25 requests per day." };
+
+/**
+ * The logic with both services answering `answers`, by "function|symbol" or "rates": a
+ * body, or a function of the address and the options which gives the response. `sent`
+ * collects the requests; `globals` stand in for more of what the browser gives.
+ */
+function service(answers = GOOD, globals = {}) {
+  const sent = [];
+  const fetch = (url, opts) => {
+    const u = new URL(url);
+    const name = u.hostname === "api.frankfurter.dev" ? "rates" : `${u.searchParams.get("function")}|${u.searchParams.get("symbol")}`;
+    sent.push({ url, opts, name });
+    const answer = Object.hasOwn(answers, name) ? answers[name] : { "Error Message": "no such series" };
+    return typeof answer === "function" ? answer(url, opts) : Promise.resolve({ ok: true, status: 200, json: async () => answer });
+  };
+  const loaded = loadCore(["online.js"], { fetch, AbortSignal, ...globals });
+  return { ...loaded, Online: loaded.run("Online"), sent };
+}
+
+/** Held: two shares and gold; sold out: one more. Its first transaction opens the period on 2 March. */
+function wallet(WalletFile, { key = KEY, prices = {} } = {}) {
+  const asset = (id, more) => ({ id, name: `name of ${id}`, bucket: "b", category: "equities", currency: "EUR",
+    opening_quantity: 1, price: 5, price_updated: "2026-01-01", ...more });
+  return WalletFile.normalize({ version: WalletFile.FORMAT, settings: { price_api_key: key, fx: { USD: 1, PLN: 4 } }, prices,
+    buckets: { b: { category: "equities", target_pct_in_category: 100 }, m: { category: "metals" } },
+    assets: [asset("one", { price_symbol: "ONE" }), asset("two", { price_symbol: "TWO" }),
+      asset("au", { category: "metals", bucket: "m", ticker: "XAU" }), asset("gone", { price_symbol: "GONE", opening_quantity: 0 })],
+    transactions: [{ id: "t", date: "2026-03-02", asset_id: "gone", type: "adjust", quantity: 0 }] });
+}
+const asset = (d, id) => d.assets.find(a => a.id === id);
+const opens = (s, d) => !s.WalletFile.check(d).length;
+
+/**
+ * A run over the list of what the wallet lacks, or another one: the wallet's text at
+ * the start and at each step heard of, the steps, the pauses and the result.
+ */
+async function ran(s, { d = wallet(s.WalletFile), list = s.PriceHistory.gaps(d, TODAY).list, onStep, pause, ...options } = {}) {
+  const before = JSON.stringify(d), steps = [], waits = [], seen = new Set();
+  const result = await s.Online.fetchPrices(d, list, {
+    pause: pause || (async (ms) => waits.push({ ms, after: s.sent.length })), ...options,
+    onStep: (step) => { steps.push(step); seen.add(JSON.stringify(d)); return onStep?.(step, d); },
+  });
+  return { d, list, before, steps, waits, seen, result };
+}
+/** A step in a word: whose it is, and the pause before it or what came of it. */
+const said = ({ question: q, wait, outcome }) => `${q.asset_id || q.kind || "-"}:${outcome ?? `wait${wait}`}`;
+/** An answer of a result in a word. */
+const gave = ({ question: q, result, reason }) => `${q.asset_id || q.kind}:${result ? "taken" : reason}`;
+/** A request which never comes back, and `then` at once. */
+const never = (then) => () => { then(); return new Promise(() => {}); };
+
+(async () => {
+  // -------------------------------------------------------------- a whole run
+  {
+    const s = service();
+    const run = await ran(s);
+    const price = (query) => `https://www.alphavantage.co/query?${query}&apikey=${new URLSearchParams({ k: KEY }).toString().slice(2)}`;
+    ok("exactly the list's questions go out, in its order", same(s.sent.map(r => r.url), [
+      price("function=TIME_SERIES_DAILY&symbol=ONE"), price("function=TIME_SERIES_DAILY&symbol=TWO"),
+      price("function=GOLD_SILVER_HISTORY&symbol=GOLD&interval=daily"),
+      "https://api.frankfurter.dev/v1/2026-03-02..?base=EUR&symbols=USD%2CPLN"]), s.sent.map(r => r.url).join("\n       "));
+    ok("a request carries a signal to give it up, and nothing else", s.sent.every(r => Object.keys(r.opts).join() === "signal"
+      && r.opts.signal instanceof AbortSignal));
+    ok("a pause of 13 s stands between two requests to the price service", same(run.waits, [{ ms: 13000, after: 1 },
+      { ms: 13000, after: 2 }]), JSON.stringify(run.waits));
+    ok("the receiver hears of each request with the pause before it, then of what came of it", run.steps.map(said).join(" ")
+      === "one:wait0 one:answered two:wait13000 two:answered au:wait13000 au:answered rates:wait0 rates:answered",
+      run.steps.map(said).join(" "));
+    ok("of a step it is told the question and nothing of the answer", run.steps.every(x => run.list.includes(x.question)
+      && Object.keys(x).every(k => ["question", "wait", "outcome", "message"].includes(k))));
+    ok("the wallet is the same at every step", run.seen.size === 1 && run.seen.has(run.before));
+    ok("at the end it holds all that came", asset(run.d, "one").price === 11 && asset(run.d, "two").price === 22
+      && asset(run.d, "au").price === 3000 && asset(run.d, "au").price_symbol === "GOLD" && run.d.settings.fx.USD === 1.2
+      && Object.keys(run.d.prices.one).length === 7 && opens(s, run.d), JSON.stringify(run.d.prices));
+    ok("with the history rebuilt from the first day asked about, and today's snapshot",
+      same(run.d.history.map(h => h.date), [...DAYS, s.Dates.today()]), run.d.history.map(h => h.date).join());
+    const { answers, ...rest } = run.result;
+    ok("the result says for each question what was taken", answers.map(gave).join(" ")
+      === "one:taken two:taken au:taken rates:taken" && same(answers[0].result,
+      { taken: 7, newest: "2026-03-10", bad: 0, gap: null, used: true }) && same(answers[3].result,
+      { days: 7, newest: "2026-03-10", bad: 0 }), JSON.stringify(answers));
+    ok("and how the run went", same(rest, { requests: 3, limited: false, stopped: false, failed: null, replaced: false,
+      changed: true }), JSON.stringify(rest));
+    const again = s.PriceHistory.gaps(run.d, TODAY);
+    ok("then nothing is missing any more", !again.requests && again.list.every(q => q.skip === "complete"), JSON.stringify(again.list));
+    s.sent.length = 0;
+    const empty = await ran(s, { d: run.d, list: again.list });
+    ok("and a run over that list asks nothing and leaves the wallet as it is", !s.sent.length && !empty.result.changed
+      && JSON.stringify(run.d) === empty.before && empty.result.answers.every(a => a.reason === "skipped"));
+    s.sent.length = 0;
+    const same2 = await ran(s, { d: run.d, list: run.list });
+    ok("no answer is kept: the same list is asked again, and what is stored already changes nothing", s.sent.length === 4
+      && same2.result.changed === false && JSON.stringify(run.d) === same2.before, String(same2.result.changed));
+  }
+  {
+    const s = service();
+    const slow = [];
+    await ran(s, { onStep: async () => { await new Promise(r => setImmediate(r)); slow.push(s.sent.length); } });
+    ok("the next question waits for what the receiver does with a step", slow.join() === "0,1,1,2,2,3,3,4", slow.join());
+  }
+
+  // -------------------------------------------------------------- the history's first day
+  {
+    const stored = Object.fromEntries(DAYS.slice(0, 4).map(d => [d, [null, 20]]));
+    const s = service({ ...GOOD, "TIME_SERIES_DAILY|TWO": { "Error Message": "no" } });
+    const run = await ran(s, { d: wallet(s.WalletFile, { prices: { two: stored } }), list: [
+      { asset_id: "two", kind: "daily", symbol: "TWO", since: "2026-03-02" },
+      { asset_id: "au", kind: "metal", symbol: "GOLD", since: "2026-03-09" },
+      { asset_id: "one", kind: "daily", symbol: "ONE", since: "2026-03-04" }] });
+    ok("the history is rebuilt from the earliest first day of the questions which brought something, not of the others",
+      same(run.d.history.map(h => h.date), [...DAYS.slice(2), s.Dates.today()]), run.d.history.map(h => h.date).join());
+  }
+
+  // -------------------------------------------------------------- a stop
+  {
+    const s = service();
+    const stop = new AbortController();
+    const run = await ran(s, { signal: stop.signal, pause: () => { stop.abort(); return new Promise(() => {}); } });
+    ok("a stop during a pause ends it at once, and no further question goes out", s.sent.length === 1
+      && run.result.answers.map(gave).join(" ") === "one:taken two:stopped au:stopped rates:stopped", run.result.answers.map(gave).join(" "));
+    ok("what came before it goes into the wallet", run.result.stopped && run.result.changed && run.result.requests === 1
+      && !run.result.failed && asset(run.d, "one").price === 11 && asset(run.d, "two").price === 5 && run.seen.size === 1
+      && opens(s, run.d), JSON.stringify(run.result));
+    ok("the receiver hears of every entry left", run.steps.map(said).join(" ")
+      === "one:wait0 one:answered two:wait13000 two:stopped au:stopped rates:stopped", run.steps.map(said).join(" "));
+  }
+  for(const [how, given] of [["which never comes back", (stop) => never(() => stop.abort())],
+    ["which fails as a given up one does", (stop) => (url, opts) => new Promise((done, failed) => {
+      opts.signal.addEventListener("abort", () => failed(new Error("aborted")));
+      setImmediate(() => stop.abort());
+    })],
+    ["whose body never arrives", (stop) => async () => ({ ok: true, status: 200, json: never(() => stop.abort()) })]]) {
+    const stop = new AbortController();
+    const s = service({ ...GOOD, "TIME_SERIES_DAILY|TWO": given(stop) });
+    const run = await ran(s, { signal: stop.signal });
+    ok(`a stop gives up a request under way ${how}, and counts it as not asked`, s.sent.length === 2
+      && s.sent[1].opts.signal.aborted && run.result.requests === 1 && run.result.stopped && !run.result.failed
+      && run.result.answers.map(gave).join(" ") === "one:taken two:stopped au:stopped rates:stopped"
+      && asset(run.d, "one").price === 11, `${JSON.stringify(run.result)} ${s.sent.length}`);
+  }
+  {
+    const stop = new AbortController();
+    const s = service({ ...GOOD, rates: never(() => stop.abort()) });
+    const run = await ran(s, { signal: stop.signal });
+    ok("the rates under way are given up too", run.result.answers.map(gave).join(" ") === "one:taken two:taken au:taken rates:stopped"
+      && run.result.requests === 3 && run.d.settings.fx.USD === 1 && s.sent[3].opts.signal.aborted, JSON.stringify(run.result));
+  }
+  {
+    const s = service();
+    const stop = new AbortController();
+    stop.abort();
+    const run = await ran(s, { signal: stop.signal });
+    ok("stopped before it begins, a run sends nothing and leaves the wallet as it is", !s.sent.length && run.result.stopped
+      && !run.result.changed && JSON.stringify(run.d) === run.before && run.result.answers.every(a => a.reason === "stopped"));
+    const late = service();
+    const during = new AbortController();
+    const heard = await ran(late, { signal: during.signal, onStep: (step) => { if(step.wait === 13000) during.abort(); } });
+    ok("a stop while the receiver hears of a request keeps it from going out", late.sent.length === 1 && !heard.waits.length
+      && heard.result.requests === 1 && heard.result.answers[1].reason === "stopped", `${late.sent.length}`);
+  }
+  {
+    const s = service();
+    const stop = new AbortController();
+    const run = await ran(s, { signal: stop.signal, onStep: (step) => {
+      if(step.question.kind === "rates" && step.wait === 0) stop.abort();
+    } });
+    ok("so are the rates kept from going out", s.sent.length === 3 && run.result.answers[3].reason === "stopped"
+      && run.result.changed, s.sent.map(r => r.name).join());
+  }
+  {
+    // the run's own wait, with timers which the test fires or does not
+    const timers = [], cleared = [];
+    let fire = false;
+    const s = service(GOOD, { setTimeout: (fn, ms) => { timers.push(ms); if(fire) setImmediate(fn); return timers.length; },
+      clearTimeout: (id) => cleared.push(id) });
+    const stop = new AbortController();
+    const d = wallet(s.WalletFile);
+    const result = await s.Online.fetchPrices(d, s.PriceHistory.gaps(d, TODAY).list, { signal: stop.signal,
+      onStep: (step) => { if(step.wait) setImmediate(() => stop.abort()); } });
+    ok("the run's own wait of 13 s is ended by a stop, its timer put away", same(timers, [13000]) && cleared.includes(1)
+      && result.stopped && s.sent.length === 1, `${timers} ${cleared}`);
+    fire = true;
+    timers.length = 0;
+    const other = wallet(s.WalletFile);
+    const whole = await s.Online.fetchPrices(other, s.PriceHistory.gaps(other, TODAY).list);
+    ok("without one it waits its time", same(timers, [13000, 13000]) && whole.requests === 3 && whole.changed, `${timers}`);
+  }
+
+  // -------------------------------------------------------------- the limit, refusals, failures
+  {
+    const s = service({ ...GOOD, "TIME_SERIES_DAILY|TWO": LIMIT });
+    const run = await ran(s);
+    ok("after the limit no further price is asked, the rates are", s.sent.map(r => r.name.split("|").at(-1)).join() === "ONE,TWO,rates"
+      && run.result.answers.map(gave).join(" ") === "one:taken two:refused au:limited rates:taken"
+      && run.result.answers[1].message === LIMIT.Information, run.result.answers.map(gave).join(" "));
+    ok("what came goes into the wallet, once", run.result.limited && run.result.changed && run.result.requests === 2
+      && asset(run.d, "one").price === 11 && run.d.settings.fx.USD === 1.2 && !run.d.prices.au && run.seen.size === 1);
+    ok("no pause stands before a question left unasked", run.waits.length === 1 && run.steps.map(said).join(" ")
+      === "one:wait0 one:answered two:wait13000 two:refused au:limited rates:wait0 rates:answered", run.steps.map(said).join(" "));
+  }
+  {
+    const s = service({ ...GOOD, "TIME_SERIES_DAILY|ONE": { "Error Message": `no such key ${KEY}` } });
+    const run = await ran(s);
+    ok("a refusal is told in the service's words, the key blanked out, and the others go on",
+      run.result.answers[0].message === "no such key ***" && run.steps[1].message === "no such key ***"
+      && run.result.answers.map(gave).join(" ") === "one:refused two:taken au:taken rates:taken" && !run.result.failed);
+  }
+  for(const [how, answer] of [
+    ["the network", (url) => Promise.reject(new Error(`cannot reach ${url} ${"x".repeat(300)}`))],
+    ["an answer which is no JSON", async () => ({ ok: true, status: 200, json: async () => JSON.parse(`${KEY} <html>`) })]]) {
+    const s = service({ ...GOOD, "TIME_SERIES_DAILY|TWO": answer });
+    const run = await ran(s);
+    const { failed } = run.result;
+    ok(`a question which fails for ${how} ends the asking`, s.sent.length === 2 && run.result.requests === 2
+      && run.result.answers.map(gave).join(" ") === "one:taken two:failed au:unasked rates:unasked",
+      run.result.answers.map(gave).join(" "));
+    ok("what came before it goes into the wallet", run.result.changed && asset(run.d, "one").price === 11 && run.seen.size === 1
+      && run.d.settings.fx.USD === 1 && opens(s, run.d));
+    ok("its reason is in the result, short, the key blanked out", !!failed && failed.length <= 160 && !failed.includes("se\"cr")
+      && !failed.includes("se%22cr") && run.result.answers[1].message === failed && run.steps[3].message === failed, failed);
+  }
+  {
+    const s = service();
+    const run = await ran(s, { onStep: (step) => { if(step.outcome === "answered") throw new Error(`broken ${KEY}`); } });
+    ok("an error of the receiver's ends the asking the same way, and loses nothing", s.sent.length === 1
+      && run.result.failed === "broken ***" && run.result.answers.map(gave).join(" ")
+      === "one:taken two:unasked au:unasked rates:unasked" && run.result.changed && asset(run.d, "one").price === 11,
+      `${run.result.failed} ${run.result.answers.map(gave).join(" ")}`);
+    const noisy = service();
+    let heard = 0;
+    const every = await ran(noisy, { onStep: () => { throw new Error(`number ${++heard} ${"x".repeat(300)}`); } });
+    ok("of several errors the first is told, short as any", every.result.failed.startsWith("number 1 x")
+      && every.result.failed.length === 160 && heard > 1, every.result.failed);
+    const early = service();
+    const first = await ran(early, { onStep: () => { throw new Error("at once"); } });
+    ok("heard before a request, it keeps it from going out", !early.sent.length && first.result.failed === "at once"
+      && !first.result.changed && first.result.answers[0].reason === "failed");
+  }
+
+  // -------------------------------------------------------------- nothing to take
+  for(const [how, answers] of [
+    ["refused every question", { rates: async () => ({ ok: false, status: 503, json: async () => ({}) }) }],
+    ["sent empty and bad answers only", { "TIME_SERIES_DAILY|ONE": daily("0"), "TIME_SERIES_DAILY|TWO": { "Time Series (Daily)": {} },
+      "GOLD_SILVER_HISTORY|GOLD": { data: [] }, rates: { rates: { "2026-03-02": {}, "2026-03-03": { USD: 0 } } } }]]) {
+    const s = service(answers);
+    const run = await ran(s);
+    ok(`when the service ${how}, the wallet is not touched`, !run.result.changed && JSON.stringify(run.d) === run.before
+      && asset(run.d, "au").price_symbol === "" && !run.d.history.length && s.sent.length === 4, JSON.stringify(run.result));
+  }
+  {
+    const s = service();
+    const d = wallet(s.WalletFile);
+    d.transactions = ["2026-03-02", "2026-03-03", "2026-03-04"].map((date, i) =>
+      ({ id: `x${i}`, date, asset_id: "one", type: "buy", quantity: 1, price: 100, note: "XTB" }));
+    const run = await ran(s, { d, list: [{ asset_id: "one", kind: "daily", symbol: "ONE", since: "2026-03-02" }] });
+    ok("nor when the only series is another instrument's", run.result.answers[0].result.used === false && !run.result.changed
+      && JSON.stringify(run.d) === run.before, JSON.stringify(run.result));
+  }
+  {
+    const s = service({ ...GOOD, "GOLD_SILVER_HISTORY|GOLD": { data: [] } });
+    const run = await ran(s);
+    ok("an empty answer of a metal among others is taken as the tool takes it", run.result.answers[2].result.taken === 0
+      && asset(run.d, "au").price_symbol === "GOLD" && asset(run.d, "au").price === 5);
+  }
+
+  // -------------------------------------------------------------- another wallet open
+  {
+    const s = service();
+    const other = wallet(s.WalletFile);
+    const otherBefore = JSON.stringify(other);
+    let open = null;
+    const d = wallet(s.WalletFile);
+    const run = await ran(s, { d, current: () => open || d, onStep: (step) => { if(step.outcome === "answered") open = other; } });
+    ok("a wallet put in place of the open one during the run gets nothing, nor does the one it replaced",
+      JSON.stringify(d) === run.before && JSON.stringify(other) === otherBefore && s.sent.length === 4);
+    ok("and the result says so", run.result.replaced && !run.result.changed && run.result.requests === 3
+      && run.result.answers.every(a => a.reason === "replaced" && !a.result), JSON.stringify(run.result));
+  }
+  {
+    const s = service();
+    const run = await ran(s, { onStep: (step, d) => { if(step.outcome === "answered" && step.question.asset_id === "one") {
+      d.assets = d.assets.filter(a => a.id !== "one"); } } });
+    ok("an instrument removed during the run gets nothing, the rest is taken", run.result.answers[0].result.gone === true
+      && !run.d.prices.one && asset(run.d, "two").price === 22 && run.result.changed && opens(s, run.d));
+  }
+
+  // -------------------------------------------------------------- no key, and lists made by hand
+  {
+    const s = service();
+    const run = await ran(s, { d: wallet(s.WalletFile, { key: "" }) });
+    ok("without a key no price is asked, the rates are", s.sent.map(r => r.name).join() === "rates" && !run.waits.length
+      && run.result.requests === 0 && run.result.answers.map(gave).join(" ") === "one:no_key two:no_key au:no_key rates:taken"
+      && run.d.settings.fx.USD === 1.2, run.result.answers.map(gave).join(" "));
+  }
+  {
+    const s = service();
+    const run = await ran(s, { list: [{ asset_id: "one", skip: "complete" }, { asset_id: "two", kind: "daily", symbol: "A&apikey=x" },
+      { kind: "rates", currencies: ["my savings"], since: "2026-03-02" }] });
+    ok("what may not be sent does not go out, and is told so", !s.sent.length && !run.result.changed
+      && run.result.answers.map(a => a.reason).join() === "skipped,unsent,unsent"
+      && run.steps.map(x => x.outcome).join() === "skipped,unsent,unsent", run.result.answers.map(a => a.reason).join());
+  }
+
+  finished = true;
+  console.log(`\n${pass} passed, ${fail} failed`);
+  process.exit(fail ? 1 : 0);
+})().catch((e) => { console.log(e); process.exit(1); });

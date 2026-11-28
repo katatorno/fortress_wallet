@@ -1,8 +1,8 @@
 // scripts/core/dates.js
 //
 // Dates are ISO strings "YYYY-MM-DD" everywhere (they sort and compare as text): today,
-// what counts as a date and as a day alone, reading a value as one, months and days
-// between, and how a date is shown.
+// what counts as a date and as a day alone, reading a value as one, days and months
+// added, days between and the weekdays among them, and how a date is shown.
 
 const Dates = (() => {
   const pad = (n) => String(n).padStart(2, "0");
@@ -34,6 +34,32 @@ const Dates = (() => {
     return s;
   }
 
+  /** A day "YYYY-MM-DD" as days counted from 1970-01-01; a year below 100 stays what it says. */
+  function _number(day) {
+    const [y, m, d] = day.split("-").map(Number);
+    return new Date(0).setUTCFullYear(y, m - 1, d) / 86400000;
+  }
+
+  /** The day n days after a day "YYYY-MM-DD", before it when n is below 0. */
+  function addDays(day, n) {
+    const then = new Date((_number(day) + n) * 86400000);
+    return `${String(then.getUTCFullYear()).padStart(4, "0")}-${pad(then.getUTCMonth() + 1)}-${pad(then.getUTCDate())}`;
+  }
+
+  /**
+   * How many of the days from `from` to `to`, both counted, fall on one of the weekdays
+   * given (0 Sunday … 6 Saturday); none when `to` is before `from`.
+   * @param {string} from  "YYYY-MM-DD"
+   * @param {string} to    "YYYY-MM-DD"
+   * @param {number[]} weekdays
+   */
+  function countDays(from, to, weekdays) {
+    const length = _number(to) - _number(from) + 1;
+    if(length <= 0) return 0;
+    const first = (((_number(from) + 4) % 7) + 7) % 7; // 1970-01-01 was a Thursday
+    return weekdays.reduce((n, day) => n + Math.floor((length - 1 - (day - first + 7) % 7) / 7) + 1, 0);
+  }
+
   const daysInMonth = (y, m) => new Date(Date.UTC(y, m, 0)).getUTCDate();
 
   /** Same day n months later (clamped to the month's last day), as Python's add_months. */
@@ -53,5 +79,5 @@ const Dates = (() => {
   const monthYear = (date) => date ? `${date.slice(5, 7)}.${date.slice(0, 4)}` : "–";
   const dayMonthYear = (date) => date ? `${date.slice(8, 10)}.${date.slice(5, 7)}.${date.slice(0, 4)}` : "–";
 
-  return { iso, today, isDate, isDay, parse, addMonths, daysBetween, monthYear, dayMonthYear };
+  return { iso, today, isDate, isDay, parse, addDays, countDays, addMonths, daysBetween, monthYear, dayMonthYear };
 })();

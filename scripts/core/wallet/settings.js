@@ -1,6 +1,7 @@
 // scripts/core/wallet/settings.js
 //
 // The save of the settings view: budget values, category targets and the bucket table.
+// And the key of the price service: its save, and the form it may be shown in.
 
 const Settings = (() => {
   const SETTING_LIMITS = {
@@ -9,6 +10,8 @@ const Settings = (() => {
     min_prepayment: ["set_min_prepayment", 0], alt_safe_yield_pct: ["set_alt_yield", -100, 100],
     drift_alert_pp: ["set_drift", 0, 100], stale_days: ["set_stale_days", 1],
   };
+  const KEY = /^[A-Za-z0-9._-]{8,128}$/; // what a key of the price service may be
+  const COVER = "••••";                  // stands for what is not shown of it, however long
 
   /**
    * The settings view: budget values, category targets (adding up to 100) and,
@@ -39,5 +42,26 @@ const Settings = (() => {
     if(plan) Buckets.apply(data, plan);
   }
 
-  return { save };
+  /**
+   * Saves the key of the price service, trimmed: an empty text removes it, any other is
+   * 8 to 128 letters, digits, dots, dashes and underscores. Throws Rules.RuleError and
+   * leaves the data as it was.
+   * @param {string} text  as typed
+   */
+  function saveKey(data, text) {
+    const key = typeof text === "string" ? text.trim() : null;
+    if(key === null || (key && !KEY.test(key))) throw new Rules.RuleError("err_price_key");
+    data.settings.price_api_key = key;
+  }
+
+  /**
+   * The key as it may be shown: its last four characters behind a cover, "" without a
+   * key. One shorter than a key can be saved is covered whole.
+   */
+  function shownKey(data) {
+    const key = data.settings.price_api_key || "";
+    return key && COVER + (key.length >= 8 ? key.slice(-4) : "");
+  }
+
+  return { save, saveKey, shownKey };
 })();
