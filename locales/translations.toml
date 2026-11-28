@@ -1219,9 +1219,14 @@ pl = "Saldo kredytu w tym dniu to {balance}, więc część kapitałowa raty nie
 pt = "O capital em dívida nesse dia é {balance}, por isso a parte de capital da prestação não pode ser maior."
 
 [warn_event_cut]
-en = "With this one, the event of {date} could no longer be counted in full: less would be left to repay than it records."
-pl = "Po tym wpisie zdarzenia z {date} nie dałoby się policzyć w całości: do spłaty zostałoby mniej, niż ono zapisuje."
-pt = "Com este registo, o movimento de {date} deixaria de poder ser contado por inteiro: ficaria em dívida menos do que ele regista."
+en = "With this one, the amount of the event of {date} left uncounted would be larger than now: it records more than would be left to repay."
+pl = "Po tym wpisie niepoliczona kwota zdarzenia z {date} byłaby większa niż teraz: zapisuje ono więcej, niż zostałoby do spłaty."
+pt = "Com este registo, a quantia não contada do movimento de {date} seria maior do que agora: ele regista mais do que ficaria em dívida."
+
+[warn_delete_cuts]
+en = "Without the selected events, the amount of the event of {date} left uncounted would be larger than now: it records more than would be left to repay. Delete that event together with them."
+pl = "Bez zaznaczonych zdarzeń niepoliczona kwota zdarzenia z {date} byłaby większa niż teraz: zapisuje ono więcej, niż zostałoby do spłaty. Usuń razem z nimi także to zdarzenie."
+pt = "Sem os movimentos selecionados, a quantia não contada do movimento de {date} seria maior do que agora: ele regista mais do que ficaria em dívida. Elimine esse movimento juntamente com eles."
 
 [note_prepayment_with_fee]
 en = "mortgage prepayment + fee"
@@ -1314,9 +1319,9 @@ pl = "Prowizja {fee}% zwraca się po ok. {months} mies. zaoszczędzonych odsetek
 pt = "Uma comissão de {fee}% paga-se ao fim de cerca de {months} meses de juros poupados. Reduzir o prazo poupa mais juros; reduzir a prestação dá mais folga todos os meses."
 
 [err_params_cut_event]
-en = "With these parameters the event of {date} could not be counted in full: less would be left to repay than it records."
-pl = "Przy tych parametrach zdarzenia z {date} nie dałoby się policzyć w całości: do spłaty zostałoby mniej, niż ono zapisuje."
-pt = "Com estes parâmetros, o movimento de {date} não poderia ser contado por inteiro: ficaria em dívida menos do que ele regista."
+en = "With these parameters the amount of the event of {date} left uncounted would be larger than now: it records more than would be left to repay."
+pl = "Przy tych parametrach niepoliczona kwota zdarzenia z {date} byłaby większa niż teraz: zapisuje ono więcej, niż zostałoby do spłaty."
+pt = "Com estes parâmetros, a quantia não contada do movimento de {date} seria maior do que agora: ele regista mais do que ficaria em dívida."
 
 [err_payment_too_low]
 en = "The payment does not cover the interest – check the interest rate and payment."

@@ -2,8 +2,8 @@
 //
 // The tools in tools/: the .xlsx reader on a small export made here (and on broken
 // and oversized ones), the copy kept before a wallet is written, the names git
-// keeps out, the price cache's file names, the currencies of the markets and where an
-// import puts a new instrument.
+// keeps out, the price cache's file names, the currencies of the markets, where an
+// import puts a new instrument and which currency its account has to be in.
 // Run: tonka test fortress_wallet   (or: node .tests/tools.test.cjs)
 
 const fs = require("node:fs");
@@ -125,6 +125,23 @@ try {
   ok("a new instrument goes into the last bucket of its category", taken.assets[0].bucket === "last");
   ok("one of a category without a bucket is refused, saying so",
     throws(() => importInto(equities(), bought("LYQ2.DE")), /LYQ2\.DE.*no bucket of bonds/));
+
+  // -------------------------------------------------------------- the account's currency
+  /** The wallet with an `xtb` account of 100 in `currency`, and an export which pays 50 in. */
+  const kept = (currency) => {
+    const d = equities();
+    d.cash.push({ id: "xtb", name: "XTB", role: "other", currency, amount: 100 });
+    return d;
+  };
+  const paid = { ...bought("NEW.DE"), cash: [{ id: "9", type: "Deposit", ticker: "", date: "2026-01-04", amount: 50 }] };
+  const zloty = kept("PLN"), before = JSON.stringify(zloty);
+  ok("an import into an account kept in another currency than euros is refused, saying so",
+    throws(() => importInto(zloty, paid), /xtb.*PLN.*EUR/));
+  ok("and the wallet is left as it was", JSON.stringify(zloty) === before);
+  ok("so is one of an export without cash operations", throws(() => importInto(kept("USD"), bought("NEW.DE")), /xtb.*USD/));
+  const euros = kept("EUR");
+  importInto(euros, paid);
+  ok("an account kept in euros takes the import", euros.cash.at(-1).amount === 50 && euros.cash_log.length === 1);
 }
 finally {
   fs.rmSync(tmp, { recursive: true, force: true });

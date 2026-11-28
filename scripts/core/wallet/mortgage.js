@@ -3,8 +3,8 @@
 // The mortgage: annuity, the schedule with the payments and prepayments booked, its
 // projection to the end, what prepaying is worth, and every change of the loan:
 // booking and deleting payments and prepayments, and the save of the home and the
-// loan's parameters. No booking is cut by the schedule, and neither a booking nor a save
-// has more cut off a recorded event than before it.
+// loan's parameters. No booking is cut by the schedule or records a capital part below
+// 0, and no booking, save or deletion has more cut off a recorded event than before it.
 
 const Mortgage = (() => {
   const MODES = ["reduce_term", "reduce_payment"];
@@ -318,11 +318,15 @@ const Mortgage = (() => {
     return { id: account.id, currency, eur: Rates.toEur(data, account.amount || 0, currency) };
   }
 
-  /** Books the next payment of the schedule; refused once the loan is paid off. */
+  /**
+   * Books the next payment of the schedule; refused once the loan is paid off, and when
+   * the payment is less than the interest, which would book a capital part below 0.
+   */
   function bookPayment(data) {
     const m = data.mortgage;
     if(paidOff(m)) throw new Rules.RuleError("warn_mortgage_paid_off");
     const event = nextPaymentEvent(m);
+    if(event.principal < 0) throw new Rules.RuleError("err_payment_too_low");
     _checkCounted(data, event);
     m.events.push(event);
   }
@@ -370,10 +374,18 @@ const Mortgage = (() => {
     data.mortgage.events.push(event);
   }
 
-  /** Removes the recorded events of the ids given. */
+  /**
+   * Removes the recorded events of the ids given. Refused, like a booking, when the
+   * schedule would then cut more off an event which stays (see `_worsened`): one taken
+   * away may have added to the debt that event repays. Throws Rules.RuleError.
+   */
   function deleteEvents(data, ids) {
     const gone = new Set(ids);
-    data.mortgage.events = data.mortgage.events.filter(e => !gone.has(e.id));
+    const m = data.mortgage;
+    const events = m.events.filter(e => !gone.has(e.id));
+    const worse = _worsened(m, { ...m, events });
+    if(worse) throw new Rules.RuleError("warn_delete_cuts", { date: _dayOf(worse) });
+    m.events = events;
   }
 
   /**

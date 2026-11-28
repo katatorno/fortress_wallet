@@ -5,11 +5,12 @@
 // and prepayments booked and deleted), of the instruments (added, their table saved),
 // transactions removed, a cash movement, a plan and exchange rates recorded: everything
 // is checked first, a refusal names its reason and changes nothing, and what is accepted
-// leaves a wallet which opens; the loan's schedule counts every event booked in full and
-// no change cuts more off one a file already cuts, a cash balance moves by what its log
-// says, in the one currency of its account, and a date is one the calendar has, the rate
-// service's and the price tool's too. Also: the numbers the loan's view shows, how an
-// account's amount is written, and that an instrument takes the category of its bucket.
+// leaves a wallet which opens; the loan's schedule counts every event booked in full, no
+// booking, save or deletion cuts more off one, nor is a capital part below 0 booked, a
+// cash balance moves by what its log says, in the one currency of its account, and a date
+// is one the calendar has, the rate service's and the price tool's too. Also: the numbers
+// the loan's view shows, how an account's amount is written, and that an instrument takes
+// the category of its bucket.
 // Run: tonka test fortress_wallet   (or: node .tests/rules.test.cjs)
 
 const { mkdtempSync, readFileSync, rmSync, writeFileSync } = require("node:fs");
@@ -230,6 +231,21 @@ function refusal(fn, start = example) {
   };
   ok("a loan paid off has no payment left to book", refusal(d => Mortgage.bookPayment(d), paid) === "warn_mortgage_paid_off");
   ok("nor has a wallet without a loan", refusal(d => Mortgage.bookPayment(d), () => owing(0)) === "warn_mortgage_paid_off");
+  /** The loan at a bank payment of `bank`, its first month's interest being 2.92. */
+  const paying = (bank) => () => {
+    const d = owing();
+    d.mortgage.bank_payment = bank;
+    return d;
+  };
+  ok("a payment of the schedule less than the interest is not booked", [1, 2.91].every(bank =>
+    refusal(d => Mortgage.bookPayment(d), paying(bank)) === "err_payment_too_low"));
+  for(const [what, bank, capital] of [["just the interest", 2.92, 0], ["more than the interest", 10, 7.08]]) {
+    const d = paying(bank)();
+    const due = Mortgage.nextPaymentEvent(d.mortgage);
+    Mortgage.bookPayment(d);
+    ok(`one of ${what} is booked as it stands`, events(d).length === 1 && same(events(d)[0], due)
+      && events(d)[0].principal === capital, JSON.stringify(events(d)));
+  }
 
   // -------------------------------------------------------------- a payment of the statement
   const statement = { date: "2027-03-02", amount: 85, interest: "2.9", principal: 82.1 };
@@ -512,6 +528,48 @@ function refusal(fn, start = example) {
   ok("the refusal of parameters names the event cut more, not one cut as much as before",
     grown?.date === "01.04.2027" && refusal(params({ rate_pct: 4 }), both) === null, JSON.stringify(grown));
 
+  // -------------------------------------------------------------- deletions which would cut
+  /** At a bank payment of 1 a payment added 1.92 to the debt of 1000, and all of it was then prepaid. */
+  const added = () => {
+    const d = owing();
+    d.mortgage.bank_payment = 1;
+    events(d).push({ id: "p", date: "2027-03-01", type: "payment", amount: 1, interest: 2.92, principal: -1.92 },
+      prepaid("q", "2027-04-01", 1001.92));
+    return WalletFile.parse(WalletFile.serialize(d));
+  };
+  const drop = (...ids) => (d) => Mortgage.deleteEvents(d, ids);
+  ok("a deletion after which an event staying would be cut is refused", refusal(drop("p"), added) === "warn_delete_cuts");
+  const lost = said(() => drop("p")(added()));
+  ok("and the refusal names the day of that event", lost?.date === "01.04.2027", JSON.stringify(lost));
+  {
+    const d = added();
+    drop("p", "q")(d);
+    ok("the two deleted together go", !events(d).length && opens(d));
+  }
+  ok("and the one repaying the debt goes alone", refusal(drop("q"), added) === null);
+  ok("a deletion which would cut one cent is refused too", refusal(drop("p"), filed(
+    { id: "p", date: "2027-03-01", type: "payment", amount: 0, interest: 0.01, principal: -0.01 },
+    prepaid("q", "2027-04-01", 1000.01))) === "warn_delete_cuts");
+  /** Cut as `cut` is, with a payment after both which repays nothing. */
+  const idle = filed(prepaid("a", "2027-01-10", 800), prepaid("b", "2027-01-12", 500),
+    { id: "c", date: "2027-02-01", type: "payment", amount: 3, interest: 3, principal: 0 });
+  {
+    const d = idle();
+    drop("c")(d);
+    ok("a file which already cuts an event takes the deletion of one with no part in that",
+      events(d).map(e => e.id).join() === "a,b" && opens(d), JSON.stringify(events(d)));
+  }
+  /** 200 added to the debt between the two, so that the second one is cut by less. */
+  const eased = filed(prepaid("a", "2027-01-10", 800), prepaid("b", "2027-01-12", 500),
+    { id: "n", date: "2027-01-11", type: "payment", amount: 0, interest: 100, principal: -100 },
+    { id: "m", date: "2027-01-11", type: "prepayment", amount: 200, fee_pct: 1, mode: "reduce_term" });
+  ok("and deletions after which less is cut, or nothing", [["m"], ["a"], ["b"], ["a", "b"]].every(ids =>
+    refusal(drop(...ids), eased) === null) && refusal(drop("a"), idle) === null);
+  const deeper = said(() => drop("n")(eased()));
+  ok("yet none which cuts more off an event it cuts already, whose day the refusal names",
+    refusal(drop("n"), eased) === "warn_delete_cuts" && deeper?.date === "12.01.2027" && refusal(drop("n", "b"), eased) === null,
+    JSON.stringify(deeper));
+
   /** What the schedule leaves out of each recorded event, by its id: what it records less what is counted. */
   const leftOut = (d) => {
     const { rows } = Mortgage.run(d.mortgage, [], false);
@@ -520,27 +578,44 @@ function refusal(fn, start = example) {
       : Base.round2((e.principal ?? e.amount - rows[i].interest) - rows[i].principal)]));
   };
   {
-    let n = 5, taken = 0, onCut = 0, grew = "", d;
+    let n = 5, taken = 0, onCut = 0, removed = 0, held = 0, grew = "", astray = "", d;
     const rnd = () => (n = n * 48271 % 2147483647) / 2147483647;
     const day = () => `2027-0${1 + Math.floor(rnd() * 9)}-1${Math.floor(rnd() * 10)}`;
     const sum = (most) => Math.round(rnd() * most * 100) / 100;
+    /** A payment of a file which adds to the debt. */
+    const adding = (id, by) => ({ id, date: day(), type: "payment", amount: 0, interest: by, principal: -by });
     for(let i = 0; i < 1500; i++) {
-      // a file of three prepayments, often more than the 1000 owed
-      if(i % 15 === 0) d = filed(...[1, 2, 3].map(k => prepaid(`f${k}`, day(), 1 + sum(800))))();
-      const date = day(), x = rnd() < 0.3 ? 0 : sum(300), op = Math.floor(rnd() * 4), was = leftOut(d);
+      // a file of three prepayments, most often more than the 1000 owed, and two payments which add to it
+      if(i % 15 === 0) d = filed(...[1, 2, 3].map(k => prepaid(`f${k}`, day(), 1 + sum(1400))),
+        ...[4, 5].map(k => adding(`f${k}`, sum(200))))();
+      const date = day(), x = rnd() < 0.3 ? 0 : sum(300), op = Math.floor(rnd() * 5), was = leftOut(d);
+      const one = () => events(d)[Math.floor(rnd() * events(d).length)]?.id;
+      const gone = op === 4 ? new Set([one(), one()]) : null;
+      // whether the schedule without them, made here, would leave more out of an event
+      const worse = !!gone && [...leftOut({ mortgage: { ...d.mortgage, events: events(d).filter(e => !gone.has(e.id)) } })]
+        .some(([id, off]) => off > Math.max(was.get(id) ?? 0, 0));
+      let done = false;
       try {
         if(op === 0) Mortgage.bookPayment(d);
         else if(op === 1) Mortgage.bookStatement(d, { date, amount: x, principal: x });
         else if(op === 2) prepay(d, { date, amount: x });
-        else Mortgage.save(d, d.house, { ...d.mortgage, amount: 500 + sum(1500) });
+        else if(op === 3) Mortgage.save(d, d.house, { ...d.mortgage, amount: 500 + sum(1500) });
+        else Mortgage.deleteEvents(d, gone);
+        done = true;
         taken++;
         if([...was.values()].some(off => off > 0)) onCut++;
         for(const [id, off] of leftOut(d)) if(off > Math.max(was.get(id) ?? 0, 0)) grew ||= `change ${i}: ${id} by ${off}`;
       }
       catch(e) { if(!(e instanceof Rules.RuleError)) throw e; }
+      if(gone) {
+        if(done) removed++; else held++;
+        if(done === worse) astray ||= `change ${i}: ${[...gone]} ${done ? "deleted" : "refused"}`;
+      }
     }
     ok("through 1500 changes of files which cut events, none taken cuts more off any event",
       !grew && taken > 300 && onCut > 100, grew || `${taken} ${onCut}`);
+    ok("and among them a deletion is refused just when it would cut more off an event staying",
+      !astray && removed > 100 && held > 20, astray || `${removed} ${held}`);
   }
 }
 
@@ -984,21 +1059,27 @@ function refusal(fn, start = example) {
   for(const date of ["2026-02-30", "2026-13-45", "2027-02-29", "2026-11-20T16:00", "soon"]) {
     ok(`the service's date ${date} gives today's`, await answered(date) === Dates.today(), await answered(date));
   }
+  for(const date of [["2026-11-20"], 20261120, {}, true, null]) {
+    ok(`a date which is no text, ${JSON.stringify(date)}, gives today's`, await answered(date) === Dates.today(),
+      JSON.stringify(await answered(date)));
+  }
 
   const dir = mkdtempSync(path.join(os.tmpdir(), "fortress-since-"));
   try {
     // the tool without a network, on a wallet which holds nothing: it gets as far as the rates
     const offline = path.join(dir, "offline.cjs"), file = path.join(dir, "wallet.json");
-    writeFileSync(offline, 'globalThis.fetch = async () => { throw new Error("no network in a test"); };\n');
+    // what it asks for goes to the error output
+    writeFileSync(offline, 'globalThis.fetch = async (url) => { process.stderr.write(`${url}\\n`); '
+      + 'throw new Error("no network in a test"); };\n');
     const d = example();
     d.settings.price_api_key = "stand-in";
     d.transactions = [];
     for(const a of d.assets) a.opening_quantity = 0;
     const text = WalletFile.serialize(d);
     writeFileSync(file, text);
-    const since = (date) => spawnSync(process.execPath,
-      ["--require", offline, path.join(APP, "tools", "fetch-prices.cjs"), file, `--since=${date}`], { encoding: "utf8" })
-      .stdout.trim();
+    const fetched = (on, ...args) => spawnSync(process.execPath,
+      ["--require", offline, path.join(APP, "tools", "fetch-prices.cjs"), on, ...args], { encoding: "utf8" });
+    const since = (date) => fetched(file, `--since=${date}`).stdout.trim();
     for(const date of ["2026-02-30", "2026-13-45", "2027-02-29", "2026-1-2", "2026-01-02T10:00", ""]) {
       const said = since(date);
       ok(`--since=${date} is refused`, said === `--since takes a date YYYY-MM-DD, not ${date}`.trim(), said);
@@ -1006,6 +1087,22 @@ function refusal(fn, start = example) {
     const said = since("2028-02-29");
     ok("--since with a day of the calendar goes on to the download", said === "ERROR no network in a test", said);
     ok("and the wallet is left as it was", readFileSync(file, "utf8") === text);
+
+    /** Whether the tool, without --since, asks for the rates from `day` on. */
+    const from = (day, transactions) => {
+      const other = path.join(dir, "traded.json");
+      writeFileSync(other, WalletFile.serialize({ ...d, transactions }));
+      const run = fetched(other);
+      return run.stdout.trim() === "ERROR no network in a test" && run.stderr.includes(`/v1/${day}..?`)
+        ? true : (console.log(`       ${run.stdout.trim()} ${run.stderr.trim()}`), false);
+    };
+    // bought and sold again: nothing is held, so only the rates are asked for
+    const traded = (...dates) => dates.map((date, i) => ({ id: `t${i}`, date, asset_id: "webg",
+      type: date === [...dates].sort()[0] ? "buy" : "sell", quantity: 1 }));
+    ok("without --since the history starts on the day of the first transaction, whatever time follows it",
+      from("2026-01-05", traded("2026-03-02", "2026-01-05T10:00")));
+    ok("a first transaction without a time starts it as before", from("2026-01-05", traded("2026-01-05", "2026-03-02T09:30")));
+    ok("and without transactions it starts a year back", from(Dates.addMonths(Dates.today(), -12), []));
   }
   finally { rmSync(dir, { recursive: true, force: true }); }
 
