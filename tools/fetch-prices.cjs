@@ -43,8 +43,9 @@ async function main() {
   const data = open(file);
   const key = data.settings.price_api_key;
   if(!key) { console.log("the wallet has no settings.price_api_key"); process.exit(1); }
+  // without --since: the day of the first transaction, without a time it may carry
   const since = args.find(a => a.startsWith("--since="))?.slice(8)
-    ?? data.transactions.map(t => t.date).sort()[0] ?? Dates.addMonths(Dates.today(), -12);
+    ?? Dates.parse(data.transactions.map(t => t.date).sort()[0]) ?? Dates.addMonths(Dates.today(), -12);
   if(since.length !== 10 || !Dates.isDate(since)) { console.log(`--since takes a date YYYY-MM-DD, not ${since}`); process.exit(1); }
   const hide = (s) => String(s).split(key).join("***");
 

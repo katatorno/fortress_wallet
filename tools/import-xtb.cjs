@@ -68,6 +68,9 @@ function readExport(file) {
 }
 
 function importInto(data, x) {
+  // the export's amounts are in euros: refused before anything changes
+  const currency = data.cash.find(c => c.id === "xtb")?.currency || "EUR";
+  if(currency !== "EUR") throw new Error(`xtb: the wallet keeps the account in ${currency}, the export's amounts are in EUR`);
   data.transactions = data.transactions.filter(t => !t.id.startsWith("xtb-"));
   data.cash_log = data.cash_log.filter(l => !l.id.startsWith("xtb-"));
   // shares brought over from another broker carry their old cost, a gift its token price:
