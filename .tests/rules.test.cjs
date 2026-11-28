@@ -1077,8 +1077,10 @@ function refusal(fn, start = example) {
     for(const a of d.assets) a.opening_quantity = 0;
     const text = WalletFile.serialize(d);
     writeFileSync(file, text);
+    // the tool keeps its answers here, never in the project's data/
+    const env = { ...process.env, FORTRESS_PRICE_CACHE: path.join(dir, "cache") };
     const fetched = (on, ...args) => spawnSync(process.execPath,
-      ["--require", offline, path.join(APP, "tools", "fetch-prices.cjs"), on, ...args], { encoding: "utf8" });
+      ["--require", offline, path.join(APP, "tools", "fetch-prices.cjs"), on, ...args], { encoding: "utf8", env });
     const since = (date) => fetched(file, `--since=${date}`).stdout.trim();
     for(const date of ["2026-02-30", "2026-13-45", "2027-02-29", "2026-1-2", "2026-01-02T10:00", ""]) {
       const said = since(date);

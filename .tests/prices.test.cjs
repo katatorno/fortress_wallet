@@ -1,0 +1,479 @@
+// .tests/prices.test.cjs
+//
+// The download of prices and exchange rates with both services stood in for: the
+// questions and what the wallet takes of an answer (scripts/core/wallet/price-history.js),
+// what goes out, how an answer is read and when the run waits (scripts/core/online.js),
+// and the tool, tools/fetch-prices.cjs, from end to end on prepared answers, with a
+// folder of its own for the answers it keeps. Nothing leaves the machine, nobody waits.
+// Run: tonka test fortress_wallet   (or: node .tests/prices.test.cjs)
+
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { spawnSync } = require("node:child_process");
+const { APP, loadCore } = require("../tools/wallet.cjs");
+
+let pass = 0, fail = 0;
+function ok(name, cond, detail = "") {
+  if(cond) pass++; else fail++;
+  console.log(`  ${cond ? "ok  " : "FAIL"} ${name}${cond ? "" : "\n       " + detail}`);
+}
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+const KEY = "TEST7KEY0000";
+const SINCE = "2026-01-05";
+
+// ---------------------------------------------------------------- answers
+/** Answers as the services write them; rows as [day, close], [day, opening, close] or [day, price]. */
+const weekly = (rows) => ({ "Weekly Time Series": Object.fromEntries(rows.map(([d, close]) => [d, { "1. open": "1", "4. close": close }])) });
+const daily = (rows) => ({ "Time Series (Daily)": Object.fromEntries(rows.map(([d, open, close]) => [d, { "1. open": open, "4. close": close }])) });
+const metal = (rows) => ({ data: rows.map(([date, price]) => ({ date, price })) });
+const GOOD = {
+  "TIME_SERIES_WEEKLY|ONE.DEX": weekly([["2026-01-12", "11.5"], ["2026-01-05", "11"]]),
+  "TIME_SERIES_DAILY|ONE.DEX": daily([["2026-01-13", "11.6", "11.7"]]),
+  "TIME_SERIES_WEEKLY|TWO": weekly([["2026-01-12", "20"]]),
+  "TIME_SERIES_DAILY|TWO": daily([["2026-01-13", "20.5", "21"]]),
+  "GOLD_SILVER_HISTORY|GOLD": metal([["2026-01-13", "3000.127"], ["2026-01-12", "2990"]]),
+  "GOLD_SILVER_HISTORY|SILVER": metal([["2026-01-13", "30.5"]]),
+  rates: { rates: { "2026-01-12": { USD: 1.1, PLN: 4.2 }, "2026-01-13": { USD: 1.2, PLN: 4.25 } } },
+};
+
+/**
+ * The app's logic and its download with both services answering `answers`, by
+ * "function|symbol" or "rates": a body, or a function of the address which gives the
+ * response. `sent` collects the requests.
+ */
+function service(answers = GOOD) {
+  const sent = [];
+  const fetch = async (url, opts) => {
+    const u = new URL(url);
+    const name = u.hostname === "api.frankfurter.dev" ? "rates" : `${u.searchParams.get("function")}|${u.searchParams.get("symbol")}`;
+    sent.push({ url, opts, name });
+    const answer = Object.hasOwn(answers, name) ? answers[name] : { "Error Message": "no such series" };
+    return typeof answer === "function" ? answer(url) : { ok: true, status: 200, json: async () => answer };
+  };
+  const loaded = loadCore(["online.js"], { fetch, AbortSignal });
+  return { ...loaded, Online: loaded.run("Online"), sent };
+}
+/** A response with a status and a text for its body. */
+const response = (status, text) => () => ({ ok: status === 200, status, json: async () => JSON.parse(text) });
+
+/**
+ * A run over a list: its steps, its pauses (with the number of requests sent before
+ * each), what it stored, and its result or the message it ended with.
+ */
+async function ran(s, list, { key = KEY, store = new Map(), onStep } = {}) {
+  const steps = [], waits = [];
+  const cache = { get: (p) => store.get(JSON.stringify(p)), put: (p, text) => store.set(JSON.stringify(p), text) };
+  const out = { steps, waits, store, result: null, error: null };
+  try {
+    out.result = await s.Online.download(list, { key, cache, pause: async (ms) => waits.push({ ms, after: s.sent.length }),
+      onStep: (step) => { steps.push(step); onStep?.(step); } });
+  }
+  catch(e) { out.error = e.message; }
+  return out;
+}
+/** A step in a word: whose it is, and what came of it. */
+const said = ({ question: q, ...step }) => `${q.asset_id || q.kind}${q.asset_id && q.kind ? "." + q.kind : ""} ${Object.keys(step).join() || "-"}`;
+
+/**
+ * Held: two shares with symbols, gold and silver, an instrument without a symbol and
+ * one whose symbol is no symbol; sold out: one more.
+ */
+function wallet(WalletFile, { fx = { USD: 1, PLN: 4, "my savings": 2 }, transactions = [] } = {}) {
+  const asset = (id, name, more) => ({ id, name, category: "equities", bucket: "b", currency: "EUR", opening_quantity: 1,
+    price: 5, price_updated: "2026-01-01", ...more });
+  const metals = { category: "metals", bucket: "m" };
+  return WalletFile.normalize({ version: WalletFile.FORMAT, settings: { price_api_key: KEY, fx }, transactions,
+    buckets: { b: { category: "equities", target_pct_in_category: 100 }, m: { category: "metals" } },
+    assets: [
+      asset("one", "First share", { price_symbol: "ONE.DEX" }),
+      asset("au", "Gold bar", { ...metals, ticker: "XAU" }),
+      asset("hand", "By hand"),
+      asset("odd", "Odd symbol", { price_symbol: "ODD&apikey=x" }),
+      asset("two", "Second share", { price_symbol: "TWO" }),
+      asset("ag", "Silver coin", { ...metals, ticker: "XAG", price_symbol: "typed before" }),
+      asset("gone", "Sold out", { price_symbol: "GONE", opening_quantity: 0 }),
+    ] });
+}
+const asset = (d, id) => d.assets.find(a => a.id === id);
+/** Whether the wallet, written to a file, opens again. */
+function opens(s, d) {
+  try { s.WalletFile.parse(s.WalletFile.serialize(d)); return true; }
+  catch(e) { console.log("       " + e.message); return false; }
+}
+/** Takes a step into the wallet, as the tool and the page do. */
+const take = (s, d) => ({ question, rows, rates }) => {
+  if(rows) s.PriceHistory.takePrices(d, question, rows);
+  if(rates) s.PriceHistory.takeRates(d, question, rates);
+};
+
+(async () => {
+  // -------------------------------------------------------------- the questions
+  {
+    const { PriceHistory, WalletFile, Dates } = service();
+    const d = wallet(WalletFile), before = JSON.stringify(d);
+    const list = PriceHistory.questions(d, SINCE, true);
+    const words = list.map(q => `${q.asset_id || ""}:${q.skip || q.kind}:${q.symbol || q.currencies || ""}`);
+    ok("every instrument held is listed in the file's order, a metal under its ticker's name, another under its symbol, or why it is not asked about",
+      words.join(" ") === "one:weekly:ONE.DEX one:daily:ONE.DEX au:metal:GOLD hand:none: odd:symbol: two:weekly:TWO two:daily:TWO "
+        + "ag:metal:SILVER :rates:USD,PLN", words.join(" "));
+    ok("each question carries the first day", list.filter(q => !q.skip).every(q => q.since === SINCE));
+    ok("without the daily ones a share has its weekly question only",
+      PriceHistory.questions(d, SINCE).filter(q => q.asset_id === "one").map(q => q.kind).join() === "weekly");
+    ok("listing the questions changes nothing", JSON.stringify(d) === before);
+    ok("a symbol is 1 to 20 letters, digits, dots and dashes", ["A", "36BZ.DEX", "brk-b", "A".repeat(20)].every(PriceHistory.isSymbol)
+      && !["", "A".repeat(21), "A B", " AB", "AB\n", "A&B", "A_B", "A/B", "A=1", "ĄB", 12, null, ["AB"]].some(PriceHistory.isSymbol));
+    const foreign = PriceHistory.questions(wallet(WalletFile, { fx: { "my savings": 2 } }), SINCE);
+    ok("a wallet without a currency code has no rates question", foreign.length && !foreign.some(q => q.kind === "rates"),
+      JSON.stringify(foreign.at(-1)));
+    const traded = (...dates) => wallet(WalletFile, { transactions: dates.map((date, i) => ({ id: `t${i}`, date, asset_id: "one",
+      type: "buy", quantity: 1 })) });
+    ok("the first day is that of the first transaction, whatever time follows it",
+      PriceHistory.startDay(traded("2026-03-02", "2026-01-07T10:00")) === "2026-01-07");
+    ok("without transactions it is a year back", PriceHistory.startDay(traded()) === Dates.addMonths(Dates.today(), -12));
+  }
+
+  // -------------------------------------------------------------- what goes out, and when it waits
+  {
+    const s = service();
+    const list = s.PriceHistory.questions(wallet(s.WalletFile), SINCE, true);
+    const run = await ran(s, list);
+    const price = (query) => `https://www.alphavantage.co/query?${query}&apikey=${KEY}`;
+    const wanted = [
+      price("function=TIME_SERIES_WEEKLY&symbol=ONE.DEX"), price("function=TIME_SERIES_DAILY&symbol=ONE.DEX"),
+      price("function=GOLD_SILVER_HISTORY&symbol=GOLD&interval=daily"),
+      price("function=TIME_SERIES_WEEKLY&symbol=TWO"), price("function=TIME_SERIES_DAILY&symbol=TWO"),
+      price("function=GOLD_SILVER_HISTORY&symbol=SILVER&interval=daily"),
+      `https://api.frankfurter.dev/v1/${SINCE}..?base=EUR&symbols=USD%2CPLN`,
+    ];
+    ok("the requests go out in the list's order, with these parameters and no others", same(s.sent.map(r => r.url), wanted),
+      s.sent.map(r => r.url).join("\n       "));
+    ok("a request carries a signal to give it up, and nothing else", s.sent.every(r => Object.keys(r.opts).join() === "signal"
+      && r.opts.signal instanceof AbortSignal));
+    ok("a pause of 13 s stands between two requests to the price service, none before the first or before the rates",
+      same(run.waits, [1, 2, 3, 4, 5].map(after => ({ ms: 13000, after }))), JSON.stringify(run.waits));
+    ok("the caller hears of every entry of the list, in its order", run.steps.length === list.length
+      && run.steps.every((step, i) => step.question === list[i]) && run.steps.map(said).join() === "one.weekly rows,one.daily rows,"
+      + "au.metal rows,hand -,odd -,two.weekly rows,two.daily rows,ag.metal rows,rates rates", run.steps.map(said).join());
+    ok("a text that is no symbol never goes out", !s.sent.some(r => /ODD|typed|GONE/.test(r.url)));
+    ok("the run says how many requests it sent to the price service", same(run.result, { requests: 6, limited: false }));
+    const slow = service(), sentWhenDone = [];
+    await slow.Online.download(slow.PriceHistory.questions(wallet(slow.WalletFile), SINCE), { key: KEY, pause: async () => {},
+      onStep: async () => { await new Promise(r => setImmediate(r)); sentWhenDone.push(slow.sent.length); } });
+    ok("the next question waits for what the caller does with a step", sentWhenDone.join() === "1,2,2,2,3,4,5", sentWhenDone.join());
+    ok("rows come as day, opening and close; a week and a metal bring no opening",
+      same(run.steps[0].rows[0], ["2026-01-12", null, "11.5"]) && same(run.steps[1].rows, [["2026-01-13", "11.6", "11.7"]])
+      && same(run.steps[2].rows[0], ["2026-01-13", null, "3000.127"]), JSON.stringify(run.steps.slice(0, 3).map(x => x.rows)));
+
+    const hand = service();
+    const unsent = await ran(hand, [{ kind: "weekly", symbol: "A&apikey=x" }, { kind: "metal", symbol: "" },
+      { kind: "rates", currencies: ["my savings"], since: SINCE }, { kind: "rates", currencies: ["USD"], since: "2026-1-5/../x" }]);
+    ok("a list made by hand sends nothing which may not be sent", !hand.sent.length && unsent.steps.every(x => x.unsent === true)
+      && unsent.steps.length === 4, hand.sent.map(r => r.url).join());
+    const codes = service();
+    await ran(codes, [{ kind: "rates", currencies: ["USD", "X&a=b", "PLN"], since: SINCE }]);
+    ok("of a rates question only the currency codes go out", codes.sent[0].url.endsWith("?base=EUR&symbols=USD%2CPLN"), codes.sent[0].url);
+  }
+  {
+    const s = service();
+    const d = wallet(s.WalletFile, { fx: {} });
+    for(const a of d.assets) a.opening_quantity = 0;
+    const run = await ran(s, s.PriceHistory.questions(d, SINCE));
+    ok("a wallet without foreign currencies and nothing held asks nothing", !s.sent.length && !run.steps.length);
+  }
+
+  // -------------------------------------------------------------- stored answers
+  {
+    const s = service({ ...GOOD, "TIME_SERIES_WEEKLY|TWO": { "Error Message": "Invalid API call" } });
+    const list = s.PriceHistory.questions(wallet(s.WalletFile), SINCE);
+    const first = await ran(s, list);
+    ok("an answer is stored under the question's parameters, the key not among them, as it came", same([...first.store.keys()], [
+      '{"function":"TIME_SERIES_WEEKLY","symbol":"ONE.DEX"}', '{"function":"GOLD_SILVER_HISTORY","symbol":"GOLD","interval":"daily"}',
+      '{"function":"GOLD_SILVER_HISTORY","symbol":"SILVER","interval":"daily"}'])
+      && [...first.store.values()][0] === JSON.stringify(GOOD["TIME_SERIES_WEEKLY|ONE.DEX"]), [...first.store.keys()].join());
+    s.sent.length = 0;
+    const again = await ran(s, list, { store: first.store });
+    ok("a stored answer costs no request and no pause: only what was refused is asked again, and the rates",
+      s.sent.map(r => r.name).join() === "TIME_SERIES_WEEKLY|TWO,rates" && !again.waits.length && again.result.requests === 1,
+      s.sent.map(r => r.name).join());
+    ok("and gives the same rows", same(again.steps[0].rows, first.steps[0].rows) && same(again.steps[1].rows, first.steps[1].rows));
+    s.sent.length = 0;
+    first.store.set('{"function":"TIME_SERIES_WEEKLY","symbol":"ONE.DEX"}', "{}");
+    const damaged = await ran(s, list, { store: first.store });
+    ok("a stored answer without rows is asked again", s.sent[0].name === "TIME_SERIES_WEEKLY|ONE.DEX" && !!damaged.steps[0].rows
+      && damaged.waits.length === 1);
+  }
+
+  // -------------------------------------------------------------- the limit and refusals
+  {
+    const s = service({ ...GOOD, "TIME_SERIES_DAILY|ONE.DEX": { Information: "Our standard API rate limit is 25 requests per day." } });
+    const d = wallet(s.WalletFile);
+    const store = new Map([['{"function":"TIME_SERIES_WEEKLY","symbol":"TWO"}', JSON.stringify(GOOD["TIME_SERIES_WEEKLY|TWO"])]]);
+    const run = await ran(s, s.PriceHistory.questions(d, SINCE, true), { store, onStep: take(s, d) });
+    ok("after the limit no further request goes to the price service; the rates are still asked",
+      s.sent.map(r => r.name).join() === "TIME_SERIES_WEEKLY|ONE.DEX,TIME_SERIES_DAILY|ONE.DEX,rates" && run.waits.length === 1,
+      s.sent.map(r => r.name).join());
+    ok("a question left unasked is told as such, a stored answer is still used", run.steps.map(said).join() === "one.weekly rows,"
+      + "one.daily refused,au.metal limited,hand -,odd -,two.weekly rows,two.daily limited,ag.metal limited,rates rates",
+      run.steps.map(said).join());
+    ok("the run says that the limit was reached", same(run.result, { requests: 2, limited: true }), JSON.stringify(run.result));
+    ok("what came before it stays in the wallet", d.prices.one?.["2026-01-12"]?.[1] === 11.5 && d.prices.two?.["2026-01-12"]?.[1] === 20
+      && d.settings.fx.USD === 1.2 && !d.prices.au);
+    ok("a limit said in a note counts too", (await ran(service({ "TIME_SERIES_WEEKLY|A": { Note: "25 requests per day" } }),
+      [{ kind: "weekly", symbol: "A" }])).result.limited === true);
+  }
+  {
+    const long = "bad ".repeat(100);
+    const s = service({ ...GOOD,
+      "TIME_SERIES_WEEKLY|ONE.DEX": { "Error Message": "Invalid API call" },
+      "GOLD_SILVER_HISTORY|GOLD": response(503, "{}"),
+      "TIME_SERIES_WEEKLY|TWO": { Information: long },
+      "GOLD_SILVER_HISTORY|SILVER": { Information: { toString: "no text" } },
+      rates: response(404, "{}") });
+    const run = await ran(s, s.PriceHistory.questions(wallet(s.WalletFile), SINCE));
+    const refused = run.steps.filter(x => x.refused !== undefined).map(x => x.refused);
+    ok("a refusal for one instrument does not stop the others", s.sent.length === 5 && run.result.requests === 4 && !run.result.limited);
+    ok("it is told with what the service said, at most 160 characters of it, else with its status",
+      same(refused, ["Invalid API call", "HTTP 503", long.slice(0, 160), "HTTP 200", "HTTP 404"]), JSON.stringify(refused));
+    ok("a refused answer is not stored", !run.store.size);
+    const shapes = [null, 5, "x", [], { data: {} }, { data: "x" }, { data: null }, { "Weekly Time Series": [] },
+      { "Weekly Time Series": "x" }];
+    const odd = [];
+    for(const body of shapes) {
+      const other = await ran(service({ "TIME_SERIES_WEEKLY|A": body, "GOLD_SILVER_HISTORY|GOLD": body, rates: body }),
+        [{ kind: "weekly", symbol: "A" }, { kind: "metal", symbol: "GOLD" }, { kind: "rates", currencies: ["USD"], since: SINCE }]);
+      if(other.error || other.steps.map(x => x.refused).join() !== "HTTP 200,HTTP 200,HTTP 200") odd.push(`${JSON.stringify(body)} ${other.error}`);
+    }
+    ok("an answer of another shape is a refusal, whatever it is", !odd.length, odd.join(" | "));
+  }
+  {
+    const s = service({ ...GOOD, "GOLD_SILVER_HISTORY|GOLD": () => { throw new Error("fetch failed"); } });
+    const d = wallet(s.WalletFile);
+    const run = await ran(s, s.PriceHistory.questions(d, SINCE), { onStep: take(s, d) });
+    ok("a request which fails ends the run, and what was told before stays", run.error === "fetch failed" && s.sent.length === 2
+      && d.prices.one["2026-01-12"][1] === 11.5, run.error);
+    const stopped = service();
+    const halt = await ran(stopped, stopped.PriceHistory.questions(wallet(stopped.WalletFile), SINCE),
+      { onStep: () => { throw new Error("enough"); } });
+    ok("an error of the caller's ends it too", halt.error === "enough" && stopped.sent.length === 1);
+  }
+
+  // -------------------------------------------------------------- the key
+  {
+    const key = 'se"cr et&1';
+    const forms = [key, JSON.stringify(key).slice(1, -1), encodeURIComponent(key), new URLSearchParams({ k: key }).toString().slice(2)];
+    const echo = forms.join(" ");
+    const s = service({
+      "TIME_SERIES_WEEKLY|ONE.DEX": { "Error Message": `no such key ${echo}` },
+      "TIME_SERIES_DAILY|ONE.DEX": { "Meta Data": { [key]: echo }, ...daily([[key, echo, "1"]]) },
+      "GOLD_SILVER_HISTORY|GOLD": metal([[echo, { [key]: [echo] }]]),
+      "TIME_SERIES_WEEKLY|TWO": response(200, JSON.stringify({ Note: echo })),
+      rates: { rates: { [key]: { [key]: echo } } },
+    });
+    const list = s.PriceHistory.questions(wallet(s.WalletFile), SINCE, true);
+    const run = await ran(s, list, { key });
+    const out = JSON.stringify(run.steps.map(({ question, ...rest }) => rest)) + [...run.store.values()].join();
+    const shown = (text) => forms.filter(f => text.includes(f) || text.includes(JSON.stringify(f).slice(1, -1)));
+    ok("the key goes to the price service as its parameter", new URL(s.sent[0].url).searchParams.get("apikey") === key);
+    ok("it is in no message, row or rate the caller gets, nor in a stored answer", !run.error && run.store.size === 2
+      && out.includes("***") && !shown(out).length, `${shown(out).join(" ")} ${run.error}`);
+    const failed = [];
+    for(const answer of [(url) => { throw new Error(`cannot reach ${url} with ${echo} ${"x".repeat(300)}`); },
+      response(200, `${key} is not JSON`), response(502, `<html>${key}`)]) {
+      const other = await ran(service({ "TIME_SERIES_WEEKLY|A": answer }), [{ kind: "weekly", symbol: "A" }], { key });
+      failed.push(other.error);
+    }
+    ok("nor in the message of a run which fails, short as any", failed.every(m => m && m.length <= 160 && !shown(m).length)
+      && failed[0].includes("***"), failed.join("\n       "));
+  }
+
+  // -------------------------------------------------------------- what the wallet takes of prices
+  {
+    const s = service();
+    const { PriceHistory, WalletFile } = s;
+    const d = wallet(WalletFile);
+    const question = (id, kind = "weekly") => PriceHistory.questions(d, SINCE, true).find(q => q.asset_id === id && q.kind === kind);
+    const bad = [["2026-02-30", null, "9"], ["__proto__", null, "9"], ["2026-01-19 16:00", null, "9"], ["soon", null, "9"],
+      [20260119, null, "9"], [undefined, null, "9"], ["2026-01-19", null, "0"], ["2026-01-20", null, "-1"], ["2026-01-21", null, "abc"],
+      ["2026-01-22", null, ""], ["2026-01-23", null, null], ["2026-01-26", null, "1e999"], ["2026-01-27", null, true]];
+    const good = [["2026-01-12", null, "11.5"], ["2026-01-05", undefined, 11], ["2026-01-02", null, "7"], ["2025-12-29", null, "0"]];
+    const took = PriceHistory.takePrices(d, question("one"), [...bad, ...good]);
+    ok("a row needs a day of the calendar and a close above 0; the others are left out and counted",
+      took.taken === 2 && took.bad === bad.length && took.newest === "2026-01-12" && took.used, JSON.stringify(took));
+    ok("what is taken is stored by day, the days before the period left out and not counted",
+      same(d.prices.one, { "2026-01-05": [null, 11], "2026-01-12": [null, 11.5] }), JSON.stringify(d.prices.one));
+    ok("the newest close becomes the instrument's price", asset(d, "one").price === 11.5 && asset(d, "one").price_updated === "2026-01-12");
+    const sessions = PriceHistory.takePrices(d, question("two", "daily"), [["2026-01-13", "", "21"], ["2026-01-14", undefined, "22"],
+      ["2026-01-15", "20.5", "23"], ["2026-01-16", "0", "24"], ["2026-01-19", "x", "25"], ["2026-01-20", {}, "26"]]);
+    ok("an opening is empty or above 0", sessions.taken === 3 && sessions.bad === 3
+      && same(d.prices.two, { "2026-01-13": [null, 21], "2026-01-14": [null, 22], "2026-01-15": [20.5, 23] }), JSON.stringify(d.prices.two));
+    asset(d, "two").price_updated = "2026-02-01";
+    PriceHistory.takePrices(d, question("two"), [["2026-01-26", null, "99"]]);
+    ok("a price which is newer stays", asset(d, "two").price === 23 && d.prices.two["2026-01-26"][1] === 99);
+    const gold = PriceHistory.takePrices(d, question("au", "metal"),
+      [["2026-01-13", null, "3000.127"], ["2026-01-12", null, "2990"], ["2026-01-14", null, "0.001"], ["2026-01-15", null, "1e308"]]);
+    ok("a metal's prices are kept in cents, by day", same(Object.entries(d.prices.au), [["2026-01-12", [null, 2990]],
+      ["2026-01-13", [null, 3000.13]]]) && asset(d, "au").price === 3000.13 && gold.gap === null, JSON.stringify(d.prices.au));
+    ok("one which comes to nothing in cents, or to no number, is no price", gold.taken === 2 && gold.bad === 2, JSON.stringify(gold));
+    PriceHistory.takePrices(d, question("ag", "metal"), []);
+    ok("an answered metal gets the symbol it is asked under", asset(d, "au").price_symbol === "GOLD" && asset(d, "ag").price_symbol === "SILVER"
+      && asset(d, "ag").price === 5);
+    ok("and the wallet opens", opens(s, d));
+  }
+  {
+    const s = service();
+    const bought = (price, count = 3, note = "XTB") => wallet(s.WalletFile, { transactions: Array.from({ length: count }, (_, i) =>
+      ({ id: `t${i}`, date: `2026-01-0${5 + i}`, asset_id: "one", type: "buy", quantity: 1, price, note })) });
+    const closes = [["2026-01-05", null, "100"], ["2026-01-12", null, "100"]];
+    const tried = (d) => s.PriceHistory.takePrices(d, s.PriceHistory.questions(d, SINCE)[0], closes);
+    const far = bought(108.1), before = JSON.stringify(far);
+    const refused = tried(far);
+    ok("a series more than 8 % from the prices paid is not used: nothing of it is kept", !refused.used && refused.gap > 8
+      && JSON.stringify(far) === before, JSON.stringify(refused));
+    const near = bought(107.9), kept = tried(near);
+    ok("one within 8 % is, and the gap is told", kept.used && kept.gap > 7.8 && kept.gap <= 8 && asset(near, "one").price === 100,
+      JSON.stringify(kept));
+    ok("two trades prove nothing", tried(bought(500, 2)).used && tried(bought(500, 2)).gap === null);
+    ok("nor do trades which are not the broker's", tried(bought(500, 3, "XTB transfer")).used);
+  }
+
+  // -------------------------------------------------------------- what the wallet takes of rates
+  {
+    const s = service();
+    const d = wallet(s.WalletFile);
+    d.fx_history = { "2026-01-07": { USD: 1.05, PLN: 4.1 }, "2026-01-08": { USD: 1.06, PLN: 4.12 } };
+    const question = s.PriceHistory.questions(d, SINCE).at(-1);
+    const took = s.PriceHistory.takeRates(d, question, JSON.parse(`{
+      "2026-01-06": { "USD": 1.1, "PLN": "4.2" },
+      "2026-01-07": { "USD": 0, "PLN": 4.3 },
+      "2026-01-08": { "USD": "abc", "PLN": -4 },
+      "2026-01-09": { "USD": 1.3, "PLN": null, "CHF": 0.9, "__proto__": 2 },
+      "2026-02-30": { "USD": 9 }, "__proto__": { "USD": 9 }, "2026-01-12 10:00": { "USD": 9 }, "2026-01-13": 5 }`));
+    ok("a rate needs a day of the calendar, a currency asked about and a value which is one; the others are counted",
+      took.days === 3 && took.newest === "2026-01-09" && took.bad === 10, JSON.stringify(took));
+    ok("the history takes the sound ones, as they came, and keeps what it held for the others", same(d.fx_history, {
+      "2026-01-07": { PLN: 4.3, USD: 1.05 }, "2026-01-08": { USD: 1.06, PLN: 4.12 }, "2026-01-06": { USD: 1.1, PLN: "4.2" },
+      "2026-01-09": { USD: 1.3 } }), JSON.stringify(d.fx_history));
+    ok("the newest day's sound rates become the wallet's, no other currency joins them",
+      same(d.settings.fx, { USD: 1.3, PLN: 4, "my savings": 2 }), JSON.stringify(d.settings.fx));
+    ok("and the wallet opens", opens(s, d));
+    const none = s.PriceHistory.takeRates(d, question, {});
+    ok("an answer without a day changes nothing", none.days === 0 && none.newest === undefined && d.settings.fx.USD === 1.3);
+  }
+  {
+    const s = service({ ...GOOD,
+      "TIME_SERIES_WEEKLY|ONE.DEX": weekly([["__proto__", "1"], ["2026-01-12", "0"], ["2026-01-19", "x"]]),
+      "TIME_SERIES_WEEKLY|TWO": { "Weekly Time Series": { "2026-01-12": null, "2026-01-19": 5 } },
+      "GOLD_SILVER_HISTORY|GOLD": { data: [null, 5, "x", {}, { date: "2026-01-12" }] },
+      "GOLD_SILVER_HISTORY|SILVER": metal([["soon", "1"]]),
+      rates:{ rates: { "2026-01-12": { USD: 0, PLN: "?" }, "constructor": {} } } });
+    const d = wallet(s.WalletFile);
+    const run = await ran(s, s.PriceHistory.questions(d, SINCE), { onStep: take(s, d) });
+    s.PriceHistory.finish(d, SINCE);
+    ok("a run which gets bad values only leaves a wallet which opens, its prices and rates as they were", !run.error && opens(s, d)
+      && d.assets.every(a => a.price === 5) && d.settings.fx.USD === 1 && !Object.keys(d.fx_history).length, run.error);
+  }
+  {
+    const s = service();
+    const d = wallet(s.WalletFile);
+    await ran(s, s.PriceHistory.questions(d, SINCE), { onStep: take(s, d) });
+    const days = s.PriceHistory.finish(d, "2026-01-13");
+    ok("at the end the history is rebuilt from the first day on, and today gets a snapshot", days === 1
+      && d.history.map(h => h.date).join() === `2026-01-13,${s.Dates.today()}`, d.history.map(h => h.date).join());
+  }
+
+  // -------------------------------------------------------------- the tool
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fortress-prices-"));
+  try {
+    const { WalletFile, Dates } = service();
+    const stub = path.join(dir, "stub.cjs"), file = path.join(dir, "wallet.json"), cache = path.join(dir, "cache");
+    const answers = path.join(dir, "answers.json");
+    // requests and pauses go to the error output; "fail" makes a request fail, naming its address
+    fs.writeFileSync(stub, `const answers = JSON.parse(require("node:fs").readFileSync(process.env.ANSWERS, "utf8"));
+      globalThis.fetch = async (url) => {
+        process.stderr.write(url + "\\n");
+        const u = new URL(url);
+        const body = answers[u.hostname === "api.frankfurter.dev" ? "rates" : u.searchParams.get("function") + "|" + u.searchParams.get("symbol")]
+          ?? { "Error Message": "no such series" };
+        if(body === "fail") throw new Error("cannot reach " + url);
+        return { ok: true, status: 200, json: async () => body };
+      };
+      const wait = globalThis.setTimeout;
+      globalThis.setTimeout = (fn, ms) => { process.stderr.write("pause " + ms + "\\n"); return wait(fn, 0); };\n`);
+    const tool = (given, args = [`--since=${SINCE}`]) => {
+      fs.writeFileSync(answers, JSON.stringify(given));
+      const run = spawnSync(process.execPath, ["--require", stub, path.join(APP, "tools", "fetch-prices.cjs"), file, ...args],
+        { encoding: "utf8", env: { ...process.env, ANSWERS: answers, FORTRESS_PRICE_CACHE: cache }, timeout: 60000 });
+      const lines = run.stderr.trim().split("\n");
+      return { status: run.status, out: run.stdout.replace(/\r/g, "").trimEnd(), asked: lines.filter(l => l.startsWith("https:")),
+        pauses: lines.filter(l => l === "pause 13000").length };
+    };
+    const written = () => WalletFile.parse(fs.readFileSync(file, "utf8"));
+    const given = { ...GOOD, "TIME_SERIES_WEEKLY|TWO": { "Error Message": `Invalid API call, key ${KEY}` },
+      "TIME_SERIES_WEEKLY|ONE.DEX": weekly([["2026-01-12", "11.5"], ["2026-01-05", "11"], ["2026-01-19", "0"]]),
+      rates: { rates: { "2026-01-13": { USD: 1.2, PLN: 4.25, GBP: 0.8 } } } };
+    const start = WalletFile.serialize(wallet(WalletFile));
+    fs.writeFileSync(file, start);
+
+    const first = tool(given, [`--since=${SINCE}`, "--daily"]);
+    const copy = first.out.match(/previous version kept in (.*)$/)?.[1];
+    const lines = [
+      "  First share: 2 weeks, newest 2026-01-12, bad rows skipped: 1",
+      "  First share: 1 days, newest 2026-01-13",
+      "  Gold bar: 2 days, newest 2026-01-13",
+      "  By hand: no price symbol, price stays manual",
+      "  Odd symbol: price symbol not sent (letters, digits, dots and dashes only, at most 20), price stays manual",
+      "  TWO: Invalid API call, key ***",
+      "  Second share: 1 days, newest 2026-01-13",
+      "  Silver coin: 1 days, newest 2026-01-13",
+      "  exchange rates: 1 dates, newest 2026-01-13, bad rates skipped: 1",
+      "requests used now: 6",
+      `history: 3 days rebuilt since ${SINCE}; previous version kept in ${copy}`,
+    ];
+    ok("the tool says what came of every instrument, of the rates and of the history", first.status === 0 && first.out === lines.join("\n"),
+      first.out);
+    ok("it sends its requests with a pause between those to the price service", first.asked.length === 7 && first.pauses === 5,
+      `${first.asked.length} ${first.pauses}`);
+    const d = written();
+    ok("the wallet it writes holds the prices, the rates and the history", asset(d, "one").price === 11.7 && asset(d, "au").price === 3000.13
+      && asset(d, "au").price_symbol === "GOLD" && d.prices.one["2026-01-13"][0] === 11.6 && d.settings.fx.USD === 1.2
+      && d.history.length === 4 && d.history.at(-1).date === Dates.today(), JSON.stringify(d.history.map(h => h.date)));
+    ok("the copy it keeps holds the wallet as it was", !!copy && fs.readFileSync(copy, "utf8") === start);
+    const stored = fs.existsSync(cache) ? fs.readdirSync(cache).sort() : [];
+    ok("it stores each answer in the folder named to it, a file a question, without the key", same(stored, [
+      "GOLD_SILVER_HISTORY_GOLD_daily", "GOLD_SILVER_HISTORY_SILVER_daily", "TIME_SERIES_DAILY_ONE.DEX", "TIME_SERIES_DAILY_TWO",
+      "TIME_SERIES_WEEKLY_ONE.DEX"].map(name => `${Dates.today()}_${name}.json`))
+      && stored.every(f => !fs.readFileSync(path.join(cache, f), "utf8").includes(KEY)), stored.join());
+
+    const second = tool(given, [`--since=${SINCE}`, "--daily"]);
+    ok("run again, it asks only for what it was refused, and for the rates", second.status === 0 && second.asked.length === 2
+      && !second.pauses && /requests used now: 1\n/.test(second.out), second.out);
+
+    fs.rmSync(cache, { recursive: true, force: true });
+    const limited = tool({ ...given, "GOLD_SILVER_HISTORY|GOLD": { Information: "rate limit" } });
+    ok("at the limit it writes what it has and says so", limited.status === 0 && limited.asked.length === 3
+      && /requests used now: 2 \(limit reached, run again tomorrow\)/.test(limited.out), limited.out);
+
+    fs.rmSync(cache, { recursive: true, force: true });
+    const copies = () => fs.readdirSync(dir).filter(f => f.includes(".backup-"));
+    for(const f of copies()) fs.rmSync(path.join(dir, f));
+    const text = fs.readFileSync(file, "utf8");
+    const broken = tool({ ...given, "GOLD_SILVER_HISTORY|GOLD": "fail" });
+    ok("a request which fails ends it with the reason, the key blanked out", broken.status === 1
+      && /\nERROR cannot reach https:\/\/\S+apikey=\*\*\*$/.test(broken.out) && !broken.out.includes(KEY), broken.out);
+    ok("and the wallet is left as it was, with no copy made", fs.readFileSync(file, "utf8") === text && !copies().length,
+      copies().join());
+
+    const euros = wallet(WalletFile, { fx: {} });
+    fs.writeFileSync(file, WalletFile.serialize(euros));
+    const alone = tool(GOOD);
+    ok("for a wallet without foreign currencies it asks for no rates, and says so", alone.status === 0
+      && !alone.asked.some(u => u.includes("frankfurter")) && /exchange rates: not asked/.test(alone.out)
+      && same(written().settings.fx, {}), alone.out);
+  }
+  finally { fs.rmSync(dir, { recursive: true, force: true }); }
+
+  console.log(`\n${pass} passed, ${fail} failed`);
+  process.exit(fail ? 1 : 0);
+})().catch((e) => { console.log(e); process.exit(1); });

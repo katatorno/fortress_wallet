@@ -1,12 +1,15 @@
 // scripts/core/wallet/rates.js
 //
 // Exchange rates, in units of currency per 1 EUR (USD: 1.0943, PLN: 4.48): what counts
-// as one, their save, the currencies they give the wallet, and an amount from a
-// currency into EUR and back.
+// as one, their save, the currencies they give the wallet and which of them have a
+// code, and an amount from a currency into EUR and back.
 
 const Rates = (() => {
   /** The wallet's currencies: the euro, and those with a rate. */
   const currencies = (data) => ["EUR", ...Object.keys(data.settings.fx)];
+
+  /** Whether a currency's name is a three-letter code, the only name a rate is asked for under. */
+  const isCode = (name) => /^[A-Z]{3}$/.test(name);
 
   /** Whether a value is an exchange rate: a number above 0, one written as text too. */
   const isRate = (v) => Base.isNumeric(v) && Number(v) > 0;
@@ -40,5 +43,5 @@ const Rates = (() => {
     for(const [currency, rate] of checked) data.settings.fx[currency] = rate;
   }
 
-  return { currencies, isRate, of, toEur, fromEur, save };
+  return { currencies, isCode, isRate, of, toEur, fromEur, save };
 })();

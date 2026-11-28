@@ -41,6 +41,7 @@ const near = (a, b, tol = 0.01) => Math.abs(a - b) <= tol;
     "wallet/plan.js": ["Base", "Dates", "Rates", "Rules", "Texts", "Valuation", "Cash"],
     "wallet/settings.js": ["Texts", "Rules", "Buckets"],
     "wallet/wallet-history.js": ["Base", "Dates", "Rates", "Transactions", "Valuation"],
+    "wallet/price-history.js": ["Base", "Dates", "Rates", "Valuation", "WalletHistory"],
     "wallet/advice.js": ["Base", "Dates", "Texts", "Mortgage", "Valuation"],
     // I18N: the language of a wallet that names none
     "wallet/wallet-file.js": ["Base", "Dates", "Texts", "Cash", "Mortgage", "Rates", "Transactions", "Valuation", "I18N"],
