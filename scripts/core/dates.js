@@ -1,8 +1,8 @@
 // scripts/core/dates.js
 //
 // Dates are ISO strings "YYYY-MM-DD" everywhere (they sort and compare as text): today,
-// what counts as a date, reading a value as one, months and days between, and how a
-// date is shown.
+// what counts as a date and as a day alone, reading a value as one, months and days
+// between, and how a date is shown.
 
 const Dates = (() => {
   const pad = (n) => String(n).padStart(2, "0");
@@ -23,6 +23,9 @@ const Dates = (() => {
     day.setUTCFullYear(y, m - 1, d);
     return day.getUTCFullYear() === y && day.getUTCMonth() === m - 1 && day.getUTCDate() === d;
   }
+
+  /** Whether a value is a date of the calendar written alone: a text "YYYY-MM-DD", nothing after it. */
+  const isDay = (v) => typeof v === "string" && v.length === 10 && isDate(v);
 
   function parse(v) {
     if(Base.isBlank(v)) return null;
@@ -50,5 +53,5 @@ const Dates = (() => {
   const monthYear = (date) => date ? `${date.slice(5, 7)}.${date.slice(0, 4)}` : "–";
   const dayMonthYear = (date) => date ? `${date.slice(8, 10)}.${date.slice(5, 7)}.${date.slice(0, 4)}` : "–";
 
-  return { iso, today, isDate, parse, addMonths, daysBetween, monthYear, dayMonthYear };
+  return { iso, today, isDate, isDay, parse, addMonths, daysBetween, monthYear, dayMonthYear };
 })();

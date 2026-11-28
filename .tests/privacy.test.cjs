@@ -64,9 +64,11 @@ for(const [what, pattern] of Object.entries(KEEPER_ONLY)) {
 }
 ok("the app writes no HTML from text", !using(own, AS_HTML).length, using(own, AS_HTML).join(", "));
 
-// every address the sources name: the exchange rate service, and two that are no
-// request: a namespace, and the footer's link, followed only on a click
-const ALLOWED = ["https://api.frankfurter.dev", "http://www.w3.org", "https://tonkajsx.com"];
+// every address the sources name: the exchange rate service, the price service (which
+// the page's policy keeps the page from asking: tools/fetch-prices.cjs does), and two
+// that are no request: a namespace, and the footer's link, followed only on a click
+const SERVICES = ["https://api.frankfurter.dev", "https://www.alphavantage.co"];
+const ALLOWED = [...SERVICES, "http://www.w3.org", "https://tonkajsx.com"];
 const SERVED = ["https://unpkg.com", "https://lib.tonkajsx.com", "https://font.tonkajsx.com"]; // named by the policy
 const FONTS = ["https://font.tonkajsx.com"];
 const ADDRESS = /(?:https?|wss?):\/\/[a-z0-9-]+(?:\.[a-z0-9-]+)+/gi;
@@ -74,6 +76,12 @@ const addresses = (files, allowed) => files.flatMap(f => [...code(f).matchAll(AD
   .map(m => m[0]).filter(a => !allowed.includes(a)).map(a => `${rel(f)}: ${a}`));
 ok("no other address in the scripts", !addresses(scripts, ALLOWED).length, addresses(scripts, ALLOWED).join(", "));
 ok("no address in the styles but the font server", !addresses(styles, FONTS).length, addresses(styles, FONTS).join(", "));
+const naming = using(scripts, new RegExp(SERVICES.map(a => a.replaceAll(".", "\\.")).join("|")));
+ok("the services' addresses are written in scripts/core/online.js only", naming.join() === "scripts/core/online.js",
+  naming.join(", "));
+const logic = own.filter(f => rel(f).startsWith("scripts/core/wallet/"));
+ok("the wallet logic asks the network nothing", logic.length > 10 && !using(logic, /\bfetch\b/).length,
+  using(logic, /\bfetch\b/).join(", "));
 
 // the policy the browser enforces
 const html = readFileSync(path.join(APP, "app.html"), "utf8");

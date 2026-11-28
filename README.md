@@ -137,6 +137,7 @@ fortress_wallet/
 │   │   │   ├── plan.js       #   contribution calculator, recording its plan, every line checked
 │   │   │   ├── settings.js   #   the settings view's save
 │   │   │   ├── wallet-history.js # snapshots, stored prices, the history
+│   │   │   ├── price-history.js #  what to ask about prices and rates, what the wallet takes of the answers
 │   │   │   ├── advice.js     #   recommendations, a rule a subject
 │   │   │   └── wallet-file.js #   format version, migrations, a new instrument, checks, JSON
 │   │   ├── base.js           # small helpers: rounding, blanks, numbers, ids
@@ -147,7 +148,7 @@ fortress_wallet/
 │   │   ├── files.js          # local files (File System Access API / download)
 │   │   ├── remember.js       # the only place that keeps anything in the browser
 │   │   ├── links.js          # where a link in the wallet's notes may lead
-│   │   ├── online.js         # ECB exchange rates, into the wallet still open
+│   │   ├── online.js         # the outside services: ECB rates into the wallet still open, the download of prices
 │   │   └── config.js         # values from app.ini
 │   ├── ui/                   # TonkaUI kit (copy, never edited here)
 │   ├── App.jsx               # shell, navigation, file status, banners
@@ -241,7 +242,11 @@ Before writing, each keeps the file as it was beside it, as `<name>.backup-<time
 
 `import-xtb` replaces what an earlier import brought in (transactions and cash operations whose ids start with `xtb-`) and sets the opening quantity of every imported instrument to 0, as the export holds all of its lots. An instrument new to the wallet goes into the last bucket of its category; a category without a bucket stops the import. A ticker of a market it does not know (London, for one, quotes in pence) is refused: add the market's currency to `MARKETS` in the script. The export's cash operations are in EUR, so a wallet which keeps its `xtb` account in another currency stops the import as well.
 
-`fetch-prices` uses your [Alpha Vantage](https://www.alphavantage.co/support/#api-key) key from `settings.price_api_key` (free: 25 requests a day; answers are cached for the day in `data/price-cache/`, with the key blanked out) and the ECB rates, then rebuilds the net-worth history, all from the day of the first transaction (a year back without one) or from `--since`. Anything without a history, such as a home deposit or an instrument without a price symbol, counts as it is today.
+`fetch-prices` uses your [Alpha Vantage](https://www.alphavantage.co/support/#api-key) key from `settings.price_api_key` (free: 25 requests a day; answers are cached for the day in `data/price-cache/`, or the folder the environment variable `FORTRESS_PRICE_CACHE` names, with the key blanked out) and the ECB rates, then rebuilds the net-worth history, all from the day of the first transaction (a year back without one) or from `--since`. Anything without a history, such as a home deposit or an instrument without a price symbol, counts as it is today.
+
+It asks about the instruments held. A metal is asked about by its ticker (`XAU`, `XAG`), anything else by its `price_symbol`, which is sent only when it is 1 to 20 letters, digits, dots and dashes; the tool names an instrument it leaves out. The rate service is sent the wallet's three-letter currency codes and the first day, and is not asked when there is no such code. Of an answer the wallet takes what can be: a day of the calendar written `YYYY-MM-DD`, a close above 0, an opening which is empty or above 0, a rate above 0 of a currency asked about. Anything else is skipped and counted in what the tool prints. A series further than 8 % from the prices your XTB transactions were made at (judged from three of them on) is taken for another instrument's and not used.
+
+The questions and the requests are in `scripts/core/online.js`, what the wallet takes of the answers in `scripts/core/wallet/price-history.js`. The page does not ask the price service: its policy does not let it.
 
 Best close the wallet in the app before running them. If it stays open, the app notices on its next save that the file has changed, writes nothing and asks which version to keep.
 
@@ -273,9 +278,10 @@ tonka test fortress_wallet          # or one suite: node .tests/<name>.test.cjs
 | `history` | stored prices, the history built from them, the ranges and axes of the charts, the XTB import |
 | `store` | saving: the autosave, changes during a save, a file changed elsewhere, downloads; a change the wallet would not open with, or one that throws, is refused and undone |
 | `online` | the exchange rates: what is sent, what of the answer is taken, and that a wallet replaced meanwhile gets nothing |
+| `prices` | the download of prices and rates with the services stood in for: what is asked and sent, when it waits, stored answers, the limit and refusals, the key in nothing which comes back, bad rows and rates left out, and `fetch-prices` from end to end |
 | `links` | which links in the notes keep their address |
 | `remember` | what the app keeps in the browser |
-| `privacy` | a lint of the sources and the page's policy |
+| `privacy` | a lint of the sources, the services' addresses in `online.js` alone among them, and the page's policy |
 | `tools` | the .xlsx reader, the copies the tools keep, what git ignores, the price cache's names, the markets, buckets and account currency of an import |
 | `translations` | every key in every language, placeholders, number formats |
 | `build` | the built `index.html`, when there is one |
