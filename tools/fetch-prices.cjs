@@ -45,7 +45,7 @@ async function main() {
   if(!key) { console.log("the wallet has no settings.price_api_key"); process.exit(1); }
   const since = args.find(a => a.startsWith("--since="))?.slice(8)
     ?? data.transactions.map(t => t.date).sort()[0] ?? Dates.addMonths(Dates.today(), -12);
-  if(!/^\d{4}-\d{2}-\d{2}$/.test(since)) { console.log(`--since takes a date YYYY-MM-DD, not ${since}`); process.exit(1); }
+  if(since.length !== 10 || !Dates.isDate(since)) { console.log(`--since takes a date YYYY-MM-DD, not ${since}`); process.exit(1); }
   const hide = (s) => String(s).split(key).join("***");
 
   let requests = 0, limited = false;

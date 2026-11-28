@@ -2,7 +2,7 @@
 //
 // Cash accounts: their roles, their movements in cents, each in its account's currency
 // and noted in the cash log (as they come, or checked as the form sends one), and the
-// save of the cash table.
+// save of the cash table, which changes a currency only where the log holds nothing.
 
 const Cash = (() => {
   const ROLES = ["emergency", "prepay", "home", "other"];
@@ -55,8 +55,11 @@ const Cash = (() => {
   }
 
   /**
-   * The cash table: names, roles, currencies and balances. A changed balance goes
-   * to the cash log as a correction with `note`.
+   * The cash table: names, roles, currencies and balances. A changed balance goes to the
+   * cash log as a correction with `note`. The log's amounts are in their account's
+   * currency, so an account with a movement keeps it; one without may change it, and the
+   * balance saved with that is not logged, as no money moved. Throws Rules.RuleError and
+   * leaves the data as it was.
    * @param {Array<{id:string, name:string, role:string, currency:string, amount:any}>} rows
    */
   function save(data, rows, note = "", on = null) {
@@ -68,15 +71,23 @@ const Cash = (() => {
       const field = (key) => `${name || acc.id} · ${Texts.tr(data, key)}`;
       if(!ROLES.includes(r.role)) throw new Rules.RuleError("err_value_choice", { field: field("col_role") });
       if(!currencies.includes(r.currency)) throw new Rules.RuleError("err_value_choice", { field: field("col_currency") });
+      const switched = r.currency !== (acc.currency || "EUR");
+      if(switched && data.cash_log.some(l => l.account_id === acc.id)) {
+        throw new Rules.RuleError("err_currency_logged", { name: name || acc.id });
+      }
       if(!Base.isNumeric(r.amount ?? 0)) throw new Rules.RuleError("err_value_number", { field: field("col_amount") });
       const amount = Number(r.amount ?? 0), change = amount - Number(acc.amount);
-      if(change && !countable(acc.amount, change)) throw new Rules.RuleError("err_value_number", { field: field("col_amount") });
-      return { acc, name, role: r.role, currency: r.currency, amount };
+      // in a new currency the balance is set, not moved to: only it has to be countable
+      if(change && !(switched ? countable(0, amount) : countable(acc.amount, change))) {
+        throw new Rules.RuleError("err_value_number", { field: field("col_amount") });
+      }
+      return { acc, name, role: r.role, currency: r.currency, amount, switched };
     });
     for(const r of next) {
       const diff = r.amount - Number(r.acc.amount);
       Object.assign(r.acc, { name: r.name, role: r.role, currency: r.currency });
-      if(Math.abs(diff) > 0.001) add(data, r.acc.id, diff, note, date);
+      if(r.switched) { if(diff) r.acc.amount = Base.round2(r.amount); }
+      else if(Math.abs(diff) > 0.001) add(data, r.acc.id, diff, note, date);
     }
   }
 

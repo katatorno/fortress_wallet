@@ -1,7 +1,8 @@
 // scripts/Cash.jsx
 //
 // The cash accounts: names, roles, currencies and balances. A changed balance is
-// written to the cash log as a manual correction.
+// written to the cash log as a manual correction, but for one saved together with a
+// new currency, which only an account without movements may take.
 
 const CashView = (app) => {
   const { data, T } = app;

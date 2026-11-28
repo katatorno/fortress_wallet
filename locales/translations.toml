@@ -761,6 +761,11 @@ en = "manual correction"
 pl = "korekta ręczna"
 pt = "correção manual"
 
+[err_currency_logged]
+en = "{name}: the account has cash movements recorded in its currency, so the currency cannot change."
+pl = "{name}: konto ma ruchy gotówki zapisane w swojej walucie, więc waluty nie można zmienić."
+pt = "{name}: a conta tem movimentos de dinheiro registados na sua moeda, por isso a moeda não pode mudar."
+
 # -----------------------------------------------------------------------------
 #  Transactions
 # -----------------------------------------------------------------------------
