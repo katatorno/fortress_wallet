@@ -352,8 +352,8 @@ const take = (s, d) => ({ question, rows, rates }) => {
       "2026-02-30": { "USD": 9 }, "__proto__": { "USD": 9 }, "2026-01-12 10:00": { "USD": 9 }, "2026-01-13": 5 }`));
     ok("a rate needs a day of the calendar, a currency asked about and a value which is one; the others are counted",
       took.days === 3 && took.newest === "2026-01-09" && took.bad === 10, JSON.stringify(took));
-    ok("the history takes the sound ones, as they came, and keeps what it held for the others", same(d.fx_history, {
-      "2026-01-07": { PLN: 4.3, USD: 1.05 }, "2026-01-08": { USD: 1.06, PLN: 4.12 }, "2026-01-06": { USD: 1.1, PLN: "4.2" },
+    ok("the history takes the sound ones, as numbers, and keeps what it held for the others", same(d.fx_history, {
+      "2026-01-07": { PLN: 4.3, USD: 1.05 }, "2026-01-08": { USD: 1.06, PLN: 4.12 }, "2026-01-06": { USD: 1.1, PLN: 4.2 },
       "2026-01-09": { USD: 1.3 } }), JSON.stringify(d.fx_history));
     ok("the newest day's sound rates become the wallet's, no other currency joins them",
       same(d.settings.fx, { USD: 1.3, PLN: 4, "my savings": 2 }), JSON.stringify(d.settings.fx));
@@ -381,6 +381,93 @@ const take = (s, d) => ({ question, rows, rates }) => {
     const days = s.PriceHistory.finish(d, "2026-01-13");
     ok("at the end the history is rebuilt from the first day on, and today gets a snapshot", days === 1
       && d.history.map(h => h.date).join() === `2026-01-13,${s.Dates.today()}`, d.history.map(h => h.date).join());
+  }
+
+  // -------------------------------------------------------------- what makes no sense
+  {
+    const s = service();
+    const { PriceHistory, WalletFile, Dates } = s;
+    const d = wallet(WalletFile);
+    const [tomorrow, later] = [1, 2].map(n => Dates.addDays(Dates.today(), n));
+    const question = (id, kind = "weekly") => PriceHistory.questions(d, SINCE, true).find(q => q.asset_id === id && q.kind === kind);
+    const took = PriceHistory.takePrices(d, question("one"), [["2026-01-12", null, "11"], [tomorrow, null, "12"],
+      [later, null, "13"], ["9999-12-31", null, "14"]]);
+    ok("a row of a day after tomorrow is a bad one, tomorrow's is taken", took.taken === 2 && took.bad === 2
+      && took.newest === tomorrow && asset(d, "one").price_updated === tomorrow && !d.prices.one[later], JSON.stringify(took));
+    const huge = PriceHistory.takePrices(d, question("two", "daily"), [["2026-01-12", "5", "1e12"], ["2026-01-13", "5", "1000000000001"],
+      ["2026-01-14", "1e13", "5"], ["2026-01-15", "1e12", "5"], ["2026-01-16", null, 1e308]]);
+    ok("a number above 1e12 is no price, as a close or as an opening", huge.taken === 2 && huge.bad === 3
+      && same(d.prices.two, { "2026-01-12": [5, 1e12], "2026-01-15": [1e12, 5] }), JSON.stringify(d.prices.two));
+    const gold = PriceHistory.takePrices(d, question("au", "metal"), [["2026-01-12", null, "2e12"], ["2026-01-13", null, "3000"]]);
+    ok("nor for a metal", gold.taken === 1 && gold.bad === 1 && !d.prices.au["2026-01-12"]);
+    ok("and the wallet opens", opens(s, d));
+    const without = wallet(WalletFile);
+    without.assets = without.assets.filter(a => a.id !== "one" && a.id !== "au");
+    const before = JSON.stringify(without);
+    const gone = [question("one"), question("au", "metal")].map(q => PriceHistory.takePrices(without, q, [["2026-01-12", null, "11"]]));
+    ok("rows of an instrument the wallet no longer has change nothing, and the result says so", JSON.stringify(without) === before
+      && gone.every(r => r.gone === true && r.used === false && r.taken === 0), JSON.stringify(gone));
+  }
+  {
+    const s = service();
+    const d = wallet(s.WalletFile);
+    d.fx_history = { "2026-01-07": { USD: 1.05, PLN: 4.1 } };
+    const question = s.PriceHistory.questions(d, SINCE).at(-1);
+    const before = JSON.stringify(d);
+    const empty = s.PriceHistory.takeRates(d, question, { "2026-01-07": {}, "2026-01-08": {} });
+    ok("a day which brings no rate leaves the stored one, and is not counted", empty.days === 0 && empty.bad === 0
+      && JSON.stringify(d) === before, `${JSON.stringify(empty)} ${JSON.stringify(d.fx_history)}`);
+    const took = s.PriceHistory.takeRates(d, question, { "2026-01-07": {}, "2026-01-09": { USD: " 1.5 ", PLN: "4.4" } });
+    ok("a rate written as text is kept as a number", took.days === 1 && same(d.fx_history["2026-01-09"], { USD: 1.5, PLN: 4.4 })
+      && d.settings.fx.USD === 1.5 && d.settings.fx.PLN === 4.4 && same(d.fx_history["2026-01-07"], { USD: 1.05, PLN: 4.1 }),
+      JSON.stringify(d));
+    const refused = service({ rates: response(404, JSON.stringify(GOOD.rates)) });
+    const other = wallet(refused.WalletFile);
+    const run = await ran(refused, [{ kind: "rates", currencies: ["USD", "PLN"], since: SINCE }], { onStep: take(refused, other) });
+    ok("rates are not taken from an answer with another status than 200, whatever it holds",
+      same(run.steps.map(x => x.refused), ["HTTP 404"]) && other.settings.fx.USD === 1 && !Object.keys(other.fx_history).length);
+  }
+  {
+    const s = service();
+    const names = { usd: 1, EURO: 2, PL: 3, GBP: 0.8 };
+    const d = wallet(s.WalletFile, { fx: names });
+    const list = s.PriceHistory.questions(d, SINCE);
+    await ran(s, list.filter(q => q.kind === "rates"));
+    await ran(s, [{ kind: "rates", currencies: Object.keys(names), since: SINCE }]);
+    await s.Online.fetchFx(d);
+    ok("a currency's name in small letters or of four letters is no code, and is not sent", same(list.at(-1).currencies, ["GBP"])
+      && s.sent.length === 3 && s.sent.every(r => r.url.endsWith("?base=EUR&symbols=GBP")), s.sent.map(r => r.url).join());
+    ok("three capital letters are a code", s.Rates.isCode("GBP") && !["usd", "Usd", "EURO", "PL", "GB1", "GBP "].some(s.Rates.isCode));
+  }
+  {
+    const s = service();
+    /** Bought at 100 on three days, the instrument `id`. */
+    const bought = (days, id = "one", price = 100) => days.map((date, i) =>
+      ({ id: `${id}${i}`, date, asset_id: id, type: "buy", quantity: 1, price, note: "XTB" }));
+    const taken = (transactions, rows, id = "one", kind = "daily") => {
+      const d = wallet(s.WalletFile, { transactions });
+      return s.PriceHistory.takePrices(d, { asset_id: id, kind, symbol: "X", since: "2026-01-01" }, rows);
+    };
+    const late = [["2026-03-02", null, "150"], ["2026-03-03", null, "150"]];
+    const old = bought(["2026-01-05", "2026-01-06", "2026-01-07"]);
+    const kept = taken(old, late);
+    ok("a series which begins later is not held to what was paid before it", kept.used && kept.gap === null && kept.taken === 2,
+      JSON.stringify(kept));
+    const near = taken([...old, ...bought(["2026-02-24", "2026-02-27", "2026-03-02"], "two")], late, "two");
+    ok("one of another instrument, with trades within its days, still is", !near.used && near.gap > 33 && near.gap < 34, JSON.stringify(near));
+    const six = taken(bought(["2026-02-24", "2026-02-24T18:00", "2026-02-24"]), late);
+    const seven = taken(bought(["2026-02-23", "2026-02-23", "2026-02-23T01:00"]), late);
+    ok("a trade is held to a close at most six days after its day", !six.used && six.gap > 33 && seven.used && seven.gap === null,
+      `${JSON.stringify(six)} ${JSON.stringify(seven)}`);
+    const timed = taken(bought(["2026-03-02T10:00", "2026-03-02T23:59", "2026-03-02 07:00"]),
+      [["2026-03-02", null, "100"], ["2026-03-03", null, "150"]]);
+    ok("a trade written with a time is held to the close of that day", timed.used && timed.gap === 0, JSON.stringify(timed));
+    const first = taken(bought(["2026-03-01", "2026-03-01", "2026-03-01"]),
+      [["2026-03-02", null, "100"], ["2026-03-03", null, "150"]]);
+    ok("and to the first one on its day or after it", first.used && first.gap === 0, JSON.stringify(first));
+    const gold = taken(bought(["2026-03-02", "2026-03-02", "2026-03-02"], "au"), late.map(([day]) => [day, null, "3000"]), "au",
+      "metal");
+    ok("a metal is not compared with the prices paid", gold.used && gold.gap === null && gold.taken === 2, JSON.stringify(gold));
   }
 
   // -------------------------------------------------------------- the tool
@@ -471,6 +558,15 @@ const take = (s, d) => ({ question, rows, rates }) => {
     ok("for a wallet without foreign currencies it asks for no rates, and says so", alone.status === 0
       && !alone.asked.some(u => u.includes("frankfurter")) && /exchange rates: not asked/.test(alone.out)
       && same(written().settings.fx, {}), alone.out);
+
+    fs.rmSync(cache, { recursive: true, force: true });
+    fs.writeFileSync(file, start);
+    const senseless = tool({ ...GOOD, "TIME_SERIES_WEEKLY|ONE.DEX": weekly([["2026-01-12", "11.5"], ["9999-12-31", "12"],
+      ["2026-01-19", "1e13"]]), rates: { rates: { "2026-01-12": {}, "2026-01-13": { USD: "1.5" } } } });
+    ok("the tool skips and counts a day yet to come and a price beyond 1e12, and writes a rate as a number", senseless.status === 0
+      && senseless.out.includes("  First share: 1 weeks, newest 2026-01-12, bad rows skipped: 2\n")
+      && senseless.out.includes("  exchange rates: 1 dates, newest 2026-01-13\n") && written().settings.fx.USD === 1.5
+      && written().fx_history["2026-01-13"].USD === 1.5 && !written().fx_history["2026-01-12"], senseless.out);
   }
   finally { fs.rmSync(dir, { recursive: true, force: true }); }
 

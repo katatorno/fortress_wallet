@@ -36,7 +36,7 @@ const near = (a, b, tol = 0.01) => Math.abs(a - b) <= tol;
     "wallet/transactions.js": ["Base", "Dates", "Rules", "Texts"],
     "wallet/buckets.js": ["Base", "Texts", "Rules"],
     "wallet/mortgage.js": ["Base", "Cash", "Dates", "Rates", "Rules", "Texts"],
-    "wallet/instruments.js": ["Dates", "Buckets", "Transactions", "Rates", "Rules", "Texts", "WalletFile"],
+    "wallet/instruments.js": ["Dates", "Buckets", "Transactions", "PriceHistory", "Rates", "Rules", "Texts", "WalletFile"],
     "wallet/valuation.js": ["Dates", "Rates", "Cash", "Transactions", "Mortgage"],
     "wallet/plan.js": ["Base", "Dates", "Rates", "Rules", "Texts", "Valuation", "Cash"],
     "wallet/settings.js": ["Texts", "Rules", "Buckets"],

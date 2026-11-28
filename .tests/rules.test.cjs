@@ -2,15 +2,15 @@
 //
 // The saves of the settings, cash, mortgage and transactions views (Settings.save,
 // Cash.save, Mortgage.save, Transactions.record), the changes of the loan (payments
-// and prepayments booked and deleted), of the instruments (added, their table saved),
-// transactions removed, a cash movement, a plan and exchange rates recorded: everything
-// is checked first, a refusal names its reason and changes nothing, and what is accepted
-// leaves a wallet which opens; the loan's schedule counts every event booked in full, no
-// booking, save or deletion cuts more off one, nor is a capital part below 0 booked, a
-// cash balance moves by what its log says, in the one currency of its account, and a date
-// is one the calendar has, the rate service's and the price tool's too. Also: the numbers
-// the loan's view shows, how an account's amount is written, and that an instrument takes
-// the category of its bucket.
+// and prepayments booked and deleted), of the instruments (added, their table saved, price
+// symbols too), of the price service key, transactions removed, a cash movement, a plan
+// and exchange rates recorded: everything is checked first, a refusal names its reason and
+// changes nothing, and what is accepted leaves a wallet which opens; the loan's schedule
+// counts every event booked in full, no booking, save or deletion cuts more off one, nor
+// is a capital part below 0 booked, a cash balance moves by what its log says, in the one
+// currency of its account, and a date is one the calendar has, the rate service's and the
+// price tool's too. Also: the numbers the loan's view shows, how an account's amount is
+// written, and that an instrument takes the category of its bucket.
 // Run: tonka test fortress_wallet   (or: node .tests/rules.test.cjs)
 
 const { mkdtempSync, readFileSync, rmSync, writeFileSync } = require("node:fs");
@@ -783,6 +783,73 @@ function refusal(fn, start = example) {
     Instruments.save(d, rows(d, { gold: { delete: true, name: "", price: -1, bucket: "nope" } }));
     ok("what a row marked for deletion holds is not looked at", !asset(d, "gold") && opens(d));
   }
+  /** The example with the symbol `held` on one instrument. */
+  const symbolled = (held) => () => {
+    const d = example();
+    asset(d, "webg").price_symbol = held;
+    return d;
+  };
+  {
+    const d = symbolled("OLD")();
+    asset(d, "emxc").price_symbol = "EMXC.DEX";
+    Instruments.save(d, rows(d, { webg: { price_symbol: "  WEBG.DEX " }, emxc: { price_symbol: "  " },
+      nke: { price_symbol: "brk-b" }, galp: { price_symbol: null } }));
+    ok("a price symbol is saved trimmed, an empty one clears it", asset(d, "webg").price_symbol === "WEBG.DEX"
+      && asset(d, "emxc").price_symbol === "" && asset(d, "nke").price_symbol === "brk-b" && asset(d, "galp").price_symbol === ""
+      && opens(d));
+  }
+  ok("a text that is no symbol refuses the table", ["SWX:WEBG", "A B", "A".repeat(21), "A&apikey=x", "ĄB", 12, {}]
+    .every(price_symbol => why({ webg: { price_symbol } }) === "err_price_symbol"));
+  let named = null;
+  try { Instruments.save(example(), rows(example(), { webg: { name: " First ", price_symbol: "A B" } })); }
+  catch(e) { named = e.vars; }
+  ok("and the refusal names the instrument", named?.name === "First", JSON.stringify(named));
+  {
+    const d = symbolled("KEEP.ME")();
+    const without = rows(d).map(({ price_symbol, ...row }) => row);
+    Instruments.save(d, without);
+    ok("a row without the field leaves the symbol as it was", asset(d, "webg").price_symbol === "KEEP.ME" && opens(d));
+  }
+  {
+    // the table's view sends every key of an instrument back, a symbol typed into the file too
+    const d = symbolled("SWX:WEBG")();
+    Instruments.save(d, rows(d, { webg: { price: 20 } }));
+    ok("a text the file holds already, sent back as it is, refuses nothing and stays", asset(d, "webg").price_symbol === "SWX:WEBG"
+      && asset(d, "webg").price === 20 && opens(d));
+  }
+  ok("changed into another which is no symbol, it is refused", refusal(d => Instruments.save(d,
+    rows(d, { webg: { price_symbol: "SWX:WEB" } })), symbolled("SWX:WEBG")) === "err_price_symbol"
+    && refusal(d => Instruments.save(d, rows(d, { emxc: { price_symbol: "SWX:WEBG" } })), symbolled("SWX:WEBG")) === "err_price_symbol");
+}
+
+// ---------------------------------------------------------------- the key of the price service
+{
+  const keyed = () => {
+    const d = example();
+    d.settings.price_api_key = "KEPT-KEY.001";
+    return d;
+  };
+  const d = keyed();
+  Settings.saveKey(d, "  Ab12_cd-34.Ef \n");
+  ok("a key is saved trimmed", d.settings.price_api_key === "Ab12_cd-34.Ef" && opens(d), d.settings.price_api_key);
+  Settings.saveKey(d, "   ");
+  ok("an empty one removes it", d.settings.price_api_key === "" && opens(d));
+  const why = (text) => refusal(d => Settings.saveKey(d, text), keyed);
+  ok("a key has 8 to 128 characters", why("a".repeat(7)) === "err_price_key" && why("a".repeat(129)) === "err_price_key"
+    && why("a".repeat(8)) === null && why("a".repeat(128)) === null);
+  ok("letters, digits, dots, dashes and underscores only", ["abcd efgh", "abcdefg&h", "abcdefg/h", "abcdefgh=", "abcdéfgh",
+    "ąbcdefgh", "abcd\nefgh", "••••WXYZ"].every(text => why(text) === "err_price_key"));
+  ok("what is no text is refused, and removes nothing", [null, undefined, 12345678, ["abcdefgh"]]
+    .every(text => why(text) === "err_price_key"));
+  const shown = (key) => Settings.shownKey({ settings: { price_api_key: key } });
+  ok("a key is shown covered but for its last four characters", shown("SECRET0123456789WXYZ") === "••••WXYZ"
+    && shown("12345678") === "••••5678" && shown("a".repeat(124) + "WXYZ") === "••••WXYZ");
+  ok("without a key nothing is shown, and one too short to be saved is covered whole", shown("") === ""
+    && shown(undefined) === "" && shown("abc") === "••••" && shown("abcdefg") === "••••");
+  ok("showing it changes nothing", (() => {
+    const e = keyed(), before = JSON.stringify(e);
+    return Settings.shownKey(e) === "••••.001" && JSON.stringify(e) === before;
+  })());
 }
 
 // ---------------------------------------------------------------- removing transactions

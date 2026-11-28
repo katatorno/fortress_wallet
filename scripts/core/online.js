@@ -8,7 +8,8 @@
 // not sent. Alpha Vantage gives the history of prices: it is sent a symbol, what is
 // asked about it and your key. The page's policy lets the page ask Frankfurter only:
 // prices are entered in the market view, or filled in from your computer by
-// tools/fetch-prices.cjs.
+// tools/fetch-prices.cjs. A run over many questions is `download` for that tool and
+// `fetchPrices` for the page, which no view starts yet.
 
 const Online = (() => {
   const FX_URL = "https://api.frankfurter.dev/v1";
@@ -22,6 +23,7 @@ const Online = (() => {
     daily: ["TIME_SERIES_DAILY", "Time Series (Daily)"],
     metal: ["GOLD_SILVER_HISTORY", "data"],
   };
+  const STOPPED = { stopped: true }; // what comes of a question given up, or not sent, at a stop
 
   /**
    * Updates `settings.fx` for every currency the wallet uses with the rates of the
@@ -82,9 +84,30 @@ const Online = (() => {
     return _clean(rows, key);
   }
 
-  /** What comes of one price question: answered by what is stored or by the service, or left unasked. */
+  /** What `work` gives, or STOPPED as soon as `stop` aborts: what comes of the work after that is dropped. */
+  function _unless(stop, work) {
+    if(!stop) return work;
+    return new Promise((resolve, reject) => {
+      const give = () => resolve(STOPPED);
+      stop.addEventListener("abort", give);
+      if(stop.aborted) give();
+      Promise.resolve(work).then(resolve, reject).finally(() => stop.removeEventListener("abort", give));
+    });
+  }
+
+  /** The options of a request: it is given up after a while, and when `stop` aborts. */
+  function _options(stop) {
+    const late = AbortSignal.timeout(TIMEOUT_MS);
+    return { signal: stop ? AbortSignal.any([late, stop]) : late };
+  }
+
+  /**
+   * What comes of one price question: answered by what is stored or by the service, or
+   * left unasked. `run.ready` hears of a request before it and its pause. Once
+   * `run.stop` aborts none goes out, and one under way is given up and not counted.
+   */
   async function _askPrice(question, run) {
-    const { key, cache, pause } = run;
+    const { key, cache, pause, stop, ready } = run;
     const { kind, symbol } = question;
     // the rule of what may be sent holds here too, whoever made the list
     if(!PriceHistory.isSymbol(symbol)) return { unsent: true };
@@ -96,13 +119,17 @@ const Online = (() => {
       if(rows) return { rows };
     }
     if(run.limited) return { limited: true };
-    if(run.requests) await pause(PAUSE_MS);
+    const wait = run.requests ? PAUSE_MS : 0;
+    await ready?.(question, wait);
+    if(wait && !stop?.aborted) await _unless(stop, pause(wait, stop));
+    if(stop?.aborted) return STOPPED;
     run.requests++;
-    const [status, body] = await _guarded(key, async () => {
-      const res = await fetch(`${PRICE_URL}?${new URLSearchParams({ ...params, apikey: key })}`,
-        { signal: AbortSignal.timeout(TIMEOUT_MS) });
+    const answered = await _unless(stop, _guarded(key, async () => {
+      const res = await fetch(`${PRICE_URL}?${new URLSearchParams({ ...params, apikey: key })}`, _options(stop));
       return [res.status, await res.json()];
-    });
+    }));
+    if(answered === STOPPED) { run.requests--; return STOPPED; }
+    const [status, body] = answered;
     const rows = _rows(kind, body, key);
     if(!rows) {
       const said = body?.Information || body?.Note || body?.["Error Message"];
@@ -115,19 +142,22 @@ const Online = (() => {
     return { rows };
   }
 
-  /** The rates question: every rate from its first day on. */
-  async function _askRates({ currencies, since }, { key }) {
+  /** The rates question: every rate from its first day on; `run.ready` and `run.stop` as above. */
+  async function _askRates(question, { key, stop, ready }) {
+    const { currencies, since } = question;
     const codes = currencies.filter(Rates.isCode);
     // nothing to ask about, or no day to ask from: an empty list would bring every currency
     if(!codes.length || !Dates.isDay(since)) return { unsent: true };
+    await ready?.(question, 0);
+    if(stop?.aborted) return STOPPED;
     const query = new URLSearchParams({ base: "EUR", symbols: codes.join(",") });
-    return _guarded(key, async () => {
-      const res = await fetch(`${FX_URL}/${since}..?${query}`, { signal: AbortSignal.timeout(TIMEOUT_MS) });
+    return _unless(stop, _guarded(key, async () => {
+      const res = await fetch(`${FX_URL}/${since}..?${query}`, _options(stop));
       const rates = res.ok ? (await res.json())?.rates : null;
       // this service is never given the key; what it answers is blanked all the same
       return rates && typeof rates === "object" && !Array.isArray(rates) ? { rates: _clean(rates, key) }
         : { refused: `HTTP ${res.status}` };
-    });
+    }));
   }
 
   /**
@@ -164,5 +194,82 @@ const Online = (() => {
     return { requests: run.requests, limited: run.limited };
   }
 
-  return { fetchFx, download };
+  /** A wait of the page's run, which `stop` ends early, its timer put away. */
+  const _wait = (ms, stop) => new Promise(done => {
+    const end = () => { clearTimeout(timer); stop?.removeEventListener("abort", end); done(); };
+    const timer = setTimeout(end, ms);
+    stop?.addEventListener("abort", end);
+  });
+
+  /** An answer as the page's run keeps it: the rows or the rates, or why there are none. */
+  function _kept({ rows, rates, refused, limited, unsent }) {
+    if(rows) return { rows };
+    if(rates) return { rates };
+    if(refused !== undefined) return { reason: "refused", message: refused };
+    return { reason: limited ? "limited" : unsent ? "unsent" : "stopped" };
+  }
+
+  /**
+   * The page's run over a list of `PriceHistory.gaps`: the questions go out as in
+   * `download`, with the wallet's key and no stored answers, while the wallet stays as
+   * it is. At the end, once, also after a stop, the limit or a question which failed,
+   * all that came goes into `data` (`PriceHistory.takeAll`), but only while it is still
+   * the open wallet. Nothing is saved: that is the caller's.
+   *
+   * `onStep` is waited for, and told of the list's entries in their order:
+   * - `{question, wait}` before a request goes out, `wait` the milliseconds of the pause
+   *   before it, 0 for none;
+   * - `{question, outcome, message?}` once for every entry: "answered", or the reason
+   *   why there is no answer.
+   * An error `onStep` throws ends the asking as a question which fails does.
+   *
+   * The reasons: "skipped" (an entry with `skip`), "refused" (`message`: the service's
+   * words or its HTTP status), "limited", "unsent" (it holds what may not be sent),
+   * "no_key", "stopped" (given up or not asked, as `signal` aborted), "failed"
+   * (`message`: why), "unasked" (after a failure); in the result also "replaced"
+   * (answered, but another wallet is open).
+   * @param {object} data      the open wallet
+   * @param {object[]} list    `PriceHistory.gaps(data).list`
+   * @param {object} [options]
+   * @param {() => object} [options.current]  the open wallet, asked at the end
+   * @param {(step: object) => any} [options.onStep]
+   * @param {AbortSignal} [options.signal]  stops the run
+   * @param {(ms: number, signal?: AbortSignal) => Promise<void>} [options.pause]  how to wait
+   * @returns {Promise<{answers: Array<{question:object, result?:object, reason?:string, message?:string}>,
+   *   requests:number, limited:boolean, stopped:boolean, failed:?string, replaced:boolean, changed:boolean}>}
+   *   `answers` an entry of the list each, `result` that of `takePrices` or `takeRates`;
+   *   `requests` those sent to the price service; `changed` whether `data` is another
+   */
+  async function fetchPrices(data, list, { current = () => data, onStep = () => {}, signal, pause = _wait } = {}) {
+    const key = data.settings.price_api_key;
+    const run = { key, pause, stop: signal, requests: 0, limited: false,
+      ready: (question, wait) => onStep({ question, wait }) };
+    let failed = null; // the first failure ends the asking
+    const fail = (e) => { failed ??= _hide(e?.message ?? e, key).slice(0, 160); };
+    const came = [];
+    for(const question of list) {
+      let one;
+      try {
+        if(question.skip) one = { reason: "skipped" };
+        else if(signal?.aborted) one = { reason: "stopped" };
+        else if(failed !== null) one = { reason: "unasked" };
+        else if(question.kind !== "rates" && !key) one = { reason: "no_key" };
+        else one = _kept(await (question.kind === "rates" ? _askRates : _askPrice)(question, run));
+      }
+      catch(e) { fail(e); one = { reason: "failed", message: failed }; }
+      came.push({ question, ...one });
+      const { reason: outcome = "answered", message } = one;
+      try { await onStep({ question, outcome, ...(message === undefined ? {} : { message }) }); }
+      catch(e) { fail(e); }
+    }
+    const answered = came.filter(a => a.rows || a.rates);
+    const replaced = current() !== data;
+    const { results, changed } = replaced || !answered.length ? { results: [], changed: false }
+      : PriceHistory.takeAll(data, answered);
+    const answers = came.map(a => !answered.includes(a) ? a : replaced ? { question: a.question, reason: "replaced" }
+      : { question: a.question, result: results[answered.indexOf(a)] });
+    return { answers, requests: run.requests, limited: run.limited, stopped: !!signal?.aborted, failed, replaced, changed };
+  }
+
+  return { fetchFx, download, fetchPrices };
 })();
