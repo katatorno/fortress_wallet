@@ -3,8 +3,8 @@
 // The mortgage: annuity, the schedule with the payments and prepayments booked, its
 // projection to the end, what prepaying is worth, and every change of the loan:
 // booking and deleting payments and prepayments, and the save of the home and the
-// loan's parameters. No booking and no save leaves an event the schedule cannot count
-// in full.
+// loan's parameters. No booking is cut by the schedule, and neither a booking nor a save
+// has more cut off a recorded event than before it.
 
 const Mortgage = (() => {
   const MODES = ["reduce_term", "reduce_payment"];
@@ -244,38 +244,50 @@ const Mortgage = (() => {
     run({ ...m, events: m.events.filter(e => Dates.parse(e.date) <= day) }, [], false).info.balance;
 
   /**
-   * The first recorded event the schedule of a loan would not count in full, a prepayment
-   * or the capital of a payment cut to what is left at its turn; null when there is none.
-   * `meet(e, left)` is told what is left to repay at each event's turn.
+   * What the schedule of a loan cuts off its events, to the cent: of a prepayment, or of
+   * the capital of a payment, what is more than is left to repay at its turn.
+   * `meet(e, left)` is told what is left at each event's turn.
+   * @returns {Map<object, number>} the events cut, in the schedule's order, with the amounts
    */
-  function _firstCut(m, meet = null) {
-    let cut = null;
-    // to the cent: what differs by less than that is not cut
+  function _cuts(m, meet = null) {
+    const cuts = new Map();
     run(m, [], false, (e, left, given) => {
       meet?.(e, left);
-      if(!cut && Base.round2(given) > Base.round2(left)) cut = e;
+      const off = Base.round2(Base.round2(given) - Base.round2(left));
+      if(off > 0) cuts.set(e, off);
     });
-    return cut;
+    return cuts;
+  }
+
+  /**
+   * The first event, in the schedule's order, off which the loan `after` cuts more than
+   * the loan `before` does, a new event being cut off nothing before; null when none.
+   * What a file cuts already stands in nobody's way while it grows no larger.
+   */
+  function _worsened(before, after, meet = null) {
+    const was = _cuts(before);
+    const found = [..._cuts(after, meet)].find(([e, off]) => off > (was.get(e) || 0));
+    return found ? found[0] : null;
   }
 
   /** The day of a recorded event, as a message names it. */
   const _dayOf = (e) => Dates.dayMonthYear(Dates.parse(e.date));
 
   /**
-   * The check every new payment and prepayment passes: with it among them, the schedule
-   * counts each recorded event in full (see `_firstCut`), and a new payment finds
+   * The check every new payment and prepayment passes: with it among the events, neither
+   * it nor, more than before, any other is cut (see `_worsened`), and a new payment finds
    * something left to repay. Throws Rules.RuleError.
    */
   function _checkCounted(data, event) {
     const m = data.mortgage;
     let left = 0;
-    const cut = _firstCut({ ...m, events: [...m.events, event] }, (e, balance) => { if(e === event) left = balance; });
+    const worse = _worsened(m, { ...m, events: [...m.events, event] }, (e, balance) => { if(e === event) left = balance; });
     if(event.type === "payment" && left <= 0) throw new Rules.RuleError("warn_mortgage_paid_off");
-    if(cut === event) {
+    if(worse === event) {
       const key = event.type === "payment" ? "warn_capital_over_balance" : "warn_prepayment_over_balance";
       throw new Rules.RuleError(key, { balance: Texts.money(data, left, 2) });
     }
-    if(cut) throw new Rules.RuleError("warn_event_cut", { date: _dayOf(cut) });
+    if(worse) throw new Rules.RuleError("warn_event_cut", { date: _dayOf(worse) });
   }
 
   /** A prepayment of the form, checked but for the pot: the event to book. */
@@ -318,7 +330,7 @@ const Mortgage = (() => {
   /**
    * Books a payment as the bank statement gives it. An empty date is the day the next
    * payment is due, an empty amount or part counts as 0. Refused when nothing is left to
-   * repay at its turn, and when the schedule could not count every event in full.
+   * repay at its turn, and when it would be cut or have more cut off another event.
    * @param {{date?:string, amount?:any, interest?:any, principal?:any}} statement
    */
   function bookStatement(data, { date = null, amount = null, interest = null, principal = null }) {
@@ -335,8 +347,8 @@ const Mortgage = (() => {
   /**
    * Books a prepayment and, with `fromPot`, takes it with its fee from the prepayment
    * pot, converted into the pot's currency: both or neither. Refused above the balance of
-   * its day, when the schedule could not count every event in full, and when the pot does
-   * not hold the cost.
+   * its day, when it would have more cut off another event, and when the pot does not
+   * hold the cost.
    * @param {{amount:any, date?:string, feePct?:any, mode:string, fromPot?:boolean}} prepayment
    *   an empty date is today, an empty fee 0
    */
@@ -366,7 +378,7 @@ const Mortgage = (() => {
 
   /**
    * The home and mortgage parameters. Refused, like a booking, when the schedule they give
-   * would not count every recorded event in full.
+   * would cut more off a recorded event than the one in force (see `_worsened`).
    * @param {{purchase_price, value, deposit_paid, deed_date}} house
    * @param {{amount, rate_pct, term_months, first_payment_date, bank_payment, prepayment_fee_pct, default_mode}} loan
    */
@@ -388,8 +400,8 @@ const Mortgage = (() => {
       prepayment_fee_pct: Rules.number(data, loan.prepayment_fee_pct ?? 0, "field_prepayment_fee", 0, 100),
       default_mode: loan.default_mode,
     };
-    const cut = _firstCut({ ...data.mortgage, ...m });
-    if(cut) throw new Rules.RuleError("err_params_cut_event", { date: _dayOf(cut) });
+    const worse = _worsened(data.mortgage, { ...data.mortgage, ...m });
+    if(worse) throw new Rules.RuleError("err_params_cut_event", { date: _dayOf(worse) });
     Object.assign(data.house, h);
     Object.assign(data.mortgage, m);
   }

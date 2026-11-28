@@ -5,13 +5,16 @@
 // and prepayments booked and deleted), of the instruments (added, their table saved),
 // transactions removed, a cash movement, a plan and exchange rates recorded: everything
 // is checked first, a refusal names its reason and changes nothing, and what is accepted
-// leaves a wallet which opens; the loan's schedule counts every event booked in full, a
-// cash balance moves by what its log says, and a date is one the calendar has. Also: the
-// numbers the loan's view shows, how an account's amount is written, and that an
-// instrument takes the category of its bucket.
+// leaves a wallet which opens; the loan's schedule counts every event booked in full and
+// no change cuts more off one a file already cuts, a cash balance moves by what its log
+// says, in the one currency of its account, and a date is one the calendar has, the rate
+// service's and the price tool's too. Also: the numbers the loan's view shows, how an
+// account's amount is written, and that an instrument takes the category of its bucket.
 // Run: tonka test fortress_wallet   (or: node .tests/rules.test.cjs)
 
-const { readFileSync } = require("node:fs");
+const { mkdtempSync, readFileSync, rmSync, writeFileSync } = require("node:fs");
+const { spawnSync } = require("node:child_process");
+const os = require("node:os");
 const path = require("node:path");
 const { APP, loadCore } = require("../tools/wallet.cjs");
 
@@ -118,6 +121,68 @@ function refusal(fn, start = example) {
   ok("a movement on an account that is none is refused", refusal(d => Cash.add(d, "nope", 5)) === "err_value_choice");
   ok("a table's balance too large to be counted in cents is refused",
     refusal(d => Cash.save(d, rows(d, { home: { amount: 1e308 } }))) === "err_value_number");
+
+  /** The example with a movement on the home account. */
+  const moved = () => {
+    const x = example();
+    Cash.record(x, { accountId: "home", amount: 5 });
+    return x;
+  };
+  const zloty = (change) => (x) => Cash.save(x, rows(x, { home: { currency: "PLN", ...change } }));
+  ok("an account with movements in the log keeps its currency", refusal(zloty(), moved) === "err_currency_logged");
+  ok("whatever the balance saved with it, and the rows before it unsaved too", refusal(x => Cash.save(x,
+    rows(x, { [id]: { name: "Renamed", amount: 1 }, home: { currency: "PLN", amount: 1000 } })), moved) === "err_currency_logged");
+  let named = null;
+  try { zloty()(moved()); } catch(e) { named = e.vars.name; }
+  ok("and the refusal names the account", !!named && named === Cash.account(example(), "home").name, named);
+  ok("movements on one account do not hold the currency of another",
+    refusal(x => Cash.save(x, rows(x, { [id]: { currency: "USD" } })), moved) === null && id !== "home");
+  ok("an account with movements takes the rest of the table's changes", refusal(x => Cash.save(x,
+    rows(x, { home: { name: "Renamed", amount: 1 } })), moved) === null);
+  {
+    const x = example();
+    const logged = x.cash_log.length;
+    zloty({ amount: 1000 })(x);
+    const home = Cash.account(x, "home");
+    ok("an account without movements takes a new currency, the balance saved with it unlogged",
+      home.currency === "PLN" && home.amount === 1000 && x.cash_log.length === logged && opens(x), JSON.stringify(home));
+  }
+  {
+    const x = example(), y = example();
+    zloty()(x);
+    zloty({ amount: "100.126" })(y);
+    ok("a balance left as it was stays, a new one is set in cents",
+      Cash.account(x, "home").amount === Cash.account(example(), "home").amount && Cash.account(y, "home").amount === 100.13
+      && !y.cash_log.length, `${Cash.account(x, "home").amount} ${Cash.account(y, "home").amount}`);
+    Cash.record(y, { accountId: "home", amount: 5 });
+    ok("with a movement logged in it, the new currency stays",
+      refusal(d => Cash.save(d, rows(d, { home: { currency: "EUR" } })), () => y) === "err_currency_logged");
+  }
+  ok("a balance too large to be counted in cents is refused in a new currency too",
+    refusal(zloty({ amount: 1e308 })) === "err_value_number" && refusal(zloty({ amount: "x" })) === "err_value_number");
+  {
+    let n = 3, switched = 0, entries = 0, one = true, x, logged;
+    const rnd = () => (n = n * 48271 % 2147483647) / 2147483647;
+    const pick = (list) => list[Math.floor(rnd() * list.length)];
+    for(let i = 0; i < 600; i++) {
+      if(i % 12 === 0) { x = example(); logged = new Map(); } // entry id → its account's currency then
+      const account = pick(["emergency", "prepay", "home"]), before = Cash.account(x, account).currency;
+      try {
+        if(rnd() < 0.5) {
+          const currency = pick(["EUR", "PLN", "USD"]), change = Math.round(rnd() * 100) - 40;
+          Cash.save(x, x.cash.map(c => c.id !== account ? { ...c }
+            : { ...c, currency, amount: Number(c.amount) + (rnd() < 0.5 ? change : 0) }));
+        }
+        else Cash.record(x, { accountId: account, amount: Math.round(rnd() * 100) - 50 });
+      }
+      catch(e) { if(!(e instanceof Rules.RuleError)) throw e; }
+      if(Cash.account(x, account).currency !== before) switched++;
+      for(const l of x.cash_log) if(!logged.has(l.id)) { logged.set(l.id, Cash.account(x, l.account_id).currency); entries++; }
+      one &&= x.cash_log.every(l => logged.get(l.id) === Cash.account(x, l.account_id).currency);
+    }
+    ok("through 600 saves and movements, each log holds its account's currency only", one && switched > 30 && entries > 100,
+      `${switched} ${entries}`);
+  }
 }
 
 // ---------------------------------------------------------------- mortgage
@@ -279,6 +344,15 @@ function refusal(fn, start = example) {
   }
   ok("so is a payment of the statement refused which would cut a later prepayment",
     refusal(d => Mortgage.bookStatement(d, { date: "2027-01-05", principal: 300 }), early) === "warn_event_cut");
+  ok("a cut of one cent is a cut", why({ amount: 200.01, date: "2027-01-05" }, early) === "warn_event_cut");
+  const two = () => {
+    const d = owing();
+    prepay(d, { amount: 400 });
+    prepay(d, { amount: 400, date: "2027-01-12" });
+    return d;
+  };
+  const sooner = said(() => prepay(two(), { amount: 700, date: "2027-01-05" }));
+  ok("of two events it would cut, the refusal names the first", sooner?.date === "10.01.2027", JSON.stringify(sooner));
   ok("a capital part above the balance is refused", booked({ principal: 1000.01 }) === "warn_capital_over_balance"
     && booked({ amount: 1002.92, principal: 1000 }) === null);
   const over = said(() => Mortgage.bookStatement(owing(), { ...statement, principal: 5000 }));
@@ -320,17 +394,41 @@ function refusal(fn, start = example) {
     ok("through 600 changes, taken or refused, every event is counted as recorded", whole && taken > 200 && opens(d), taken);
     ok("and the pot pays each prepayment's cost", paidRight);
   }
-  /** A file in which the second prepayment is more than the first one left. */
-  const cut = () => {
+  /** A loan of 1000 as a file gives it, with these events. */
+  const filed = (...list) => () => {
     const d = owing();
-    const one = { type: "prepayment", fee_pct: 1, mode: "reduce_term" };
-    events(d).push({ ...one, id: "a", date: "2027-01-10", amount: 800 }, { ...one, id: "b", date: "2027-01-12", amount: 500 });
+    events(d).push(...list);
     return WalletFile.parse(WalletFile.serialize(d));
   };
+  const prepaid = (id, date, amount) => ({ id, date, type: "prepayment", amount, fee_pct: 1, mode: "reduce_term" });
+  /** The second prepayment is 300 more than the first one left. */
+  const cut = filed(prepaid("a", "2027-01-10", 800), prepaid("b", "2027-01-12", 500));
   const [, second] = Mortgage.run(cut().mortgage, [], false).rows;
   ok("a file whose schedule cuts an event opens and counts as before", second.prepayment === 200 && second.fee === 2);
-  ok("it takes no change which leaves that so", why({ date: "2027-02-01" }, cut) === "warn_prepayment_over_balance"
-    && refusal(d => Mortgage.bookStatement(d, { date: "2027-01-05", amount: 3 }), cut) === "warn_event_cut");
+  /** A payment of the statement before both of them, repaying `principal`. */
+  const before = (principal) => (d) => Mortgage.bookStatement(d, { date: "2027-01-05", amount: 3, principal });
+  {
+    const d = cut();
+    before()(d);
+    ok("it takes a booking which cuts nothing more", events(d).length === 3 && opens(d)
+      && Mortgage.run(d.mortgage, [], false).rows.at(-1).prepayment === 200, JSON.stringify(events(d)));
+  }
+  ok("a booking which would cut more off that event is refused, were it by a cent", [100, 0.01].every(principal =>
+    refusal(before(principal), cut) === "warn_event_cut") && why({ date: "2027-01-05" }, cut) === "warn_event_cut");
+  const more = said(() => before(100)(cut()));
+  ok("and the refusal names the day of the event cut more", more?.date === "12.01.2027", JSON.stringify(more));
+  ok("so is a booking which is cut itself", why({ date: "2027-02-01" }, cut) === "warn_prepayment_over_balance");
+  /** Cut, and later, on `day`, a payment which adds to the debt, so that something is owed again. */
+  const owed = (day, ...list) => filed(...list,
+    { id: "p", date: day, type: "payment", amount: 0, interest: 100, principal: -100 });
+  const again = owed("2027-03-01", prepaid("a", "2027-01-10", 800), prepaid("b", "2027-01-12", 500));
+  ok("a payment of the schedule coming after the events cut is booked",
+    refusal(d => Mortgage.bookPayment(d), again) === null);
+  ok("a payment of the statement after them is cut itself above what is owed",
+    refusal(d => Mortgage.bookStatement(d, { date: "2027-04-01", principal: 100.01 }), again) === "warn_capital_over_balance"
+    && refusal(d => Mortgage.bookStatement(d, { date: "2027-04-01", principal: 100 }), again) === null);
+  ok("one coming before an event cut, and adding to its cut, is refused", refusal(d => Mortgage.bookPayment(d),
+    owed("2027-07-01", prepaid("a", "2027-06-10", 800), prepaid("b", "2027-06-12", 500))) === "warn_event_cut");
   {
     const d = cut();
     Mortgage.deleteEvents(d, ["b"]);
@@ -396,9 +494,54 @@ function refusal(fn, start = example) {
   };
   ok("so is a rate which would give a payment more capital than is left",
     refusal(params({ rate_pct: 0 }), derived) === "err_params_cut_event" && refusal(params({ rate_pct: 3.5 }), derived) === null);
-  ok("a file which already cuts an event takes no parameters which leave it so",
-    refusal(params({ term_months: 24 }), cut) === "err_params_cut_event");
+  {
+    const d = cut();
+    Mortgage.save(d, { ...d.house, value: 1 }, { ...d.mortgage });
+    ok("a file which already cuts an event takes a save of the home's value alone", d.house.value === 1 && opens(d));
+  }
+  ok("and parameters which leave the cut as it is", refusal(params({ term_months: 24 }), cut) === null);
+  ok("it takes no parameters which cut more off that event, were it by a cent", [900, 1299.99, 999.99].map(amount =>
+    refusal(params({ amount }), cut)).join() === "err_params_cut_event,,err_params_cut_event");
+  ok("it takes those which cut less", refusal(params({ amount: 1100 }), cut) === null);
   ok("it takes those which hold every event", refusal(params({ amount: 1300 }), cut) === null);
+  /** Cut by the first event; the last one's capital is left to the rate, 0.54 above what is owed at 3.5%. */
+  const both = filed(prepaid("a", "2027-01-10", 2000),
+    { id: "p", date: "2027-03-01", type: "payment", amount: 0, interest: 500, principal: -500 },
+    { id: "q", date: "2027-04-01", type: "payment", amount: 502 });
+  const grown = said(() => params({ rate_pct: 0 })(both()));
+  ok("the refusal of parameters names the event cut more, not one cut as much as before",
+    grown?.date === "01.04.2027" && refusal(params({ rate_pct: 4 }), both) === null, JSON.stringify(grown));
+
+  /** What the schedule leaves out of each recorded event, by its id: what it records less what is counted. */
+  const leftOut = (d) => {
+    const { rows } = Mortgage.run(d.mortgage, [], false);
+    const order = [...events(d)].sort((a, b) => a.date.localeCompare(b.date) || (a.type !== "payment") - (b.type !== "payment"));
+    return new Map(order.map((e, i) => [e.id, e.type === "prepayment" ? Base.round2(e.amount - rows[i].prepayment)
+      : Base.round2((e.principal ?? e.amount - rows[i].interest) - rows[i].principal)]));
+  };
+  {
+    let n = 5, taken = 0, onCut = 0, grew = "", d;
+    const rnd = () => (n = n * 48271 % 2147483647) / 2147483647;
+    const day = () => `2027-0${1 + Math.floor(rnd() * 9)}-1${Math.floor(rnd() * 10)}`;
+    const sum = (most) => Math.round(rnd() * most * 100) / 100;
+    for(let i = 0; i < 1500; i++) {
+      // a file of three prepayments, often more than the 1000 owed
+      if(i % 15 === 0) d = filed(...[1, 2, 3].map(k => prepaid(`f${k}`, day(), 1 + sum(800))))();
+      const date = day(), x = rnd() < 0.3 ? 0 : sum(300), op = Math.floor(rnd() * 4), was = leftOut(d);
+      try {
+        if(op === 0) Mortgage.bookPayment(d);
+        else if(op === 1) Mortgage.bookStatement(d, { date, amount: x, principal: x });
+        else if(op === 2) prepay(d, { date, amount: x });
+        else Mortgage.save(d, d.house, { ...d.mortgage, amount: 500 + sum(1500) });
+        taken++;
+        if([...was.values()].some(off => off > 0)) onCut++;
+        for(const [id, off] of leftOut(d)) if(off > Math.max(was.get(id) ?? 0, 0)) grew ||= `change ${i}: ${id} by ${off}`;
+      }
+      catch(e) { if(!(e instanceof Rules.RuleError)) throw e; }
+    }
+    ok("through 1500 changes of files which cut events, none taken cuts more off any event",
+      !grew && taken > 300 && onCut > 100, grew || `${taken} ${onCut}`);
+  }
 }
 
 // ---------------------------------------------------------------- what the loan's view shows
@@ -828,5 +971,44 @@ function refusal(fn, start = example) {
     && /another category/.test(t)));
 }
 
-console.log(`\n${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);
+// ---------------------------------------------------------------- dates from outside the app
+(async () => {
+  /** The day the rates are told to be of when the service's answer, stood in for, names `date`. */
+  const answered = async (date) => {
+    const inside = loadCore(["online.js"], { fetch: async () => ({ ok: true, json: async () => ({ date, rates: {} }) }) });
+    return (await inside.run("Online").fetchFx(example())).date;
+  };
+  for(const date of ["2026-11-20", "2028-02-29"]) {
+    ok(`the service's date ${date} is taken`, await answered(date) === date);
+  }
+  for(const date of ["2026-02-30", "2026-13-45", "2027-02-29", "2026-11-20T16:00", "soon"]) {
+    ok(`the service's date ${date} gives today's`, await answered(date) === Dates.today(), await answered(date));
+  }
+
+  const dir = mkdtempSync(path.join(os.tmpdir(), "fortress-since-"));
+  try {
+    // the tool without a network, on a wallet which holds nothing: it gets as far as the rates
+    const offline = path.join(dir, "offline.cjs"), file = path.join(dir, "wallet.json");
+    writeFileSync(offline, 'globalThis.fetch = async () => { throw new Error("no network in a test"); };\n');
+    const d = example();
+    d.settings.price_api_key = "stand-in";
+    d.transactions = [];
+    for(const a of d.assets) a.opening_quantity = 0;
+    const text = WalletFile.serialize(d);
+    writeFileSync(file, text);
+    const since = (date) => spawnSync(process.execPath,
+      ["--require", offline, path.join(APP, "tools", "fetch-prices.cjs"), file, `--since=${date}`], { encoding: "utf8" })
+      .stdout.trim();
+    for(const date of ["2026-02-30", "2026-13-45", "2027-02-29", "2026-1-2", "2026-01-02T10:00", ""]) {
+      const said = since(date);
+      ok(`--since=${date} is refused`, said === `--since takes a date YYYY-MM-DD, not ${date}`.trim(), said);
+    }
+    const said = since("2028-02-29");
+    ok("--since with a day of the calendar goes on to the download", said === "ERROR no network in a test", said);
+    ok("and the wallet is left as it was", readFileSync(file, "utf8") === text);
+  }
+  finally { rmSync(dir, { recursive: true, force: true }); }
+
+  console.log(`\n${pass} passed, ${fail} failed`);
+  process.exit(fail ? 1 : 0);
+})().catch((e) => { console.log(e); process.exit(1); });

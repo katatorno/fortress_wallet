@@ -28,7 +28,9 @@ const Online = (() => {
     const res = await fetch(`${FX_URL}?${query}`);
     if(!res.ok) throw new Error(`HTTP ${res.status}`);
     const body = await res.json();
-    const date = /^\d{4}-\d{2}-\d{2}$/.test(body?.date) ? body.date : Dates.today();
+    // a day of the calendar, written as the service writes one; else today's
+    const day = body?.date;
+    const date = typeof day === "string" && day.length === 10 && Dates.isDate(day) ? day : Dates.today();
     if(current() !== data) return { updated: [], skipped, date, replaced: true };
     const taken = currencies.map(c => [c, body?.rates?.[c]]).filter(([, rate]) => Rates.isRate(rate));
     Rates.save(data, Object.fromEntries(taken));
