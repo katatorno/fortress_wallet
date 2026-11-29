@@ -30,7 +30,7 @@ A spreadsheet stopped being enough once a mortgage joined the portfolio. Fortres
 | View | What it does |
 |---|---|
 | **Dashboard** | Net worth, allocation vs target, portfolio treemap, net worth history, drift of each ETF from its target |
-| **Market** | Equities: buckets vs their planned shares (editable, add your own), each bucket's instruments and their percentages, what to buy for an amount, instruments moved between buckets, prices edited in a table, exchange rates (one click for today's ECB rates), new instruments |
+| **Market** | Equities: buckets vs their planned shares (editable, add your own), each bucket's instruments and their percentages, what to buy for an amount, instruments moved between buckets, prices and price symbols edited in a table, exchange rates (one click for today's ECB rates), new instruments, and a download of the missing prices and rates, which first shows what it sends and where |
 | **Metals & bonds** | The same instrument table and add form for everything that is not equities |
 | **Cash** | Cash accounts: roles, currencies and balances |
 | **Transactions** | Buy / sell / adjust, cash deposits and withdrawals; deleting a transaction undoes it |
@@ -52,7 +52,7 @@ In one file on your device. **File → Open a file.** In Chrome and Edge on a co
 
 If the file changes on the disk while it is open here (a tool from `tools/`, another tab), the app does not write over it: it says so and lets you read the file again or write your version over it.
 
-Nothing of it is sent to the server that hosts the page.
+Nothing of it is sent to the server that hosts the page. Two outside services are asked after a click, and get only what [Security](#security) names.
 
 ### What the browser remembers
 
@@ -64,7 +64,9 @@ All of this is in `scripts/core/remember.js`. `privacy.test.cjs` reads every sou
 
 ## Security
 
-- The page requests data from its own server only, and from the exchange rate service (`api.frankfurter.dev`) after a click. The Content Security Policy in `app.html` says so and the browser enforces it. It makes leaking harder; it cannot protect against someone who controls the server, because they control the page and its policy. It covers requests, not leaving the page: a clicked link goes where it leads, so links in the notes of a wallet file work only towards web pages and e-mail addresses (`scripts/core/links.js`).
+- The page requests data from its own server, and from two outside services after a click: the exchange rate service (`api.frankfurter.dev`: **Market → ECB rates**, and a download of prices) and the price service (`www.alphavantage.co`: a download of prices only). The Content Security Policy in `app.html` names these three and the browser enforces it. It makes leaking harder; it cannot protect against someone who controls the server, because they control the page and its policy. It covers requests, not leaving the page: a clicked link goes where it leads, so links in the notes of a wallet file work only towards web pages and e-mail addresses (`scripts/core/links.js`).
+- **What the services get.** The rate service: your currencies' three-letter codes, in a download also the first day of the period. The price service: your key, and one symbol with each question (the `price_symbol` of an instrument held; `GOLD` or `SILVER` for a metal). No quantities, amounts, transactions, names or file go to either. Each sees your IP address, your browser and the address of the page. The price window says all of it, with the symbols, codes and day, before you click **Download**.
+- **The price service key** is kept in your wallet file only, which is not encrypted. The page shows it covered but for its last four characters and sends it to the price service as the `apikey` parameter of each question about prices; what comes back is shown with the key blanked out. The key is part of such a question's address, so the browser's own developer tools show it: the network panel for every question, the console for one which fails.
 - **Give the app an address of its own** (`wallet.example.com`, not `example.com/wallet`). Browser storage and file permissions belong to the whole address, so every page of a shared one has them.
 - Build with `-i -f`, so that no code or font is fetched from elsewhere; `.tests/build.test.cjs` checks a built `index.html` for it. A file over the size limit stays linked, and **Data & privacy** lists every server the page has fetched from.
 - **The whole policy is in `app.html`**, and the build carries it into `index.html`: the page brings its rules along, and the server needs no configuration for them. The same policy serves `tonka serve`, so it names the servers the libraries and fonts come from while developing (`unpkg.com`, `lib.tonkajsx.com`, `font.tonkajsx.com`); a page built with `-i -f` has them inside and fetches nothing from those servers. What a page cannot set for itself (refusing to be shown inside another site's frame, HTTPS only) is the server's: most hosting does it already.
@@ -131,7 +133,7 @@ fortress_wallet/
 │   │   │   ├── cash.js       #   cash accounts, their movements in cents and their table
 │   │   │   ├── transactions.js #  buy, sell, adjust, remove; quantities
 │   │   │   ├── buckets.js    #   a category's buckets, their percentages and saves
-│   │   │   ├── instruments.js #   adding one, their table's save (price symbols too), sold out ones
+│   │   │   ├── instruments.js #   adding one, their table's save (a changed symbol drops its prices), sold out ones
 │   │   │   ├── mortgage.js   #   the schedule, what prepaying is worth, changes of the loan checked against it
 │   │   │   ├── valuation.js  #   positions, worth in EUR, net worth
 │   │   │   ├── plan.js       #   contribution calculator, recording its plan, every line checked
@@ -148,12 +150,13 @@ fortress_wallet/
 │   │   ├── files.js          # local files (File System Access API / download)
 │   │   ├── remember.js       # the only place that keeps anything in the browser
 │   │   ├── links.js          # where a link in the wallet's notes may lead
-│   │   ├── online.js         # the outside services: ECB rates, the download of prices for the tool and the page
+│   │   ├── online.js         # the outside services and their addresses: ECB rates, the downloads of the tool and the page
 │   │   └── config.js         # values from app.ini
 │   ├── ui/                   # TonkaUI kit (copy, never edited here)
 │   ├── App.jsx               # shell, navigation, file status, banners
 │   ├── Dashboard.jsx … Settings.jsx   # one file per view
 │   ├── FileDialog.jsx        # open / save
+│   ├── PriceDialog.jsx       # the download of prices: the key, what is sent, the run, its result
 │   ├── Privacy.jsx           # data & privacy
 │   ├── Charts.jsx            # SVG charts, no library
 │   └── Widgets.jsx           # metric, editable table, expander, note, slider
@@ -209,7 +212,7 @@ The main keys:
 | Key | Contents |
 |---|---|
 | `version` | the version of this format (now 6; a file without it is 1) |
-| `settings.price_api_key` | your own [Alpha Vantage](https://www.alphavantage.co/support/#api-key) key. It is private: keep it in your file only, never in the example |
+| `settings.price_api_key` | your own [Alpha Vantage](https://www.alphavantage.co/support/#api-key) key, saved from the price window. It is private: keep it in your file only, never in the example |
 | `settings` | language, exchange rates (`fx`: units per 1 EUR), emergency fund target, income, % for prepayment, thresholds |
 | `categories` | `equities`, `metals`, `bonds`: target % and `buy` (false = frozen: never bought, never sold) |
 | `buckets` | groups inside a category, each with its share (`target_pct_in_category`) and an optional `max_pct_in_category` limit. Shares in a category must add up to 100% (a category with one bucket may have none). Instrument targets in a bucket must add up to 100%, or be all 0 (you pick the instrument yourself). The calculator splits money by both |
@@ -244,17 +247,28 @@ Before writing, each keeps the file as it was beside it, as `<name>.backup-<time
 
 `fetch-prices` uses your [Alpha Vantage](https://www.alphavantage.co/support/#api-key) key from `settings.price_api_key` (free: 25 requests a day; answers are cached for the day in `data/price-cache/`, or the folder the environment variable `FORTRESS_PRICE_CACHE` names, with the key blanked out) and the ECB rates, then rebuilds the net-worth history, all from the day of the first transaction (a year back without one) or from `--since`. Anything without a history, such as a home deposit or an instrument without a price symbol, counts as it is today.
 
-It asks about the instruments held. A metal is asked about by its ticker (`XAU`, `XAG`), anything else by its `price_symbol`, which is sent only when it is 1 to 20 letters, digits, dots and dashes; the tool names an instrument it leaves out. The rate service is sent the wallet's three-letter currency codes and the first day, and is not asked when there is no such code. Of an answer the wallet takes what can be: a day of the calendar written `YYYY-MM-DD` and no later than tomorrow, a close above 0 and at most 1e12, an opening which is empty or such a price, a rate above 0 of a currency asked about, kept as a number. Anything else is skipped and counted in what the tool prints; a day which brings no rate leaves the stored one as it was. A series further than 8 % from the prices your XTB transactions were made at is taken for another instrument's and not used. Each of those prices is compared with the series' first close on its day or at most six days after it, and fewer than three such pairs judge nothing.
-
-The questions and the requests are in `scripts/core/online.js`, what the wallet takes of the answers in `scripts/core/wallet/price-history.js`. The page does not ask the price service: its policy does not let it.
-
-The logic of a download in the page is there too, and no view starts it yet:
-
-- `PriceHistory.gaps` counts what the wallet lacks as of today and lists the questions which would bring it, each from its own first day. The last session is the weekday before today (holidays are not known). The daily series reaches 100 weekdays back: after the last day stored with an opening, each of those weekdays lacks an opening and a close (the opening alone when its close is stored), and each Friday before them the close of its week. A metal lacks each weekday after its last stored day, the rates each weekday after theirs, or the whole period when that last day lacks a currency. Who lacks nothing is not asked about.
-- `Online.fetchPrices` runs such a list: with the wallet's key, no stored answers and the same pauses. It can be stopped. A question which fails ends the asking. The wallet does not change while it runs; at the end it takes all that came, once, and only if it is still the open one. Saving is the caller's.
-- `Settings.saveKey` saves the key (8 to 128 letters, digits, dots, dashes and underscores; empty removes it) and `Settings.shownKey` gives it covered but for its last four characters. `Instruments.save` takes an instrument's price symbol: empty, or one which may be sent; a text the file holds already stays as it is when it comes back unchanged.
-
 Best close the wallet in the app before running them. If it stays open, the app notices on its next save that the file has changed, writes nothing and asks which version to keep.
+
+### What is asked, and what is taken
+
+Both the tool and the page ask about the instruments held. A metal is asked about by its ticker (`XAU`, `XAG`), anything else by its `price_symbol`, which is sent only when it is 1 to 20 letters, digits, dots and dashes; an instrument left out is named. The rate service is sent the wallet's three-letter currency codes and the first day, and is not asked when there is no such code.
+
+Of an answer the wallet takes what can be: a day of the calendar written `YYYY-MM-DD` and no later than tomorrow, a close above 0 and at most 1e12, an opening which is empty or such a price, a rate from 0.000001 to 1000000 of a currency asked about, kept as a number. Anything else is skipped and counted; a day which brings no rate leaves the stored one as it was. A series further than 8 % from the prices your XTB transactions were made at is taken for another instrument's and not used. Each of those prices is compared with the series' first close on its day or at most six days after it, wherever the answer has one, before the period asked for too; fewer than three such pairs judge nothing.
+
+The price symbol is a column of the instrument table. Saving another symbol in place of one removes the instrument's stored prices, as they are of another series (its price and the day of that stay); clearing a symbol, entering the first one and a metal's symbol remove nothing.
+
+The questions and the requests are in `scripts/core/online.js`, what the wallet takes of the answers in `scripts/core/wallet/price-history.js`.
+
+### The download in the page
+
+**Market → Download prices** asks for what the wallet lacks, from the browser. Opening the window sends nothing. Without a key it says what one is for and where to get it, and saves it into the wallet (8 to 128 letters, digits, dots, dashes and underscores). With one it shows what a download would send and to whom, what is missing instrument by instrument, who is not asked about and why, how many questions go to the price service (a free key allows 25 a day) and about how long they take. **Download** is the one thing which sends them.
+
+- **What is missing** is counted as of today. The last session is the weekday before today (holidays are not known). The daily series reaches 100 weekdays back: after the last day stored with an opening, each of those weekdays lacks an opening and a close (the opening alone when its close is stored), and each Friday before them the close of its week. A metal lacks each weekday after its last stored day, the rates each weekday after theirs, or the whole period when that last day lacks a currency (so a currency the rate service does not publish is looked for over the whole period every time; the result names it). Who lacks nothing is not asked about.
+- **While it runs** each question shows its state, with the seconds left of the pause of 13 s between two to the price service. **Stop**, closing the window and opening another wallet end it: no further question goes out. A question which fails ends the asking too. One download runs at a time.
+- **The wallet** does not change while it runs. At the end it takes all that came, once, and only if it is still the open one; the app then saves it like any change, and rebuilds the net-worth history from the first day of the questions which brought something. No price of a day after the last session is taken, as that session has not closed. When one series of an instrument is another instrument's, none of that instrument's series of the same run is taken (the tool takes a series at a time).
+- **Then** the window says what came of each question, or why nothing did, names the daily limit when it is reached, and counts what is still missing.
+
+Stopping a download needs `AbortSignal.any`: Chrome and Edge 116, Firefox 124, Safari 17.4 or newer. In an older browser a download fails at its first question.
 
 ## How it calculates
 
@@ -267,7 +281,7 @@ Best close the wallet in the app before running them. If it stays open, the app 
 - **Quantities** = opening quantity + transactions. A sale of more than is held that day or later is refused, and so is deleting transactions after which an instrument would be held below 0 (and lower than before) at the end of some day.
 - **Recommendations** come from nine rules: the emergency fund, categories against their targets, bucket limits, drift inside the bought buckets, sell thresholds, stale prices, the mortgage, instruments in a bucket of another category and bond maturities. Warnings come first.
 
-In the app, prices of stocks, ETFs and metals are entered by hand; `tools/fetch-prices.cjs` fills them in from your computer (see above). Exchange rates come from the ECB via the free [Frankfurter API](https://frankfurter.dev).
+Prices of stocks, ETFs and metals are entered by hand in the app, or downloaded: in the page, or by `tools/fetch-prices.cjs` from your computer (see [Broker history and prices](#broker-history-and-prices)). Exchange rates come from the ECB via the free [Frankfurter API](https://frankfurter.dev).
 
 ## Tests
 
@@ -279,17 +293,17 @@ tonka test fortress_wallet          # or one suite: node .tests/<name>.test.cjs
 |---|---|
 | `core` | the module rules (each file loads alone, reaches exactly what is listed, every `Module.name` exists, every public name has a reader), valuation, the contribution calculator, the mortgage, recommendations (their texts and order against `advice.golden.json`), the file |
 | `market` | the market view's rules: percentages in a bucket are 100% or all 0%, bucket shares are 100%, moves and deletions keep that, one save of the buckets for both views, the "what to buy" calculator, no sell alerts for equities |
-| `rules` | the saves of the settings, cash, mortgage and transactions views, of the price service key, the changes of the loan and of the instruments (price symbols among them), transactions removed, a cash movement, a plan and exchange rates recorded: everything checked first, a refusal changes nothing, what is accepted leaves a wallet which opens; the loan's schedule counts every event booked in full, whatever the parameters saved or the events deleted, no booking, save or deletion cuts more off an event a file already cuts, no capital part below 0 is booked, and the pot pays its cost in its currency; every cash balance moves by what its log says, and an account with movements keeps its currency; dates the calendar does not have, the rate service's and the price tool's among them; what a transaction does to a quantity; the loan's yearly totals, payment on a day and prepayment preview |
+| `rules` | the saves of the settings, cash, mortgage and transactions views, of the price service key, the changes of the loan and of the instruments (price symbols among them, and the prices a changed one removes), transactions removed, a cash movement, a plan and exchange rates recorded: everything checked first, a refusal changes nothing, what is accepted leaves a wallet which opens; the loan's schedule counts every event booked in full, whatever the parameters saved or the events deleted, no booking, save or deletion cuts more off an event a file already cuts, no capital part below 0 is booked, and the pot pays its cost in its currency; every cash balance moves by what its log says, and an account with movements keeps its currency; dates the calendar does not have, the rate service's and the price tool's among them; what a transaction does to a quantity; the loan's yearly totals, payment on a day and prepayment preview |
 | `format` | the file's version and keys, a new instrument's keys, ids given on opening, migrations, files refused for values the app cannot use, dates the calendar does not have among them |
 | `history` | stored prices, the history built from them, the ranges and axes of the charts, the XTB import |
 | `store` | saving: the autosave, changes during a save, a file changed elsewhere, downloads; a change the wallet would not open with, or one that throws, is refused and undone |
 | `online` | the exchange rates: what is sent, what of the answer is taken, and that a wallet replaced meanwhile gets nothing |
-| `prices` | the download of prices and rates with the services stood in for: what is asked and sent, when it waits, stored answers, the limit and refusals, the key in nothing which comes back, bad rows and rates left out, what a series is compared with, and `fetch-prices` from end to end |
-| `gaps` | what a wallet lacks as of a day and the questions which would bring it, on chosen cases and on random wallets held to a count made day by day; full answers leave nothing to ask |
-| `download` | the page's download with the services stood in for: what goes out, what the caller hears, a stop, the limit, a failure, another wallet opened meanwhile, no key, and one change of the wallet, at the end |
+| `prices` | the download of prices and rates with the services stood in for: what is asked and sent, when it waits, stored answers, the limit and refusals, the key in nothing which comes back, bad rows and rates left out, a session not closed, what a series is compared with, and `fetch-prices` from end to end |
+| `gaps` | what a wallet lacks as of a day, the questions which would bring it and what the price window shows of both, on chosen cases and on random wallets held to a count made day by day; full answers leave nothing to ask |
+| `download` | the page's download with the services stood in for: what is said it would send and what goes out, what the caller hears, a stop, a question's time limit, the service's limit, a failure, a series of another instrument, another wallet opened meanwhile, no key, and one change of the wallet, at the end |
 | `links` | which links in the notes keep their address |
 | `remember` | what the app keeps in the browser |
-| `privacy` | a lint of the sources, the services' addresses in `online.js` alone among them, and the page's policy |
+| `privacy` | a lint of the sources, the services' addresses and hosts in `online.js` alone among them, and the page's policy |
 | `tools` | the .xlsx reader, the copies the tools keep, what git ignores, the price cache's names, the markets, buckets and account currency of an import |
 | `translations` | every key in every language, placeholders, number formats |
 | `build` | the built `index.html`, when there is one |
@@ -304,6 +318,7 @@ What the suites cannot reach, as they run in Node: worth a look before a release
 4. **Firefox:** change something, download, cancel the download: the message says nothing was saved; download again.
 5. **Notes:** a note with `[x](javascript:alert(1))` shows *x* as plain text, and a note with `[x](https://example.com)` as a link.
 6. **Built page:** after `tonka build … -i -f`, `tonka test` checks `index.html`; open it from the server and look in **Data & privacy** at the servers fetched from: this page's own and nothing else.
+7. **Prices:** with your own key and one price symbol, **Market → Download prices**: the browser reaches both services and shows what came (no suite asks a real service). Run it again and **Stop** during the pause; look in the network panel that nothing goes out after it.
 
 ## Disclaimer
 

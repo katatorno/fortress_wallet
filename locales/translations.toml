@@ -203,6 +203,26 @@ en = "Instruments saved."
 pl = "Zapisano instrumenty."
 pt = "Instrumentos guardados."
 
+[flash_prices_removed]
+en = "Stored prices removed, as the price symbol changed: {names}."
+pl = "Po zmianie symbolu notowań usunięto zapisane ceny: {names}."
+pt = "Preços guardados removidos por mudança do símbolo de preço: {names}."
+
+[flash_prices_downloaded]
+en = "Downloaded prices taken into the wallet."
+pl = "Pobrane notowania przyjęto do portfela."
+pt = "As cotações descarregadas foram adicionadas à carteira."
+
+[flash_price_key_saved]
+en = "Price service key saved in the wallet."
+pl = "Zapisano w portfelu klucz serwisu cen."
+pt = "Chave do serviço de preços guardada na carteira."
+
+[flash_price_key_removed]
+en = "Price service key removed from the wallet."
+pl = "Usunięto z portfela klucz serwisu cen."
+pt = "Chave do serviço de preços removida da carteira."
+
 [flash_instrument_added]
 en = "Added: {name}"
 pl = "Dodano: {name}"
@@ -606,6 +626,11 @@ en = "“Sell alert” reminds you when the price reaches it (e.g. for precious 
 pl = "„Próg sprzedaży” – aplikacja przypomni, gdy cena go osiągnie (np. dla kruszców)."
 pt = "O “Alerta de venda” avisa quando o preço o atingir (p. ex. metais preciosos)."
 
+[price_symbol_help]
+en = "The price symbol is the name the price service knows an instrument by; its prices are downloaded under it (gold and silver are asked by their ticker, XAU or XAG). Changing a symbol to another removes that instrument's stored prices."
+pl = "Symbol notowań to nazwa, pod którą serwis cen zna instrument; pod nią pobierane są ceny (o złoto i srebro pyta się po tickerze XAU lub XAG). Zmiana symbolu na inny usuwa zapisane ceny tego instrumentu."
+pt = "O símbolo de preço é o nome pelo qual o serviço de preços conhece um instrumento; os preços são descarregados com ele (o ouro e a prata são pedidos pelo ticker, XAU ou XAG). Mudar um símbolo para outro remove os preços guardados desse instrumento."
+
 [err_file_version]
 en = "This wallet file has format version {version}, and the app reads versions up to {supported}. Update the app."
 pl = "Ten plik portfela ma wersję formatu {version}, a aplikacja obsługuje wersje do {supported}. Zaktualizuj aplikację."
@@ -645,6 +670,11 @@ pt = "Nome"
 en = "Ticker"
 pl = "Ticker"
 pt = "Ticker"
+
+[col_price_symbol]
+en = "Price symbol"
+pl = "Symbol notowań"
+pt = "Símbolo de preço"
 
 [col_category]
 en = "Category"
@@ -2057,14 +2087,24 @@ pl = "Co się dzieje"
 pt = "O que acontece"
 
 [privacy_net_when_fx]
-en = "Only after clicking the ECB rates button"
-pl = "Tylko po kliknięciu przycisku kursów EBC"
-pt = "Só ao clicar no botão das taxas do BCE"
+en = "Only after clicking the ECB rates button, or confirming a download in the price window"
+pl = "Tylko po kliknięciu przycisku kursów EBC albo po potwierdzeniu pobrania w oknie notowań"
+pt = "Só ao clicar no botão das taxas do BCE, ou ao confirmar uma descarga na janela das cotações"
 
 [privacy_net_fx]
-en = "Receives the three-letter codes of your currencies and the address of this page, and returns exchange rates."
-pl = "Dostaje trzyliterowe kody Twoich walut i adres tej strony, odsyła kursy."
-pt = "Recebe os códigos de três letras das suas moedas e o endereço desta página, e devolve as taxas."
+en = "Receives the three-letter codes of your currencies and the address of this page, in a price download the first day of the period too, and returns exchange rates."
+pl = "Dostaje trzyliterowe kody Twoich walut i adres tej strony, a przy pobieraniu notowań także pierwszy dzień okresu; odsyła kursy."
+pt = "Recebe os códigos de três letras das suas moedas e o endereço desta página, numa descarga de cotações também o primeiro dia do período, e devolve as taxas."
+
+[privacy_net_when_prices]
+en = "Only after confirming a download in the price window"
+pl = "Dopiero po potwierdzeniu pobrania w oknie notowań"
+pt = "Só depois de confirmar uma descarga na janela das cotações"
+
+[privacy_net_prices]
+en = "Receives your key and the symbols of instruments you hold, sees the address of this page too, and returns their prices."
+pl = "Dostaje Twój klucz i symbole trzymanych instrumentów, widzi też adres tej strony; odsyła ceny."
+pt = "Recebe a sua chave e os símbolos dos instrumentos que detém, vê também o endereço desta página, e devolve os preços."
 
 [privacy_net_note]
 en = "Each connection shows the other side your IP address and browser. The app sends amounts and transactions nowhere."
@@ -2082,9 +2122,9 @@ pl = "Jeśli zezwolisz na dostęp przy każdej wizycie, strona czyta i zmienia p
 pt = "Se permitir o acesso em todas as visitas, a página lê e altera o ficheiro sem perguntar. Basta então abrir a página."
 
 [privacy_beware_policy]
-en = "The page forbids itself, through a rule the browser enforces (CSP), to request data from anywhere but this server and api.frankfurter.dev. That makes leaking harder; it does not stop someone who has taken over the server."
-pl = "Strona sama sobie zabrania (reguła CSP, pilnowana przez przeglądarkę) wysyłać zapytania o dane gdzie indziej niż do tego serwera i api.frankfurter.dev. To utrudnia wyciek, ale nie zatrzyma kogoś, kto przejął serwer."
-pt = "A página proíbe-se, por uma regra que o navegador aplica (CSP), de pedir dados a outro lado que não este servidor e api.frankfurter.dev. Isso dificulta uma fuga; não trava quem tiver tomado o servidor."
+en = "The page forbids itself, through a rule the browser enforces (CSP), to request data from anywhere but this server, the exchange rate service ({rates}) and the price service ({prices}). That makes leaking harder; it does not stop someone who has taken over the server."
+pl = "Strona sama sobie zabrania (reguła CSP, pilnowana przez przeglądarkę) wysyłać zapytania o dane gdzie indziej niż do tego serwera, serwisu kursów ({rates}) i serwisu cen ({prices}). To utrudnia wyciek, ale nie zatrzyma kogoś, kto przejął serwer."
+pt = "A página proíbe-se, por uma regra que o navegador aplica (CSP), de pedir dados a outro lado que não este servidor, o serviço de taxas de câmbio ({rates}) e o serviço de preços ({prices}). Isso dificulta uma fuga; não trava quem tiver tomado o servidor."
 
 [privacy_net_when_open]
 en = "On opening the page"
@@ -2301,3 +2341,402 @@ pt = "Escolha o grupo do instrumento; se não houver nenhum, adicione-o primeiro
 en = "A changed name takes the bucket's instruments along. A bucket holding instruments keeps its category; an empty one can be removed. An instrument always belongs to the category of its bucket."
 pl = "Zmieniona nazwa zabiera ze sobą instrumenty koszyka. Koszyk z instrumentami zachowuje kategorię; pusty można usunąć. Instrument zawsze należy do kategorii swojego koszyka."
 pt = "Um nome alterado leva consigo os instrumentos do grupo. Um grupo com instrumentos mantém a categoria; um vazio pode ser removido. Um instrumento pertence sempre à categoria do seu grupo."
+
+# -----------------------------------------------------------------------------
+#  The price window
+# -----------------------------------------------------------------------------
+
+[btn_prices]
+en = "Download prices"
+pl = "Pobierz notowania"
+pt = "Descarregar cotações"
+
+[btn_prices_help]
+en = "Missing prices and exchange rates; nothing is sent before you confirm it"
+pl = "Brakujące ceny i kursy; nic nie zostanie wysłane, zanim to potwierdzisz"
+pt = "Preços e taxas em falta; nada é enviado antes de confirmar"
+
+[prices_title]
+en = "Download of prices"
+pl = "Pobieranie notowań"
+pt = "Descarga de cotações"
+
+[prices_key_title]
+en = "Key of the price service"
+pl = "Klucz serwisu cen"
+pt = "Chave do serviço de preços"
+
+[prices_key_why]
+en = "Prices of shares, ETFs and metals come from Alpha Vantage, which answers only a question carrying a key. A free key will do: it allows {perDay} questions a day."
+pl = "Ceny akcji, ETF-ów i metali pochodzą z serwisu Alpha Vantage, który odpowiada tylko na pytanie z kluczem. Wystarczy darmowy: pozwala na {perDay} pytań dziennie."
+pt = "Os preços de ações, ETF e metais vêm da Alpha Vantage, que só responde a perguntas com uma chave. Basta uma chave gratuita: permite {perDay} perguntas por dia."
+
+[prices_key_get]
+en = "Get a free key at {host}."
+pl = "Darmowy klucz dostaniesz na {host}."
+pt = "Obtenha uma chave gratuita em {host}."
+
+[prices_key_email]
+en = "The service asks for an e-mail address."
+pl = "Serwis prosi o adres e-mail."
+pt = "O serviço pede um endereço de e-mail."
+
+[prices_key_where]
+en = "The key is saved in your wallet file only, and sent only to {host}, with each question about prices."
+pl = "Klucz zostanie zapisany tylko w pliku portfela i będzie wysyłany tylko do {host}, z każdym pytaniem o ceny."
+pt = "A chave é guardada apenas no ficheiro da carteira, e enviada apenas para {host}, em cada pergunta sobre preços."
+
+[prices_key_field]
+en = "Your key"
+pl = "Twój klucz"
+pt = "A sua chave"
+
+[btn_save_key]
+en = "Save the key"
+pl = "Zapisz klucz"
+pt = "Guardar a chave"
+
+[btn_cancel]
+en = "Cancel"
+pl = "Anuluj"
+pt = "Cancelar"
+
+[prices_key_shown]
+en = "Saved key: {key}"
+pl = "Zapisany klucz: {key}"
+pt = "Chave guardada: {key}"
+
+[btn_change_key]
+en = "Change"
+pl = "Zmień"
+pt = "Alterar"
+
+[btn_remove_key]
+en = "Remove from the file"
+pl = "Usuń z pliku"
+pt = "Remover do ficheiro"
+
+[ask_remove_price_key]
+en = "Remove the price service key from the wallet file?"
+pl = "Usunąć klucz serwisu cen z pliku portfela?"
+pt = "Remover a chave do serviço de preços do ficheiro da carteira?"
+
+[prices_sent_title]
+en = "What will be sent, and where"
+pl = "Co zostanie wysłane i dokąd"
+pt = "O que vai ser enviado, e para onde"
+
+[prices_sent_prices]
+en = "To the price service Alpha Vantage ({host}): your key and these symbols, one with each question: {symbols}."
+pl = "Do serwisu cen Alpha Vantage ({host}): Twój klucz i te symbole, po jednym na pytanie: {symbols}."
+pt = "Para o serviço de preços Alpha Vantage ({host}): a sua chave e estes símbolos, um em cada pergunta: {symbols}."
+
+[prices_sent_no_prices]
+en = "To the price service Alpha Vantage ({host}): nothing."
+pl = "Do serwisu cen Alpha Vantage ({host}): nic."
+pt = "Para o serviço de preços Alpha Vantage ({host}): nada."
+
+[prices_sent_rates]
+en = "To the exchange rate service ({host}, rates of the European Central Bank): the currency codes {codes} and the first day, {date}."
+pl = "Do serwisu kursów ({host}, kursy Europejskiego Banku Centralnego): kody walut {codes} i pierwszy dzień, {date}."
+pt = "Para o serviço de taxas de câmbio ({host}, taxas do Banco Central Europeu): os códigos de moeda {codes} e o primeiro dia, {date}."
+
+[prices_sent_no_rates]
+en = "To the exchange rate service ({host}): nothing."
+pl = "Do serwisu kursów ({host}): nic."
+pt = "Para o serviço de taxas de câmbio ({host}): nada."
+
+[prices_sent_seen]
+en = "A service asked also sees your IP address, your browser and the address of this page."
+pl = "Zapytany serwis widzi też Twój adres IP, przeglądarkę i adres tej strony."
+pt = "Um serviço a que se pergunta vê também o seu endereço IP, o navegador e o endereço desta página."
+
+[prices_sent_nothing]
+en = "There is nothing to ask, so nothing will be sent."
+pl = "Nie ma o co pytać, więc nic nie zostanie wysłane."
+pt = "Não há nada a perguntar, por isso nada será enviado."
+
+[prices_not_sent]
+en = "Not sent: quantities, amounts, transactions, names or your file."
+pl = "Nie są wysyłane: ilości, kwoty, transakcje, nazwy ani Twój plik."
+pt = "Não são enviados: quantidades, valores, transações, nomes nem o seu ficheiro."
+
+[prices_missing_title]
+en = "What the wallet lacks"
+pl = "Czego brakuje w portfelu"
+pt = "O que falta na carteira"
+
+[prices_col_missing]
+en = "Missing"
+pl = "Brakuje"
+pt = "Em falta"
+
+[prices_col_questions]
+en = "Questions"
+pl = "Pytania"
+pt = "Perguntas"
+
+[prices_missing_daily]
+en = "daily entries: {count}, from {date}"
+pl = "wpisy dzienne: {count}, od {date}"
+pt = "registos diários: {count}, desde {date}"
+
+[prices_missing_older]
+en = "weekly closes: {count}, from {date}"
+pl = "zamknięcia tygodni: {count}, od {date}"
+pt = "fechos semanais: {count}, desde {date}"
+
+[prices_not_asked]
+en = "Not asked about"
+pl = "Bez pytań"
+pt = "Sem perguntas"
+
+[prices_skip_none]
+en = "no price symbol"
+pl = "brak symbolu notowań"
+pt = "sem símbolo de preço"
+
+[prices_skip_symbol]
+en = "the text in its price symbol is not one: a symbol is 1 to 20 letters, digits, dots and dashes"
+pl = "tekst w polu symbolu nie jest symbolem: symbol to od 1 do 20 liter, cyfr, kropek i myślników"
+pt = "o texto no campo não é um símbolo: um símbolo tem 1 a 20 letras, algarismos, pontos e hífenes"
+
+[prices_skip_complete]
+en = "nothing is missing"
+pl = "niczego nie brakuje"
+pt = "não falta nada"
+
+[prices_rates_missing]
+en = "Exchange rates: days missing: {count}, from {date}."
+pl = "Kursy walut: brakujące dni: {count}, od {date}."
+pt = "Taxas de câmbio: dias em falta: {count}, desde {date}."
+
+[prices_rates_complete]
+en = "Exchange rates: nothing is missing."
+pl = "Kursy walut: niczego nie brakuje."
+pt = "Taxas de câmbio: não falta nada."
+
+[prices_rates_none]
+en = "Exchange rates: not asked about, as the wallet has no currency code besides the euro."
+pl = "Kursy walut: bez pytań, bo portfel nie ma kodu waluty poza euro."
+pt = "Taxas de câmbio: sem perguntas, pois a carteira não tem códigos de moeda além do euro."
+
+[prices_totals]
+en = "Missing entries: {entries}. Questions to the price service: {requests} (a free key allows {perDay} a day). Time: about {seconds} s."
+pl = "Brakujące wpisy: {entries}. Pytania do serwisu cen: {requests} (darmowy klucz pozwala na {perDay} dziennie). Czas: około {seconds} s."
+pt = "Registos em falta: {entries}. Perguntas ao serviço de preços: {requests} (uma chave gratuita permite {perDay} por dia). Duração: cerca de {seconds} s."
+
+[prices_effect]
+en = "The history of the wallet's value is then recalculated from the first day for which anything comes."
+pl = "Historia wartości portfela zostanie przeliczona od pierwszego dnia, dla którego coś przyjdzie."
+pt = "O histórico do valor da carteira é depois recalculado desde o primeiro dia para o qual chegar alguma coisa."
+
+[btn_prices_download]
+en = "Download"
+pl = "Pobierz"
+pt = "Descarregar"
+
+[btn_prices_stop]
+en = "Stop"
+pl = "Zatrzymaj"
+pt = "Parar"
+
+[btn_close]
+en = "Close"
+pl = "Zamknij"
+pt = "Fechar"
+
+[warn_prices_running]
+en = "A download is still running."
+pl = "Poprzednie pobieranie jeszcze trwa."
+pt = "Ainda há uma descarga em curso."
+
+[prices_running_title]
+en = "Downloading"
+pl = "Trwa pobieranie"
+pt = "A descarregar"
+
+[prices_col_question]
+en = "Question"
+pl = "Pytanie"
+pt = "Pergunta"
+
+[prices_col_state]
+en = "State"
+pl = "Stan"
+pt = "Estado"
+
+[prices_col_result]
+en = "Result"
+pl = "Wynik"
+pt = "Resultado"
+
+[prices_series_weekly]
+en = "weekly history"
+pl = "historia tygodniowa"
+pt = "histórico semanal"
+
+[prices_series_daily]
+en = "daily series"
+pl = "seria dzienna"
+pt = "série diária"
+
+[prices_series_metal]
+en = "metal prices"
+pl = "ceny metalu"
+pt = "preços do metal"
+
+[prices_series_rates]
+en = "from {date}"
+pl = "od {date}"
+pt = "desde {date}"
+
+[prices_rates_name]
+en = "Exchange rates"
+pl = "Kursy walut"
+pt = "Taxas de câmbio"
+
+[prices_state_queued]
+en = "in line"
+pl = "w kolejce"
+pt = "em fila"
+
+[prices_state_waiting]
+en = "waiting, {seconds} s"
+pl = "czeka, jeszcze {seconds} s"
+pt = "em espera, {seconds} s"
+
+[prices_state_asking]
+en = "being asked"
+pl = "pytane"
+pt = "a ser perguntada"
+
+[prices_state_answered]
+en = "answered"
+pl = "odpowiedź"
+pt = "respondida"
+
+[prices_reason_refused]
+en = "refused: {message}"
+pl = "odmowa: {message}"
+pt = "recusada: {message}"
+
+[prices_reason_limited]
+en = "not asked: the daily limit is reached"
+pl = "niezadane: limit dzienny wyczerpany"
+pt = "não perguntada: limite diário atingido"
+
+[prices_reason_unsent]
+en = "not sent: it holds what may not be sent"
+pl = "niewysłane: zawiera coś, czego nie wolno wysłać"
+pt = "não enviada: contém o que não pode ser enviado"
+
+[prices_reason_no_key]
+en = "not asked: the wallet has no key"
+pl = "niezadane: portfel nie ma klucza"
+pt = "não perguntada: a carteira não tem chave"
+
+[prices_reason_stopped]
+en = "not asked: stopped"
+pl = "niezadane: zatrzymano"
+pt = "não perguntada: parada"
+
+[prices_reason_failed]
+en = "failed: {message}"
+pl = "nieudane: {message}"
+pt = "falhou: {message}"
+
+[prices_reason_unasked]
+en = "not asked after the failure"
+pl = "niezadane po nieudanym pytaniu"
+pt = "não perguntada depois da falha"
+
+[prices_reason_replaced]
+en = "answered, not written: another wallet is open"
+pl = "przyszła odpowiedź, niezapisana: otwarty jest inny portfel"
+pt = "respondida, não gravada: está aberta outra carteira"
+
+[prices_result_title]
+en = "What came of it"
+pl = "Wynik pobierania"
+pt = "Resultado da descarga"
+
+[prices_changed]
+en = "What came is in the wallet."
+pl = "To, co przyszło, jest w portfelu."
+pt = "O que chegou está na carteira."
+
+[prices_unchanged]
+en = "Nothing new came: the wallet is as it was."
+pl = "Nic nowego nie przyszło: portfel jest bez zmian."
+pt = "Nada de novo chegou: a carteira está como estava."
+
+[prices_replaced]
+en = "Another wallet was opened during the download: nothing was written, into neither wallet."
+pl = "W trakcie pobierania otwarto inny portfel: nic nie zostało zapisane w żadnym z nich."
+pt = "Durante a descarga foi aberta outra carteira: nada foi gravado em nenhuma delas."
+
+[prices_limit]
+en = "The daily limit of the price service is reached: what came is kept, ask for the rest tomorrow."
+pl = "Limit dzienny serwisu cen został wyczerpany: to, co przyszło, zostało, o resztę zapytaj jutro."
+pt = "O limite diário do serviço de preços foi atingido: o que chegou fica, peça o resto amanhã."
+
+[prices_stopped]
+en = "Stopped: no further question was sent, and what had come is kept."
+pl = "Zatrzymano: nie wyszło już żadne pytanie, a to, co przyszło, zostało."
+pt = "Parada: não saiu mais nenhuma pergunta, e o que tinha chegado fica."
+
+[prices_failed]
+en = "A question failed, so nothing further was asked: {message}"
+pl = "Pytanie się nie udało, więc o nic więcej nie zapytano: {message}"
+pt = "Uma pergunta falhou, por isso nada mais foi perguntado: {message}"
+
+[prices_requests]
+en = "Questions sent to the price service: {count}."
+pl = "Pytania wysłane do serwisu cen: {count}."
+pt = "Perguntas enviadas ao serviço de preços: {count}."
+
+[prices_came_weeks]
+en = "Weeks: {count}, newest {date}."
+pl = "Tygodnie: {count}, najnowszy {date}."
+pt = "Semanas: {count}, mais recente {date}."
+
+[prices_came_days]
+en = "Days: {count}, newest {date}."
+pl = "Dni: {count}, najnowszy {date}."
+pt = "Dias: {count}, mais recente {date}."
+
+[prices_came_gap]
+en = "Typical gap to the prices paid: {gap}."
+pl = "Typowa odchyłka od cen zapłaconych: {gap}."
+pt = "Diferença típica para os preços pagos: {gap}."
+
+[prices_came_bad_rows]
+en = "Bad rows skipped: {count}."
+pl = "Pominięte złe wiersze: {count}."
+pt = "Linhas inválidas ignoradas: {count}."
+
+[prices_came_foreign]
+en = "Not used: the series differs from the prices paid by {gap}, so it is another instrument's."
+pl = "Seria odrzucona: różni się od cen zapłaconych o {gap}, więc należy do innego instrumentu."
+pt = "Não usada: a série difere dos preços pagos em {gap}, por isso é de outro instrumento."
+
+[prices_came_withheld]
+en = "Not used: another series of this instrument ({series}) differs from the prices paid by {gap}."
+pl = "Nieprzyjęta: inna seria tego instrumentu ({series}) różni się od cen zapłaconych o {gap}."
+pt = "Não usada: outra série deste instrumento ({series}) difere dos preços pagos em {gap}."
+
+[prices_came_gone]
+en = "Not used: the instrument is no longer in the wallet."
+pl = "Nieprzyjęta: tego instrumentu nie ma już w portfelu."
+pt = "Não usada: o instrumento já não está na carteira."
+
+[prices_came_bad_rates]
+en = "Bad rates skipped: {count}."
+pl = "Pominięte złe kursy: {count}."
+pt = "Taxas inválidas ignoradas: {count}."
+
+[prices_came_absent]
+en = "No rate came for: {codes}."
+pl = "Nie przyszły kursy walut: {codes}."
+pt = "Não chegou nenhuma taxa para: {codes}."

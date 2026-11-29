@@ -1,12 +1,15 @@
 // .tests/gaps.test.cjs
 //
 // What a wallet lacks of prices and exchange rates as of a day (PriceHistory.gaps): the
-// entries counted and the questions which would bring them, on chosen cases and on random
-// wallets held to a count made day by day; after full answers nothing is left to ask. And
-// the arithmetic of days it stands on (Dates.addDays, Dates.countDays).
+// entries counted, the questions which would bring them and what the price window shows
+// beside both, on chosen cases and on random wallets held to a count made day by day;
+// after full answers nothing is left to ask. And the arithmetic of days it stands on
+// (Dates.addDays, Dates.countDays).
 // Run: tonka test fortress_wallet   (or: node .tests/gaps.test.cjs)
 
-const { loadCore } = require("../tools/wallet.cjs");
+const { readFileSync } = require("node:fs");
+const path = require("node:path");
+const { APP, loadCore } = require("../tools/wallet.cjs");
 
 const { Dates, PriceHistory, WalletFile } = loadCore();
 
@@ -177,7 +180,7 @@ ok("the weekdays of a span are counted, both ends among them", Dates.countDays("
   ok("no day holds a rate of the euro, so none is waited for", words(euro) === "rates:complete", words(euro));
   const asked = rates({}, { fx: { EUR: 1, USD: 1.1, "my savings": 2 } });
   ok("the question carries the codes, as the tool's does", same(asked.list.at(-1),
-    { kind: "rates", currencies: ["EUR", "USD"], since: "2026-03-02" }), JSON.stringify(asked.list));
+    { kind: "rates", currencies: ["EUR", "USD"], since: "2026-03-02", until: "2026-03-10" }), JSON.stringify(asked.list));
   const nothing = [{}, { EUR: 1 }, { "my savings": 2, usd: 1 }].map(fx => PriceHistory.gaps(wallet({ fx }), "2026-03-11"));
   ok("a wallet without a code but the euro's has no rates to lack", nothing.every(f => !f.list.length && !f.missing.length),
     JSON.stringify(nothing));
@@ -192,13 +195,45 @@ ok("the weekdays of a span are counted, both ends among them", Dates.countDays("
   ok("every instrument held is listed in the file's order, the rates last, each with its questions or why it has none",
     words(found) === "one:weekly@2025-01-06 one:daily@2025-10-22 hand:none odd:symbol two:complete xau:metal@2025-01-06 "
       + "rates:2025-01-06", words(found));
-  ok("a question is written as the tool's list writes it", same(found.list[0], PriceHistory.questions(d, "2025-01-06")[0])
-    && same(found.list.find(q => q.asset_id === "xau"), PriceHistory.questions(d, "2025-01-06").find(q => q.asset_id === "xau"))
+  /** A question of the tool's list with the last session, which the tool's have not. */
+  const written = (q) => ({ ...q, until: "2026-03-10" });
+  ok("a question is written as the tool's list writes it, and carries the last session", same(found.list[0],
+    written(PriceHistory.questions(d, "2025-01-06")[0])) && same(found.list.find(q => q.asset_id === "xau"),
+    written(PriceHistory.questions(d, "2025-01-06").find(q => q.asset_id === "xau")))
     && same(found.list[2], { asset_id: "hand", name: "name of hand", skip: "none" }), JSON.stringify(found.list));
   ok("the missing entries are told for those asked about, in the list's order", same(found.missing.map(m => m.asset_id || m.kind),
-    ["one", "two", "xau", "rates"]) && same(found.missing[1], { asset_id: "two", name: "name of two", daily: 0, older: 0 }),
-    JSON.stringify(found.missing));
+    ["one", "two", "xau", "rates"]) && same(found.missing[1], { asset_id: "two", name: "name of two", symbol: "TWO",
+    daily: 0, dailyFrom: null, older: 0, olderFrom: null, requests: 0 }), JSON.stringify(found.missing));
   ok("the questions of the price service are counted, the rates' not", found.requests === 3, found.requests);
+}
+
+// ---------------------------------------------------------------- what the price window shows
+{
+  /** Of an entry of `missing`, what stands beside its counts. */
+  const beside = (m) => [m.asset_id || m.kind, m.symbol ?? "-", m.dailyFrom ?? "-", m.olderFrom ?? "-", m.requests ?? "-"].join(" ");
+  const lacking = PriceHistory.gaps(wallet({ shares: { one: "ONE.DEX", two: "TWO" }, metals: ["XAU"], fx: { USD: 1.1 },
+    prices: { two: opened("2026-03-10") }, from: "2025-01-06" }), "2026-03-11");
+  ok("each entry names the symbol it is asked under, the first day of each part which lacks something, and its questions",
+    same(lacking.missing.map(beside), ["one ONE.DEX 2025-10-22 2025-01-06 2", "two TWO - - 0", "xau GOLD 2025-01-06 - 1",
+      "rates - 2025-01-06 - -"]), lacking.missing.map(beside).join(" | "));
+  ok("with the entries of all, the rates' among them, and the questions of the price service", lacking.entries === 200 + 41 + 307 + 307
+    && lacking.requests === 3, `${lacking.entries} ${lacking.requests}`);
+  ok("a run takes about the pauses of 13 s between the price questions, and a second a question",
+    lacking.seconds === 2 * 13 + 4 && PriceHistory.PAUSE_SECONDS === 13, lacking.seconds);
+  const full = PriceHistory.gaps(wallet({ shares: { one: "ONE" }, prices: { one: opened("2026-03-10") }, fx: { USD: 1.1 },
+    fx_history: { "2026-03-10": { USD: 1.1 } }, from: "2026-03-02" }), "2026-03-11");
+  ok("with nothing lacking there is nothing to ask, and no time to take", full.entries === 0 && full.requests === 0
+    && full.seconds === 0 && same(full.missing.map(beside), ["one ONE - - 0", "rates - - - -"]), JSON.stringify(full));
+  const rates = PriceHistory.gaps(wallet({ fx: { USD: 1.1 }, from: "2026-03-07" }), "2026-03-11");
+  ok("the rates alone take a second, and lack from their first weekday, though asked from the day before",
+    rates.seconds === 1 && rates.missing[0].dailyFrom === "2026-03-09" && rates.list[0].since === "2026-03-07", JSON.stringify(rates));
+  const example = WalletFile.parse(readFileSync(path.join(APP, "data", "wallet.example.json"), "utf8"));
+  const shown = PriceHistory.gaps(example, "2026-11-28");
+  const year = between("2025-11-28", "2026-11-27").length;
+  ok("the example has symbols of none but its metals, asked by their tickers: they and the rates lack a year",
+    same(shown.missing.map(m => `${m.symbol || m.kind}:${m.daily}:${m.dailyFrom}`),
+      [`SILVER:${year}:2025-11-28`, `GOLD:${year}:2025-11-28`, `rates:${year}:2025-11-28`]) && shown.requests === 2
+    && shown.entries === 3 * year && shown.list.filter(q => q.skip === "none").length === 10, JSON.stringify(shown.missing));
 }
 
 // ---------------------------------------------------------------- random wallets
@@ -249,7 +284,7 @@ function counted({ d, today, codes }) {
   for(let day = last; window.length < 100; day = next(day, -1)) if(workday(day)) window.unshift(day);
   const start = d.transactions[0]?.date.slice(0, 10) ?? Dates.addMonths(today, -12);
   const later = (a, b) => a > b ? a : b;
-  const out = { missing: [], list: [] };
+  const out = { missing: [], list: [], beside: [], entries: 0 };
   for(const a of d.assets) {
     const days = Object.entries(d.prices[a.id] || {}).map(([day, p]) => [day.slice(0, 10), p[0] !== null && p[0] !== ""]);
     const asked = (kind, since) => out.list.push(`${a.id}:${kind}@${since}`);
@@ -257,6 +292,8 @@ function counted({ d, today, codes }) {
       const m = days.map(([day]) => day).sort().at(-1);
       const lacking = between(later(start, m ? next(m) : start), last);
       out.missing.push(`${a.id}:${lacking.length}/0`);
+      out.entries += lacking.length;
+      out.beside.push(`${a.id} ${a.ticker === "XAU" ? "GOLD" : "SILVER"} ${lacking[0] ?? "-"} - ${lacking.length ? 1 : 0}`);
       if(lacking.length) asked("metal", lacking[0]); else out.list.push(`${a.id}:complete`);
       continue;
     }
@@ -266,6 +303,8 @@ function counted({ d, today, codes }) {
     const daily = recent.reduce((n, day) => n + (days.some(([x]) => x === day) ? 1 : 2), 0);
     const older = between(first, next(window[0], -1), (day) => weekdayOf(day) === 5).length;
     out.missing.push(`${a.id}:${daily}/${older}`);
+    out.entries += daily + older;
+    out.beside.push(`${a.id} ${a.price_symbol} ${recent[0] ?? "-"} ${older ? first : "-"} ${!!older + !!daily}`);
     if(older) asked("weekly", first);
     if(daily) asked("daily", recent[0]);
     if(!older && !daily) out.list.push(`${a.id}:complete`);
@@ -274,9 +313,11 @@ function counted({ d, today, codes }) {
     const k = Object.keys(d.fx_history).map(day => day.slice(0, 10)).sort().at(-1);
     const there = Object.entries(d.fx_history).filter(([day]) => day.slice(0, 10) === k).flatMap(([, of]) => Object.keys(of));
     const q = k && codes.every(c => there.includes(c)) ? later(start, next(k)) : start;
-    const lacking = between(q, last).length;
-    out.missing.push(`rates:${lacking}/0`);
-    out.list.push(lacking ? `rates:${q}` : "rates:complete");
+    const lacking = between(q, last);
+    out.missing.push(`rates:${lacking.length}/0`);
+    out.entries += lacking.length;
+    out.beside.push(`rates - ${lacking[0] ?? "-"} - -`);
+    out.list.push(lacking.length ? `rates:${q}` : "rates:complete");
   }
   return out;
 }
@@ -293,7 +334,7 @@ function answered(q, last) {
 }
 
 {
-  const wrong = [], left = [];
+  const wrong = [], left = [], shown = [];
   const seen = { weekly: 0, daily: 0, metal: 0, rates: 0, complete: 0 };
   for(let i = 0; i < 400; i++) {
     const one = random();
@@ -304,6 +345,12 @@ function answered(q, last) {
       || found.requests !== want.list.filter(x => /:(weekly|daily|metal)@/.test(x)).length) {
       wrong.push(`${i} ${one.today}: ${JSON.stringify(got)} against ${JSON.stringify(want)}`);
     }
+    const beside = found.missing.map(m => [m.asset_id || m.kind, m.symbol ?? "-", m.dailyFrom ?? "-", m.olderFrom ?? "-",
+      m.requests ?? "-"].join(" "));
+    const asked = found.list.filter(q => !q.skip);
+    if(!same(beside, want.beside) || found.entries !== want.entries
+      || found.seconds !== Math.max(found.requests - 1, 0) * 13 + asked.length
+      || !asked.every(q => q.until === session(one.today))) shown.push(`${i} ${one.today}: ${beside} against ${want.beside}`);
     for(const q of found.list) seen[q.skip === "complete" ? "complete" : q.kind] += q.skip && q.skip !== "complete" ? 0 : 1;
     PriceHistory.takeAll(one.d, found.list.filter(q => !q.skip).map(q => answered(q, session(one.today))));
     const after = PriceHistory.gaps(one.d, one.today);
@@ -314,6 +361,8 @@ function answered(q, last) {
     && Object.values(seen).every(n => n > 20), `${JSON.stringify(seen)} ${wrong.slice(0, 2).join(" | ")}`);
   ok("after full answers to a list, the list of the same day has no question, and the wallet opens", !left.length,
     left.slice(0, 3).join(" | "));
+  ok("so is what stands beside the counts, the totals and the last session of each question", !shown.length,
+    shown.slice(0, 2).join(" | "));
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

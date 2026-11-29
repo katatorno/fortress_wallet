@@ -64,9 +64,9 @@ for(const [what, pattern] of Object.entries(KEEPER_ONLY)) {
 }
 ok("the app writes no HTML from text", !using(own, AS_HTML).length, using(own, AS_HTML).join(", "));
 
-// every address the sources name: the exchange rate service, the price service (which
-// the page's policy keeps the page from asking: tools/fetch-prices.cjs does), and two
-// that are no request: a namespace, and the footer's link, followed only on a click
+// every address the sources name: the exchange rate service, the price service (the
+// page where its key is had too, a link followed only on a click), and two that are
+// no request: a namespace, and the footer's link, followed only on a click
 const SERVICES = ["https://api.frankfurter.dev", "https://www.alphavantage.co"];
 const ALLOWED = [...SERVICES, "http://www.w3.org", "https://tonkajsx.com"];
 const SERVED = ["https://unpkg.com", "https://lib.tonkajsx.com", "https://font.tonkajsx.com"]; // named by the policy
@@ -79,6 +79,11 @@ ok("no address in the styles but the font server", !addresses(styles, FONTS).len
 const naming = using(scripts, new RegExp(SERVICES.map(a => a.replaceAll(".", "\\.")).join("|")));
 ok("the services' addresses are written in scripts/core/online.js only", naming.join() === "scripts/core/online.js",
   naming.join(", "));
+// a host in a text or a view would be a second place to change, and could say another one
+const hosted = [...scripts, path.join(APP, "locales", "translations.toml")].filter(f =>
+  SERVICES.some(a => readFileSync(f, "utf8").includes(new URL(a).host))).map(rel);
+ok("their hosts are named there only: in no other script and no text, comments included",
+  hosted.join() === "scripts/core/online.js", hosted.join(", "));
 const logic = own.filter(f => rel(f).startsWith("scripts/core/wallet/"));
 ok("the wallet logic asks the network nothing", logic.length > 10 && !using(logic, /\bfetch\b/).length,
   using(logic, /\bfetch\b/).join(", "));
@@ -90,8 +95,9 @@ const rule = Object.fromEntries(policy.split(";").map(p => p.trim().split(/\s+/)
 const hosts = (name) => (rule[name] || []).filter(v => !v.startsWith("'") && !/^(data|blob):$/.test(v));
 ok("the page has a content security policy", !!policy);
 ok("nothing is allowed unless named", rule["default-src"]?.join(" ") === "'none'" && !/\*|unsafe-eval/.test(policy), policy);
-ok("data may be requested from this server and the rate service only",
-  rule["connect-src"]?.join(" ") === "'self' https://api.frankfurter.dev", rule["connect-src"]?.join(" "));
+ok("data may be requested from this server, the rate service and the price service only",
+  rule["connect-src"]?.join(" ") === "'self' https://api.frankfurter.dev https://www.alphavantage.co",
+  rule["connect-src"]?.join(" "));
 ok("scripts come from this page and the named servers only",
   hosts("script-src").every(h => SERVED.includes(h)) && !(rule["script-src"] || []).some(v => /^(data|blob|http):/.test(v)),
   rule["script-src"]?.join(" "));

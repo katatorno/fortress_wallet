@@ -1,12 +1,16 @@
 // .tests/download.test.cjs
 //
 // The page's run over a list of questions (Online.fetchPrices) with both services stood
-// in for: what goes out, what the receiver hears, a stop, the limit, a question which
-// fails, a wallet put in place of the open one, no key, and that the wallet changes
-// once, at the end. Nothing leaves the machine, nobody waits.
+// in for: what the price window shows would be sent, what goes out, what the receiver
+// hears, a stop, the time limit, the service's limit, a question which fails, a series
+// which is another instrument's, a session not closed, a wallet put in place of the open
+// one, no key, and that the wallet changes once, at the end. Nothing leaves the machine,
+// nobody waits.
 // Run: tonka test fortress_wallet   (or: node .tests/download.test.cjs)
 
-const { loadCore } = require("../tools/wallet.cjs");
+const { readFileSync } = require("node:fs");
+const path = require("node:path");
+const { APP, loadCore } = require("../tools/wallet.cjs");
 
 let pass = 0, fail = 0;
 function ok(name, cond, detail = "") {
@@ -116,7 +120,7 @@ const never = (then) => () => { then(); return new Promise(() => {}); };
     ok("the result says for each question what was taken", answers.map(gave).join(" ")
       === "one:taken two:taken au:taken rates:taken" && same(answers[0].result,
       { taken: 7, newest: "2026-03-10", bad: 0, gap: null, used: true }) && same(answers[3].result,
-      { days: 7, newest: "2026-03-10", bad: 0 }), JSON.stringify(answers));
+      { days: 7, newest: "2026-03-10", bad: 0, absent: [] }), JSON.stringify(answers));
     ok("and how the run went", same(rest, { requests: 3, limited: false, stopped: false, failed: null, replaced: false,
       changed: true }), JSON.stringify(rest));
     const again = s.PriceHistory.gaps(run.d, TODAY);
@@ -135,6 +139,87 @@ const never = (then) => () => { then(); return new Promise(() => {}); };
     const slow = [];
     await ran(s, { onStep: async () => { await new Promise(r => setImmediate(r)); slow.push(s.sent.length); } });
     ok("the next question waits for what the receiver does with a step", slow.join() === "0,1,1,2,2,3,3,4", slow.join());
+  }
+
+  // -------------------------------------------------------------- what is shown before a run
+  {
+    const s = service();
+    const d = wallet(s.WalletFile);
+    d.assets.push({ ...asset(d, "one"), id: "twin" }); // a second instrument under the same symbol
+    d.settings.fx = { EUR: 1, USD: 1, "my savings": 2, PLN: 4 };
+    const list = s.PriceHistory.gaps(d, TODAY).list;
+    const before = JSON.stringify(d);
+    const shown = s.Online.outline(list);
+    ok("what would be sent: the price service's host with each symbol once, the rate service's with the codes and the first day",
+      same(shown, { prices: { host: "www.alphavantage.co", symbols: ["ONE", "TWO", "GOLD"] },
+        rates: { host: "api.frankfurter.dev", currencies: ["EUR", "USD", "PLN"], since: "2026-03-02" } }), JSON.stringify(shown));
+    ok("saying it sends nothing and changes nothing", !s.sent.length && JSON.stringify(d) === before);
+    await ran(s, { d, list });
+    const urls = s.sent.map(r => new URL(r.url));
+    const [prices, rates] = [shown.prices, shown.rates].map(x => urls.filter(u => u.host === x.host));
+    ok("a run over the list sends those symbols and codes and that day, to those hosts, and nothing to another",
+      same([...new Set(prices.map(u => u.searchParams.get("symbol")))], shown.prices.symbols) && prices.length === 4
+      && rates.length === 1 && rates[0].searchParams.get("symbols") === shown.rates.currencies.join(",")
+      && rates[0].pathname === `/v1/${shown.rates.since}..` && urls.length === prices.length + rates.length, urls.join(" "));
+    const full = s.Online.outline(s.PriceHistory.gaps(d, TODAY).list);
+    ok("with nothing lacking, nothing would be sent to either", same(full, { prices: null, rates: null }), JSON.stringify(full));
+    const hand = s.Online.outline([{ asset_id: "one", skip: "complete", kind: "daily", symbol: "ONE" },
+      { asset_id: "two", kind: "daily", symbol: "A&apikey=x" }, { kind: "rates", currencies: ["my savings"], since: "2026-03-02" }]);
+    ok("nor of an entry which asks nothing, or of what may not be sent", same(hand, { prices: null, rates: null })
+      && s.Online.outline([{ kind: "rates", currencies: ["USD"], since: "soon" }]).rates === null, JSON.stringify(hand));
+    const example = s.WalletFile.parse(readFileSync(path.join(APP, "data", "wallet.example.json"), "utf8"));
+    const its = s.Online.outline(s.PriceHistory.gaps(example, "2026-11-28").list);
+    ok("the example, which has no key and no symbol, would send its metals and its rates",
+      !s.Settings.shownKey(example) && same(its.prices.symbols, ["SILVER", "GOLD"])
+      && same(its.rates.currencies, ["USD", "PLN"]) && its.rates.since === "2025-11-28", JSON.stringify(its));
+    const { prices: price, rates: rate } = s.Online.services;
+    ok("the services are named for the window and for Data & privacy, with where a key is had and what a free one allows",
+      price.host === "www.alphavantage.co" && rate.host === "api.frankfurter.dev" && price.perDay === 25
+      && new URL(price.keyPage).protocol === "https:" && new URL(price.keyPage).host === price.host, JSON.stringify(s.Online.services));
+  }
+
+  // -------------------------------------------------------------- a series which is another instrument's
+  {
+    const weekly = (close) => ({ "Weekly Time Series": { "2026-03-06": { "4. close": close } } });
+    const list = [{ asset_id: "one", kind: "weekly", symbol: "ONE", since: "2026-03-02" },
+      { asset_id: "two", kind: "daily", symbol: "TWO", since: "2026-03-09" },
+      { asset_id: "one", kind: "daily", symbol: "ONE", since: "2026-03-02" }];
+    /** The wallet, with three purchases of the first share at 100. */
+    const paid = (WalletFile) => {
+      const d = wallet(WalletFile);
+      d.transactions = ["2026-03-02", "2026-03-03", "2026-03-04"].map((date, i) =>
+        ({ id: `x${i}`, date, asset_id: "one", type: "buy", quantity: 1, price: 100, note: "XTB" }));
+      return d;
+    };
+    for(const [kind, answers, bad, other] of [
+      ["weekly", { "TIME_SERIES_WEEKLY|ONE": weekly("150"), "TIME_SERIES_DAILY|ONE": daily("100") }, 0, 2],
+      ["daily", { "TIME_SERIES_WEEKLY|ONE": weekly("100"), "TIME_SERIES_DAILY|ONE": daily("150") }, 2, 0]]) {
+      const s = service({ ...GOOD, ...answers });
+      const run = await ran(s, { d: paid(s.WalletFile), list });
+      const refused = run.result.answers[bad].result, held = run.result.answers[other].result;
+      ok(`a ${kind} series which is another instrument's keeps the other series of its instrument out too`,
+        !refused.used && refused.gap > 33 && !refused.withheld && !held.used && held.taken > 0
+        && same(held.withheld, { kind, gap: refused.gap }) && !run.d.prices.one && asset(run.d, "one").price === 5,
+        JSON.stringify(run.result.answers.map(a => a.result)));
+      ok("another instrument's series is taken, and the history rebuilt from its first day alone",
+        run.result.changed && run.result.answers[1].result.used && asset(run.d, "two").price === 22
+        && same(run.d.history.map(h => h.date), [...DAYS.slice(5), s.Dates.today()]) && opens(s, run.d),
+        run.d.history.map(h => h.date).join());
+    }
+    const s = service({ ...GOOD, "TIME_SERIES_WEEKLY|ONE": weekly("150"), "TIME_SERIES_DAILY|ONE": daily("100") });
+    const alone = await ran(s, { d: paid(s.WalletFile), list: [list[0], list[2]] });
+    ok("with nothing else to take, the wallet is not touched", !alone.result.changed && JSON.stringify(alone.d) === alone.before,
+      JSON.stringify(alone.result));
+  }
+
+  // -------------------------------------------------------------- a session which has not closed
+  {
+    const rows = { ...daily("11")["Time Series (Daily)"], [TODAY]: { "1. open": "50", "4. close": "50" } };
+    const s = service({ ...GOOD, "TIME_SERIES_DAILY|ONE": { "Time Series (Daily)": rows } });
+    const run = await ran(s);
+    ok("a run takes no price of a day after the last session, and counts none of it as bad",
+      !run.d.prices.one[TODAY] && asset(run.d, "one").price === 11 && asset(run.d, "one").price_updated === "2026-03-10"
+      && run.result.answers[0].result.taken === 7 && run.result.answers[0].result.bad === 0, JSON.stringify(run.result.answers[0]));
   }
 
   // -------------------------------------------------------------- the history's first day
@@ -222,6 +307,24 @@ const never = (then) => () => { then(); return new Promise(() => {}); };
     const other = wallet(s.WalletFile);
     const whole = await s.Online.fetchPrices(other, s.PriceHistory.gaps(other, TODAY).list);
     ok("without one it waits its time", same(timers, [13000, 13000]) && whole.requests === 3 && whole.changed, `${timers}`);
+  }
+
+  // -------------------------------------------------------------- a question's time limit
+  for(const [which, name, came] of [["a price question", "TIME_SERIES_DAILY|ONE", "one:failed two:unasked au:unasked rates:unasked"],
+    ["the rates question", "rates", "one:taken two:taken au:taken rates:failed"]]) {
+    // the clock of the limit, which the test lets run out
+    const clock = new AbortController(), limits = [];
+    const Signal = { timeout: (ms) => { limits.push(ms); return clock.signal; }, any: (signals) => AbortSignal.any(signals) };
+    const s = service({ ...GOOD, [name]: (url, opts) => new Promise((done, failed) => {
+      opts.signal.addEventListener("abort", () => failed(new Error("too long")));
+      setImmediate(() => clock.abort());
+    }) }, { AbortSignal: Signal });
+    const stop = new AbortController();
+    const run = await ran(s, { signal: stop.signal });
+    ok(`${which} of the page's run, which a stop may end, is given up after 30 s all the same`,
+      limits.length === s.sent.length && limits.every(ms => ms === 30000) && s.sent.at(-1).opts.signal.aborted
+      && !stop.signal.aborted && !run.result.stopped && run.result.failed === "too long"
+      && run.result.answers.map(gave).join(" ") === came, `${limits} ${JSON.stringify(run.result)}`);
   }
 
   // -------------------------------------------------------------- the limit, refusals, failures

@@ -125,8 +125,9 @@ const PrivacyView = (app) => {
   const beware = (
     <Panel title={T("privacy_beware_title")} icon="warning">
       {_list([T("privacy_beware_plain"), T("privacy_beware_server"), T("privacy_beware_permission"),
-        T("privacy_beware_origin", { address: location.origin }), T("privacy_beware_policy"), T("privacy_beware_links"),
-        T("privacy_beware_cookies"), T("privacy_beware_lost")])}
+        T("privacy_beware_origin", { address: location.origin }),
+        T("privacy_beware_policy", { rates: Online.services.rates.host, prices: Online.services.prices.host }),
+        T("privacy_beware_links"), T("privacy_beware_cookies"), T("privacy_beware_lost")])}
     </Panel>
   );
 
@@ -135,7 +136,8 @@ const PrivacyView = (app) => {
       <stack gap="sm">
         {_factTable([T("privacy_col_who"), T("privacy_col_when"), T("privacy_col_gets")], [
           [location.host, T("privacy_net_when_open"), T("privacy_net_server")],
-          ["api.frankfurter.dev", T("privacy_net_when_fx"), T("privacy_net_fx")],
+          [Online.services.rates.host, T("privacy_net_when_fx"), T("privacy_net_fx")],
+          [Online.services.prices.host, T("privacy_net_when_prices"), T("privacy_net_prices")],
         ])}
         <strong>{T("privacy_net_now", { hosts: _contacted().join(", ") })}</strong>
         <small tone="note">{T("privacy_net_note")}</small>

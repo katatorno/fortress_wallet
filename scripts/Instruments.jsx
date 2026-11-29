@@ -1,10 +1,10 @@
 // scripts/Instruments.jsx
 //
 // The instrument table and the add form, used by the market view for equities and
-// by the view of everything else (metals, bonds). Prices are edited here, and an
-// instrument is moved to another bucket here; quantities change through
-// transactions. Targets are set in the bucket itself and recalculated to 100% when
-// its instruments change. An instrument's category is its bucket's: choosing the
+// by the view of everything else (metals, bonds). Prices and price symbols are
+// edited here, and an instrument is moved to another bucket here; quantities change
+// through transactions. Targets are set in the bucket itself and recalculated to 100%
+// when its instruments change. An instrument's category is its bucket's: choosing the
 // bucket chooses the category. Every change of an instrument is `Instruments`'.
 
 /**
@@ -26,18 +26,25 @@ function instrumentPanels(app, categories) {
 
   /**
    * Makes a change of the instruments, commits it and says in which buckets the
-   * percentages were recalculated; a refusal is shown and nothing changes.
+   * percentages were recalculated, and whose stored prices were removed; a refusal is
+   * shown and nothing changes.
+   * @param {() => {buckets:string[], cleared?:string[]}} make
    */
   function change(make, message) {
-    let redone;
-    try { redone = make(); }
+    let done;
+    try { done = make(); }
     catch(e) {
       if(!(e instanceof Rules.RuleError)) throw e;
       const say = e.key.startsWith("warn_") ? Alert.wrn : Alert.err;
       say(T(e.key, e.vars));
       return;
     }
-    app.commit(redone.length ? `${message} ${T("flash_rebalanced", { buckets: redone.join(", ") })}` : message);
+    const { buckets, cleared = [] } = done;
+    app.commit([
+      message,
+      buckets.length ? T("flash_rebalanced", { buckets: buckets.join(", ") }) : null,
+      cleared.length ? T("flash_prices_removed", { names: cleared.join(", ") }) : null,
+    ].filter(Boolean).join(" "));
   }
 
   // ---------------------------------------------------------- instruments
@@ -46,6 +53,7 @@ function instrumentPanels(app, categories) {
       { key: "name", label: T("col_name"), width: "11rem" },
       { key: "bucket", label: T("col_bucket"), type: "select", options: bucketOptions },
       { key: "ticker", label: T("col_ticker"), width: "7rem" },
+      { key: "price_symbol", label: T("col_price_symbol"), width: "7rem" },
       { key: "currency", label: T("col_currency"), type: "select", options: currencies.map(c => [c, c]) },
       { key: "quantity", label: T("col_quantity"), type: "readonly", align: "right", fmt: (v) => I18N.number(app.L, v, 4) },
       { key: "unit", label: T("col_unit"), width: "3.5rem" },
@@ -63,6 +71,7 @@ function instrumentPanels(app, categories) {
         <small tone="note">{T("instruments_help")}</small>
         {alerts ? <small tone="note">{T("alert_help")}</small> : null}
         <small tone="note">{T("move_help")}</small>
+        <small tone="note">{T("price_symbol_help")}</small>
         {grid}
         {confirm}
         <row><Button variant="primary" icon="save" onClick={() => {
@@ -90,10 +99,10 @@ function instrumentPanels(app, categories) {
         {formRow(T("col_bucket"), f.bucket, f.currency)}
         {formRow(T("field_opening_quantity"), f.qty, f.unit)}
         {formRow(T("field_unit_price"), f.price)}
-        <row><Button variant="primary" icon="add" onClick={() => change(() => Instruments.add(data, {
+        <row><Button variant="primary" icon="add" onClick={() => change(() => ({ buckets: Instruments.add(data, {
           name: f.name.value, ticker: f.ticker.value, bucket: f.bucket.value, currency: f.currency.value,
           opening_quantity: f.qty.value, price: f.price.value, unit: f.unit.value,
-        }), T("flash_instrument_added", { name: f.name.value.trim() }))}>{T("btn_add")}</Button></row>
+        }) }), T("flash_instrument_added", { name: f.name.value.trim() }))}>{T("btn_add")}</Button></row>
       </stack>
     </Expander>
   );

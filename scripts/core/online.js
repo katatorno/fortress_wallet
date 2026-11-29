@@ -1,21 +1,29 @@
 // scripts/core/online.js
 //
-// What is asked of outside services, and their addresses, written in this file only.
-// Frankfurter (the European Central Bank's rates: free, no key, CORS open, so the
-// browser can ask it directly) gives today's rates when you click, and those of a
-// period: it is sent the three-letter codes of the wallet's currencies, for a period
+// What is asked of outside services, and their addresses and hosts, written in this
+// file only (the page's policy in app.html names them too: it is what lets the page
+// ask them). Frankfurter (the European Central Bank's rates: free, no key, CORS open,
+// so the browser can ask it directly) gives today's rates when you click, and those of
+// a period: it is sent the three-letter codes of the wallet's currencies, for a period
 // also its first day, and nothing else of the wallet; a name that is not such a code is
 // not sent. Alpha Vantage gives the history of prices: it is sent a symbol, what is
-// asked about it and your key. The page's policy lets the page ask Frankfurter only:
-// prices are entered in the market view, or filled in from your computer by
-// tools/fetch-prices.cjs. A run over many questions is `download` for that tool and
-// `fetchPrices` for the page, which no view starts yet.
+// asked about it and your key. A run over many questions is `download` for
+// tools/fetch-prices.cjs and `fetchPrices` for the page, whose price window shows what
+// `outline` says will be sent, and starts the run at a click. Prices can be entered by
+// hand in the market view all the same.
 
 const Online = (() => {
   const FX_URL = "https://api.frankfurter.dev/v1";
   const PRICE_URL = "https://www.alphavantage.co/query";
-  const PAUSE_MS = 13000; // the free key allows only a few requests a minute
+  const KEY_URL = "https://www.alphavantage.co/support/#api-key"; // the page where a key is had
+  const FREE_PER_DAY = 25; // price questions a day the service answers for a free key
   const TIMEOUT_MS = 30000;
+  const _host = (url) => url.split("/")[2];
+  /** Whom the price window and "Data & privacy" name: each service's host, and what a key takes. */
+  const services = {
+    prices: { host: _host(PRICE_URL), keyPage: KEY_URL, perDay: FREE_PER_DAY },
+    rates: { host: _host(FX_URL) },
+  };
   const LIMIT = /rate limit|requests per day/i;
   // a price question: what the service calls it, and the part of its answer with the rows
   const PRICES = {
@@ -27,8 +35,8 @@ const Online = (() => {
 
   /**
    * Updates `settings.fx` for every currency the wallet uses with the rates of the
-   * answer which are rates (`Rates.isRate`). They go into `data` only while it is still
-   * the open wallet: one put in its place meanwhile gets nothing, nor does `data`.
+   * answer which may be taken (`Rates.isQuote`). They go into `data` only while it is
+   * still the open wallet: one put in its place meanwhile gets nothing, nor does `data`.
    * @param {object} data
    * @param {() => object} [current]  the open wallet, asked once the answer is in
    * @returns {Promise<{updated:string[], skipped:string[], date:string, replaced?:boolean}>}
@@ -45,7 +53,7 @@ const Online = (() => {
     // a day of the calendar, written as the service writes one; else today's
     const date = Dates.isDay(body?.date) ? body.date : Dates.today();
     if(current() !== data) return { updated: [], skipped, date, replaced: true };
-    const taken = currencies.map(c => [c, body?.rates?.[c]]).filter(([, rate]) => Rates.isRate(rate));
+    const taken = currencies.map(c => [c, body?.rates?.[c]]).filter(([, rate]) => Rates.isQuote(rate));
     Rates.save(data, Object.fromEntries(taken));
     return { updated: taken.map(([c]) => `EUR/${c}`), skipped, date };
   }
@@ -101,6 +109,30 @@ const Online = (() => {
     return { signal: stop ? AbortSignal.any([late, stop]) : late };
   }
 
+  /** Whether a price question may be sent: its symbol is one (`PriceHistory.isSymbol`). */
+  const _sendable = (question) => PriceHistory.isSymbol(question.symbol);
+
+  /** The codes a rates question sends; none without a code, or without a day to ask from. */
+  const _sent = ({ currencies, since }) => Dates.isDay(since) ? currencies.filter(Rates.isCode) : [];
+
+  /**
+   * What a run over a list would send, and to whom: of its price questions the symbols,
+   * each once and in their order, one sent with each question beside the key; of its
+   * rates question the currency codes and the first day. What a run would not send is
+   * not here, and a service which would be asked nothing is null.
+   * @param {object[]} list  of `PriceHistory.gaps` or `questions`
+   * @returns {{prices: ?{host:string, symbols:string[]}, rates: ?{host:string, currencies:string[], since:string}}}
+   */
+  function outline(list) {
+    const asked = list.filter(q => !q.skip);
+    const symbols = [...new Set(asked.filter(q => q.kind !== "rates" && _sendable(q)).map(q => q.symbol))];
+    const rates = asked.find(q => q.kind === "rates" && _sent(q).length);
+    return {
+      prices: symbols.length ? { host: services.prices.host, symbols } : null,
+      rates: rates ? { host: services.rates.host, currencies: _sent(rates), since: rates.since } : null,
+    };
+  }
+
   /**
    * What comes of one price question: answered by what is stored or by the service, or
    * left unasked. `run.ready` hears of a request before it and its pause. Once
@@ -110,7 +142,7 @@ const Online = (() => {
     const { key, cache, pause, stop, ready } = run;
     const { kind, symbol } = question;
     // the rule of what may be sent holds here too, whoever made the list
-    if(!PriceHistory.isSymbol(symbol)) return { unsent: true };
+    if(!_sendable(question)) return { unsent: true };
     const params = { function: PRICES[kind][0], symbol, ...(kind === "metal" ? { interval: "daily" } : {}) };
     const stored = cache?.get(params);
     if(stored != null) {
@@ -119,7 +151,7 @@ const Online = (() => {
       if(rows) return { rows };
     }
     if(run.limited) return { limited: true };
-    const wait = run.requests ? PAUSE_MS : 0;
+    const wait = run.requests ? PriceHistory.PAUSE_SECONDS * 1000 : 0;
     await ready?.(question, wait);
     if(wait && !stop?.aborted) await _unless(stop, pause(wait, stop));
     if(stop?.aborted) return STOPPED;
@@ -144,15 +176,14 @@ const Online = (() => {
 
   /** The rates question: every rate from its first day on; `run.ready` and `run.stop` as above. */
   async function _askRates(question, { key, stop, ready }) {
-    const { currencies, since } = question;
-    const codes = currencies.filter(Rates.isCode);
+    const codes = _sent(question);
     // nothing to ask about, or no day to ask from: an empty list would bring every currency
-    if(!codes.length || !Dates.isDay(since)) return { unsent: true };
+    if(!codes.length) return { unsent: true };
     await ready?.(question, 0);
     if(stop?.aborted) return STOPPED;
     const query = new URLSearchParams({ base: "EUR", symbols: codes.join(",") });
     return _unless(stop, _guarded(key, async () => {
-      const res = await fetch(`${FX_URL}/${since}..?${query}`, _options(stop));
+      const res = await fetch(`${FX_URL}/${question.since}..?${query}`, _options(stop));
       const rates = res.ok ? (await res.json())?.rates : null;
       // this service is never given the key; what it answers is blanked all the same
       return rates && typeof rates === "object" && !Array.isArray(rates) ? { rates: _clean(rates, key) }
@@ -271,5 +302,5 @@ const Online = (() => {
     return { answers, requests: run.requests, limited: run.limited, stopped: !!signal?.aborted, failed, replaced, changed };
   }
 
-  return { fetchFx, download, fetchPrices };
+  return { services, outline, fetchFx, download, fetchPrices };
 })();

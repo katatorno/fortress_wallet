@@ -1,0 +1,335 @@
+// scripts/PriceDialog.jsx
+//
+// The price window, opened from the market view. Without a key: what one is for, where
+// it is had, and the field which saves it. With one: what a download would send and to
+// whom, and the button which starts it. Under either, what the wallet lacks, instrument
+// by instrument. While a download runs, the state of each question and a button which
+// stops it; after it, what came of each question. Opening the window sends nothing;
+// closing it stops a download, and so does opening another wallet. What is missing,
+// asked, sent and taken is the logic's (PriceHistory, Online, Settings): this file
+// shows it and calls it.
+
+let _pricesRunning = false; // one download at a time, whichever window started it
+
+/** A kind of price question in words. */
+function _priceSeries(app, kind) {
+  const { T } = app;
+  return { weekly: T("prices_series_weekly"), daily: T("prices_series_daily"), metal: T("prices_series_metal") }[kind];
+}
+
+/** A question in two cells: whose it is, and what it asks. */
+function _priceQuestion(app, q) {
+  const { T } = app;
+  return q.kind === "rates"
+    ? [T("prices_rates_name"), T("prices_series_rates", { date: Dates.dayMonthYear(q.since) })]
+    : [q.name, `${_priceSeries(app, q.kind)} · ${q.symbol}`];
+}
+
+/** What came of a question without a result, by the reason the run gives. */
+function _priceReason(app, reason, message) {
+  const { T } = app;
+  return {
+    answered: T("prices_state_answered"),
+    refused: T("prices_reason_refused", { message }),
+    limited: T("prices_reason_limited"),
+    unsent: T("prices_reason_unsent"),
+    no_key: T("prices_reason_no_key"),
+    stopped: T("prices_reason_stopped"),
+    failed: T("prices_reason_failed", { message }),
+    unasked: T("prices_reason_unasked"),
+    replaced: T("prices_reason_replaced"),
+  }[reason];
+}
+
+/** What came of one question of a run, in a sentence or a few. */
+function _priceCame(app, { question, result, reason, message }) {
+  const { T, L } = app;
+  if(!result) return _priceReason(app, reason, message);
+  const came = (count) => ({ count, date: Dates.dayMonthYear(result.newest) });
+  const skipped = (text) => result.bad ? text : null;
+  if(question.kind === "rates") {
+    return [
+      T("prices_came_days", came(result.days)),
+      skipped(T("prices_came_bad_rates", { count: result.bad })),
+      result.absent.length ? T("prices_came_absent", { codes: result.absent.join(", ") }) : null,
+    ].filter(Boolean).join(" ");
+  }
+  if(result.gone) return T("prices_came_gone");
+  const bad = skipped(T("prices_came_bad_rows", { count: result.bad }));
+  const gap = (x) => ({ gap: I18N.percent(L, x) });
+  if(result.withheld) {
+    const { kind, gap: far } = result.withheld;
+    return [T("prices_came_withheld", { series: _priceSeries(app, kind), ...gap(far) }), bad].filter(Boolean).join(" ");
+  }
+  if(!result.used) return [T("prices_came_foreign", gap(result.gap)), bad].filter(Boolean).join(" ");
+  return [
+    question.kind === "weekly" ? T("prices_came_weeks", came(result.taken)) : T("prices_came_days", came(result.taken)),
+    result.gap !== null ? T("prices_came_gap", gap(result.gap)) : null,
+    bad,
+  ].filter(Boolean).join(" ");
+}
+
+/** What a download would send, and to whom (`Online.outline`). */
+function _priceSent(app, sent) {
+  const { T } = app;
+  const { prices, rates } = Online.services;
+  return (
+    <Panel stripe color="wrn" icon="outbound" title={T("prices_sent_title")}>
+      <stack gap="sm">
+        {sent.prices || sent.rates
+          ? [
+            <span>{sent.prices
+              ? T("prices_sent_prices", { host: sent.prices.host, symbols: sent.prices.symbols.join(", ") })
+              : T("prices_sent_no_prices", { host: prices.host })}</span>,
+            <span>{sent.rates
+              ? T("prices_sent_rates", { host: sent.rates.host, codes: sent.rates.currencies.join(", "),
+                date: Dates.dayMonthYear(sent.rates.since) })
+              : T("prices_sent_no_rates", { host: rates.host })}</span>,
+            <span>{T("prices_sent_seen")}</span>,
+          ]
+          : <span>{T("prices_sent_nothing")}</span>}
+        <strong>{T("prices_not_sent")}</strong>
+      </stack>
+    </Panel>
+  );
+}
+
+/** What the wallet lacks (`PriceHistory.gaps`): who is asked about, who is not and why, and the totals. */
+function _priceMissing(app, found) {
+  const { T } = app;
+  const asked = found.missing.filter(m => m.requests);
+  const idle = found.list.filter(q => q.skip && q.kind !== "rates");
+  const rates = found.missing.find(m => m.kind === "rates");
+  const why = { none: T("prices_skip_none"), symbol: T("prices_skip_symbol"), complete: T("prices_skip_complete") };
+  const lacks = (m) => [
+    m.daily ? T("prices_missing_daily", { count: m.daily, date: Dates.dayMonthYear(m.dailyFrom) }) : null,
+    m.older ? T("prices_missing_older", { count: m.older, date: Dates.dayMonthYear(m.olderFrom) }) : null,
+  ].filter(Boolean).join("; ");
+  return (
+    <Panel title={T("prices_missing_title")} icon="rule">
+      <stack gap="sm">
+        {asked.length
+          ? <Table class="facts"
+            columns={[T("col_name"), T("col_price_symbol"), T("prices_col_missing"), T("prices_col_questions")]}
+            rows={asked.map(m => [m.name, m.symbol, lacks(m), m.requests])} />
+          : null}
+        {idle.length
+          ? [<strong>{T("prices_not_asked")}</strong>,
+            <ul class="facts-list">{idle.map(q => <li>{`${q.name}: ${why[q.skip]}`}</li>)}</ul>]
+          : null}
+        <span>{!rates ? T("prices_rates_none")
+          : rates.daily ? T("prices_rates_missing", { count: rates.daily, date: Dates.dayMonthYear(rates.dailyFrom) })
+            : T("prices_rates_complete")}</span>
+        <strong>{T("prices_totals", { entries: found.entries, requests: found.requests,
+          perDay: Online.services.prices.perDay, seconds: found.seconds })}</strong>
+        <small tone="note">{T("prices_effect")}</small>
+      </stack>
+    </Panel>
+  );
+}
+
+/** The result of a run (`Online.fetchPrices`): how it went, and what came of each question. */
+function _priceResult(app, res) {
+  const { T } = app;
+  return (
+    <Panel title={T("prices_result_title")} icon="task_alt">
+      <stack gap="sm">
+        {res.replaced ? <Note level="warn">{T("prices_replaced")}</Note>
+          : res.changed ? <Note level="ok">{T("prices_changed")}</Note>
+            : <Note level="info">{T("prices_unchanged")}</Note>}
+        {res.limited && !res.replaced ? <Note level="warn">{T("prices_limit")}</Note> : null}
+        {res.stopped && !res.replaced ? <Note level="warn">{T("prices_stopped")}</Note> : null}
+        {res.failed !== null ? <Note level="err">{T("prices_failed", { message: res.failed })}</Note> : null}
+        <Table class="facts" columns={[T("col_name"), T("prices_col_question"), T("prices_col_result")]}
+          rows={res.answers.filter(a => !a.question.skip)
+            .map(a => [..._priceQuestion(app, a.question), _priceCame(app, a)])} />
+        <small tone="note">{T("prices_requests", { count: res.requests })}</small>
+      </stack>
+    </Panel>
+  );
+}
+
+/**
+ * The questions of a run under way, each with its state, which follows what the run
+ * tells: in line, waiting (with the seconds left of the pause), asked, or what came.
+ * @returns {{element: Element, heard: (step:object) => void, halt: () => void}}
+ *   `halt` ends the count of the seconds
+ */
+function _priceProgress(app, list) {
+  const { T } = app;
+  const asked = list.filter(q => !q.skip);
+  const states = new Map(asked.map(q => [q, <strong>{T("prices_state_queued")}</strong>]));
+  let timer = null;
+  const halt = () => clearInterval(timer);
+
+  function heard({ question, wait, outcome, message }) {
+    const state = states.get(question);
+    if(!state) return; // an entry which asks nothing
+    halt();
+    if(outcome) { state.textContent = _priceReason(app, outcome, message); return; }
+    const ends = Date.now() + wait;
+    const show = () => {
+      const left = Math.ceil((ends - Date.now()) / 1000);
+      state.textContent = left > 0 ? T("prices_state_waiting", { seconds: left }) : T("prices_state_asking");
+      if(left <= 0) halt();
+    };
+    timer = setInterval(show, 250);
+    show();
+  }
+
+  const element = (
+    <Panel title={T("prices_running_title")} icon="sync">
+      <Table class="facts" columns={[T("col_name"), T("prices_col_question"), T("prices_col_state")]}
+        rows={asked.map(q => [..._priceQuestion(app, q), states.get(q)])} />
+    </Panel>
+  );
+  return { element, heard, halt };
+}
+
+function openPriceDialog(app) {
+  const { T, data } = app;
+  const body = <stack gap="md"></stack>;
+  const foot = <row gap="sm"></row>;
+  let stop = null;          // stops the download this window runs
+  let result = null;        // of the last download of this window
+  let changingKey = false;
+  const modal = (
+    <Modal title={T("prices_title")} size="lg" once noClickAway footer={foot}
+      onChange={(opened) => { if(!opened) leave(); }}>{body}</Modal>
+  );
+  // another wallet opened: a download here ends and says so; else nothing here is its
+  const unsubscribe = Store.onChange(() => {
+    if(Store.get() === data) return;
+    unsubscribe();
+    if(stop) stop.abort();
+    else modal.close();
+  });
+  function leave() {
+    unsubscribe();
+    stop?.abort();
+  }
+  const closeButton = () => <Button onClick={() => modal.close()}>{T("btn_close")}</Button>;
+
+  /** Saves a change of the wallet the usual way. A refused one built the app anew: this window goes. */
+  function commit(message) {
+    app.commit(message);
+    if(Store.get() === data) return true;
+    modal.close();
+    return false;
+  }
+
+  // ---------------------------------------------------------- the key
+  function saveKey(text, message) {
+    try { Settings.saveKey(data, text); }
+    catch(e) {
+      if(!(e instanceof Rules.RuleError)) throw e;
+      Alert.err(T(e.key, e.vars));
+      return;
+    }
+    changingKey = false;
+    if(commit(message)) render();
+  }
+
+  /** The field for a new key, which never shows the one saved. */
+  function keyForm(keyed) {
+    const { host, keyPage, perDay } = Online.services.prices;
+    const save = (
+      <Button variant="primary" icon="save" disabled
+        onClick={() => saveKey(field.value, T("flash_price_key_saved"))}>{T("btn_save_key")}</Button>
+    );
+    const field = (
+      <Input placeholder={T("prices_key_field")} onChange={(v) => { save.disabled = !v.trim(); }}
+        onEnter={() => { if(!save.disabled) save.click(); }} />
+    );
+    // a text field, not a password's, which the browser neither suggests, keeps nor sends to be spelled
+    for(const [name, value] of Object.entries({ autocomplete: "off", spellcheck: "false", autocapitalize: "off",
+      autocorrect: "off", "aria-label": T("prices_key_field") })) field.input.setAttribute(name, value);
+    return (
+      <Panel title={T("prices_key_title")} icon="key">
+        <stack gap="sm">
+          <span>{T("prices_key_why", { perDay })}</span>
+          <span>
+            <a link href={keyPage} target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">
+              {T("prices_key_get", { host })}</a>
+            {" " + T("prices_key_email")}
+          </span>
+          <span>{T("prices_key_where", { host })}</span>
+          <row gap="sm" align="center">
+            {field}
+            {save}
+            {keyed ? <Button onClick={() => { changingKey = false; render(); }}>{T("btn_cancel")}</Button> : null}
+          </row>
+        </stack>
+      </Panel>
+    );
+  }
+
+  /** The saved key, covered, with what changes or removes it. */
+  const keyPanel = () => (
+    <Panel title={T("prices_key_title")} icon="key">
+      <row gap="sm" align="center">
+        <strong>{T("prices_key_shown", { key: Settings.shownKey(data) })}</strong>
+        <Button size="sm" icon="edit" onClick={() => { changingKey = true; render(); }}>{T("btn_change_key")}</Button>
+        <Button size="sm" icon="delete" onClick={async () => {
+          if(!(await Alert.ask("wrn", T("ask_remove_price_key")))) return;
+          if(modal.opened && !stop) saveKey("", T("flash_price_key_removed"));
+        }}>{T("btn_remove_key")}</Button>
+      </row>
+    </Panel>
+  );
+
+  // ---------------------------------------------------------- the download
+  async function download(list) {
+    if(_pricesRunning) { Alert.wrn(T("warn_prices_running")); return; }
+    _pricesRunning = true;
+    const run = stop = new AbortController();
+    const progress = _priceProgress(app, list);
+    const stopButton = (
+      <Button variant="danger" icon="stop" onClick={() => { stopButton.disabled = true; run.abort(); }}>
+        {T("btn_prices_stop")}</Button>
+    );
+    body.replaceChildren(progress.element);
+    foot.replaceChildren(stopButton, closeButton());
+    let done = null;
+    try {
+      done = await Online.fetchPrices(data, list, { current: Store.get, signal: run.signal, onStep: progress.heard });
+    }
+    catch(e) { Alert.err(e.message); }
+    progress.halt();
+    _pricesRunning = false;
+    stop = null;
+    // a wallet which got something is saved, with the window closed meanwhile too
+    if(done?.changed && !commit(T("flash_prices_downloaded"))) return;
+    result = done;
+    if(modal.opened) render();
+  }
+
+  // ---------------------------------------------------------- what is shown
+  function render() {
+    // after a download another wallet replaced, its result is all there is to show
+    if(Store.get() !== data) {
+      body.replaceChildren(...(result ? [_priceResult(app, result)] : []));
+      foot.replaceChildren(closeButton());
+      return;
+    }
+    const found = PriceHistory.gaps(data);
+    const sent = Online.outline(found.list);
+    const keyed = !!Settings.shownKey(data);
+    const ready = keyed && !changingKey;
+    body.replaceChildren(...[
+      ready ? _priceSent(app, sent) : keyForm(keyed),
+      result ? _priceResult(app, result) : null,
+      _priceMissing(app, found),
+      ready ? keyPanel() : null,
+    ].filter(Boolean));
+    foot.replaceChildren(...[
+      ready ? <Button variant="primary" icon="cloud_download" disabled={!sent.prices && !sent.rates}
+        onClick={() => download(found.list)}>{T("btn_prices_download")}</Button> : null,
+      closeButton(),
+    ].filter(Boolean));
+    if(body.parentElement) body.parentElement.scrollTop = 0;
+  }
+
+  render();
+  modal.open();
+}
