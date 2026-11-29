@@ -160,13 +160,13 @@ const total = (lines) => lines.reduce((s, l) => s + l.eur, 0);
   let d = example();
   let redone = Instruments.save(d, rows(d, { webg: { price: 14 } }), "2026-11-27");
   ok("a new price is saved and dated", asset(d, "webg").price === 14 && asset(d, "webg").price_updated === "2026-11-27");
-  ok("a price change leaves the percentages alone", !redone.length && asset(d, "webg").target_in_bucket === 70);
+  ok("a price change leaves the percentages alone", !redone.buckets.length && asset(d, "webg").target_in_bucket === 70);
 
   d = example();
   redone = Instruments.save(d, rows(d, { cnya: { bucket: "sandbox" } }));
   ok("a moved instrument changes bucket and starts at 0%",
     asset(d, "cnya").bucket === "sandbox" && asset(d, "cnya").target_in_bucket === 0);
-  ok("the bucket it left is scaled to 100%", redone.join() === "fortress" && near(sum(d, "fortress"), 100, 1e-9)
+  ok("the bucket it left is scaled to 100%", redone.buckets.join() === "fortress" && near(sum(d, "fortress"), 100, 1e-9)
     && near(asset(d, "webg").target_in_bucket, 73.68));
   ok("a bucket at 0% stays at 0%", sum(d, "sandbox") === 0);
 

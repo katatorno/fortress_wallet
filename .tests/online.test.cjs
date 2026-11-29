@@ -13,6 +13,14 @@ function ok(name, cond, detail = "") {
   console.log(`  ${cond ? "ok  " : "FAIL"} ${name}${cond ? "" : "\n       " + detail}`);
 }
 
+// a suite which waits for what never comes leaves Node nothing to do, and it would end well
+let finished = false;
+process.on("exit", () => {
+  if(finished) return;
+  console.log("  FAIL the suite ran to its end");
+  process.exitCode = 1;
+});
+
 /** The rates code with a service answering `answer`; `asked` collects the addresses. */
 function service(answer, status = 200) {
   const asked = [];
@@ -76,6 +84,15 @@ const wallet = (WalletFile, fx) => WalletFile.normalize({ version: WalletFile.FO
     ok("a rate is what the file takes for one: a number above 0, written as text too", d.settings.fx.USD === 1.25
       && d.settings.fx.PLN === 4 && d.settings.fx.CHF === 1 && res.updated.join() === "EUR/USD", JSON.stringify(d.settings.fx));
   }
+  {
+    const { Online, WalletFile } = service({ rates: { USD: 0.000001, PLN: 1000000, CHF: 9e-7, GBP: "1000000.5", SEK: 1e-300 } });
+    const d = wallet(WalletFile, { USD: 1, PLN: 4, CHF: 1, GBP: 1, SEK: 1 });
+    const res = await Online.fetchFx(d);
+    ok("one from 0.000001 to 1000000, which alone is taken from the service", res.updated.join() === "EUR/USD,EUR/PLN"
+      && d.settings.fx.USD === 0.000001 && d.settings.fx.PLN === 1000000 && d.settings.fx.CHF === 1 && d.settings.fx.GBP === 1
+      && d.settings.fx.SEK === 1, JSON.stringify(d.settings.fx));
+  }
+  finished = true;
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
 })().catch((e) => { console.log(e); process.exit(1); });

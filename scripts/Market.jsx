@@ -2,7 +2,8 @@
 //
 // Equities only: what was put in vs what it is worth over time, the buckets' shares
 // vs the plan (edited there), each bucket with its targets, what to buy for an
-// amount, the instruments and the exchange rates.
+// amount, the instruments and the exchange rates, and the way to the price window
+// (PriceDialog.jsx).
 
 /** Invested vs worth: the three numbers of today and both lines over time. */
 function portfolioPanel(app) {
@@ -122,5 +123,11 @@ const MarketView = (app) => {
     </Panel>
   );
 
-  return <stack gap="md">{shares}{buy}{instrumentPanels(app, ["equities"])}{fxPanel}</stack>;
+  // ---------------------------------------------------------- prices from outside
+  const prices = (
+    <row><Button icon="cloud_download" title={T("btn_prices_help")}
+      onClick={() => openPriceDialog(app)}>{T("btn_prices")}</Button></row>
+  );
+
+  return <stack gap="md">{prices}{shares}{buy}{instrumentPanels(app, ["equities"])}{fxPanel}</stack>;
 };

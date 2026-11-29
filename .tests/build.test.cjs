@@ -22,7 +22,8 @@ else {
   const policy = html.match(/http-equiv=["']?Content-Security-Policy["']?\s+content=["']([^"']+)["']/i)?.[1] || "";
   const rule = Object.fromEntries(policy.split(";").map(p => p.trim().split(/\s+/)).map(([name, ...v]) => [name, v.join(" ")]));
   ok("the built page keeps the policy", rule["default-src"] === "'none'"
-    && rule["connect-src"] === "'self' https://api.frankfurter.dev" && rule["base-uri"] === "'none'", policy);
+    && rule["connect-src"] === "'self' https://api.frankfurter.dev https://www.alphavantage.co"
+    && rule["base-uri"] === "'none'", policy);
   const outside = [
     ...[...html.matchAll(/<script\b[^>]*\bsrc=["']?([^"'\s>]+)/gi)].map(m => m[1]),
     ...[...html.matchAll(/<link\b[^>]*\bhref=["']?([^"'\s>]+)/gi)].map(m => m[1]).filter(h => !/\.svg$/.test(h)),

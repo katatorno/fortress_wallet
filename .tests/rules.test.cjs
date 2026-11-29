@@ -3,14 +3,15 @@
 // The saves of the settings, cash, mortgage and transactions views (Settings.save,
 // Cash.save, Mortgage.save, Transactions.record), the changes of the loan (payments
 // and prepayments booked and deleted), of the instruments (added, their table saved, price
-// symbols too), of the price service key, transactions removed, a cash movement, a plan
-// and exchange rates recorded: everything is checked first, a refusal names its reason and
-// changes nothing, and what is accepted leaves a wallet which opens; the loan's schedule
-// counts every event booked in full, no booking, save or deletion cuts more off one, nor
-// is a capital part below 0 booked, a cash balance moves by what its log says, in the one
-// currency of its account, and a date is one the calendar has, the rate service's and the
-// price tool's too. Also: the numbers the loan's view shows, how an account's amount is
-// written, and that an instrument takes the category of its bucket.
+// symbols too, a changed one removing its prices), of the price service key, transactions
+// removed, a cash movement, a plan and exchange rates recorded: everything is checked
+// first, a refusal names its reason and changes nothing, and what is accepted leaves a
+// wallet which opens; the loan's schedule counts every event booked in full, no booking,
+// save or deletion cuts more off one, nor is a capital part below 0 booked, a cash
+// balance moves by what its log says, in the one currency of its account, and a date is
+// one the calendar has, the rate service's and the price tool's too. Also: the numbers
+// the loan's view shows, how an account's amount is written, and that an instrument takes
+// the category of its bucket.
 // Run: tonka test fortress_wallet   (or: node .tests/rules.test.cjs)
 
 const { mkdtempSync, readFileSync, rmSync, writeFileSync } = require("node:fs");
@@ -28,6 +29,13 @@ function ok(name, cond, detail = "") {
   if(cond) pass++; else fail++;
   console.log(`  ${cond ? "ok  " : "FAIL"} ${name}${cond ? "" : "\n       " + detail}`);
 }
+// a suite which waits for what never comes leaves Node nothing to do, and it would end well
+let finished = false;
+process.on("exit", () => {
+  if(finished) return;
+  console.log("  FAIL the suite ran to its end");
+  process.exitCode = 1;
+});
 const asset = (d, id) => d.assets.find(a => a.id === id);
 /** Whether the wallet would open: nothing against it, after a change which was accepted. */
 const opens = (d) => !WalletFile.check(d).length;
@@ -820,6 +828,50 @@ function refusal(fn, start = example) {
   ok("changed into another which is no symbol, it is refused", refusal(d => Instruments.save(d,
     rows(d, { webg: { price_symbol: "SWX:WEB" } })), symbolled("SWX:WEBG")) === "err_price_symbol"
     && refusal(d => Instruments.save(d, rows(d, { emxc: { price_symbol: "SWX:WEBG" } })), symbolled("SWX:WEBG")) === "err_price_symbol");
+
+  /** The example with two stored prices of each instrument named, and the symbols given. */
+  const priced = (symbols) => () => {
+    const d = example();
+    for(const [id, symbol] of Object.entries(symbols)) {
+      asset(d, id).price_symbol = symbol;
+      d.prices[id] = { "2026-11-26": [null, 10], "2026-11-27": [9, 11] };
+    }
+    return d;
+  };
+  const kept = (d, ...ids) => ids.every(id => Object.keys(d.prices[id] || {}).length === 2);
+  {
+    const d = priced({ webg: "OLD", emxc: "SWX:EMXC", nke: "NKE" })();
+    const { price, price_updated } = asset(d, "webg");
+    const done = Instruments.save(d, rows(d, { webg: { price_symbol: "NEW" }, emxc: { price_symbol: "EMXC.DEX" },
+      nke: { price: 40 } }), "2026-11-28");
+    ok("another symbol in a symbol's place removes the instrument's stored prices, whose are named", !d.prices.webg
+      && !d.prices.emxc && kept(d, "nke") && done.cleared.join("|") === `${asset(d, "webg").name}|${asset(d, "emxc").name}`
+      && opens(d), `${JSON.stringify(done)} ${Object.keys(d.prices)}`);
+    ok("its price and the day of that stay", asset(d, "webg").price === price && asset(d, "webg").price_updated === price_updated);
+  }
+  {
+    const d = priced({ webg: " SAME ", emxc: "EMXC", nke: "", galp: "GALP", cnya: "CNYA" })();
+    const unsent = rows(d, { galp: { price_symbol: undefined } });
+    const done = Instruments.save(d, unsent.map(r => ({ ...r,
+      ...({ webg: { price_symbol: "SAME" }, emxc: { price_symbol: "  EMXC " }, nke: { price_symbol: "NKE" },
+        cnya: { price_symbol: "" } }[r.id] || {}) })));
+    ok("a trimmed symbol, a cleared one, a first one and a row without one remove nothing",
+      kept(d, "webg", "emxc", "nke", "galp", "cnya") && !done.cleared.length && asset(d, "webg").price_symbol === "SAME"
+      && asset(d, "cnya").price_symbol === "" && asset(d, "nke").price_symbol === "NKE" && opens(d), JSON.stringify(done));
+  }
+  {
+    const d = priced({ gold: "GOLD", silver: "SILVER" })();
+    d.prices.webg = {};
+    asset(d, "webg").price_symbol = "OLD";
+    const done = Instruments.save(d, rows(d, { gold: { price_symbol: "XYZ" }, webg: { price_symbol: "NEW" },
+      silver: { price_symbol: "SLV", bucket: "sandbox" } }));
+    ok("a metal is asked by its ticker, so its symbol removes nothing", kept(d, "gold") && asset(d, "gold").price_symbol === "XYZ");
+    ok("one which leaves the metals with the new symbol is asked by that: its prices go", !d.prices.silver
+      && done.cleared.join() === asset(d, "silver").name, JSON.stringify(done));
+    ok("an instrument without stored prices is not named", !done.cleared.includes(asset(d, "webg").name));
+  }
+  ok("a refused table removes no price", refusal(d => Instruments.save(d, rows(d, { webg: { price_symbol: "NEW" },
+    gold: { price: -1 } })), priced({ webg: "OLD" })) === "err_value_min");
 }
 
 // ---------------------------------------------------------------- the key of the price service
@@ -1175,6 +1227,7 @@ function refusal(fn, start = example) {
   }
   finally { rmSync(dir, { recursive: true, force: true }); }
 
+  finished = true;
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
 })().catch((e) => { console.log(e); process.exit(1); });

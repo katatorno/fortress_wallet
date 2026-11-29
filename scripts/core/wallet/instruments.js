@@ -48,15 +48,24 @@ const Instruments = (() => {
     throw new Rules.RuleError("err_price_symbol", { name: row });
   }
 
+  /** Whether one price symbol was put in another's place: both written, and not the same once trimmed. */
+  function _replaced(was, now) {
+    const [a, b] = [was, now].map(v => String(v ?? "").trim());
+    return !!a && !!b && a !== b;
+  }
+
   /**
    * Saves the rows of an instrument table: edits, moves and deletions. A moved
    * instrument starts at 0 in its new bucket, and the buckets that lost or gained
    * one are brought back to 100. Every row is checked before any is saved: it names an
    * instrument and, unless it deletes it, passes the checks of `add`, its sell alert
    * empty or 0 or more, and its price symbol that of `_symbol`; a row without one
-   * leaves it as it was. Throws Rules.RuleError and leaves the data as it was.
+   * leaves it as it was. An instrument asked about by its symbol which gets another one
+   * loses its stored prices, as they are of another series; its price and the day of
+   * that stay. Throws Rules.RuleError and leaves the data as it was.
    * @param {object[]} rows  an instrument each: id, delete and the editable fields
-   * @returns {string[]} the buckets whose targets were recalculated
+   * @returns {{buckets: string[], cleared: string[]}}  the buckets whose targets were
+   *   recalculated, and the names of the instruments whose stored prices were removed
    */
   function save(data, rows, on = null) {
     const date = Rules.date(data, on, "field_date") || Dates.today();
@@ -72,12 +81,13 @@ const Instruments = (() => {
         : { price_symbol: _symbol(r.price_symbol, byId[r.id].price_symbol, row) };
       return { r, a: byId[r.id], price, symbol };
     });
-    const gone = new Set(), changed = new Set();
+    const gone = new Set(), changed = new Set(), cleared = [];
     for(const { r, a, price, symbol } of checked) {
       if(r.delete) { gone.add(r.id); changed.add(a.bucket); continue; }
       const moved = r.bucket !== a.bucket;
       if(moved) changed.add(a.bucket).add(r.bucket);
       if(Math.abs(price - Number(a.price)) > 1e-9) a.price_updated = date;
+      const had = a.price_symbol;
       Object.assign(a, {
         // the category is the bucket's: an instrument is never in a bucket of another one
         name: r.name, ticker: String(r.ticker || ""), category: data.buckets[r.bucket].category, bucket: r.bucket,
@@ -85,10 +95,16 @@ const Instruments = (() => {
         target_in_bucket: moved ? 0 : a.target_in_bucket, alert_price: r.alert_price || null,
         ...symbol,
       });
+      // a metal is asked about by its ticker, whatever its symbol says
+      if(_replaced(had, a.price_symbol) && !PriceHistory.metalSymbol(a) && Object.hasOwn(data.prices, a.id)
+        && Object.keys(data.prices[a.id]).length) {
+        delete data.prices[a.id];
+        cleared.push(a.name);
+      }
     }
     data.assets = data.assets.filter(a => !gone.has(a.id));
     data.transactions = data.transactions.filter(t => !gone.has(t.asset_id));
-    return [...changed].filter(b => Buckets.rebalance(data, b));
+    return { buckets: [...changed].filter(b => Buckets.rebalance(data, b)), cleared };
   }
 
   /** Nothing is held any more, and no percentage points at it. */
