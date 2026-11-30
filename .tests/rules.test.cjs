@@ -839,25 +839,51 @@ function refusal(fn, start = example) {
     return d;
   };
   const kept = (d, ...ids) => ids.every(id => Object.keys(d.prices[id] || {}).length === 2);
+  /** The day the example's prices are of. */
+  const WAS = "2026-11-25";
+  const untouched = (d, ...ids) => kept(d, ...ids) && ids.every(id => asset(d, id).price_updated === WAS);
+  const namesOf = (d, ...ids) => ids.map(id => asset(d, id).name).join("|");
   {
     const d = priced({ webg: "OLD", emxc: "SWX:EMXC", nke: "NKE" })();
-    const { price, price_updated } = asset(d, "webg");
+    const { price } = asset(d, "webg");
     const done = Instruments.save(d, rows(d, { webg: { price_symbol: "NEW" }, emxc: { price_symbol: "EMXC.DEX" },
       nke: { price: 40 } }), "2026-11-28");
     ok("another symbol in a symbol's place removes the instrument's stored prices, whose are named", !d.prices.webg
-      && !d.prices.emxc && kept(d, "nke") && done.cleared.join("|") === `${asset(d, "webg").name}|${asset(d, "emxc").name}`
-      && opens(d), `${JSON.stringify(done)} ${Object.keys(d.prices)}`);
-    ok("its price and the day of that stay", asset(d, "webg").price === price && asset(d, "webg").price_updated === price_updated);
+      && kept(d, "emxc", "nke") && done.cleared.join("|") === namesOf(d, "webg") && opens(d),
+      `${JSON.stringify(done)} ${Object.keys(d.prices)}`);
+    ok("its price stays, and the day of that goes with the prices", asset(d, "webg").price === price
+      && asset(d, "webg").price_updated === null, JSON.stringify(asset(d, "webg")));
+    ok("under a text which was no symbol nothing was asked: a symbol in its place removes nothing", untouched(d, "emxc")
+      && asset(d, "emxc").price_symbol === "EMXC.DEX", JSON.stringify(asset(d, "emxc")));
+    ok("another price alone removes nothing, and gets the day of the save", asset(d, "nke").price_updated === "2026-11-28");
+  }
+  {
+    const d = priced({ webg: "OLD" })();
+    const done = Instruments.save(d, rows(d, { webg: { price_symbol: "NEW", price: 40 } }), "2026-11-28");
+    ok("a price changed in the save which changes the symbol keeps the day of that save", !d.prices.webg
+      && asset(d, "webg").price === 40 && asset(d, "webg").price_updated === "2026-11-28" && done.cleared.length === 1 && opens(d),
+      JSON.stringify(asset(d, "webg")));
+  }
+  {
+    const d = priced({ webg: "WEBG.DEX", emxc: "EMXC" })();
+    const prices = [asset(d, "webg").price, asset(d, "emxc").price];
+    const done = Instruments.save(d, rows(d, { webg: { price_symbol: "" }, emxc: { price_symbol: null } }));
+    ok("a symbol cleared removes the prices and their day, as nothing may go on from them", !d.prices.webg && !d.prices.emxc
+      && done.cleared.join("|") === namesOf(d, "webg", "emxc") && asset(d, "webg").price_updated === null
+      && asset(d, "webg").price === prices[0] && asset(d, "emxc").price === prices[1] && opens(d), JSON.stringify(done));
+    const later = Instruments.save(d, rows(d, { webg: { price_symbol: "OTHER" } }));
+    ok("another one entered by a later save finds nothing to go on from", !later.cleared.length && !d.prices.webg);
   }
   {
     const d = priced({ webg: " SAME ", emxc: "EMXC", nke: "", galp: "GALP", cnya: "CNYA" })();
+    d.prices.vwcg = { "2026-11-26": [null, 10], "2026-11-27": [null, 11] }; // points, as an import brings
     const unsent = rows(d, { galp: { price_symbol: undefined } });
     const done = Instruments.save(d, unsent.map(r => ({ ...r,
       ...({ webg: { price_symbol: "SAME" }, emxc: { price_symbol: "  EMXC " }, nke: { price_symbol: "NKE" },
-        cnya: { price_symbol: "" } }[r.id] || {}) })));
-    ok("a trimmed symbol, a cleared one, a first one and a row without one remove nothing",
-      kept(d, "webg", "emxc", "nke", "galp", "cnya") && !done.cleared.length && asset(d, "webg").price_symbol === "SAME"
-      && asset(d, "cnya").price_symbol === "" && asset(d, "nke").price_symbol === "NKE" && opens(d), JSON.stringify(done));
+        vwcg: { price_symbol: "VWCG.DEX" } }[r.id] || {}) })));
+    ok("a trimmed symbol, a first one and a row without one remove nothing",
+      untouched(d, "webg", "emxc", "nke", "galp", "cnya", "vwcg") && !done.cleared.length && asset(d, "webg").price_symbol === "SAME"
+      && asset(d, "nke").price_symbol === "NKE" && asset(d, "vwcg").price_symbol === "VWCG.DEX" && opens(d), JSON.stringify(done));
   }
   {
     const d = priced({ gold: "GOLD", silver: "SILVER" })();
@@ -865,13 +891,45 @@ function refusal(fn, start = example) {
     asset(d, "webg").price_symbol = "OLD";
     const done = Instruments.save(d, rows(d, { gold: { price_symbol: "XYZ" }, webg: { price_symbol: "NEW" },
       silver: { price_symbol: "SLV", bucket: "sandbox" } }));
-    ok("a metal is asked by its ticker, so its symbol removes nothing", kept(d, "gold") && asset(d, "gold").price_symbol === "XYZ");
+    ok("a metal is asked by its ticker, so its symbol removes nothing", untouched(d, "gold") && asset(d, "gold").price_symbol === "XYZ");
     ok("one which leaves the metals with the new symbol is asked by that: its prices go", !d.prices.silver
-      && done.cleared.join() === asset(d, "silver").name, JSON.stringify(done));
-    ok("an instrument without stored prices is not named", !done.cleared.includes(asset(d, "webg").name));
+      && done.cleared.join() === namesOf(d, "silver") && asset(d, "silver").price_updated === null, JSON.stringify(done));
+    ok("an instrument without stored prices is not named, and keeps the day of its price",
+      !done.cleared.includes(asset(d, "webg").name) && asset(d, "webg").price_updated === WAS);
   }
-  ok("a refused table removes no price", refusal(d => Instruments.save(d, rows(d, { webg: { price_symbol: "NEW" },
-    gold: { price: -1 } })), priced({ webg: "OLD" })) === "err_value_min");
+  {
+    // the symbol a download gives a metal is the name it was asked about by
+    const d = priced({ silver: "SILVER", gold: "" })();
+    const done = Instruments.save(d, rows(d, { silver: { bucket: "sandbox" }, gold: { bucket: "sandbox" } }));
+    ok("a metal which stops being one loses its prices, with the metal's name for its symbol too, or with none",
+      !d.prices.silver && !d.prices.gold && done.cleared.length === 2 && asset(d, "silver").price_updated === null
+      && asset(d, "silver").price_symbol === "SILVER" && opens(d), JSON.stringify(done));
+  }
+  {
+    const d = priced({ gold: "GOLD", silver: "SILVER" })();
+    const done = Instruments.save(d, rows(d, { gold: { ticker: "XAG" }, silver: { ticker: "XPT" } }));
+    ok("so does one given another metal's ticker, or a ticker of none", !d.prices.gold && !d.prices.silver
+      && done.cleared.join("|") === namesOf(d, "silver", "gold") && opens(d), JSON.stringify(done));
+  }
+  {
+    const d = priced({ nke: "NKE", emxc: "", galp: "ELI:GALP", cnya: "GOLD" })();
+    const gold = { bucket: "metals", ticker: "XAU" };
+    const done = Instruments.save(d, rows(d, { nke: gold, emxc: gold, galp: gold, cnya: gold }));
+    ok("an instrument asked by a symbol which becomes a metal loses its prices, a symbol named as the metal too",
+      !d.prices.nke && !d.prices.cnya && done.cleared.join("|") === namesOf(d, "cnya", "nke") && asset(d, "nke").price_updated === null
+      && opens(d), `${JSON.stringify(done)} ${Object.keys(d.prices)}`);
+    ok("one asked about as nothing before loses nothing", untouched(d, "emxc", "galp"));
+  }
+  {
+    const d = priced({ gold: "GOLD" })();
+    const done = Instruments.save(d, rows(d, { gold: { name: "Bar", ticker: "XAU", price_symbol: "" } }));
+    ok("a metal which stays the same one loses nothing, whatever else its row says", untouched(d, "gold") && !done.cleared.length);
+  }
+  for(const [what, change] of [["another symbol", { webg: { price_symbol: "NEW" } }], ["a cleared one", { webg: { price_symbol: "" } }],
+    ["a metal moved out", { gold: { bucket: "sandbox" } }]]) {
+    ok(`a refused table removes no price: ${what}`, refusal(d => Instruments.save(d, rows(d, { ...change, nke: { price: -1 } })),
+      priced({ webg: "OLD", gold: "GOLD" })) === "err_value_min");
+  }
 }
 
 // ---------------------------------------------------------------- the key of the price service

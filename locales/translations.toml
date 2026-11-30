@@ -204,9 +204,9 @@ pl = "Zapisano instrumenty."
 pt = "Instrumentos guardados."
 
 [flash_prices_removed]
-en = "Stored prices removed, as the price symbol changed: {names}."
-pl = "Po zmianie symbolu notowań usunięto zapisane ceny: {names}."
-pt = "Preços guardados removidos por mudança do símbolo de preço: {names}."
+en = "Stored prices removed, as the price series changed or ended: {names}. The current price stays; its date is cleared, unless the price was changed now."
+pl = "Usunięto zapisane ceny, bo seria notowań się zmieniła albo skończyła: {names}. Bieżąca cena zostaje, a jej data jest wyczyszczona, chyba że cenę zmieniono w tym zapisie."
+pt = "Preços guardados removidos, porque a série de preços mudou ou terminou: {names}. O preço atual fica; a data é apagada, salvo se o preço foi alterado agora."
 
 [flash_prices_downloaded]
 en = "Downloaded prices taken into the wallet."
@@ -627,9 +627,9 @@ pl = "„Próg sprzedaży” – aplikacja przypomni, gdy cena go osiągnie (np.
 pt = "O “Alerta de venda” avisa quando o preço o atingir (p. ex. metais preciosos)."
 
 [price_symbol_help]
-en = "The price symbol is the name the price service knows an instrument by; its prices are downloaded under it (gold and silver are asked by their ticker, XAU or XAG). Changing a symbol to another removes that instrument's stored prices."
-pl = "Symbol notowań to nazwa, pod którą serwis cen zna instrument; pod nią pobierane są ceny (o złoto i srebro pyta się po tickerze XAU lub XAG). Zmiana symbolu na inny usuwa zapisane ceny tego instrumentu."
-pt = "O símbolo de preço é o nome pelo qual o serviço de preços conhece um instrumento; os preços são descarregados com ele (o ouro e a prata são pedidos pelo ticker, XAU ou XAG). Mudar um símbolo para outro remove os preços guardados desse instrumento."
+en = "The price symbol is the name the price service knows an instrument by; its prices are downloaded under it (gold and silver are asked by their ticker, XAU or XAG). That is the instrument's price series. When a save changes or ends it (another symbol or none; for gold and silver another ticker, or a move out of metals or into them), its stored prices are removed, and with them the date of its current price, unless the price is changed in the same save; the price itself stays. An instrument which had no series, such as one getting its first symbol, loses nothing."
+pl = "Symbol notowań to nazwa, pod którą serwis cen zna instrument; pod nią pobierane są ceny (o złoto i srebro pyta się po tickerze XAU lub XAG). To jest seria notowań instrumentu. Gdy zapis ją zmienia albo kończy (inny symbol lub żaden; dla złota i srebra inny ticker albo przeniesienie poza metale lub do nich), zapisane ceny instrumentu są usuwane, a razem z nimi data jego bieżącej ceny, chyba że cena zmienia się w tym samym zapisie; sama cena zostaje. Instrument, który nie miał serii, np. dostający pierwszy symbol, niczego nie traci."
+pt = "O símbolo de preço é o nome pelo qual o serviço de preços conhece um instrumento; os preços são descarregados com ele (o ouro e a prata são pedidos pelo ticker, XAU ou XAG). É essa a série de preços do instrumento. Quando uma gravação a muda ou termina (outro símbolo ou nenhum; no ouro e na prata outro ticker, ou uma passagem para fora dos metais ou para eles), os preços guardados do instrumento são removidos e, com eles, a data do seu preço atual, salvo se o preço mudar na mesma gravação; o preço fica. Um instrumento que não tinha série, por exemplo ao receber o primeiro símbolo, não perde nada."
 
 [err_file_version]
 en = "This wallet file has format version {version}, and the app reads versions up to {supported}. Update the app."
@@ -2110,6 +2110,11 @@ pt = "Recebe a sua chave e os símbolos dos instrumentos que detém, vê também
 en = "Each connection shows the other side your IP address and browser. The app sends amounts and transactions nowhere."
 pl = "Przy każdym połączeniu druga strona widzi Twój adres IP i przeglądarkę. Aplikacja nie wysyła nigdzie kwot ani transakcji."
 pt = "Em cada ligação, o outro lado vê o seu endereço IP e o navegador. A aplicação não envia valores nem transações para lado nenhum."
+
+[privacy_net_uncached]
+en = "Requests to the two services bypass the browser's cache: neither a request nor its answer is kept there, and nothing kept there answers one."
+pl = "Pytania do obu serwisów omijają pamięć podręczną przeglądarki: nie trafia do niej ani pytanie, ani odpowiedź, i nic z niej na pytanie nie odpowiada."
+pt = "Os pedidos aos dois serviços não passam pela cache do navegador: nem o pedido nem a resposta ficam lá guardados, e nada do que lá está responde por eles."
 
 [privacy_beware_server]
 en = "The program comes from the server. Whoever controls the server can change the program, and a changed program can read an open file and send it away."

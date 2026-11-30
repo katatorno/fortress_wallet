@@ -40,7 +40,8 @@ const wallet = (WalletFile, fx) => WalletFile.normalize({ version: WalletFile.FO
     ok("one request to the rate service", asked.length === 1 && url.origin === "https://api.frankfurter.dev");
     ok("it carries the currency codes and nothing else", url.searchParams.get("symbols") === "USD,PLN"
       && [...url.searchParams.keys()].join() === "base,symbols", asked[0].url);
-    ok("no options that would send more", asked[0].opts === undefined);
+    ok("one option, which keeps the request and its answer out of the browser's cache, and none that would send more",
+      JSON.stringify(asked[0].opts) === '{"cache":"no-store"}', JSON.stringify(asked[0].opts));
     ok("a name that is no code is not sent, and is named", res.skipped.join() === "X&a=b,my savings");
     ok("a sound rate is taken", d.settings.fx.USD === 1.1 && res.updated.join() === "EUR/USD");
     ok("a zero rate is not", d.settings.fx.PLN === 4.3);

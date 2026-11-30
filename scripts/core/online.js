@@ -7,7 +7,9 @@
 // a period: it is sent the three-letter codes of the wallet's currencies, for a period
 // also its first day, and nothing else of the wallet; a name that is not such a code is
 // not sent. Alpha Vantage gives the history of prices: it is sent a symbol, what is
-// asked about it and your key. A run over many questions is `download` for
+// asked about it and your key. Every request to either goes past the browser's cache
+// (`cache: "no-store"`): neither the request nor its answer is kept there, and nothing
+// kept there answers it. A run over many questions is `download` for
 // tools/fetch-prices.cjs and `fetchPrices` for the page, whose price window shows what
 // `outline` says will be sent, and starts the run at a click. Prices can be entered by
 // hand in the market view all the same.
@@ -18,6 +20,8 @@ const Online = (() => {
   const KEY_URL = "https://www.alphavantage.co/support/#api-key"; // the page where a key is had
   const FREE_PER_DAY = 25; // price questions a day the service answers for a free key
   const TIMEOUT_MS = 30000;
+  // an option of every request: a price question's address holds the key, and no answer is to be an old one
+  const PAST_CACHE = { cache: "no-store" };
   const _host = (url) => url.split("/")[2];
   /** Whom the price window and "Data & privacy" name: each service's host, and what a key takes. */
   const services = {
@@ -47,7 +51,7 @@ const Online = (() => {
     const skipped = names.filter(c => !currencies.includes(c));
     if(!currencies.length) return { updated: [], skipped, date: Dates.today() };
     const query = new URLSearchParams({ base: "EUR", symbols: currencies.join(",") });
-    const res = await fetch(`${FX_URL}/latest?${query}`);
+    const res = await fetch(`${FX_URL}/latest?${query}`, PAST_CACHE);
     if(!res.ok) throw new Error(`HTTP ${res.status}`);
     const body = await res.json();
     // a day of the calendar, written as the service writes one; else today's
@@ -103,10 +107,10 @@ const Online = (() => {
     });
   }
 
-  /** The options of a request: it is given up after a while, and when `stop` aborts. */
+  /** The options of a request of a run: past the cache, given up after a while, and when `stop` aborts. */
   function _options(stop) {
     const late = AbortSignal.timeout(TIMEOUT_MS);
-    return { signal: stop ? AbortSignal.any([late, stop]) : late };
+    return { ...PAST_CACHE, signal: stop ? AbortSignal.any([late, stop]) : late };
   }
 
   /** Whether a price question may be sent: its symbol is one (`PriceHistory.isSymbol`). */

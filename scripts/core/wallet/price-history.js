@@ -16,7 +16,8 @@ const PriceHistory = (() => {
   const MAX_PRICE = 1e12; // a larger number is no price
   const SESSIONS = 100;   // how many sessions back the daily series reaches
   const WEEKDAYS = [1, 2, 3, 4, 5]; // Monday to Friday: the app knows no holidays
-  const FRIDAY = 5;
+  const MONDAY = 1;
+  const FIRST_DAY = "0000-01-01"; // the calendar's, from which the weeks are counted
   const BASE = "EUR";     // rates are units per euro: no answer holds one of the euro itself
   // the free key allows only a few requests a minute: the wait between two to the price service
   const PAUSE_SECONDS = 13;
@@ -25,9 +26,18 @@ const PriceHistory = (() => {
   /** Whether a value may be sent as a symbol: 1 to 20 letters, digits, dots and dashes. */
   const isSymbol = (v) => typeof v === "string" && /^[A-Za-z0-9.-]{1,20}$/.test(v);
 
-  /** The name an instrument is asked about as a metal, by its ticker; null for one asked by its symbol. */
-  const metalSymbol = (asset) => asset.category === "metals" && Object.hasOwn(METALS, asset.ticker)
-    ? METALS[asset.ticker] : null;
+  /**
+   * The series an instrument's prices are asked from: that of a metal, by the name the
+   * service knows its ticker's metal by, else that of its symbol when it may be sent;
+   * null with neither. A metal and a symbol of the same name are two series.
+   * @returns {?{symbol:string, metal:boolean}}
+   */
+  function series(asset) {
+    if(asset.category === "metals" && Object.hasOwn(METALS, asset.ticker)) {
+      return { symbol: METALS[asset.ticker], metal: true };
+    }
+    return isSymbol(asset.price_symbol) ? { symbol: asset.price_symbol, metal: false } : null;
+  }
 
   const _isMap = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
   const _isPrice = (v) => Number.isFinite(v) && v > 0 && v <= MAX_PRICE;
@@ -44,10 +54,8 @@ const PriceHistory = (() => {
   /** Every instrument held, in the file's order: the symbol it is asked about under, or why it is not. */
   const _held = (data) => Valuation.positions(data).filter(p => p.quantity > 1e-6).map(p => {
     const asset = { asset_id: p.id, name: p.name };
-    const metal = metalSymbol(p);
-    if(metal) return { ...asset, metal: true, symbol: metal };
-    if(!p.price_symbol) return { ...asset, skip: "none" };
-    return isSymbol(p.price_symbol) ? { ...asset, symbol: p.price_symbol } : { ...asset, skip: "symbol" };
+    const asked = series(p);
+    return asked ? { ...asset, ...asked } : { ...asset, skip: p.price_symbol ? "symbol" : "none" };
   });
 
   /**
@@ -95,22 +103,44 @@ const PriceHistory = (() => {
     return { daily: Dates.countDays(from, last, WEEKDAYS), older: 0, from };
   }
 
+  /** The week a day lies in, Monday to Sunday, as a number: the Mondays of the calendar up to the day. */
+  const _week = (day) => Dates.countDays(FIRST_DAY, day, [MONDAY]);
+
+  /**
+   * The history an instrument lacks from before the daily series' reach, told by what is
+   * stored, with an opening or without. Of the weeks whose Friday lies from the period's
+   * first day to before that reach, one lacks when no day of it, Monday to Sunday, has a
+   * stored price; but a single such week between two which have one is a week without a
+   * session. `olderFrom` is the day after the last one stored before the first week
+   * lacking, and no day before the period's first.
+   */
+  function _olderGap(stored, { start, reach }) {
+    // two days after the first day and five before the reach lie in the first and the last of those weeks
+    const first = _week(Dates.addDays(start, 2)), last = _week(Dates.addDays(reach, -5));
+    const priced = new Set(stored.map(p => _week(p.day)));
+    const lacking = [];
+    for(let week = first; week <= last; week++) {
+      if(!priced.has(week) && !(priced.has(week - 1) && priced.has(week + 1))) lacking.push(week);
+    }
+    const before = stored.map(p => p.day).filter(day => _week(day) < lacking[0]);
+    return { older: lacking.length, olderFrom: _after(_newest(before), start) };
+  }
+
   /**
    * What an instrument asked about by its symbol lacks. Only the daily series brings
-   * openings, so the last day stored with one says how far it has been had. Of the
-   * weekdays after it, each one the daily series reaches lacks an opening and a close,
-   * and each Friday before those lacks the close of its week.
+   * openings, so the last day stored with one says how far it has been had: of the
+   * weekdays after it, each one that series reaches lacks an opening and a close. The
+   * history before its reach is counted by the week (`_olderGap`).
    */
-  function _seriesGap(stored, { start, last, reach }) {
+  function _seriesGap(stored, period) {
+    const { start, last, reach } = period;
     const had = _newest(stored.filter(p => p.opened).map(p => p.day));
-    const olderFrom = _after(had, start);
     const from = _after(had, start > reach ? start : reach);
     const weekdays = Dates.countDays(from, last, WEEKDAYS);
     // a day stored without an opening lacks the opening alone
     const closed = !weekdays ? 0
       : new Set(stored.map(p => p.day).filter(day => day >= from && day <= last && _isWeekday(day))).size;
-    const older = Dates.countDays(olderFrom, Dates.addDays(reach, -1), [FRIDAY]);
-    return { daily: 2 * weekdays - closed, older, olderFrom, from };
+    return { daily: 2 * weekdays - closed, ..._olderGap(stored, period), from };
   }
 
   /**
@@ -138,9 +168,11 @@ const PriceHistory = (() => {
    * - `daily`: of an instrument asked by its symbol, the openings and closes lacking in
    *   the daily series' reach; of a metal and of the rates, the weekdays lacking;
    * - `dailyFrom`: the first weekday those are of; null with none;
-   * - `older`: the weekly closes lacking before that reach, one a Friday; 0 for a metal
-   *   and for the rates;
-   * - `olderFrom`: the first day of that older history, as its question asks; null with none;
+   * - `older`: the weeks lacking before that reach (`_olderGap`): those, of the weeks
+   *   with a Friday in the period before it, without a stored price on any day, a single
+   *   one between two with a price apart; 0 for a metal and for the rates;
+   * - `olderFrom`: the day its weekly question asks from: the one after the last stored
+   *   before the first week lacking, no day before the period's first; null with none;
    * - `requests`: its questions of the price service (not for the rates).
    *
    * `list` is a list like that of `questions`, each question with a first day of its
@@ -363,5 +395,5 @@ const PriceHistory = (() => {
     return { results, changed: JSON.stringify(data) !== before };
   }
 
-  return { PAUSE_SECONDS, isSymbol, metalSymbol, startDay, questions, gaps, takePrices, takeRates, takeAll, finish };
+  return { PAUSE_SECONDS, isSymbol, series, startDay, questions, gaps, takePrices, takeRates, takeAll, finish };
 })();

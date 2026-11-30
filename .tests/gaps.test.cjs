@@ -49,6 +49,9 @@ function wallet({ shares = {}, metals = [], prices = {}, fx = {}, fx_history = {
 }
 const closes = (...days) => Object.fromEntries(days.map(day => [day, [null, 10]]));
 const opened = (...days) => Object.fromEntries(days.map(day => [day, [9, 10]]));
+const friday = (day) => weekdayOf(day) === 5;
+/** The close of every Friday from `from` to `to`, as the weekly series leaves them. */
+const weeks = (from, to) => closes(...between(from, to, friday));
 /** What is missing of an instrument or of the rates, as "daily/older". */
 const lacks = (found, id) => {
   const m = found.missing.find(x => id === "rates" ? x.kind === "rates" : x.asset_id === id);
@@ -81,7 +84,7 @@ ok("the weekdays of a span are counted, both ends among them", Dates.countDays("
 {
   // today is Saturday 28.11.2026, so the last session is the 27th
   const d = wallet({ shares: { one: "ONE" }, prices: { one: { ...opened(...between("2026-11-02", "2026-11-25")),
-    ...closes("2026-11-26") } } });
+    ...closes("2026-11-26") } }, from: "2026-11-02" });
   const found = PriceHistory.gaps(d, "2026-11-28");
   ok("openings to the 25th, a close alone on the 26th: three entries are missing, and no older history",
     lacks(found, "one") === "3/0", lacks(found, "one"));
@@ -102,15 +105,96 @@ ok("the weekdays of a span are counted, both ends among them", Dates.countDays("
   ok("a wallet older than that: 100 days of the daily series, and a close for each Friday before them",
     lacks(old(), "one") === "200/41" && words(old()) === "one:weekly@2025-01-06 one:daily@2025-10-22", words(old()));
   const imported = old({ one: closes("2025-03-14", "2025-12-01", "2026-03-06", "2026-03-07") });
-  ok("points without openings, as an import brings, say nothing of how far the series was had",
-    lacks(imported, "one") === "198/41" && words(imported) === words(old()), `${lacks(imported, "one")} ${words(imported)}`);
-  const stale = old({ one: opened("2025-06-02") });
+  ok("points without openings, as an import brings, say nothing of how far the daily series was had; the week of one has a price",
+    lacks(imported, "one") === "198/40" && words(imported) === words(old()), `${lacks(imported, "one")} ${words(imported)}`);
+  const stale = old({ one: { ...weeks("2025-01-06", "2025-05-30"), ...opened("2025-06-02") } });
   ok("a last opening older than the series reaches: the weeks after it, then the whole series",
-    lacks(stale, "one") === "200/20" && words(stale) === "one:weekly@2025-06-03 one:daily@2025-10-22",
+    lacks(stale, "one") === "200/19" && words(stale) === "one:weekly@2025-06-03 one:daily@2025-10-22",
     `${lacks(stale, "one")} ${words(stale)}`);
-  const edge = old({ one: opened("2025-10-17") });
+  const edge = old({ one: { ...weeks("2025-01-06", "2025-10-10"), ...opened("2025-10-17") } });
   ok("with no Friday left before the series, only the series is asked", lacks(edge, "one") === "200/0"
     && words(edge) === "one:daily@2025-10-22", words(edge));
+  const lone = old({ one: opened("2025-06-02") });
+  ok("an opening long ago says nothing of the weeks before it: all but its own lack, asked from the period's first day",
+    lacks(lone, "one") === "200/40" && words(lone) === "one:weekly@2025-01-06 one:daily@2025-10-22",
+    `${lacks(lone, "one")} ${words(lone)}`);
+}
+
+// ---------------------------------------------------------------- the older history, by the week
+{
+  // as above: from Monday 06.01.2025, with 41 Fridays before the daily series, the last of them 17.10.2025
+  const found = (...stored) => PriceHistory.gaps(wallet({ shares: { one: "ONE" }, from: "2025-01-06",
+    prices: { one: Object.assign({}, ...stored) } }), "2026-03-11");
+  const told = (f) => `${f.missing[0].older} ${f.missing[0].olderFrom} | ${words(f)}`;
+  const nothing = (f) => f.missing[0].older === 0 && f.missing[0].olderFrom === null && !words(f).includes("weekly");
+  const lacks41 = (f, older, since) => f.missing[0].older === older && f.missing[0].olderFrom === since
+    && f.list[0].kind === "weekly" && f.list[0].since === since;
+  const all = between("2025-01-06", "2025-10-21", friday);
+  /** The Fridays' closes but those named. */
+  const but = (...gone) => closes(...all.filter(day => !gone.includes(day)));
+
+  const none = found();
+  ok("nothing stored: every week before the series lacks, asked from the period's first day", all.length === 41
+    && lacks41(none, 41, "2025-01-06"), told(none));
+  const weekly = found(weeks("2025-01-06", "2026-03-10"));
+  ok("the closes of every week, without an opening: no older history lacks, and the daily question stays",
+    nothing(weekly) && words(weekly) === "one:daily@2025-10-22"
+    && weekly.missing[0].daily === 200 - between("2025-10-22", "2026-03-10", friday).length, told(weekly));
+  const daily = found(opened(...between("2025-10-22", "2026-03-10")));
+  ok("the daily series stored with nothing before it: the weeks before it lack, asked from the period's first day",
+    lacks41(daily, 41, "2025-01-06") && words(daily) === "one:weekly@2025-01-06", told(daily));
+  ok("one week without a price between two with one is a week without a session", nothing(found(but("2025-05-09"))),
+    told(found(but("2025-05-09"))));
+  ok("so is each of several such weeks which stand apart", nothing(found(but("2025-05-09", "2025-05-23", "2025-08-01"))),
+    told(found(but("2025-05-09", "2025-05-23", "2025-08-01"))));
+  const two = found(but("2025-05-09", "2025-05-16"));
+  ok("two such weeks in a row lack, asked from the day after the last stored before them", lacks41(two, 2, "2025-05-03"), told(two));
+  const apart = found(but("2025-02-07", "2025-05-09", "2025-05-16"));
+  ok("the question begins at the first week lacking, not at a week without a session before it",
+    lacks41(apart, 2, "2025-05-03"), told(apart));
+  const monday = found(weeks("2025-01-06", "2025-04-25"), closes("2025-04-28 17:30"), weeks("2025-06-02", "2025-10-17"));
+  ok("any day of a week, written with a time too, gives it a price: the question begins the day after it",
+    lacks41(monday, 4, "2025-04-29"), told(monday));
+  for(const [name, on] of [["Monday", -4], ["Saturday", 1], ["Sunday", 2]]) {
+    const f = found(closes(...all.map(day => next(day, on))));
+    ok(`a price of each week's ${name} leaves no week lacking`, nothing(f), told(f));
+  }
+  const sundays = found(closes(...all.map(day => next(day, -5))));
+  ok("a price of the Sunday before a week is the week before's", sundays.missing[0].older === 1
+    && sundays.missing[0].olderFrom === "2025-10-13", told(sundays));
+  ok("a week before the period counts as a neighbour of the first", nothing(found(closes("2025-01-03"), but(all[0])))
+    && lacks41(found(but(all[0])), 1, "2025-01-06"), told(found(but(all[0]))));
+  const end = found(but(all.at(-1)), opened("2025-10-24"));
+  ok("so does the week the daily series begins in, of the last", nothing(end)
+    && lacks41(found(but(all.at(-1))), 1, "2025-10-11"), `${told(end)} ${told(found(but(all.at(-1))))}`);
+  const young = PriceHistory.gaps(wallet({ shares: { one: "ONE" }, from: "2025-10-11", prices: {} }), "2026-03-11");
+  const older = PriceHistory.gaps(wallet({ shares: { one: "ONE" }, from: "2025-10-17", prices: {} }), "2026-03-11");
+  const weekend = PriceHistory.gaps(wallet({ shares: { one: "ONE" }, from: "2025-10-18", prices: {} }), "2026-03-11");
+  ok("a week counts when its Friday is in the period, which may begin on it, and before the series",
+    young.missing[0].older === 1 && older.missing[0].older === 1 && weekend.missing[0].older === 0,
+    [young, older, weekend].map(f => f.missing[0].older).join());
+  const ancient = PriceHistory.gaps(wallet({ shares: { one: "ONE" }, from: "0001-01-01" }), "2026-03-11");
+  ok("a period from long ago is counted too", ancient.missing[0].older === between("2025-01-06", "2025-10-21", friday).length
+    + Dates.countDays("0001-01-01", "2025-01-05", [5]) && ancient.missing[0].olderFrom === "0001-01-01", told(ancient));
+
+  // ---------------------------------------------------------- after an answer
+  const d = wallet({ shares: { one: "ONE" }, from: "2025-01-06" });
+  /** Takes the weekly question's answer: a close for every Friday asked for, but those gone. */
+  const answer = (into, ...gone) => {
+    const question = PriceHistory.gaps(into, "2026-03-11").list.find(q => q.kind === "weekly");
+    PriceHistory.takeAll(into, [{ question, rows: between(question.since, "2026-03-10", friday)
+      .filter(day => !gone.includes(day)).map(day => [day, null, "10"]) }]);
+    return PriceHistory.gaps(into, "2026-03-11");
+  };
+  const holiday = structuredClone(d);
+  const after = answer(holiday, "2025-05-09");
+  ok("after an answer without one week, no older history is asked again", nothing(after), told(after));
+  const twice = structuredClone(d);
+  const still = answer(twice, "2025-05-09", "2025-05-16");
+  ok("after one without two in a row, those two are, from the day after the last before them", lacks41(still, 2, "2025-05-03"),
+    told(still));
+  const had = answer(twice);
+  ok("and the answer to that question leaves nothing older", nothing(had) && twice.prices.one["2025-05-09"], told(had));
 }
 {
   const held = (...days) => wallet({ shares: { one: "ONE" }, prices: { one: opened(...days) }, from: "2026-03-02" });
@@ -189,7 +273,7 @@ ok("the weekdays of a span are counted, both ends among them", Dates.countDays("
 // ---------------------------------------------------------------- the list
 {
   const d = wallet({ shares: { one: "ONE.DEX", hand: "", odd: "SWX:ODD", sold: "SOLD", two: "TWO" }, metals: ["XAU"],
-    fx: { USD: 1.1 }, prices: { two: opened("2026-03-10") }, from: "2025-01-06" });
+    fx: { USD: 1.1 }, prices: { two: { ...weeks("2025-01-06", "2025-10-17"), ...opened("2026-03-10") } }, from: "2025-01-06" });
   d.assets.find(a => a.id === "sold").opening_quantity = 0;
   const found = PriceHistory.gaps(d, "2026-03-11");
   ok("every instrument held is listed in the file's order, the rates last, each with its questions or why it has none",
@@ -212,7 +296,7 @@ ok("the weekdays of a span are counted, both ends among them", Dates.countDays("
   /** Of an entry of `missing`, what stands beside its counts. */
   const beside = (m) => [m.asset_id || m.kind, m.symbol ?? "-", m.dailyFrom ?? "-", m.olderFrom ?? "-", m.requests ?? "-"].join(" ");
   const lacking = PriceHistory.gaps(wallet({ shares: { one: "ONE.DEX", two: "TWO" }, metals: ["XAU"], fx: { USD: 1.1 },
-    prices: { two: opened("2026-03-10") }, from: "2025-01-06" }), "2026-03-11");
+    prices: { two: { ...weeks("2025-01-06", "2025-10-17"), ...opened("2026-03-10") } }, from: "2025-01-06" }), "2026-03-11");
   ok("each entry names the symbol it is asked under, the first day of each part which lacks something, and its questions",
     same(lacking.missing.map(beside), ["one ONE.DEX 2025-10-22 2025-01-06 2", "two TWO - - 0", "xau GOLD 2025-01-06 - 1",
       "rates - 2025-01-06 - -"]), lacking.missing.map(beside).join(" | "));
@@ -264,11 +348,23 @@ function random() {
     }
     return days;
   };
+  /** A price on some day of most weeks, over a long stretch, as the weekly series leaves them. */
+  const weekly = (maker) => {
+    const days = {};
+    let monday = next(today, -rnd(700) - 20);
+    while(weekdayOf(monday) !== 1) monday = next(monday, -1);
+    for(let week = rnd(3) ? 1 + rnd(90) : 0; week > 0; week--, monday = next(monday, 7)) {
+      const day = next(monday, rnd(3) ? 4 : rnd(7));
+      if(rnd(7) && day <= session(today)) days[day] = maker();
+    }
+    return days;
+  };
   const kind = pick([() => [null, 10], () => [9, 10], () => pick([[null, 10], [9, 10]])]);
   const codes = ["USD", "PLN"].filter(() => rnd(3));
   const d = wallet({
     shares: { one: "ONE", two: "TWO" }, metals: rnd(2) ? ["XAU", "XAG"] : [], from,
-    prices: { one: stored(kind), two: stored(pick([() => [null, 10], () => [9, 10], () => ["", 10]])), xau: stored(kind) },
+    prices: { one: { ...weekly(() => [null, 10]), ...stored(kind) },
+      two: { ...weekly(() => [null, 10]), ...stored(pick([() => [null, 10], () => [9, 10], () => ["", 10]])) }, xau: stored(kind) },
     fx: Object.fromEntries(codes.map(c => [c, 2])),
     // rates as the service dates them: of sessions which have closed
     fx_history: Object.fromEntries(Object.entries(stored(() => Object.fromEntries(["USD", "PLN"].filter(() => rnd(5))
@@ -284,7 +380,8 @@ function counted({ d, today, codes }) {
   for(let day = last; window.length < 100; day = next(day, -1)) if(workday(day)) window.unshift(day);
   const start = d.transactions[0]?.date.slice(0, 10) ?? Dates.addMonths(today, -12);
   const later = (a, b) => a > b ? a : b;
-  const out = { missing: [], list: [], beside: [], entries: 0 };
+  // beside the gaps: the weeks excused as without a session, and the questions which begin after a stored day
+  const out = { missing: [], list: [], beside: [], entries: 0, excused: 0, after: 0 };
   for(const a of d.assets) {
     const days = Object.entries(d.prices[a.id] || {}).map(([day, p]) => [day.slice(0, 10), p[0] !== null && p[0] !== ""]);
     const asked = (kind, since) => out.list.push(`${a.id}:${kind}@${since}`);
@@ -301,11 +398,19 @@ function counted({ d, today, codes }) {
     const first = later(start, had ? next(had) : start);
     const recent = between(later(first, window[0]), last);
     const daily = recent.reduce((n, day) => n + (days.some(([x]) => x === day) ? 1 : 2), 0);
-    const older = between(first, next(window[0], -1), (day) => weekdayOf(day) === 5).length;
+    // a week has a price when a day of it, Monday to Sunday, is stored
+    const priced = (f) => days.some(([x]) => x >= next(f, -4) && x <= next(f, 2));
+    const unpriced = between(start, next(window[0], -1), friday).filter(f => !priced(f));
+    const lacked = unpriced.filter(f => !(priced(next(f, -7)) && priced(next(f, 7))));
+    const older = lacked.length;
+    const kept = older ? days.map(([day]) => day).filter(day => day < next(lacked[0], -4)).sort().at(-1) : undefined;
+    const since = later(start, kept ? next(kept) : start);
+    out.excused += unpriced.length - older;
+    out.after += since > start ? 1 : 0;
     out.missing.push(`${a.id}:${daily}/${older}`);
     out.entries += daily + older;
-    out.beside.push(`${a.id} ${a.price_symbol} ${recent[0] ?? "-"} ${older ? first : "-"} ${!!older + !!daily}`);
-    if(older) asked("weekly", first);
+    out.beside.push(`${a.id} ${a.price_symbol} ${recent[0] ?? "-"} ${older ? since : "-"} ${!!older + !!daily}`);
+    if(older) asked("weekly", since);
     if(daily) asked("daily", recent[0]);
     if(!older && !daily) out.list.push(`${a.id}:complete`);
   }
@@ -329,13 +434,22 @@ function answered(q, last) {
       .map(day => [day, Object.fromEntries(q.currencies.map(c => [c, 2]))])) };
   }
   const days = q.kind === "daily" ? between(next(last, -200), last).slice(-100)
-    : between(next(q.since, -30), last, q.kind === "weekly" ? (day) => weekdayOf(day) === 5 || day === last : workday);
+    : between(next(q.since, -30), last, q.kind === "weekly" ? (day) => friday(day) || day === last : workday);
   return { question: q, rows: days.map(day => [day, q.kind === "daily" ? "9" : null, "10"]) };
 }
 
+/** A full answer without one week of a weekly question, one between two which it brings; null when it has no such week. */
+function short(q, last) {
+  const full = answered(q, last);
+  const inner = q.kind === "weekly" ? full.rows.filter(([day]) => friday(day) && day >= next(q.since, 7) && day <= next(last, -7)) : [];
+  if(!inner.length) return null;
+  const gone = pick(inner)[0];
+  return { ...full, rows: full.rows.filter(([day]) => day !== gone) };
+}
+
 {
-  const wrong = [], left = [], shown = [];
-  const seen = { weekly: 0, daily: 0, metal: 0, rates: 0, complete: 0 };
+  const wrong = [], left = [], shown = [], holes = [];
+  const seen = { weekly: 0, daily: 0, metal: 0, rates: 0, complete: 0, excused: 0, after: 0, short: 0 };
   for(let i = 0; i < 400; i++) {
     const one = random();
     const found = PriceHistory.gaps(one.d, one.today);
@@ -352,6 +466,16 @@ function answered(q, last) {
       || found.seconds !== Math.max(found.requests - 1, 0) * 13 + asked.length
       || !asked.every(q => q.until === session(one.today))) shown.push(`${i} ${one.today}: ${beside} against ${want.beside}`);
     for(const q of found.list) seen[q.skip === "complete" ? "complete" : q.kind] += q.skip && q.skip !== "complete" ? 0 : 1;
+    seen.excused += want.excused;
+    seen.after += want.after;
+    const cut = asked.map(q => short(q, session(one.today)));
+    if(cut.some(Boolean)) {
+      const gappy = structuredClone(one.d);
+      PriceHistory.takeAll(gappy, asked.map((q, n) => cut[n] || answered(q, session(one.today))));
+      const still = PriceHistory.gaps(gappy, one.today);
+      if(still.requests || still.list.some(q => !q.skip)) holes.push(`${i} ${one.today}: ${words(still)}`);
+      seen.short += cut.filter(Boolean).length;
+    }
     PriceHistory.takeAll(one.d, found.list.filter(q => !q.skip).map(q => answered(q, session(one.today))));
     const after = PriceHistory.gaps(one.d, one.today);
     if(after.requests || after.list.some(q => !q.skip) || after.missing.some(m => m.daily || m.older)
@@ -361,6 +485,7 @@ function answered(q, last) {
     && Object.values(seen).every(n => n > 20), `${JSON.stringify(seen)} ${wrong.slice(0, 2).join(" | ")}`);
   ok("after full answers to a list, the list of the same day has no question, and the wallet opens", !left.length,
     left.slice(0, 3).join(" | "));
+  ok("so it is when each weekly answer lacks one week between two which it brings", !holes.length, holes.slice(0, 3).join(" | "));
   ok("so is what stands beside the counts, the totals and the last session of each question", !shown.length,
     shown.slice(0, 2).join(" | "));
 }
