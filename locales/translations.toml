@@ -209,9 +209,9 @@ pl = "Usunięto zapisane ceny, bo seria notowań się zmieniła albo skończyła
 pt = "Preços guardados removidos, porque a série de preços mudou ou terminou: {names}. O preço atual fica; a data é apagada, salvo se o preço foi alterado agora."
 
 [flash_prices_downloaded]
-en = "Downloaded prices taken into the wallet."
-pl = "Pobrane notowania przyjęto do portfela."
-pt = "As cotações descarregadas foram adicionadas à carteira."
+en = "The answers of the download were taken into the wallet."
+pl = "Odpowiedzi z pobierania przyjęto do portfela."
+pt = "As respostas da descarga foram registadas na carteira."
 
 [flash_price_key_saved]
 en = "Price service key saved in the wallet."
@@ -2268,6 +2268,16 @@ en = "not one of the values the app knows"
 pl = "to nie jest żadna ze znanych aplikacji wartości"
 pt = "não é um dos valores que a aplicação conhece"
 
+[val_period]
+en = "two days YYYY-MM-DD expected, the first no later than the second"
+pl = "oczekiwano dwóch dni RRRR-MM-DD, pierwszego nie późniejszego niż drugi"
+pt = "esperados dois dias AAAA-MM-DD, o primeiro não posterior ao segundo"
+
+[val_code]
+en = "a currency code of three capital letters expected"
+pl = "oczekiwano kodu waluty z trzech wielkich liter"
+pt = "esperado um código de moeda de três letras maiúsculas"
+
 [val_price_day]
 en = "[opening or null, close] expected"
 pl = "oczekiwano [otwarcie lub null, zamknięcie]"
@@ -2667,9 +2677,9 @@ pl = "Wynik pobierania"
 pt = "Resultado da descarga"
 
 [prices_changed]
-en = "What came is in the wallet."
-pl = "To, co przyszło, jest w portfelu."
-pt = "O que chegou está na carteira."
+en = "The wallet has what came, and remembers what was asked."
+pl = "Portfel ma to, co przyszło, i pamięta, o co pytano."
+pt = "A carteira tem o que chegou e lembra-se do que foi perguntado."
 
 [prices_unchanged]
 en = "Nothing new came: the wallet is as it was."

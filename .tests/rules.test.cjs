@@ -718,7 +718,7 @@ function refusal(fn, start = example) {
     ok("an instrument is added complete, in its bucket's category, at 0%", !!id && !redone.length
       && JSON.stringify(rest) === JSON.stringify({ name: "Platinum", ticker: "XPT", category: "metals", bucket: "metals",
         currency: "USD", opening_quantity: 2, price: 31.5, unit: "oz", price_updated: "2026-11-27", price_symbol: "",
-        target_in_bucket: 0, alert_price: null }), JSON.stringify(rest));
+        price_asked: {}, target_in_bucket: 0, alert_price: null }), JSON.stringify(rest));
     ok("the wallet with it opens", opens(d), WalletFile.check(d).join("; "));
   }
   {
@@ -929,6 +929,47 @@ function refusal(fn, start = example) {
     ["a metal moved out", { gold: { bucket: "sandbox" } }]]) {
     ok(`a refused table removes no price: ${what}`, refusal(d => Instruments.save(d, rows(d, { ...change, nke: { price: -1 } })),
       priced({ webg: "OLD", gold: "GOLD" })) === "err_value_min");
+  }
+
+  // what is remembered as asked about goes with the series, with stored prices or without
+  const MEMORY = { weekly: ["2025-01-06", "2026-11-27"], daily: ["2026-07-10", "2026-11-27"] };
+  /** The example with the symbols given and something remembered of each of those instruments, and no price. */
+  const asked = (symbols) => () => {
+    const d = example();
+    for(const [id, symbol] of Object.entries(symbols)) {
+      asset(d, id).price_symbol = symbol;
+      asset(d, id).price_asked = structuredClone(MEMORY);
+    }
+    return d;
+  };
+  const remembers = (d, ...ids) => ids.every(id => JSON.stringify(asset(d, id).price_asked) === JSON.stringify(MEMORY));
+  const forgot = (d, ...ids) => ids.every(id => JSON.stringify(asset(d, id).price_asked) === "{}");
+  {
+    const d = asked({ webg: "OLD", emxc: "EMXC", gold: "", silver: "", nke: "NKE", cnya: "CNYA" })();
+    const done = Instruments.save(d, rows(d, { webg: { price_symbol: "NEW" }, emxc: { price_symbol: "" }, gold: { ticker: "XAG" },
+      silver: { bucket: "sandbox" }, nke: { bucket: "metals", ticker: "XAU" } }));
+    ok("an instrument which leaves its series forgets what was asked about it: another symbol or none, another metal, out of "
+      + "the metals or into them", forgot(d, "webg", "emxc", "gold", "silver", "nke") && opens(d),
+      JSON.stringify(d.assets.map(a => a.price_asked)));
+    ok("with no stored price to remove none is named, and the day of its price stays", !done.cleared.length
+      && ["webg", "emxc", "gold", "silver", "nke"].every(id => asset(d, id).price_updated === "2026-11-25"), JSON.stringify(done));
+    ok("another instrument of the same table keeps its own", remembers(d, "cnya"), JSON.stringify(asset(d, "cnya").price_asked));
+    const removed = priced({ webg: "OLD" })();
+    asset(removed, "webg").price_asked = structuredClone(MEMORY);
+    Instruments.save(removed, rows(removed, { webg: { price_symbol: "NEW" } }));
+    ok("so it is when stored prices go too", forgot(removed, "webg") && !removed.prices.webg && opens(removed));
+  }
+  {
+    const d = asked({ webg: " SAME ", emxc: "SWX:EMXC", nke: "", gold: "X", galp: "GALP", cnya: "CNYA" })();
+    Instruments.save(d, rows(d, { webg: { price_symbol: "SAME" }, emxc: { price_symbol: "EMXC.DEX" }, nke: { price_symbol: "NKE" },
+      gold: { name: "Bar", price_symbol: "Y" }, galp: { price: 40, name: "Renamed" }, cnya: { price_symbol: undefined } }));
+    ok("one which stays in its series, or had none, keeps it", remembers(d, "webg", "emxc", "nke", "gold", "galp", "cnya")
+      && opens(d), JSON.stringify(d.assets.map(a => a.price_asked)));
+  }
+  for(const [what, change] of [["another symbol", { webg: { price_symbol: "NEW" } }], ["a cleared one", { webg: { price_symbol: "" } }],
+    ["a metal moved out", { gold: { bucket: "sandbox" } }]]) {
+    ok(`and forgets nothing: ${what}`, refusal(d => Instruments.save(d, rows(d, { ...change, nke: { price: -1 } })),
+      asked({ webg: "OLD", gold: "GOLD" })) === "err_value_min");
   }
 }
 

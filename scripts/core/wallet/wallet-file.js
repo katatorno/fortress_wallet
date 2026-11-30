@@ -6,6 +6,8 @@
 
 const WalletFile = (() => {
   const CATEGORY_RENAME = { akcje: "equities", kruszce: "metals", obligacje: "bonds" };
+  const ASKED_KINDS = ["weekly", "daily", "metal"]; // the price questions an instrument remembers asking
+  const ASKED_RATES = ["from", "to", "currencies"]; // what is remembered of the rates asked
 
   // ---------------------------------------------------------------- data file
 
@@ -14,7 +16,7 @@ const WalletFile = (() => {
    * Whenever the format changes: raise it, add the step to MIGRATIONS and update
    * .tests/format.test.cjs. A file without a version is version 1.
    */
-  const FORMAT = 6;
+  const FORMAT = 7;
 
   /** MIGRATIONS[n] turns a file of version n into version n + 1. */
   const MIGRATIONS = {
@@ -48,6 +50,11 @@ const WalletFile = (() => {
       delete s.salaries_per_year;
       for(const a of data.assets || []) delete a.yahoo;
     },
+    // 7: the periods of prices and rates the page has asked about and had an answer to
+    6(data) {
+      Base.setDefault(data, "fx_asked", null);
+      for(const a of data.assets || []) Base.setDefault(a, "price_asked", {});
+    },
   };
 
   /** The version a wallet is of, without one 1; throws for one the app does not know. */
@@ -69,6 +76,7 @@ const WalletFile = (() => {
     Base.setDefault(a, "id", Base.newId());
     Base.setDefault(a, "ticker", "");
     Base.setDefault(a, "price_symbol", "");
+    Base.setDefault(a, "price_asked", {});   // kind of price question → [first, last] day asked about
     Base.setDefault(a, "opening_quantity", 0);
     Base.setDefault(a, "price", 0);
     Base.setDefault(a, "currency", "EUR");
@@ -132,6 +140,7 @@ const WalletFile = (() => {
     Base.setDefault(data, "history", []);
     Base.setDefault(data, "prices", {});     // asset id → date → [open or null, close]
     Base.setDefault(data, "fx_history", {}); // date → units per 1 EUR, like settings.fx
+    Base.setDefault(data, "fx_asked", null); // { from, to, currencies } of the rates asked about
     Base.setDefault(data, "strategy_notes", "");
     for(const a of data.assets) _completeAsset(a);
     for(const c of data.cash) {
@@ -191,6 +200,10 @@ const WalletFile = (() => {
       positive: (w, v) => (Base.isNumeric(v) && Number(v) >= 0) || bad(w, "positive"),
       rate: (w, v) => Rates.isRate(v) || bad(w, "rate"),
       date: (w, v) => (typeof v === "string" && Dates.isDate(v)) || bad(w, "date"),
+      // two days written alone, without a time, the first no later than the second
+      period: (w, v) => (Array.isArray(v) && v.length === 2 && Dates.isDay(v[0]) && Dates.isDay(v[1]) && v[0] <= v[1])
+        || bad(w, "period"),
+      code: (w, v) => (typeof v === "string" && Rates.isCode(v)) || bad(w, "code"),
       choice: (list) => (w, v) => list.includes(v) || bad(w, "choice"),
       maybe: (kind) => (w, v) => Base.isBlank(v) || kind(w, v),
       /** A map's keys: none reserved. */
@@ -273,6 +286,12 @@ const WalletFile = (() => {
       c.maybe(c.number)(`${w}.alert_price`, a.alert_price);
       c.maybe(c.date)(`${w}.price_updated`, a.price_updated);
       c.maybe(c.date)(`${w}.maturity`, a.maturity);
+      if(c.object(`${w}.price_asked`, a.price_asked)) {
+        for(const [kind, period] of Object.entries(a.price_asked)) {
+          const at = `${w}.price_asked.${kind}`;
+          if(c.choice(ASKED_KINDS)(at, kind)) c.period(at, period);
+        }
+      }
     });
     each(data.transactions, "transactions", (w, t) => {
       c.label(`${w}.id`, t.id);
@@ -330,6 +349,14 @@ const WalletFile = (() => {
       c.date(`fx_history.${day}`, day);
       c.keys(`fx_history.${day}`, rates);
       for(const [cur, rate] of Object.entries(rates)) c.rate(`fx_history.${day}.${cur}`, rate);
+    }
+    const asked = data.fx_asked;
+    if(asked !== null && c.object("fx_asked", asked)) {
+      for(const k of Object.keys(asked)) c.choice(ASKED_RATES)(`fx_asked.${k}`, k);
+      c.period("fx_asked", [asked.from, asked.to]);
+      if(c.list("fx_asked.currencies", asked.currencies)) {
+        for(const [i, code] of asked.currencies.entries()) c.code(`fx_asked.currencies[${i}]`, code);
+      }
     }
     return out;
   }

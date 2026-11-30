@@ -4,8 +4,9 @@
 // are asked about and under what symbol, the questions of a period, what the wallet
 // lacks and the questions which would bring it, with about how long asking them takes,
 // the rows and rates of an answer, each checked before it is kept, a series held to the
-// prices paid, and the history rebuilt at the end. It asks nothing itself: the answers
-// are handed to it (see scripts/core/online.js).
+// prices paid, what the wallet remembers as asked and answered, and the history rebuilt
+// at the end. It asks nothing itself: the answers are handed to it (see
+// scripts/core/online.js).
 
 const PriceHistory = (() => {
   // the metals the price service knows, by the instrument's ticker
@@ -16,8 +17,8 @@ const PriceHistory = (() => {
   const MAX_PRICE = 1e12; // a larger number is no price
   const SESSIONS = 100;   // how many sessions back the daily series reaches
   const WEEKDAYS = [1, 2, 3, 4, 5]; // Monday to Friday: the app knows no holidays
-  const MONDAY = 1;
-  const FIRST_DAY = "0000-01-01"; // the calendar's, from which the weeks are counted
+  // the calendar's first day, a Saturday, and its first Monday: weekdays and weeks are numbered from there
+  const FIRST_DAY = "0000-01-01", FIRST_MONDAY = "0000-01-03";
   const BASE = "EUR";     // rates are units per euro: no answer holds one of the euro itself
   // the free key allows only a few requests a minute: the wait between two to the price service
   const PAUSE_SECONDS = 13;
@@ -93,86 +94,159 @@ const PriceHistory = (() => {
     return day;
   }
 
+  // A series is counted in units, each with a number, so that those of a long period are
+  // counted at once: the weekly series in weeks, Monday to Sunday, the others in
+  // weekdays. A day's weekday number is the count of the weekdays up to it, so a day of
+  // a weekend has the Friday's; five of them make a week.
+  const _weekdayNumber = (day) => Dates.countDays(FIRST_DAY, day, WEEKDAYS);
+  /** The number of the week a day lies in. */
+  const _week = (day) => Math.ceil(_weekdayNumber(day) / 5);
+  /** The number of the last week whose Friday is the day given or lies before it. */
+  const _weeksOver = (day) => Math.floor(_weekdayNumber(day) / 5);
+  /** The first day of a unit: a week's Monday, or the weekday itself. */
+  const _unitDay = (kind, n) => Dates.addDays(FIRST_MONDAY,
+    kind === "weekly" ? 7 * (n - 1) : 7 * Math.floor((n - 1) / 5) + (n - 1) % 5);
+
+  /** The numbers of the first and the last weekday from `from` to `to`; with none the first is above the last. */
+  function _weekdays(from, to) {
+    const last = _weekdayNumber(to);
+    return [last - Dates.countDays(from, to, WEEKDAYS) + 1, last];
+  }
+
   /** An instrument's stored days, each with whether its price has an opening. */
   const _stored = (data, assetId) => Object.entries(Object.hasOwn(data.prices, assetId) ? data.prices[assetId] : {})
     .map(([day, [open]]) => ({ day: day.slice(0, 10), opened: !Base.isBlank(open) }));
 
-  /** What a metal lacks: a price for every weekday after the last one stored. */
-  function _metalGap(stored, { start, last }) {
-    const from = _after(_newest(stored.map(p => p.day)), start);
-    return { daily: Dates.countDays(from, last, WEEKDAYS), older: 0, from };
-  }
-
-  /** The week a day lies in, Monday to Sunday, as a number: the Mondays of the calendar up to the day. */
-  const _week = (day) => Dates.countDays(FIRST_DAY, day, [MONDAY]);
-
-  /**
-   * The history an instrument lacks from before the daily series' reach, told by what is
-   * stored, with an opening or without. Of the weeks whose Friday lies from the period's
-   * first day to before that reach, one lacks when no day of it, Monday to Sunday, has a
-   * stored price; but a single such week between two which have one is a week without a
-   * session. `olderFrom` is the day after the last one stored before the first week
-   * lacking, and no day before the period's first.
-   */
-  function _olderGap(stored, { start, reach }) {
-    // two days after the first day and five before the reach lie in the first and the last of those weeks
-    const first = _week(Dates.addDays(start, 2)), last = _week(Dates.addDays(reach, -5));
-    const priced = new Set(stored.map(p => _week(p.day)));
-    const lacking = [];
-    for(let week = first; week <= last; week++) {
-      if(!priced.has(week) && !(priced.has(week - 1) && priced.has(week + 1))) lacking.push(week);
+  /** The days of the stored rates, each with the currencies which have one; a day written with a time is that day. */
+  function _storedRates(data) {
+    const days = new Map();
+    for(const [key, rates] of Object.entries(data.fx_history)) {
+      const day = key.slice(0, 10);
+      days.set(day, [...(days.get(day) || []), ...Object.keys(rates)]);
     }
-    const before = stored.map(p => p.day).filter(day => _week(day) < lacking[0]);
-    return { older: lacking.length, olderFrom: _after(_newest(before), start) };
+    return [...days];
   }
 
   /**
-   * What an instrument asked about by its symbol lacks. Only the daily series brings
-   * openings, so the last day stored with one says how far it has been had: of the
-   * weekdays after it, each one that series reaches lacks an opening and a close. The
-   * history before its reach is counted by the week (`_olderGap`).
+   * What the wallet holds of a series: `days`, those on which it has something stored (a
+   * price, for the daily series one with an opening; of the rates, any rate), and
+   * `units`, the numbers of the units which are stored. A week is stored with a price on
+   * any of its days; a weekday with a price (of the daily series one with an opening), of
+   * the rates with a rate for each of the `currencies`. `priced` are the weekdays of the
+   * daily series with any price: their close is there.
    */
-  function _seriesGap(stored, period) {
-    const { start, last, reach } = period;
-    const had = _newest(stored.filter(p => p.opened).map(p => p.day));
-    const from = _after(had, start > reach ? start : reach);
-    const weekdays = Dates.countDays(from, last, WEEKDAYS);
-    // a day stored without an opening lacks the opening alone
-    const closed = !weekdays ? 0
-      : new Set(stored.map(p => p.day).filter(day => day >= from && day <= last && _isWeekday(day))).size;
-    return { daily: 2 * weekdays - closed, ..._olderGap(stored, period), from };
+  function _holds(data, kind, { asset_id, currencies }) {
+    // a day of a weekend is no weekday, though it has the number of one
+    const units = (days) => new Set(kind === "weekly" ? days.map(_week) : days.filter(_isWeekday).map(_weekdayNumber));
+    if(kind === "rates") {
+      const stored = _storedRates(data);
+      const full = stored.filter(([, there]) => currencies.every(c => there.includes(c)));
+      return { days: stored.filter(([, there]) => there.length).map(([day]) => day), units: units(full.map(([day]) => day)) };
+    }
+    const stored = _stored(data, asset_id);
+    const days = stored.filter(p => kind !== "daily" || p.opened).map(p => p.day);
+    const held = units(days);
+    const closed = kind === "daily" ? units(stored.filter(p => !p.opened).map(p => p.day)) : null;
+    return { days, units: held, priced: closed && new Set([...held, ...closed]) };
   }
 
   /**
-   * What the rates lack: every weekday after the last day stored, or every one of the
-   * period when that day lacks one of the currencies.
+   * The period a series has been asked about and answered for, `[from, to]`, as the
+   * wallet remembers it; undefined with none. That of the rates counts only when it was
+   * asked for every one of the `currencies`.
    */
-  function _ratesGap(data, currencies, { start, last }) {
-    const keys = Object.keys(data.fx_history);
-    const newest = _newest(keys.map(key => key.slice(0, 10)));
-    const there = keys.filter(key => key.slice(0, 10) === newest).flatMap(key => Object.keys(data.fx_history[key]));
-    const from = currencies.every(c => there.includes(c)) ? _after(newest, start) : start;
-    return { daily: Dates.countDays(from, last, WEEKDAYS), older: 0, from };
+  function _remembered(data, kind, { asset_id, currencies }) {
+    if(kind !== "rates") return data.assets.find(a => a.id === asset_id)?.price_asked?.[kind];
+    const had = data.fx_asked;
+    return had && currencies.every(c => had.currencies.includes(c)) ? [had.from, had.to] : undefined;
   }
+
+  /**
+   * The numbers of the first and the last unit lying in a remembered period: a weekday
+   * from its first day to its last; a week when its weekdays from `start` on lie there,
+   * so the period begins no later than the later of the week's Monday and `start`, and
+   * ends no earlier than its Friday.
+   */
+  function _covered(kind, [from, to], start) {
+    if(kind !== "weekly") return _weekdays(from, to);
+    return [from > start ? _week(Dates.addDays(from, -1)) + 1 : 0, _weeksOver(to)];
+  }
+
+  /**
+   * The units numbered `first` to `last` which are neither among the stored `units` nor
+   * among those from `covered[0]` to `covered[1]`: how many, and the number of the first.
+   */
+  function _lacking([first, last], units, [from, to] = [1, 0]) {
+    const asked = (n) => n >= from && n <= to;
+    const length = (a, b) => Math.max(b - a + 1, 0);
+    const count = length(first, last) - length(Math.max(first, from), Math.min(last, to))
+      - [...units].filter(n => n >= first && n <= last && !asked(n)).length;
+    if(!count) return { count };
+    let n = first;
+    while(units.has(n) || asked(n)) n = asked(n) ? to + 1 : n + 1;
+    return { count, first: n };
+  }
+
+  /**
+   * What a series lacks of its period, whose units are `units` and whose first day is
+   * `start`: `entries`, the units neither stored nor remembered (of the daily series two
+   * a day, the opening and the close, but one where the close is stored), and `since`,
+   * the day after the last one before the first unit lacking on which the series has
+   * something stored, no day before `start`; null with nothing lacking. A session the
+   * service did not have when asked lies after that day, so it is asked for again.
+   */
+  function _missingOf(data, kind, ids, { start, units }) {
+    const holds = _holds(data, kind, ids);
+    const had = _remembered(data, kind, ids);
+    const covered = had && _covered(kind, had, start);
+    const { count, first } = _lacking(units, holds.units, covered);
+    if(!count) return { entries: 0, since: null };
+    const before = _unitDay(kind, first);
+    return {
+      entries: kind === "daily" ? count + _lacking(units, holds.priced, covered).count : count,
+      since: _after(_newest(holds.days.filter(day => day < before)), start),
+    };
+  }
+
+  /** The currencies of a list a rate is waited for: those with a code, the euro apart. */
+  const _wanted = (currencies) => currencies.filter(c => Rates.isCode(c) && c !== BASE);
 
   /**
    * What the wallet lacks of prices and rates as of `today`, and the questions which
    * would bring it. The last session is the last weekday before `today`; the daily
    * series reaches the 100 weekdays which end with it; the period begins on `startDay`.
-   * A stored day written with a time counts as that day. Changes nothing.
+   * Changes nothing.
+   *
+   * A series lacks the units of its period which are neither stored nor remembered as
+   * asked about and answered (`price_asked` of an instrument, `fx_asked`). A stored day
+   * written with a time counts as that day.
+   * - the weekly series of an instrument asked by its symbol: the weeks, Monday to
+   *   Sunday, whose Friday lies from the period's first day to before the daily series'
+   *   reach; one is stored with a price on any of its days;
+   * - its daily series: the weekdays from the later of the first day and that reach to
+   *   the last session; one is stored with a price which has an opening;
+   * - a metal's: the weekdays of the period; one is stored with a price;
+   * - the rates: the weekdays of the period; one is stored with a rate of every
+   *   currency asked about, those with a code but the euro.
+   * A weekday is remembered when it lies in the series' remembered period, a week when
+   * its weekdays from the first day on do (`_covered`); that of the rates counts only
+   * when it was asked for every currency asked about now.
+   *
+   * A series lacking a unit is asked from the day after the last one before the first
+   * unit lacking on which it has something stored, and no day before the first of its
+   * period; with none, from that first day (`_missingOf`). The daily and the metal question,
+   * and `dailyFrom` of the rates, take the first weekday from there.
    *
    * `missing` has an entry for each instrument held which can be asked about, in the
    * file's order, then one for the rates when a currency other than the euro has a
    * code:
    * - `symbol`: what the instrument is asked about as (not for the rates);
    * - `daily`: of an instrument asked by its symbol, the openings and closes lacking in
-   *   the daily series' reach; of a metal and of the rates, the weekdays lacking;
-   * - `dailyFrom`: the first weekday those are of; null with none;
-   * - `older`: the weeks lacking before that reach (`_olderGap`): those, of the weeks
-   *   with a Friday in the period before it, without a stored price on any day, a single
-   *   one between two with a price apart; 0 for a metal and for the rates;
-   * - `olderFrom`: the day its weekly question asks from: the one after the last stored
-   *   before the first week lacking, no day before the period's first; null with none;
+   *   its daily series; of a metal and of the rates, the weekdays lacking;
+   * - `dailyFrom`: the first weekday its daily, metal or rates question asks about;
+   *   null with nothing of it lacking;
+   * - `older`: the weeks lacking of the weekly series; 0 for a metal and for the rates;
+   * - `olderFrom`: the day its weekly question asks from; null with none lacking;
    * - `requests`: its questions of the price service (not for the rates).
    *
    * `list` is a list like that of `questions`, each question with a first day of its
@@ -194,30 +268,40 @@ const PriceHistory = (() => {
     const last = _weekday(Dates.addDays(today, -1), -1);
     let reach = last;
     for(let n = 1; n < SESSIONS; n++) reach = _weekday(Dates.addDays(reach, -1), -1);
-    const period = { start: startDay(data, today), last, reach };
-    /** What a gap lacks, with the first day of each part which lacks something. */
-    const lacking = ({ daily, older, from, olderFrom }) => ({
-      daily, dailyFrom: daily ? _weekday(from) : null, older, olderFrom: older ? olderFrom : null,
-    });
+    const start = startDay(data, today);
+    const recent = start > reach ? start : reach;
+    const sessions = { start, units: _weekdays(start, last) };
+    // of each kind of series: its period's first day, and the numbers of its first and last unit
+    const periods = {
+      // two days after the first day and five before the reach lie in the first and the last week with a Friday between
+      weekly: { start, units: [_week(Dates.addDays(start, 2)), _week(Dates.addDays(reach, -5))] },
+      daily: { start: recent, units: _weekdays(recent, last) },
+      metal: sessions,
+      rates: sessions,
+    };
+    const gap = (kind, ids) => _missingOf(data, kind, ids, periods[kind]);
+    /** The days lacking of a series counted in weekdays, and the first weekday asked about. */
+    const daysOf = ({ entries, since }) => ({ daily: entries, dailyFrom: entries ? _weekday(since) : null });
 
     const missing = [];
     const list = _held(data).flatMap(({ metal, symbol, ...asset }) => {
       if(asset.skip) return [asset];
-      const gap = lacking((metal ? _metalGap : _seriesGap)(_stored(data, asset.asset_id), period));
+      const days = daysOf(gap(metal ? "metal" : "daily", asset));
+      const weeks = metal ? { entries: 0, since: null } : gap("weekly", asset);
       const ask = (kind, since) => ({ ...asset, kind, symbol, since, until: last });
       const asked = [
-        ...(gap.older ? [ask("weekly", gap.olderFrom)] : []),
-        ...(gap.daily ? [ask(metal ? "metal" : "daily", gap.dailyFrom)] : []),
+        ...(weeks.entries ? [ask("weekly", weeks.since)] : []),
+        ...(days.daily ? [ask(metal ? "metal" : "daily", days.dailyFrom)] : []),
       ];
-      missing.push({ ...asset, symbol, ...gap, requests: asked.length });
+      missing.push({ ...asset, symbol, ...days, older: weeks.entries, olderFrom: weeks.since, requests: asked.length });
       return asked.length ? asked : [{ ...asset, skip: "complete" }];
     });
     const currencies = _codes(data);
-    const wanted = currencies.filter(c => c !== BASE);
+    const wanted = _wanted(currencies);
     if(wanted.length) {
-      const gap = _ratesGap(data, wanted, period);
-      missing.push({ kind: "rates", ...lacking(gap) });
-      list.push(gap.daily ? { kind: "rates", currencies, since: gap.from, until: last }
+      const rates = gap("rates", { currencies: wanted });
+      missing.push({ kind: "rates", ...daysOf(rates), older: 0, olderFrom: null });
+      list.push(rates.entries ? { kind: "rates", currencies, since: rates.since, until: last }
         : { kind: "rates", skip: "complete" });
     }
     const asked = list.filter(q => !q.skip);
@@ -345,8 +429,7 @@ const PriceHistory = (() => {
     }
     const [newest, last] = days.sort(([a], [b]) => a.localeCompare(b)).at(-1) || [];
     Object.assign(data.settings.fx, last);
-    const absent = question.currencies.filter(c => Rates.isCode(c) && c !== BASE
-      && !days.some(([, taken]) => Object.hasOwn(taken, c)));
+    const absent = _wanted(question.currencies).filter(c => !days.some(([, taken]) => Object.hasOwn(taken, c)));
     return { days: days.length, newest, bad, absent };
   }
 
@@ -360,12 +443,84 @@ const PriceHistory = (() => {
     return days;
   }
 
+  // ---------------------------------------------------------------- what was asked and answered
+
+  /**
+   * Whether the wallet remembers an answered question, by what was taken of it
+   * (`result`): a rates question when a rate was taken; a price question when the series
+   * is the instrument's own and used, and the answer has a sound row of a day no later
+   * than the question's `until`, one before its `since` too. Only a question with both
+   * days, in order, has a period to remember.
+   */
+  function _tells({ question: { kind, since, until }, rows }, result) {
+    if(!Dates.isDay(since) || !Dates.isDay(until) || since > until) return false;
+    if(!rows) return result.days > 0;
+    const latest = _latest();
+    return result.used && rows.some(raw => {
+      const row = _row(raw, kind === "metal", latest);
+      return row !== null && row[0] <= until;
+    });
+  }
+
+  /**
+   * The period a series is remembered as asked about once a question about it is
+   * answered: the question's own, `since` to `until`, made one with the period
+   * remembered before (`had`) when the question passed nothing over, as the wallet was
+   * before the answers (`was`):
+   * - it reaches that period: `until` is not before its first day;
+   * - every unit strictly between that period and `since` is stored (a week lies there
+   *   when its Friday does);
+   * - but for the weekly series, no weekday of that period before `since` lies after
+   *   the last day of it on which the series has something stored; with no such day,
+   *   none of its weekdays lies before `since`.
+   * Else the question's own replaces it. So no day stays remembered which was never
+   * asked about, nor a session which had not come and is passed over now.
+   */
+  function _joined(was, ids, { kind, since, until }, had) {
+    const own = [since, until];
+    if(!had) return own;
+    const [from, to] = had;
+    if(until < from) return own;
+    const holds = _holds(was, kind, ids);
+    if(since > to) {
+      const before = Dates.addDays(since, -1);
+      const between = kind === "weekly" ? [_weeksOver(to) + 1, _weeksOver(before)] : _weekdays(Dates.addDays(to, 1), before);
+      if(_lacking(between, holds.units).count) return own;
+    }
+    if(kind !== "weekly" && since > from) {
+      const stored = _newest(holds.days.filter(day => day >= from && day <= to));
+      const passed = since > to ? to : Dates.addDays(since, -1); // the last day of the period before `since`
+      if(Dates.countDays(stored === undefined ? from : Dates.addDays(stored, 1), passed, WEEKDAYS)) return own;
+    }
+    return [since < from ? since : from, until > to ? until : to];
+  }
+
+  /**
+   * Writes into `data` that a question was answered (`_joined`, told by the wallet as it
+   * was): an instrument's into its `price_asked` under the question's kind, the rates'
+   * into `fx_asked`, with the currencies it asked about.
+   */
+  function _remember(data, was, question) {
+    const { kind, asset_id } = question;
+    const currencies = kind === "rates" ? _wanted(question.currencies) : undefined;
+    const ids = { asset_id, currencies };
+    const [from, to] = _joined(was, ids, question, _remembered(data, kind, ids));
+    if(kind === "rates") data.fx_asked = { from, to, currencies };
+    else {
+      const asset = data.assets.find(a => a.id === asset_id);
+      asset.price_asked = { ...asset.price_asked, [kind]: [from, to] };
+    }
+  }
+
   /**
    * Takes the answers of a run, in their order, and ends it: the history rebuilt from
    * the earliest first day among the questions which brought something, and today's
    * snapshot. When a series of an instrument is another instrument's (`takePrices`), no
-   * series of that instrument is taken, whatever its place among the answers. When none
-   * brought anything, the wallet is not touched.
+   * series of that instrument is taken, whatever its place among the answers. Each
+   * answered question the wallet can remember (`_tells`) is remembered as asked, joined
+   * with what was remembered before (`_joined`); that changes the wallet too, when
+   * nothing of the period came, and then no history is rebuilt. When none brought
+   * anything and none is to be remembered, the wallet is not touched.
    * @param {object} data
    * @param {Array<{question:object, rows?:Array, rates?:object}>} answers
    * @returns {{results: object[], changed: boolean}}  what `takePrices` or `takeRates`
@@ -387,11 +542,16 @@ const PriceHistory = (() => {
     });
     const held = answers.map(({ question }, i) => tried[i].used && foreign.has(question.asset_id)
       ? { ...tried[i], used: false, withheld: foreign.get(question.asset_id) } : null);
+    const outcomes = answers.map((answer, i) => held[i] || tried[i]);
     const brought = (result) => result.days > 0 || (result.used && result.taken > 0);
-    const first = answers.filter((answer, i) => brought(held[i] || tried[i])).map(a => a.question.since).sort()[0];
-    if(first === undefined) return { results: answers.map((answer, i) => held[i] || tried[i]), changed: false };
+    const first = answers.filter((answer, i) => brought(outcomes[i])).map(a => a.question.since).sort()[0];
+    const told = answers.filter((answer, i) => _tells(answer, outcomes[i]));
+    if(first === undefined && !told.length) return { results: outcomes, changed: false };
     const results = answers.map((answer, i) => held[i] || take(data, answer));
-    finish(data, first);
+    if(first !== undefined) finish(data, first);
+    // what is remembered is judged by the wallet as it was before the answers
+    const was = JSON.parse(before);
+    for(const { question } of told) _remember(data, was, question);
     return { results, changed: JSON.stringify(data) !== before };
   }
 

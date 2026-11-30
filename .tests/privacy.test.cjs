@@ -43,8 +43,9 @@ const KEEPER_ONLY = {
   "sessionStorage": /sessionStorage/,
   "IndexedDB": /indexedDB/,
 };
-// text turned into HTML: the kit paints code this way, the app never does
-const AS_HTML = /\.innerHTML\s*=|\.outerHTML\s*=|insertAdjacentHTML|document\s*\.\s*write/;
+// text turned into HTML: the kit paints code this way, the app never does. The names count
+// wherever they stand: assigned, added to, in brackets, a JSX attribute or a key of an object
+const AS_HTML = /\b(?:innerHTML|outerHTML|insertAdjacentHTML)\b|document\s*\.\s*write/;
 
 let pass = 0, fail = 0;
 function ok(name, cond, detail = "") {
@@ -63,6 +64,11 @@ for(const [what, pattern] of Object.entries(KEEPER_ONLY)) {
   ok(`${what} only in ${KEEPER}`, !found.length, found.join(", "));
 }
 ok("the app writes no HTML from text", !using(own, AS_HTML).length, using(own, AS_HTML).join(", "));
+const written = ["el.innerHTML = x", "el.innerHTML += x", "el[\"innerHTML\"] = x", "<span innerHTML={x}/>",
+  "Object.assign(el, { innerHTML: x })", "el.outerHTML=x", "<div outerHTML={x}></div>", "el.insertAdjacentHTML(\"beforeend\", x)",
+  "el[\"insertAdjacentHTML\"](\"afterbegin\", x)", "document.write(x)"];
+ok("and the search for it finds each way of writing it", written.every(line => AS_HTML.test(line)),
+  written.filter(line => !AS_HTML.test(line)).join(" | "));
 
 // every address the sources name: the exchange rate service, the price service (the
 // page where its key is had too, a link followed only on a click), and two that are
