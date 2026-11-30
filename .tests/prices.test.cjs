@@ -157,8 +157,9 @@ const take = (s, d) => ({ question, rows, rates }) => {
     ];
     ok("the requests go out in the list's order, with these parameters and no others", same(s.sent.map(r => r.url), wanted),
       s.sent.map(r => r.url).join("\n       "));
-    ok("a request carries a signal to give it up, and nothing else", s.sent.every(r => Object.keys(r.opts).join() === "signal"
-      && r.opts.signal instanceof AbortSignal));
+    ok("a request goes past the browser's cache and carries a signal to give it up, and nothing else", s.sent.every(r =>
+      Object.keys(r.opts).sort().join() === "cache,signal" && r.opts.cache === "no-store" && r.opts.signal instanceof AbortSignal),
+      s.sent.map(r => Object.keys(r.opts).join()).join(" "));
     ok("a pause of 13 s stands between two requests to the price service, none before the first or before the rates",
       same(run.waits, [1, 2, 3, 4, 5].map(after => ({ ms: 13000, after }))), JSON.stringify(run.waits));
     ok("the caller hears of every entry of the list, in its order", run.steps.length === list.length
@@ -557,8 +558,9 @@ const take = (s, d) => ({ question, rows, rates }) => {
     const answers = path.join(dir, "answers.json");
     // requests and pauses go to the error output; "fail" makes a request fail, naming its address
     fs.writeFileSync(stub, `const answers = JSON.parse(require("node:fs").readFileSync(process.env.ANSWERS, "utf8"));
-      globalThis.fetch = async (url) => {
+      globalThis.fetch = async (url, options) => {
         process.stderr.write(url + "\\n");
+        process.stderr.write("cache " + options?.cache + "\\n");
         const u = new URL(url);
         const body = answers[u.hostname === "api.frankfurter.dev" ? "rates" : u.searchParams.get("function") + "|" + u.searchParams.get("symbol")]
           ?? { "Error Message": "no such series" };
@@ -573,7 +575,7 @@ const take = (s, d) => ({ question, rows, rates }) => {
         { encoding: "utf8", env: { ...process.env, ANSWERS: answers, FORTRESS_PRICE_CACHE: cache }, timeout: 60000 });
       const lines = run.stderr.trim().split("\n");
       return { status: run.status, out: run.stdout.replace(/\r/g, "").trimEnd(), asked: lines.filter(l => l.startsWith("https:")),
-        pauses: lines.filter(l => l === "pause 13000").length };
+        pauses: lines.filter(l => l === "pause 13000").length, caches: lines.filter(l => l.startsWith("cache ")) };
     };
     const written = () => WalletFile.parse(fs.readFileSync(file, "utf8"));
     const given = { ...GOOD, "TIME_SERIES_WEEKLY|TWO": { "Error Message": `Invalid API call, key ${KEY}` },
@@ -601,6 +603,8 @@ const take = (s, d) => ({ question, rows, rates }) => {
       first.out);
     ok("it sends its requests with a pause between those to the price service", first.asked.length === 7 && first.pauses === 5,
       `${first.asked.length} ${first.pauses}`);
+    ok("each of its requests, to either service, goes past the cache", same(first.caches, Array(7).fill("cache no-store")),
+      first.caches.join(", "));
     const d = written();
     ok("the wallet it writes holds the prices, the rates and the history", asset(d, "one").price === 11.7 && asset(d, "au").price === 3000.13
       && asset(d, "au").price_symbol === "GOLD" && d.prices.one["2026-01-13"][0] === 11.6 && d.settings.fx.USD === 1.2

@@ -68,6 +68,14 @@ function ok(name, cond, detail = "") {
 }
 const json = JSON.stringify;
 
+// a suite which waits for what never comes leaves Node nothing to do, and it would end well
+let finished = false;
+process.on("exit", () => {
+  if(finished) return;
+  console.log("  FAIL the suite ran to its end");
+  process.exitCode = 1;
+});
+
 (async () => {
   // ---------------------------------------------------------- off by default
   {
@@ -115,6 +123,7 @@ const json = JSON.stringify;
     ok("a browser that blocks storage gives an empty list", !inv.session.length && !inv.file && !inv.oldDb);
   }
 
+  finished = true;
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
 })().catch((e) => { console.log(e); process.exit(1); });

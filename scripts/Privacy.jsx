@@ -141,6 +141,7 @@ const PrivacyView = (app) => {
         ])}
         <strong>{T("privacy_net_now", { hosts: _contacted().join(", ") })}</strong>
         <small tone="note">{T("privacy_net_note")}</small>
+        <small tone="note">{T("privacy_net_uncached")}</small>
         <small tone="note">{T("privacy_net_dev")}</small>
       </stack>
     </Panel>

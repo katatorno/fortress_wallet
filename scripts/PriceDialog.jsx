@@ -69,6 +69,9 @@ function _priceCame(app, { question, result, reason, message }) {
   ].filter(Boolean).join(" ");
 }
 
+/** A translated text with the values of its `{placeholders}` in bold; each part is set as text, never as HTML. */
+const _priceBold = (text, values) => text.split(/\{(\w+)\}/).map((part, i) => i % 2 ? <strong>{values[part]}</strong> : part);
+
 /** What a download would send, and to whom (`Online.outline`). */
 function _priceSent(app, sent) {
   const { T } = app;
@@ -79,12 +82,12 @@ function _priceSent(app, sent) {
         {sent.prices || sent.rates
           ? [
             <span>{sent.prices
-              ? T("prices_sent_prices", { host: sent.prices.host, symbols: sent.prices.symbols.join(", ") })
-              : T("prices_sent_no_prices", { host: prices.host })}</span>,
+              ? _priceBold(T("prices_sent_prices"), { host: sent.prices.host, symbols: sent.prices.symbols.join(", ") })
+              : _priceBold(T("prices_sent_no_prices"), { host: prices.host })}</span>,
             <span>{sent.rates
-              ? T("prices_sent_rates", { host: sent.rates.host, codes: sent.rates.currencies.join(", "),
+              ? _priceBold(T("prices_sent_rates"), { host: sent.rates.host, codes: sent.rates.currencies.join(", "),
                 date: Dates.dayMonthYear(sent.rates.since) })
-              : T("prices_sent_no_rates", { host: rates.host })}</span>,
+              : _priceBold(T("prices_sent_no_rates"), { host: rates.host })}</span>,
             <span>{T("prices_sent_seen")}</span>,
           ]
           : <span>{T("prices_sent_nothing")}</span>}

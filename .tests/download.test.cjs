@@ -101,8 +101,9 @@ const never = (then) => () => { then(); return new Promise(() => {}); };
       price("function=TIME_SERIES_DAILY&symbol=ONE"), price("function=TIME_SERIES_DAILY&symbol=TWO"),
       price("function=GOLD_SILVER_HISTORY&symbol=GOLD&interval=daily"),
       "https://api.frankfurter.dev/v1/2026-03-02..?base=EUR&symbols=USD%2CPLN"]), s.sent.map(r => r.url).join("\n       "));
-    ok("a request carries a signal to give it up, and nothing else", s.sent.every(r => Object.keys(r.opts).join() === "signal"
-      && r.opts.signal instanceof AbortSignal));
+    ok("a request goes past the browser's cache and carries a signal to give it up, and nothing else", s.sent.every(r =>
+      Object.keys(r.opts).sort().join() === "cache,signal" && r.opts.cache === "no-store" && r.opts.signal instanceof AbortSignal),
+      s.sent.map(r => Object.keys(r.opts).join()).join(" "));
     ok("a pause of 13 s stands between two requests to the price service", same(run.waits, [{ ms: 13000, after: 1 },
       { ms: 13000, after: 2 }]), JSON.stringify(run.waits));
     ok("the receiver hears of each request with the pause before it, then of what came of it", run.steps.map(said).join(" ")
@@ -175,7 +176,7 @@ const never = (then) => () => { then(); return new Promise(() => {}); };
     const { prices: price, rates: rate } = s.Online.services;
     ok("the services are named for the window and for Data & privacy, with where a key is had and what a free one allows",
       price.host === "www.alphavantage.co" && rate.host === "api.frankfurter.dev" && price.perDay === 25
-      && new URL(price.keyPage).protocol === "https:" && new URL(price.keyPage).host === price.host, JSON.stringify(s.Online.services));
+      && price.keyPage === "https://www.alphavantage.co/support/#api-key", JSON.stringify(s.Online.services));
   }
 
   // -------------------------------------------------------------- a series which is another instrument's
@@ -210,6 +211,30 @@ const never = (then) => () => { then(); return new Promise(() => {}); };
     const alone = await ran(s, { d: paid(s.WalletFile), list: [list[0], list[2]] });
     ok("with nothing else to take, the wallet is not touched", !alone.result.changed && JSON.stringify(alone.d) === alone.before,
       JSON.stringify(alone.result));
+  }
+
+  // -------------------------------------------------------------- the older history, and a series which was not had
+  {
+    // the period begins before the daily series reaches: each share has a weekly question and a daily one
+    const fridays = [];
+    for(let day = "2025-09-05"; day <= "2026-03-06"; day = new Date(Date.parse(day) + 7 * 86400000).toISOString().slice(0, 10)) {
+      fridays.push(day);
+    }
+    const weeks = { "Weekly Time Series": Object.fromEntries(fridays.map(day => [day, { "4. close": "11" }])) };
+    for(const [what, answers, left] of [
+      ["a refused weekly question and a taken daily one leave the weekly question on the next list",
+        { "TIME_SERIES_WEEKLY|ONE": { "Error Message": "no" } }, "weekly@2025-09-01"],
+      ["a taken weekly question and a daily one the limit keeps out leave the daily question alone",
+        { "TIME_SERIES_WEEKLY|ONE": weeks, "TIME_SERIES_DAILY|ONE": LIMIT }, "daily@2025-10-22"]]) {
+      const s = service({ ...GOOD, ...answers });
+      const d = wallet(s.WalletFile);
+      d.transactions[0].date = "2025-09-01";
+      const run = await ran(s, { d });
+      const ones = (list) => list.filter(q => q.asset_id === "one").map(q => q.skip || `${q.kind}@${q.since}`).join(" ");
+      const next = ones(s.PriceHistory.gaps(run.d, TODAY).list);
+      ok(what, ones(run.list) === "weekly@2025-09-01 daily@2025-10-22" && next === left && run.result.changed && opens(s, run.d),
+        `${ones(run.list)} | ${next} | ${run.result.answers.map(gave).join(" ")}`);
+    }
   }
 
   // -------------------------------------------------------------- a session which has not closed
