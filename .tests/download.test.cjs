@@ -4,7 +4,8 @@
 // in for: what the price window shows would be sent, what goes out, what the receiver
 // hears, a stop, the time limit, the service's limit, a question which fails, a series
 // which is another instrument's, a session not closed, a wallet put in place of the open
-// one, no key, and that the wallet changes once, at the end. Nothing leaves the machine,
+// one, no key, that the wallet changes once, at the end, what it remembers as asked
+// about then, and the runs of many days one after another. Nothing leaves the machine,
 // nobody waits.
 // Run: tonka test fortress_wallet   (or: node .tests/download.test.cjs)
 
@@ -257,6 +258,185 @@ const never = (then) => () => { then(); return new Promise(() => {}); };
       { asset_id: "one", kind: "daily", symbol: "ONE", since: "2026-03-04" }] });
     ok("the history is rebuilt from the earliest first day of the questions which brought something, not of the others",
       same(run.d.history.map(h => h.date), [...DAYS.slice(2), s.Dates.today()]), run.d.history.map(h => h.date).join());
+  }
+
+  // -------------------------------------------------------------- what is remembered as asked about
+  {
+    const period = ["2026-03-02", "2026-03-10"];
+    const memory = (d) => d.assets.map(a => `${a.id}:${Object.entries(a.price_asked).map(([k, p]) => `${k} ${p.join("/")}`)}`)
+      .concat(d.fx_asked ? `rates ${d.fx_asked.from}/${d.fx_asked.to} ${d.fx_asked.currencies}` : "rates:").join(" | ");
+    /** The memory of the wallet above after a whole run, but of those named. */
+    const whole = (...but) => [...["one:daily", "two:daily", "au:metal"].map(x => {
+      const [id, kind] = x.split(":");
+      return but.includes(id) ? `${id}:` : `${id}:${kind} ${period.join("/")}`;
+    }), "gone:", but.includes("rates") ? "rates:" : `rates ${period.join("/")} USD,PLN`].join(" | ");
+    const s = service();
+    const run = await ran(s);
+    ok("a whole run is remembered: each series from its question's first day to the last session, the rates with their currencies",
+      memory(run.d) === whole() && opens(s, run.d), memory(run.d));
+    const stop = new AbortController();
+    for(const [what, answers, options, but] of [
+      ["a refused question", { "TIME_SERIES_DAILY|TWO": { "Error Message": "no" } }, {}, ["two"]],
+      ["a refused rates question", { rates: async () => ({ ok: false, status: 404, json: async () => ({}) }) }, {}, ["rates"]],
+      ["the question the limit refuses, nor one left unasked after it", { "TIME_SERIES_DAILY|TWO": LIMIT }, {}, ["two", "au"]],
+      ["a question which fails, nor one not asked after it", { "TIME_SERIES_DAILY|TWO": () => Promise.reject(new Error("down")) },
+        {}, ["two", "au", "rates"]],
+      ["a question given up at a stop, nor one not asked after it", { "TIME_SERIES_DAILY|TWO": never(() => stop.abort()) },
+        { signal: stop.signal }, ["two", "au", "rates"]],
+      ["an answer with no row", { "TIME_SERIES_DAILY|TWO": { "Time Series (Daily)": {} }, "GOLD_SILVER_HISTORY|GOLD": { data: [] } },
+        {}, ["two", "au"]]]) {
+      const standing = service({ ...GOOD, ...answers });
+      const one = await ran(standing, options);
+      ok(`nothing is remembered of ${what}`, memory(one.d) === whole(...but) && opens(standing, one.d), memory(one.d));
+    }
+    const other = service();
+    const open = wallet(other.WalletFile);
+    const replaced = await ran(other, { current: () => open });
+    ok("nor of any, in either wallet, when another one is open at the end", memory(replaced.d) === whole("one", "two", "au", "rates")
+      && memory(open) === memory(replaced.d), `${memory(replaced.d)} / ${memory(open)}`);
+  }
+  {
+    // the last session, Tuesday the 10th, is a holiday: nothing has it, and the rate service gives the day before
+    const held = DAYS.slice(0, -1);
+    const had = (close) => ({ "Time Series (Daily)": Object.fromEntries(held.map(d => [d, { "1. open": "9", "4. close": close }])) });
+    const s = service({ ...GOOD, "TIME_SERIES_DAILY|ONE": had("11"), "TIME_SERIES_DAILY|TWO": had("22"),
+      "GOLD_SILVER_HISTORY|GOLD": { data: held.map(date => ({ date, price: "3000" })) },
+      rates: { rates: Object.fromEntries(held.map(d => [d, { USD: 1.2, PLN: 4.25 }])) } });
+    const run = await ran(s);
+    const again = s.PriceHistory.gaps(run.d, TODAY);
+    s.sent.length = 0;
+    await ran(s, { d: run.d, list: again.list });
+    ok("after a holiday a second run of the same day sends nothing", !s.sent.length && again.list.every(q => q.skip === "complete"),
+      JSON.stringify(again.list));
+    const next = s.PriceHistory.gaps(run.d, "2026-03-12").list;
+    ok("the next day asks from the holiday on, in case it has come", next.every(q => q.since === "2026-03-10"), JSON.stringify(next));
+    const late = await ran(s, { d: run.d, list: next });
+    ok("a run which brings nothing of its period changes the wallet by what it remembers, and rebuilds no history",
+      late.result.changed && JSON.stringify({ ...late.d, assets: null, fx_asked: null })
+      === JSON.stringify({ ...JSON.parse(late.before), assets: null, fx_asked: null,
+        history: late.d.history, fx_history: late.d.fx_history, settings: late.d.settings })
+      && late.result.answers.slice(0, 3).every(a => a.result.taken === 0) && opens(s, late.d), JSON.stringify(late.result.answers));
+  }
+
+  // -------------------------------------------------------------- the life of a wallet
+  {
+    const DAY = 86400000;
+    const shift = (day, n) => new Date(Date.parse(day) + n * DAY).toISOString().slice(0, 10);
+    const weekdayOf = (day) => new Date(day).getUTCDay();
+    const workday = (day) => weekdayOf(day) % 6 !== 0;
+    const monday = (day) => shift(day, -((weekdayOf(day) + 6) % 7));
+    let seed = 29;
+    const rnd = (n) => { seed = (seed * 48271) % 2147483647; return seed % n; };
+    const ALL = [];
+    for(let day = "2025-01-06"; day <= "2026-10-30"; day = shift(day, 1)) if(workday(day)) ALL.push(day);
+    const lastBefore = (today) => ALL.filter(day => day < today).at(-1);
+    const failures = { left: [], again: [], gone: [], lacks: [], closed: [] };
+    const seen = { runs: 0, whole: 0, refused: 0, limited: 0, stopped: 0, back: 0, forward: 0, late: 0, taken: 0 };
+
+    for(let life = 0; life < 14; life++) {
+      // weeks and days without a session, and a share listed after the first day
+      const closed = new Set(Array.from({ length: 25 }, () => ALL[rnd(ALL.length)]));
+      const quiet = monday(ALL[80 + rnd(200)]);
+      for(let i = 0; i < 12; i++) closed.add(shift(quiet, i));
+      const listed = { ONE: ALL[rnd(150)], TWO: ALL[0], GOLD: ALL[0], rates: ALL[0] };
+      let out = ALL[0], drawn = "", mode = 0, count = 0;
+      /** The sessions of a series which are out. */
+      const had = (name) => ALL.filter(day => day >= listed[name] && day <= out && !closed.has(day));
+      const response = (body, ok = true) => Promise.resolve({ ok, status: ok ? 200 : 404, json: async () => body });
+      const stop = { controller: null };
+      let refused = new Set();
+      const serve = (kind, symbol) => (url) => {
+        count++;
+        if(mode === 3 && count > 2) { stop.controller.abort(); return new Promise(() => {}); }
+        if(kind === "rates") {
+          if(refused.has("rates")) return response({}, false);
+          const since = new URL(url).pathname.slice(4, 14);
+          const days = had("rates");
+          const first = days.filter(day => day <= since).at(-1) ?? since;
+          return response({ rates: Object.fromEntries(days.filter(day => day >= first).map(day => [day, { USD: 1.2, PLN: 4.3 }])) });
+        }
+        if(mode === 2 && count > 2) return response(LIMIT);
+        if(refused.has(symbol)) return response({ "Error Message": "no" });
+        let days = had(symbol);
+        if(kind === "metal") return response({ data: days.map(date => ({ date, price: "3000" })) });
+        if(kind === "weekly") days = days.filter((day, i) => i === days.length - 1 || monday(days[i + 1]) !== monday(day));
+        else days = days.slice(-100);
+        return response({ [kind === "weekly" ? "Weekly Time Series" : "Time Series (Daily)"]:
+          Object.fromEntries(days.map(day => [day, { "1. open": "9", "4. close": "10" }])) });
+      };
+      const s = service({ "TIME_SERIES_WEEKLY|ONE": serve("weekly", "ONE"), "TIME_SERIES_WEEKLY|TWO": serve("weekly", "TWO"),
+        "TIME_SERIES_DAILY|ONE": serve("daily", "ONE"), "TIME_SERIES_DAILY|TWO": serve("daily", "TWO"),
+        "GOLD_SILVER_HISTORY|GOLD": serve("metal", "GOLD"), rates: serve("rates") });
+      const d = wallet(s.WalletFile);
+      let today = ALL[260 + rnd(60)];
+      d.transactions[0].date = shift(today, -rnd(250) - 10);
+      for(let step = 0; step < 14 && today < "2026-10-01"; step++) {
+        if(step && !rnd(4)) {
+          const by = rnd(2) ? -rnd(150) : rnd(120);
+          const moved = shift(d.transactions[0].date, by);
+          if(moved < today) { d.transactions[0].date = moved; seen[by < 0 ? "back" : "forward"]++; }
+        }
+        // sessions come out in order, some of them late, and stay so while the last session is the same
+        const last = lastBefore(today);
+        if(last !== drawn) {
+          drawn = last;
+          const upTo = rnd(4) ? last : ALL[ALL.indexOf(last) - 1 - rnd(2)];
+          if(upTo > out) out = upTo;
+        }
+        if(out < last) seen.late++;
+        mode = rnd(5) % 4; // 0: answers, 1: some refused, 2: the limit, 3: stopped
+        count = 0;
+        refused = new Set(mode === 1 ? ["ONE", "TWO", "GOLD", "rates"].filter(() => !rnd(3)) : []);
+        stop.controller = new AbortController();
+        const { list } = s.PriceHistory.gaps(d, today);
+        const { result } = await ran(s, { d, list, signal: stop.controller.signal });
+        seen.runs++;
+        const at = `${life}/${step} ${today} mode ${mode}`;
+        if(!opens(s, d)) failures.closed.push(at);
+        const after = s.PriceHistory.gaps(d, today).list.filter(q => !q.skip);
+        const named = (q) => `${q.asset_id || q.kind}:${q.kind}`;
+        const answered = result.answers.filter(a => a.result);
+        const unanswered = result.answers.filter(a => !a.result && !a.question.skip);
+        seen.taken += answered.length;
+        for(const { question: q, reason } of unanswered) {
+          if(reason in seen) seen[reason]++;
+          if(!after.some(x => named(x) === named(q))) failures.gone.push(`${at} ${named(q)}`);
+        }
+        for(const { question: q } of answered) {
+          if(after.some(x => named(x) === named(q) && x.since === q.since)) failures.again.push(`${at} ${named(q)} ${q.since}`);
+        }
+        if(!unanswered.length) {
+          seen.whole++;
+          if(after.length) failures.left.push(`${at} ${after.map(q => `${named(q)}@${q.since}`)}`);
+          // with nothing to ask, the wallet holds what the services had of the periods counted
+          const start = d.transactions[0].date;
+          let reach = lastBefore(today);
+          for(let n = 1; n < 100; n++) reach = lastBefore(reach);
+          const from = start > reach ? start : reach;
+          const within = (name, first) => had(name).filter(day => day >= first && day <= last);
+          const lacks = [
+            ...[["one", "ONE"], ["two", "TWO"]].flatMap(([id, symbol]) => [
+              ...within(symbol, from).filter(day => !(d.prices[id]?.[day]?.[0] > 0)).map(day => `${id} ${day}`),
+              ...within(symbol, start).filter(day => {
+                const friday = shift(monday(day), 4);
+                return friday < reach && !Object.keys(d.prices[id] || {}).some(x => monday(x) === monday(day));
+              }).map(day => `${id} week of ${day}`)]),
+            ...within("GOLD", start).filter(day => !d.prices.au?.[day]).map(day => `au ${day}`),
+            ...within("rates", start).filter(day => !(d.fx_history[day]?.USD && d.fx_history[day]?.PLN)).map(day => `rates ${day}`),
+          ];
+          if(lacks.length) failures.lacks.push(`${at} ${lacks.slice(0, 3)}`);
+        }
+        today = shift(today, rnd(5) ? rnd(5) : 20 + rnd(rnd(4) ? 20 : 200));
+      }
+    }
+    const first = (list) => list.slice(0, 3).join(" | ");
+    ok("days of runs with refusals, limits, stops, late sessions, quiet weeks, a late listing and a first day which moves",
+      Object.values(seen).every(n => n > 3) && !failures.closed.length, JSON.stringify(seen));
+    ok("after each run in which every question was answered, there is nothing to ask", !failures.left.length, first(failures.left));
+    ok("no question answered comes back the same day", !failures.again.length, first(failures.again));
+    ok("a question without an answer stays on the list", !failures.gone.length, first(failures.gone));
+    ok("with nothing to ask after such a run, the wallet holds all the services had of the periods counted",
+      !failures.lacks.length, first(failures.lacks));
   }
 
   // -------------------------------------------------------------- a stop

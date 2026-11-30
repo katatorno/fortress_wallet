@@ -664,6 +664,26 @@ const take = (s, d) => ({ question, rows, rates }) => {
     ok("it takes a series at a time: the daily one of the same instrument, which nothing is held to, is taken",
       judged.out.includes("  First share: 1 days, newest 2026-01-13\n")
       && same(Object.keys(written().prices.one), ["2026-01-13"]), judged.out);
+
+    // what the page remembers as asked about is the page's: the tool writes none and changes none
+    const unasked = (d) => d.fx_asked === null && d.assets.every(a => same(a.price_asked, {}));
+    for(const [what, memory] of [["with nothing remembered gets nothing remembered", null],
+      ["which remembers something keeps just that", { fx_asked: { from: "2026-01-05", to: "2026-01-09", currencies: ["USD"] },
+        price_asked: { weekly: ["2026-01-05", "2026-01-09"], daily: ["2026-01-09", "2026-01-09"] } }]]) {
+      fs.rmSync(cache, { recursive: true, force: true });
+      const d = wallet(WalletFile);
+      if(memory) {
+        d.fx_asked = memory.fx_asked;
+        asset(d, "one").price_asked = memory.price_asked;
+      }
+      fs.writeFileSync(file, WalletFile.serialize(d));
+      const run = tool(GOOD, [`--since=${SINCE}`, "--daily"]);
+      const after = written();
+      ok(`a wallet ${what} by the tool`, run.status === 0 && after.prices.one["2026-01-13"]
+        && (memory ? same(after.fx_asked, memory.fx_asked) && same(asset(after, "one").price_asked, memory.price_asked)
+          && same(asset(after, "au").price_asked, {}) : unasked(after)),
+      JSON.stringify([after.fx_asked, after.assets.map(a => a.price_asked)]));
+    }
   }
   finally { fs.rmSync(dir, { recursive: true, force: true }); }
 

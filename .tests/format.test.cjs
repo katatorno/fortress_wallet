@@ -21,17 +21,19 @@ function ok(name, cond, detail = "") {
 }
 
 // ---------------------------------------------------------------- the current format
-const VERSION = 6;
+const VERSION = 7;
 const words = (s) => s.split(" ");
 const SHAPE = {
   file: words("version settings categories buckets assets transactions cash cash_log house mortgage history strategy_notes "
-    + "prices fx_history"),
+    + "prices fx_history fx_asked"),
   settings: words("language theme price_api_key fx emergency_target monthly_expenses net_income "
     + "prepay_share_pct min_prepayment alt_safe_yield_pct drift_alert_pp stale_days"),
   category: words("target_pct buy"),
   bucket: words("category target_pct_in_category max_pct_in_category"),
-  asset: words("id name ticker price_symbol category bucket currency opening_quantity price target_in_bucket price_updated unit "
-    + "alert_price maturity"),
+  asset: words("id name ticker price_symbol price_asked category bucket currency opening_quantity price target_in_bucket "
+    + "price_updated unit alert_price maturity"),
+  price_asked: words("weekly daily metal"),
+  fx_asked: words("from to currencies"),
   transaction: words("id date asset_id type quantity price fee note"),
   cash: words("id name role currency amount"),
   cash_log: words("id date account_id amount note"),
@@ -47,7 +49,7 @@ function unknown(d) {
     ["file", [d]], ["settings", [d.settings]], ["category", Object.values(d.categories)],
     ["bucket", Object.values(d.buckets)], ["asset", d.assets], ["transaction", d.transactions], ["cash", d.cash],
     ["cash_log", d.cash_log], ["house", [d.house]], ["mortgage", [d.mortgage]], ["event", d.mortgage.events],
-    ["snapshot", d.history],
+    ["snapshot", d.history], ["price_asked", d.assets.map(a => a.price_asked)], ["fx_asked", d.fx_asked ? [d.fx_asked] : []],
   ];
   return [...new Set(parts.flatMap(([part, items]) =>
     items.flatMap(item => Object.keys(item).filter(k => !SHAPE[part].includes(k)).map(k => `${part}.${k}`))))];
@@ -86,6 +88,14 @@ ok("the example carries no price service key", JSON.parse(text).settings.price_a
   const keys = SHAPE.asset.filter(k => k !== "maturity");
   ok("a new instrument is made with every key of the format and no other",
     Object.keys(made).sort().join() === keys.sort().join(), Object.keys(made).join(", "));
+  const another = WalletFile.instrument({ name: "Other", category: "equities", bucket: "fortress" });
+  ok("with nothing remembered as asked about, each in a place of its own", JSON.stringify(made.price_asked) === "{}"
+    && JSON.stringify(another.price_asked) === "{}" && made.price_asked !== another.price_asked,
+    JSON.stringify([made.price_asked, another.price_asked]));
+  const added = example();
+  Instruments.add(added, { name: "New", bucket: "fortress", currency: "EUR" });
+  ok("so is one added to a wallet, and a new wallet remembers no rates asked about",
+    JSON.stringify(added.assets.at(-1).price_asked) === "{}" && fresh.fx_asked === null, JSON.stringify(added.assets.at(-1)));
 }
 
 // ---------------------------------------------------------------- ids of what is deleted by them
@@ -164,6 +174,33 @@ ok("the example carries no price service key", JSON.parse(text).settings.price_a
     && !("fx_yahoo" in six.settings) && !("salaries_per_year" in six.settings));
   ok("and keeps everything else as it was", six.settings.fx.USD === 1.1 && six.settings.prepay_share_pct === 30
     && six.assets[0].target_in_bucket === 100 && six.buckets.hand.target_pct_in_category === 40);
+  ok("version 7 adds the places for what was asked about, empty", six.version === VERSION && six.fx_asked === null
+    && six.assets.every(a => JSON.stringify(a.price_asked) === "{}"), JSON.stringify([six.fx_asked, six.assets]));
+  const before = JSON.parse(text);
+  before.version = 6;
+  delete before.fx_asked;
+  for(const a of before.assets) delete a.price_asked;
+  before.prices = { webg: { "2026-01-02": [null, 13] } };
+  before.fx_history = { "2026-01-02": { USD: 1.1 } };
+  const opened = WalletFile.parse(JSON.stringify(before));
+  const { version, fx_asked, assets, ...rest } = opened;
+  const { version: was, assets: instruments, ...others } = before;
+  ok("a file of version 6 opens with them and is otherwise what it was", version === VERSION && was === 6 && fx_asked === null
+    && assets.every(a => JSON.stringify(a.price_asked) === "{}")
+    && JSON.stringify(assets.map(({ price_asked, ...a }) => a)) === JSON.stringify(instruments)
+    && Object.keys(others).every(k => JSON.stringify(rest[k]) === JSON.stringify(others[k])),
+    JSON.stringify([fx_asked, assets[0]]));
+  const asking = JSON.parse(text);
+  asking.assets[0].price_asked = { weekly: ["2025-01-06", "2026-03-10"], daily: ["2026-03-10", "2026-03-10"] };
+  asking.assets[1].price_asked = { metal: ["0001-01-01", "2028-02-29"] };
+  delete asking.assets[2].price_asked;
+  asking.fx_asked = { from: "2026-03-10", to: "2026-03-10", currencies: ["USD", "PLN"] };
+  const read = WalletFile.parse(JSON.stringify(asking));
+  const written = WalletFile.parse(WalletFile.serialize(read));
+  ok("what a file remembers as asked about opens and survives saving; an instrument without the key remembers nothing",
+    JSON.stringify(written.assets.slice(0, 3).map(a => a.price_asked))
+      === JSON.stringify([asking.assets[0].price_asked, asking.assets[1].price_asked, {}])
+    && JSON.stringify(written.fx_asked) === JSON.stringify(asking.fx_asked), JSON.stringify(written.fx_asked));
   const current = { ...old(), version: VERSION };
   ok("a current file is not migrated again", "target_pct_in_category" in WalletFile.normalize(current).buckets.hand);
   for(const [name, version] of [["a newer", VERSION + 1], ["a broken", "two"], ["a zero", 0]]) {
@@ -212,6 +249,38 @@ ok("the example carries no price service key", JSON.parse(text).settings.price_a
     ["a stored price on 30 February", (r) => { r.prices = { webg: { "2026-02-30": [null, 1] } }; }, "prices.webg.2026-02-30"],
     ["rates of a day that is none", (r) => { r.fx_history = { "2026-13-01": { USD: 1 } }; }, "fx_history.2026-13-01"],
   ];
+  // what is remembered as asked about: an instrument's periods, each by the kind of its question, and the rates'
+  const period = (value) => (r) => { r.assets[0].price_asked = { daily: value }; };
+  for(const [name, value] of [["that is no list", "2026-01-01"], ["of no days", []], ["of one day", ["2026-01-01"]],
+    ["of three days", ["2026-01-01", "2026-01-02", "2026-01-03"]], ["from a day that is none", ["2026-02-30", "2026-03-02"]],
+    ["to a day that is none", ["2026-01-01", "2026-13-01"]], ["from a day with a time", ["2026-01-01T10:00", "2026-01-02"]],
+    ["to a day with a time", ["2026-01-01", "2026-01-02 10:00"]], ["which ends before it begins", ["2026-01-02", "2026-01-01"]],
+    ["of numbers", [20260101, 20260102]], ["that is null", null], ["that is an object", { 0: "2026-01-01", 1: "2026-01-02" }]]) {
+    cases.push([`a remembered period ${name}`, period(value), "assets[0].price_asked.daily"]);
+  }
+  for(const kind of ["hourly", "rates", "constructor"]) {
+    cases.push([`a remembered period of the kind ${kind}`, (r) => { r.assets[0].price_asked = { [kind]: ["2026-01-01", "2026-01-02"] }; },
+      `assets[0].price_asked.${kind}`]);
+  }
+  for(const [name, value] of [["a list", []], ["text", "none"], ["null", null]]) {
+    cases.push([`periods of an instrument that are ${name}`, (r) => { r.assets[0].price_asked = value; }, "assets[0].price_asked"]);
+  }
+  const rates = { from: "2026-01-01", to: "2026-01-02", currencies: ["USD"] };
+  for(const [name, value, where] of [["that are a list", [], "fx_asked"], ["that are a number", 0, "fx_asked"],
+    ["with a key of their own", { ...rates, until: "2026-01-02" }, "fx_asked.until"],
+    ["without a first day", { to: rates.to, currencies: rates.currencies }, "fx_asked"],
+    ["without a last day", { from: rates.from, currencies: rates.currencies }, "fx_asked"],
+    ["from a day with a time", { ...rates, from: "2026-01-01T10:00" }, "fx_asked"],
+    ["to a day that is none", { ...rates, to: "2026-02-30" }, "fx_asked"],
+    ["which end before they begin", { ...rates, from: "2026-01-03" }, "fx_asked"],
+    ["without currencies", { from: rates.from, to: rates.to }, "fx_asked.currencies"],
+    ["whose currencies are no list", { ...rates, currencies: "USD" }, "fx_asked.currencies"],
+    ["of a currency in small letters", { ...rates, currencies: ["usd"] }, "fx_asked.currencies[0]"],
+    ["of a currency without a code", { ...rates, currencies: ["USD", "my savings"] }, "fx_asked.currencies[1]"],
+    ["of a code in a list of its own", { ...rates, currencies: [["USD"]] }, "fx_asked.currencies[0]"],
+    ["of a number for a code", { ...rates, currencies: [840] }, "fx_asked.currencies[0]"]]) {
+    cases.push([`remembered rates ${name}`, (r) => { r.fx_asked = value; }, where]);
+  }
   for(const [name, change, where] of cases) {
     const message = refusal(change);
     ok(`${name} is refused, naming where`, !!message && message.includes(where), message || "opened");

@@ -132,6 +132,8 @@ const wallet = () => WalletFile.normalize({
   ok("the broker's price is the current one", d.assets[0].price === 12 && d.assets[0].price_updated === "2026-03-01");
   ok("a transferred share's old cost is no price point", !d.prices.oldus["2026-01-06"] && d.prices.oldus["2026-02-01"][1] === 25);
   ok("the account's cash is the sum of its operations", d.cash.find(c => c.id === "xtb").amount === 70);
+  ok("an import remembers nothing as asked about", d.fx_asked === null
+    && d.assets.every(a => JSON.stringify(a.price_asked) === "{}"), JSON.stringify(d.assets.map(a => a.price_asked)));
   const once = WalletFile.serialize(d);
   importInto(d, x);
   ok("importing again changes nothing", WalletFile.serialize(d) === once);

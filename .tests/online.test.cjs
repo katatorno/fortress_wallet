@@ -46,6 +46,8 @@ const wallet = (WalletFile, fx) => WalletFile.normalize({ version: WalletFile.FO
     ok("a sound rate is taken", d.settings.fx.USD === 1.1 && res.updated.join() === "EUR/USD");
     ok("a zero rate is not", d.settings.fx.PLN === 4.3);
     ok("nothing else of the wallet changes", JSON.stringify({ ...d, settings: { ...d.settings, fx: null } }) === before);
+    ok("nothing is remembered as asked about, and no rate goes into the history", d.fx_asked === null
+      && JSON.stringify(d.fx_history) === "{}", JSON.stringify([d.fx_asked, d.fx_history]));
     ok("the answer's date is used", res.date === "2026-11-27");
   }
   {

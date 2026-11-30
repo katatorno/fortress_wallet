@@ -92,7 +92,7 @@ function addInstrument(w, fields) {
 const refusal = (w, text) => { try { w.WalletFile.parse(text); return ""; } catch(e) { return e.message; } };
 
 // the wallet's maps, by their paths: the rest of its objects are records
-const MAPS = /^(categories|buckets|settings\.fx|prices(\.[^.]+)?|fx_history(\.[^.]+)?)$/;
+const MAPS = /^(categories|buckets|settings\.fx|prices(\.[^.]+)?|fx_history(\.[^.]+)?|assets\.\d+\.price_asked)$/;
 /** The places in a wallet, as paths: every key of a record, the first element of a list or map. */
 function places(value, at = []) {
   if(!value || typeof value !== "object") return [];
@@ -293,6 +293,8 @@ function places(value, at = []) {
     live.mortgage.events.push(w.Mortgage.nextPaymentEvent(live.mortgage));
     w.WalletHistory.addPrice(live, asset.id, "2026-01-02", null, 10);
     live.fx_history["2026-01-02"] = { USD: 1.1 };
+    asset.price_asked = { daily: ["2026-01-02", "2026-01-02"] };
+    live.fx_asked = { from: "2026-01-02", to: "2026-01-02", currencies: ["USD"] };
     w.Store.changed();
     await w.tick();
     const start = w.file.text;
