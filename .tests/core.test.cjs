@@ -243,6 +243,47 @@ const near = (a, b, tol = 0.01) => Math.abs(a - b) <= tol;
   const bond = wallet([{ id: "x", name: "EDO0127", category: "bonds", bucket: "o", opening_quantity: 1, price: 100 }], both);
   ok("a bond due within a year is announced", has(titles(bond), "rec_bond_t", { name: "EDO0127", date: "01.2027" }));
   ok("not earlier than a year before", !has(titles(bond, "2025-06-01"), "rec_bond_t", { name: "EDO0127" }));
+
+  /** Gives a wallet the purchases (above 0) and sales (below 0) of the instruments named, a day each. */
+  const traded = (d, moves) => {
+    d.transactions = Object.entries(moves).flatMap(([id, quantities]) => quantities.map((q, i) => ({ id: `${id}${i}`,
+      date: `2026-11-0${i + 1}`, asset_id: id, type: q > 0 ? "buy" : "sell", quantity: Math.abs(q), price: 1, fee: 0, note: "" })));
+    return d;
+  };
+  const SOLD = [0.1, 0.2, -0.3]; // all of it sold: the sum of the three is 5.6e-17, not 0
+
+  const aged = { category: "equities", bucket: "b", price: 1, price_updated: "2026-10-01" };
+  const sold = traded(wallet([{ id: "e", name: "Held", ...aged, opening_quantity: 1 }, { id: "f", name: "Sold", ...aged }], both),
+    { f: SOLD });
+  const stale = Advice.recommendations(sold, "2026-11-25").find(r => r.title === t("rec_stale_t", { count: 1 }));
+  ok("an instrument sold in full is not named among the prices to update", stale?.text === "Held");
+
+  const matured = traded(wallet([{ id: "x", name: "EDO0127", category: "bonds", bucket: "o", price: 100 }], both), { x: SOLD });
+  ok("a bond sold in full is not announced as falling due", !has(titles(matured), "rec_bond_t", { name: "EDO0127" }));
+
+  const metal = { category: "metals", bucket: "m", price: 100, alert_price: 50 };
+  const metals = traded(wallet([{ id: "g", name: "Gold", ...metal }, { id: "s", name: "Silver", ...metal, opening_quantity: 1 }],
+    { ...both, metals: { target_pct: 0, buy: false } }), { g: SOLD });
+  ok("a metal sold in full has no sell alert", !has(titles(metals), "rec_alert_t", { name: "Gold" }));
+  ok("one held at its threshold has", has(titles(metals), "rec_alert_t", { name: "Silver" }));
+
+  const three = { equities: { target_pct: 75, buy: true }, metals: { target_pct: 15, buy: false },
+    bonds: { target_pct: 10, buy: false } };
+  const lot = (id, category, bucket, price, more = {}) => ({ id, name: id, category, bucket, price, ...more });
+  // each sold in full; what the sums leave is above 0, or below it
+  for(const [what, moves] of [
+    ["above 0", { e: SOLD, g: [1.2345684, -1.234568] }],
+    ["on both sides of 0", { e: [0.3, -0.1, -0.2], f: SOLD, g: [1.2345684, -1.234568], x: [1.2345676, -1.234568] }]]) {
+    const empty = traded(wallet([lot("e", "equities", "b", 100, { target_in_bucket: 60 }),
+      lot("f", "equities", "b", 40, { target_in_bucket: 40 }), lot("g", "metals", "m", 3000, { alert_price: 1 }),
+      lot("x", "bonds", "o", 100)], three), moves);
+    empty.buckets.m = { category: "metals", max_pct_in_category: 50 };
+    const shares = Object.values(Valuation.allocationPct(Valuation.summary(empty).categories));
+    ok(`everything sold, the remainders ${what}: every category's share is 0%`, shares.length === 3 && shares.every(s => s === 0));
+    const said = Advice.recommendations(empty, "2026-11-25").map(r => `${r.title} ${r.text}`);
+    ok(`everything sold, the remainders ${what}: no hint speaks of 100% or of a share below 0`,
+      said.length > 0 && !said.some(s => /(?<![\d.])100(\.0)?%|-[\d.]+%/.test(s)));
+  }
 }
 
 {

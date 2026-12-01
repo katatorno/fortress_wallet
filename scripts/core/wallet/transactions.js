@@ -6,6 +6,7 @@
 const Transactions = (() => {
   const TYPES = ["buy", "sell", "adjust"];
   const SIGN = { buy: 1, sell: -1, adjust: 1 };
+  const LEAST_HELD = 0.000001; // units: less, in either direction, is none
 
   /**
    * What a transaction does to the quantity held: a purchase adds to it, a sale takes
@@ -13,21 +14,29 @@ const Transactions = (() => {
    */
   const change = (t) => (SIGN[t.type] || 0) * Number(t.quantity || 0);
 
-  /** Quantity = opening quantity + transactions, so deleting a transaction undoes it. */
+  /**
+   * A quantity as it counts: 0 when it is less than a millionth of a unit in either
+   * direction, as what a sale of everything leaves over from adding fractions or from
+   * rounding to six decimals.
+   */
+  const settled = (quantity) => Math.abs(quantity) < LEAST_HELD ? 0 : quantity;
+
+  /** Quantity = opening quantity + transactions, so deleting a transaction undoes it; `settled`. */
   function quantities(data) {
     const q = {};
     for(const a of data.assets) q[a.id] = Number(a.opening_quantity || 0);
     for(const t of data.transactions) {
       if(t.asset_id in q) q[t.asset_id] += change(t);
     }
+    for(const id in q) q[id] = settled(q[id]);
     return q;
   }
 
-  /** Units of an instrument held at the end of a day (all of them without a day). */
+  /** Units of an instrument held at the end of a day (all of them without a day), `settled`. */
   function heldOn(data, assetId, date = null) {
     const a = data.assets.find(x => x.id === assetId);
-    return data.transactions.filter(t => t.asset_id === assetId && (!date || t.date <= date))
-      .reduce((q, t) => q + change(t), Number(a?.opening_quantity || 0));
+    return settled(data.transactions.filter(t => t.asset_id === assetId && (!date || t.date <= date))
+      .reduce((q, t) => q + change(t), Number(a?.opening_quantity || 0)));
   }
 
   /** A transaction as it comes: only the instrument and the date are checked. */
@@ -89,5 +98,5 @@ const Transactions = (() => {
     data.transactions = data.transactions.filter(t => !gone.has(t.id));
   }
 
-  return { TYPES, change, quantities, heldOn, add, record, remove };
+  return { TYPES, change, settled, quantities, heldOn, add, record, remove };
 })();

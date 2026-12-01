@@ -10,8 +10,9 @@
 // save or deletion cuts more off one, nor is a capital part below 0 booked, a cash
 // balance moves by what its log says, in the one currency of its account, and a date is
 // one the calendar has, the rate service's and the price tool's too. Also: the numbers
-// the loan's view shows, how an account's amount is written, and that an instrument takes
-// the category of its bucket.
+// the loan's view shows, how an account's amount is written, that what is left of a
+// quantity below a millionth of a unit is none, and that an instrument takes the category
+// of its bucket.
 // Run: tonka test fortress_wallet   (or: node .tests/rules.test.cjs)
 
 const { mkdtempSync, readFileSync, rmSync, writeFileSync } = require("node:fs");
@@ -20,8 +21,8 @@ const os = require("node:os");
 const path = require("node:path");
 const { APP, loadCore } = require("../tools/wallet.cjs");
 
-const { Advice, Base, Buckets, Cash, Dates, I18N, Instruments, Mortgage, Plan, Rates, Rules, Settings, Texts, Transactions,
-  WalletFile, run } = loadCore();
+const { Advice, Base, Buckets, Cash, Dates, I18N, Instruments, Mortgage, Plan, PriceHistory, Rates, Rules, Settings, Texts,
+  Transactions, Valuation, WalletFile, run } = loadCore();
 const example = () => WalletFile.parse(readFileSync(path.join(APP, "data", "wallet.example.json"), "utf8"));
 
 let pass = 0, fail = 0;
@@ -703,6 +704,82 @@ function refusal(fn, start = example) {
   ok("a purchase adds", change("buy", 2) === 2 && change("buy", "2.5") === 2.5);
   ok("a sale takes away", change("sell", 2) === -2);
   ok("an adjustment adds its quantity, which may be below 0", change("adjust", 3) === 3 && change("adjust", -3) === -3);
+}
+
+// ---------------------------------------------------------------- what is left of a quantity
+{
+  /** Transactions of an instrument: quantities above 0 bought, below 0 sold, a day each from 05.01.2026. */
+  const moves = (id, quantities) => quantities.map((q, i) => ({ id: `${id}${i}`, date: Dates.addDays("2026-01-05", i),
+    asset_id: id, type: q > 0 ? "buy" : "sell", quantity: Math.abs(q), price: 1, fee: 0, note: "" }));
+  /** The example with "webg" held in what those leave of nothing. */
+  const traded = (...quantities) => {
+    const d = example();
+    Object.assign(asset(d, "webg"), { opening_quantity: 0, target_in_bucket: 0, price_symbol: "WEBG" });
+    d.transactions = moves("webg", quantities);
+    return d;
+  };
+  /** The quantity of "webg" by both functions which count it. */
+  const both = (d) => [Transactions.quantities(d).webg, Transactions.heldOn(d, "webg")];
+  const none = (d) => both(d).every(q => q === 0);
+
+  ok("a sale of all that was bought in fractions leaves nothing", none(traded(0.1, 0.2, -0.3)), JSON.stringify(both(traded(0.1, 0.2, -0.3))));
+  ok("so does one whose remainder is below 0", none(traded(0.3, -0.1, -0.2)), JSON.stringify(both(traded(0.3, -0.1, -0.2))));
+  ok("and one rounded to 6 decimals, 0.0000004 units to either side", none(traded(1.2345684, -1.234568))
+    && none(traded(1.2345676, -1.234568)), JSON.stringify([both(traded(1.2345684, -1.234568)), both(traded(1.2345676, -1.234568))]));
+  ok("0.0001 units stays a quantity", both(traded(1, -0.9999)).every(q => Math.abs(q - 0.0001) < 1e-12),
+    JSON.stringify(both(traded(1, -0.9999))));
+  // a file may hold less than nothing on a day: that is a quantity like any other
+  const through = traded(2, -3, 1.5);
+  ok("the quantity of a day in the middle is the sum up to it, one below 0 too",
+    ["2026-01-04", "2026-01-05", "2026-01-06", "2026-01-07"].map(day => Transactions.heldOn(through, "webg", day)).join()
+    === "0,2,-1,0.5");
+
+  for(const [what, d] of [["above 0", traded(0.1, 0.2, -0.3)], ["below 0", traded(1.2345676, -1.234568)]]) {
+    const webg = Valuation.positions(d).find(p => p.id === "webg");
+    ok(`sold in full, the remainder ${what}: it is worth 0 and counts as sold out`, webg.value_eur === 0
+      && Instruments.soldOut(d, asset(d, "webg")), String(webg.value_eur));
+    ok(`sold in full, the remainder ${what}: nobody asks about its prices`, [PriceHistory.questions(d, "2026-01-05"),
+      PriceHistory.gaps(d, "2026-03-11").list].every(list => !list.some(q => q.asset_id === "webg")));
+  }
+
+  let n = 20261201;
+  const rnd = () => (n = n * 48271 % 2147483647) / 2147483647;
+  const upTo = (k) => Math.floor(rnd() * k);
+  const wrong = [];
+  let gone = 0, left = 0, held = 0;
+  for(let i = 0; i < 300; i++) {
+    const d = example();
+    d.transactions = [];
+    const full = new Set();
+    for(const a of d.assets) {
+      Object.assign(a, { opening_quantity: 0, target_in_bucket: rnd() < 0.2 ? 50 : 0 });
+      // bought in up to four lots of up to 8 decimals, sold in up to three, the last of them written with 6
+      const bought = Array.from({ length: 1 + upTo(4) }, () => (1 + upTo(2e8)) / 10 ** (6 + upTo(3)));
+      const total = bought.reduce((s, q) => s + q, 0);
+      const part = Number((total * rnd() * 0.5).toFixed(6)), other = Number((total * rnd() * 0.4).toFixed(6));
+      const kept = rnd() < 0.25 ? 0.0001 + upTo(1000) / 1000 : 0;
+      const rest = Number((total - part - other - kept).toFixed(6));
+      const sold = [part, other, rest].filter(q => q > 0);
+      d.transactions.push(...moves(a.id, [...bought, ...sold.map(q => -q)]));
+      if(!kept) full.add(a.id);
+    }
+    for(const p of Valuation.positions(d)) {
+      const out = Instruments.soldOut(d, asset(d, p.id));
+      const raw = d.transactions.filter(t => t.asset_id === p.id).reduce((q, t) => q + Transactions.change(t), 0);
+      if(full.has(p.id)) {
+        gone++;
+        if(raw !== 0) left++;
+        if(p.value_eur !== 0 || out !== !Number(p.target_in_bucket)) wrong.push(`${i} ${p.id}: sold, ${p.quantity} ${out}`);
+      }
+      else {
+        held++;
+        if(!(p.value_eur > 0) || out) wrong.push(`${i} ${p.id}: held, ${p.quantity} ${out}`);
+      }
+      if(out && p.value_eur > 0) wrong.push(`${i} ${p.id}: sold out, worth ${p.value_eur}`);
+    }
+  }
+  ok("random wallets with sales of everything: no instrument sold out is worth anything, one held is",
+    !wrong.length && gone > 2000 && left > 1000 && held > 500, wrong.slice(0, 5).join(" | ") || `${gone} ${left} ${held}`);
 }
 
 // ---------------------------------------------------------------- a new instrument

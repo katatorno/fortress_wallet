@@ -53,7 +53,7 @@ const PriceHistory = (() => {
     Dates.parse(data.transactions.map(t => t.date).sort()[0]) ?? Dates.addMonths(today, -12);
 
   /** Every instrument held, in the file's order: the symbol it is asked about under, or why it is not. */
-  const _held = (data) => Valuation.positions(data).filter(p => p.quantity > 1e-6).map(p => {
+  const _held = (data) => Valuation.positions(data).filter(p => p.quantity > 0).map(p => {
     const asset = { asset_id: p.id, name: p.name };
     const asked = series(p);
     return asked ? { ...asset, ...asked } : { ...asset, skip: p.price_symbol ? "symbol" : "none" };
