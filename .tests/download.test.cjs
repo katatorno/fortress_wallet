@@ -2,11 +2,11 @@
 //
 // The page's run over a list of questions (Online.fetchPrices) with both services stood
 // in for: what the price window shows would be sent, what goes out, what the receiver
-// hears, a stop, the time limit, the service's limit, a question which fails, a series
-// which is another instrument's, a session not closed, a wallet put in place of the open
-// one, no key, that the wallet changes once, at the end, what it remembers as asked
-// about then, and the runs of many days one after another. Nothing leaves the machine,
-// nobody waits.
+// hears, a stop, the time limit, the service's limit, a question which fails, a refused
+// question asked once more, a series which is another instrument's, a session not
+// closed, a wallet put in place of the open one, no key, that the wallet changes once,
+// at the end, what it remembers as asked about then, and the runs of many days one after
+// another. Nothing leaves the machine, nobody waits.
 // Run: tonka test fortress_wallet   (or: node .tests/download.test.cjs)
 
 const { readFileSync } = require("node:fs");
@@ -593,15 +593,165 @@ const never = (then) => () => { then(); return new Promise(() => {}); };
       && !first.result.changed && first.result.answers[0].reason === "failed");
   }
 
+  // -------------------------------------------------------------- a refused question, asked once more
+  const NO = { "Error Message": "no" };
+  /** A name of a service which answers as the next of these says, each time it is asked, then as the last. */
+  const turns = (...answers) => {
+    let n = 0;
+    return () => {
+      const { body, status = 200, error } = answers[Math.min(n++, answers.length - 1)];
+      return error ? Promise.reject(new Error(error)) : Promise.resolve({ ok: status === 200, status, json: async () => body });
+    };
+  };
+  const refused = { body: NO }, unavailable = { body: {}, status: 503 };
+  const good = (name) => ({ body: GOOD[name] });
+  const names = (s) => s.sent.map(r => r.name.split("|").at(-1)).join();
+  const words = (run, from = 0) => run.steps.slice(from).map(said).join(" ");
+  /** What the result keeps of a question: whose it is, what came and whether that came of asking once more. */
+  const kept = (run) => run.result.answers.map(a => gave(a) + (a.again ? "+again" : "")).join(" ");
+  {
+    const s = service({ ...GOOD, "TIME_SERIES_DAILY|TWO": turns(refused, good("TIME_SERIES_DAILY|TWO")) });
+    const run = await ran(s);
+    ok("a refused question goes out once more, after the list's questions and the pause of 13 s", names(s) === "ONE,TWO,GOLD,rates,TWO"
+      && s.sent[4].url === s.sent[1].url && same(run.waits, [{ ms: 13000, after: 1 }, { ms: 13000, after: 2 }, { ms: 13000, after: 4 }]),
+      `${names(s)} ${JSON.stringify(run.waits)}`);
+    ok("the receiver hears of it as of any request, after all of the list", words(run)
+      === "one:wait0 one:answered two:wait13000 two:refused au:wait13000 au:answered rates:wait0 rates:answered "
+      + "two:wait13000 two:answered" && !("message" in run.steps.at(-1)), words(run));
+    ok("the answer takes the refusal's place in the result, which says so and counts the request", kept(run)
+      === "one:taken two:taken+again au:taken rates:taken" && run.result.answers.every((a, i) => a.question === run.list[i])
+      && !("reason" in run.result.answers[1]) && !("message" in run.result.answers[1]) && run.result.requests === 4
+      && !run.result.failed && run.seen.size === 1, `${kept(run)} ${JSON.stringify(run.result)}`);
+    const atOnce = await ran(service());
+    ok("the wallet is at the end as after a run in which the service answered at once", run.result.changed
+      && JSON.stringify(run.d) === JSON.stringify(atOnce.d), JSON.stringify(run.d.prices));
+    ok("then nothing is left to ask", s.PriceHistory.gaps(run.d, TODAY).list.every(q => q.skip === "complete"));
+  }
+  {
+    const s = service({ ...GOOD, "TIME_SERIES_DAILY|TWO": turns({ body: { "Error Message": "first" } },
+      { body: { "Error Message": "second" } }, good("TIME_SERIES_DAILY|TWO")) });
+    const d = wallet(s.WalletFile);
+    const run = await ran(s, { d, list: s.PriceHistory.gaps(d, TODAY).list.filter(q => q.asset_id === "two") });
+    ok("a question refused twice goes out twice and no more, and the result holds the second refusal", s.sent.length === 2
+      && run.result.requests === 2 && kept(run) === "two:refused+again" && run.result.answers[0].message === "second"
+      && words(run) === "two:wait0 two:refused two:wait13000 two:refused"
+      && run.steps[1].message === "first" && run.steps[3].message === "second", `${words(run)} ${JSON.stringify(run.result)}`);
+    ok("the wallet is not touched, and the question is on the next list", !run.result.changed && JSON.stringify(d) === run.before
+      && s.PriceHistory.gaps(d, TODAY).list.some(q => q.asset_id === "two" && q.since === "2026-03-02"));
+  }
+  {
+    // a list the other way round, the rates first: the second round keeps its order
+    const s = service({ ...GOOD, "TIME_SERIES_DAILY|ONE": NO, "GOLD_SILVER_HISTORY|GOLD": NO, rates: turns(unavailable) });
+    const d = wallet(s.WalletFile);
+    const run = await ran(s, { d, list: s.PriceHistory.gaps(d, TODAY).list.reverse() });
+    ok("several refused questions go out once more in the list's order, the rates without a pause", names(s)
+      === "rates,GOLD,TWO,ONE,rates,GOLD,ONE" && same(run.waits, [{ ms: 13000, after: 2 }, { ms: 13000, after: 3 },
+      { ms: 13000, after: 5 }, { ms: 13000, after: 6 }]) && words(run, 8)
+      === "rates:wait0 rates:refused au:wait13000 au:refused one:wait13000 one:refused"
+      && kept(run) === "rates:refused+again au:refused+again two:taken one:refused+again" && run.result.requests === 5,
+      `${names(s)} ${words(run, 8)} ${JSON.stringify(run.waits)}`);
+  }
+  {
+    const s = service({ ...GOOD, "TIME_SERIES_DAILY|ONE": NO, "TIME_SERIES_DAILY|TWO": LIMIT, rates: turns(unavailable, good("rates")) });
+    const run = await ran(s);
+    ok("after the limit no price question goes out once more, the one it refused neither, and the rates do",
+      names(s) === "ONE,TWO,rates,rates" && run.waits.length === 1 && run.result.requests === 2 && run.result.limited
+      && kept(run) === "one:refused two:refused au:limited rates:taken+again", `${names(s)} ${kept(run)}`);
+    ok("of a question not asked once more the receiver hears nothing further", words(run)
+      === "one:wait0 one:refused two:wait13000 two:refused au:limited rates:wait0 rates:refused rates:wait0 rates:answered",
+      words(run));
+  }
+  {
+    const s = service({ ...GOOD, "TIME_SERIES_DAILY|ONE": turns(refused, { body: LIMIT }), "GOLD_SILVER_HISTORY|GOLD": NO,
+      rates: turns(unavailable, good("rates")) });
+    const run = await ran(s);
+    ok("the limit as a second answer is the limit: no further price question goes out, the rates do",
+      names(s) === "ONE,TWO,GOLD,rates,ONE,rates" && run.result.limited && run.result.requests === 4
+      && kept(run) === "one:refused+again two:taken au:refused rates:taken+again"
+      && run.result.answers[0].message === LIMIT.Information && run.result.answers[2].message === "no"
+      && words(run, 8) === "one:wait13000 one:refused rates:wait0 rates:answered", `${names(s)} ${words(run, 8)}`);
+  }
+  {
+    const stop = new AbortController();
+    const s = service({ ...GOOD, "TIME_SERIES_DAILY|ONE": NO, "TIME_SERIES_DAILY|TWO": never(() => stop.abort()) });
+    const run = await ran(s, { signal: stop.signal });
+    const last = new AbortController();
+    const whole = service({ ...GOOD, "TIME_SERIES_DAILY|ONE": NO });
+    const after = await ran(whole, { signal: last.signal,
+      onStep: (step) => { if(step.question.kind === "rates" && step.outcome) last.abort(); } });
+    ok("after a stop there is no second round", names(s) === "ONE,TWO" && words(run, 3)
+      === "two:stopped au:stopped rates:stopped" && kept(run) === "one:refused two:stopped au:stopped rates:stopped"
+      && names(whole) === "ONE,TWO,GOLD,rates" && after.steps.length === 8 && after.result.stopped
+      && kept(after) === "one:refused two:taken au:taken rates:taken", `${words(run)} / ${words(after)}`);
+  }
+  {
+    const stop = new AbortController();
+    const s = service({ ...GOOD, "TIME_SERIES_DAILY|ONE": turns(refused, good("TIME_SERIES_DAILY|ONE")),
+      "GOLD_SILVER_HISTORY|GOLD": NO });
+    const run = await ran(s, { signal: stop.signal, pause: async () => {
+      if(s.sent.length < 4) return;
+      stop.abort();
+      await new Promise(() => {});
+    } });
+    ok("a stop in the pause before a second request keeps it from going out, and the refusal stays",
+      names(s) === "ONE,TWO,GOLD,rates" && run.result.requests === 3 && run.result.stopped && !run.result.failed
+      && kept(run) === "one:refused two:taken au:refused rates:taken" && run.result.answers[0].message === "no"
+      && run.result.changed && asset(run.d, "two").price === 22, `${names(s)} ${JSON.stringify(run.result)}`);
+    ok("and the receiver hears of the refusal again", words(run, 8) === "one:wait13000 one:refused"
+      && run.steps.at(-1).message === "no", words(run, 8));
+  }
+  {
+    const s = service({ ...GOOD, "TIME_SERIES_DAILY|ONE": NO, "TIME_SERIES_DAILY|TWO": turns({ error: "down" }) });
+    const run = await ran(s);
+    const thrown = service({ ...GOOD, "TIME_SERIES_DAILY|ONE": NO });
+    const after = await ran(thrown, { onStep: (step) => {
+      if(step.question.kind === "rates" && step.outcome) throw new Error("broken");
+    } });
+    ok("after a failure there is no second round, whether a question's or the receiver's", names(s) === "ONE,TWO"
+      && kept(run) === "one:refused two:failed au:unasked rates:unasked" && run.steps.length === 6
+      && names(thrown) === "ONE,TWO,GOLD,rates" && after.result.failed === "broken" && after.steps.length === 8
+      && kept(after) === "one:refused two:taken au:taken rates:taken", `${words(run)} / ${words(after)}`);
+  }
+  {
+    const s = service({ ...GOOD, "TIME_SERIES_DAILY|ONE": turns(refused, { error: `down ${KEY}` }),
+      "GOLD_SILVER_HISTORY|GOLD": NO });
+    const run = await ran(s);
+    ok("a second request which fails leaves the refusal, tells why, and ends the asking", names(s) === "ONE,TWO,GOLD,rates,ONE"
+      && run.result.requests === 4 && run.result.failed === "down ***"
+      && kept(run) === "one:refused two:taken au:refused rates:taken" && run.result.answers[0].message === "no"
+      && words(run, 8) === "one:wait13000 one:refused" && run.steps.at(-1).message === "no" && run.result.changed
+      && asset(run.d, "two").price === 22, `${names(s)} ${words(run, 8)} ${JSON.stringify(run.result)}`);
+  }
+  for(const [when, throws, sent, came, last] of [
+    ["before a second request keeps it from going out", (step) => step.wait === 13000, "ONE,TWO,GOLD,rates",
+      "one:refused two:taken au:refused rates:taken", "one:wait13000 one:refused"],
+    ["after one keeps what came", (step) => step.outcome === "answered", "ONE,TWO,GOLD,rates,ONE",
+      "one:taken+again two:taken au:refused rates:taken", "one:wait13000 one:answered"]]) {
+    const s = service({ ...GOOD, "TIME_SERIES_DAILY|ONE": turns(refused, good("TIME_SERIES_DAILY|ONE")),
+      "GOLD_SILVER_HISTORY|GOLD": NO });
+    const run = await ran(s, { onStep: (step) => {
+      if(step.question.asset_id === "one" && throws(step)) throw new Error(`broken ${KEY}`);
+    } });
+    ok(`an error of the receiver's ${when}, and ends the asking`, names(s) === sent && kept(run) === came
+      && run.result.failed === "broken ***" && words(run, 8) === last,
+      `${names(s)} ${kept(run)} ${words(run, 8)}`);
+  }
+  {
+    const s = service({ ...GOOD, "TIME_SERIES_DAILY|ONE": turns(refused, { body: { "Error Message": `no such key ${KEY}` } }) });
+    const run = await ran(s);
+    ok("the key is blanked out of a second refusal too", run.result.answers[0].message === "no such key ***"
+      && run.result.answers[0].again && run.steps.at(-1).message === "no such key ***", JSON.stringify(run.result.answers[0]));
+  }
+
   // -------------------------------------------------------------- nothing to take
-  for(const [how, answers] of [
-    ["refused every question", { rates: async () => ({ ok: false, status: 503, json: async () => ({}) }) }],
+  for(const [how, answers, asked] of [
+    ["refused every question", { rates: async () => ({ ok: false, status: 503, json: async () => ({}) }) }, 8],
     ["sent empty and bad answers only", { "TIME_SERIES_DAILY|ONE": daily("0"), "TIME_SERIES_DAILY|TWO": { "Time Series (Daily)": {} },
-      "GOLD_SILVER_HISTORY|GOLD": { data: [] }, rates: { rates: { "2026-03-02": {}, "2026-03-03": { USD: 0 } } } }]]) {
+      "GOLD_SILVER_HISTORY|GOLD": { data: [] }, rates: { rates: { "2026-03-02": {}, "2026-03-03": { USD: 0 } } } }, 4]]) {
     const s = service(answers);
     const run = await ran(s);
     ok(`when the service ${how}, the wallet is not touched`, !run.result.changed && JSON.stringify(run.d) === run.before
-      && asset(run.d, "au").price_symbol === "" && !run.d.history.length && s.sent.length === 4, JSON.stringify(run.result));
+      && asset(run.d, "au").price_symbol === "" && !run.d.history.length && s.sent.length === asked, JSON.stringify(run.result));
   }
   {
     const s = service();

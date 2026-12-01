@@ -2541,6 +2541,11 @@ en = "Missing entries: {entries}. Questions to the price service: {requests} (a 
 pl = "Brakujące wpisy: {entries}. Pytania do serwisu cen: {requests} (darmowy klucz pozwala na {perDay} dziennie). Czas: około {seconds} s."
 pt = "Registos em falta: {entries}. Perguntas ao serviço de preços: {requests} (uma chave gratuita permite {perDay} por dia). Duração: cerca de {seconds} s."
 
+[prices_again]
+en = "A question the service refuses is asked once more at the end, so more questions may go out."
+pl = "Pytanie, któremu serwis odmówi, idzie na końcu jeszcze raz, więc pytań może wyjść więcej."
+pt = "Uma pergunta que o serviço recuse é feita mais uma vez no fim, por isso podem sair mais perguntas."
+
 [prices_effect]
 en = "The history of the wallet's value is then recalculated from the first day for which anything comes."
 pl = "Historia wartości portfela zostanie przeliczona od pierwszego dnia, dla którego coś przyjdzie."
@@ -2625,6 +2630,16 @@ pt = "em espera, {seconds} s"
 en = "being asked"
 pl = "pytane"
 pt = "a ser perguntada"
+
+[prices_state_waiting_again]
+en = "waiting, {seconds} s (asked again)"
+pl = "czeka, jeszcze {seconds} s (pytane ponownie)"
+pt = "em espera, {seconds} s (vai ser perguntada de novo)"
+
+[prices_state_asking_again]
+en = "being asked again"
+pl = "pytane ponownie"
+pt = "a ser perguntada de novo"
 
 [prices_state_answered]
 en = "answered"
@@ -2755,3 +2770,8 @@ pt = "Taxas inválidas ignoradas: {count}."
 en = "No rate came for: {codes}."
 pl = "Nie przyszły kursy walut: {codes}."
 pt = "Não chegou nenhuma taxa para: {codes}."
+
+[prices_came_twice]
+en = "Asked twice."
+pl = "Pytane dwa razy."
+pt = "Perguntada duas vezes."
