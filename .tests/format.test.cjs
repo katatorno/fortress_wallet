@@ -201,6 +201,12 @@ ok("the example carries no price service key", JSON.parse(text).settings.price_a
     JSON.stringify(written.assets.slice(0, 3).map(a => a.price_asked))
       === JSON.stringify([asking.assets[0].price_asked, asking.assets[1].price_asked, {}])
     && JSON.stringify(written.fx_asked) === JSON.stringify(asking.fx_asked), JSON.stringify(written.fx_asked));
+  const unsaid = JSON.parse(text);
+  delete unsaid.fx_asked;
+  let filled;
+  try { filled = WalletFile.parse(JSON.stringify(unsaid)).fx_asked; } catch(e) { filled = e.message; }
+  ok("a file of the current version without fx_asked opens with it empty",
+    unsaid.version === VERSION && filled === null, String(filled));
   const current = { ...old(), version: VERSION };
   ok("a current file is not migrated again", "target_pct_in_category" in WalletFile.normalize(current).buckets.hand);
   for(const [name, version] of [["a newer", VERSION + 1], ["a broken", "two"], ["a zero", 0]]) {

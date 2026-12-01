@@ -464,16 +464,16 @@ const PriceHistory = (() => {
 
   /**
    * The period a series is remembered as asked about once a question about it is
-   * answered: the question's own, `since` to `until`, made one with the period
-   * remembered before (`had`) when the question passed nothing over, as the wallet was
-   * before the answers (`was`):
+   * answered: the one answered, `since` to `until` as `_remember` gives them, made one
+   * with the period remembered before (`had`) when the question passed nothing over, as
+   * the wallet was before the answers (`was`):
    * - it reaches that period: `until` is not before its first day;
    * - every unit strictly between that period and `since` is stored (a week lies there
    *   when its Friday does);
    * - but for the weekly series, no weekday of that period before `since` lies after
    *   the last day of it on which the series has something stored; with no such day,
    *   none of its weekdays lies before `since`.
-   * Else the question's own replaces it. So no day stays remembered which was never
+   * Else the one answered replaces it. So no day stays remembered which was never
    * asked about, nor a session which had not come and is passed over now.
    */
   function _joined(was, ids, { kind, since, until }, had) {
@@ -498,13 +498,17 @@ const PriceHistory = (() => {
   /**
    * Writes into `data` that a question was answered (`_joined`, told by the wallet as it
    * was): an instrument's into its `price_asked` under the question's kind, the rates'
-   * into `fx_asked`, with the currencies it asked about.
+   * into `fx_asked`, with the currencies it asked about. A rates answer has every day
+   * from the first asked on, today's too once it is out, so the period answered ends on
+   * the `newest` day a rate was taken from, when that is after the question's `until`.
    */
-  function _remember(data, was, question) {
+  function _remember(data, was, question, newest) {
     const { kind, asset_id } = question;
     const currencies = kind === "rates" ? _wanted(question.currencies) : undefined;
     const ids = { asset_id, currencies };
-    const [from, to] = _joined(was, ids, question, _remembered(data, kind, ids));
+    // no price of a day after `until` is taken, so only the rates' can be later
+    const answered = newest > question.until ? { ...question, until: newest } : question;
+    const [from, to] = _joined(was, ids, answered, _remembered(data, kind, ids));
     if(kind === "rates") data.fx_asked = { from, to, currencies };
     else {
       const asset = data.assets.find(a => a.id === asset_id);
@@ -517,10 +521,11 @@ const PriceHistory = (() => {
    * the earliest first day among the questions which brought something, and today's
    * snapshot. When a series of an instrument is another instrument's (`takePrices`), no
    * series of that instrument is taken, whatever its place among the answers. Each
-   * answered question the wallet can remember (`_tells`) is remembered as asked, joined
-   * with what was remembered before (`_joined`); that changes the wallet too, when
-   * nothing of the period came, and then no history is rebuilt. When none brought
-   * anything and none is to be remembered, the wallet is not touched.
+   * answered question the wallet can remember (`_tells`) is remembered as asked, up to
+   * the last day answered (`_remember`) and joined with what was remembered before
+   * (`_joined`); that changes the wallet too, when nothing of the period came, and then
+   * no history is rebuilt. When none brought anything and none is to be remembered, the
+   * wallet is not touched.
    * @param {object} data
    * @param {Array<{question:object, rows?:Array, rates?:object}>} answers
    * @returns {{results: object[], changed: boolean}}  what `takePrices` or `takeRates`
@@ -545,13 +550,13 @@ const PriceHistory = (() => {
     const outcomes = answers.map((answer, i) => held[i] || tried[i]);
     const brought = (result) => result.days > 0 || (result.used && result.taken > 0);
     const first = answers.filter((answer, i) => brought(outcomes[i])).map(a => a.question.since).sort()[0];
-    const told = answers.filter((answer, i) => _tells(answer, outcomes[i]));
+    const told = answers.flatMap((answer, i) => _tells(answer, outcomes[i]) ? [i] : []);
     if(first === undefined && !told.length) return { results: outcomes, changed: false };
     const results = answers.map((answer, i) => held[i] || take(data, answer));
     if(first !== undefined) finish(data, first);
     // what is remembered is judged by the wallet as it was before the answers
     const was = JSON.parse(before);
-    for(const { question } of told) _remember(data, was, question);
+    for(const i of told) _remember(data, was, answers[i].question, outcomes[i].newest);
     return { results, changed: JSON.stringify(data) !== before };
   }
 

@@ -464,6 +464,14 @@ ok("the weekdays of a span are counted, both ends among them", Dates.countDays("
   ok("a rates answer with a rate taken is remembered with the currencies asked about but the euro, one with no rate among them",
     same(weekend.fx, { from: "2026-03-07", to: "2026-03-10", currencies: ["USD", "PLN"] }) && weekend.changed && weekend.opens,
     JSON.stringify(weekend.fx));
+  /** What is remembered after an answer with a rate of Monday the 9th and what is given of the days after the last session. */
+  const upTo = (more) => took(held(), { question: rates("2026-03-02"), rates: { "2026-03-09": { USD: 1.2 }, ...more } });
+  const ahead = upTo({ "2026-03-11": { USD: 1.2 }, "2026-03-12": { USD: 0 } });
+  ok("a rates answer with a day after the last session is remembered up to the newest day it brought a rate for",
+    same(ahead.fx, { from: "2026-03-02", to: "2026-03-11", currencies: ["USD", "PLN"] }) && ahead.opens, JSON.stringify(ahead.fx));
+  const behind = upTo({ "2026-03-11": { USD: 0 } });
+  ok("one which brought no rate of such a day is remembered up to the last session", same(behind.fx,
+    { from: "2026-03-02", to: "2026-03-10", currencies: ["USD", "PLN"] }), JSON.stringify(behind.fx));
   for(const [what, given] of [["with no day", {}], ["with no rate to take", { "2026-03-06": { USD: 0, GBP: 2 } }]]) {
     const d = held();
     const t = took(d, { question: rates("2026-03-02"), rates: given });
@@ -644,6 +652,28 @@ function served(q, { out, closed = new Set(), listed = {} }) {
     run(d, "2026-03-12");
     ok("and taken when it has come", d.prices.one["2026-03-10"] && d.prices.xau["2026-03-10"] && d.fx_history["2026-03-10"],
       JSON.stringify(Object.keys(d.prices.one).slice(-3)));
+  }
+  {
+    // the last session, Tuesday the 10th, is a holiday, and Wednesday's rate is out when asked on Wednesday
+    const d = held({ from: "2026-03-02" });
+    const closed = new Set(["2026-03-10"]);
+    /** A run on `today` with every question answered, the rates' with today's rate too. */
+    const afternoon = (today) => {
+      const list = PriceHistory.gaps(d, today).list.filter(q => !q.skip);
+      PriceHistory.takeAll(d, list.map(q => served(q, { out: q.kind === "rates" ? today : session(today), closed })));
+      return PriceHistory.gaps(d, today);
+    };
+    const rates = (today) => PriceHistory.gaps(d, today).list.find(q => q.kind === "rates");
+    const after = afternoon("2026-03-11");
+    ok("a last session without a rate, today's in the answer: after the run there is nothing to ask", done(after)
+      && d.fx_history["2026-03-11"] && !d.fx_history["2026-03-10"], `${words(after)} ${JSON.stringify(d.fx_asked)}`);
+    const thursday = rates("2026-03-12");
+    ok("the next weekday there are no rates to ask about", thursday.skip === "complete", JSON.stringify(thursday));
+    const friday = rates("2026-03-13");
+    ok("a weekday later they are asked about from the day after that run's", friday.since === "2026-03-12", JSON.stringify(friday));
+    const end = afternoon("2026-03-13");
+    ok("answered, the two periods are one, nothing is left to ask and the day without a rate does not come back", done(end)
+      && same([d.fx_asked.from, d.fx_asked.to], ["2026-03-02", "2026-03-13"]), `${words(end)} ${JSON.stringify(d.fx_asked)}`);
   }
   {
     const d = held({ from: "2026-03-02" });

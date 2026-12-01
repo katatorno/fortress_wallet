@@ -331,7 +331,8 @@ const never = (then) => () => { then(); return new Promise(() => {}); };
     for(let day = "2025-01-06"; day <= "2026-10-30"; day = shift(day, 1)) if(workday(day)) ALL.push(day);
     const lastBefore = (today) => ALL.filter(day => day < today).at(-1);
     const failures = { left: [], again: [], gone: [], lacks: [], closed: [] };
-    const seen = { runs: 0, whole: 0, refused: 0, limited: 0, stopped: 0, back: 0, forward: 0, late: 0, taken: 0 };
+    const seen = { runs: 0, whole: 0, refused: 0, limited: 0, stopped: 0, back: 0, forward: 0, late: 0, taken: 0,
+      today: 0, holiday: 0 };
 
     for(let life = 0; life < 14; life++) {
       // weeks and days without a session, and a share listed after the first day
@@ -339,9 +340,11 @@ const never = (then) => () => { then(); return new Promise(() => {}); };
       const quiet = monday(ALL[80 + rnd(200)]);
       for(let i = 0; i < 12; i++) closed.add(shift(quiet, i));
       const listed = { ONE: ALL[rnd(150)], TWO: ALL[0], GOLD: ALL[0], rates: ALL[0] };
-      let out = ALL[0], drawn = "", mode = 0, count = 0;
+      let out = ALL[0], announced = "", drawn = "", mode = 0, count = 0;
+      /** The newest day a series is out up to: the rates may have a day's own before the day is over. */
+      const upTo = (name) => name === "rates" && announced > out ? announced : out;
       /** The sessions of a series which are out. */
-      const had = (name) => ALL.filter(day => day >= listed[name] && day <= out && !closed.has(day));
+      const had = (name) => ALL.filter(day => day >= listed[name] && day <= upTo(name) && !closed.has(day));
       const response = (body, ok = true) => Promise.resolve({ ok, status: ok ? 200 : 404, json: async () => body });
       const stop = { controller: null };
       let refused = new Set();
@@ -380,10 +383,17 @@ const never = (then) => () => { then(); return new Promise(() => {}); };
         const last = lastBefore(today);
         if(last !== drawn) {
           drawn = last;
-          const upTo = rnd(4) ? last : ALL[ALL.indexOf(last) - 1 - rnd(2)];
-          if(upTo > out) out = upTo;
+          const come = rnd(4) ? last : ALL[ALL.indexOf(last) - 1 - rnd(2)];
+          if(come > out) out = come;
         }
         if(out < last) seen.late++;
+        // in the afternoon of a session the rate service has today's rate, once it has all before it
+        if(ALL.includes(today) && !closed.has(today) && rnd(2)
+          && !ALL.some(day => day > upTo("rates") && day < today && !closed.has(day))) announced = today;
+        if(announced === today) {
+          seen.today++;
+          if(closed.has(last)) seen.holiday++;
+        }
         mode = rnd(5) % 4; // 0: answers, 1: some refused, 2: the limit, 3: stopped
         count = 0;
         refused = new Set(mode === 1 ? ["ONE", "TWO", "GOLD", "rates"].filter(() => !rnd(3)) : []);
@@ -430,7 +440,7 @@ const never = (then) => () => { then(); return new Promise(() => {}); };
       }
     }
     const first = (list) => list.slice(0, 3).join(" | ");
-    ok("days of runs with refusals, limits, stops, late sessions, quiet weeks, a late listing and a first day which moves",
+    ok("days of runs with refusals, limits, stops, late sessions, today's rate out, quiet weeks, a late listing and a moving first day",
       Object.values(seen).every(n => n > 3) && !failures.closed.length, JSON.stringify(seen));
     ok("after each run in which every question was answered, there is nothing to ask", !failures.left.length, first(failures.left));
     ok("no question answered comes back the same day", !failures.again.length, first(failures.again));
