@@ -30,14 +30,14 @@ A spreadsheet stopped being enough once a mortgage joined the portfolio. Fortres
 | View | What it does |
 |---|---|
 | **Dashboard** | Net worth, allocation vs target, portfolio treemap, net worth history, drift of each ETF from its target |
-| **Market** | Equities: buckets vs their planned shares (editable, add your own), each bucket's instruments and their percentages, what to buy for an amount, instruments moved between buckets, prices and price symbols edited in a table, exchange rates (one click for today's ECB rates), new instruments, and a download of the missing prices and rates, which first shows what it sends and where |
-| **Metals & bonds** | The same instrument table and add form for everything that is not equities |
-| **Cash** | Cash accounts: roles, currencies and balances |
+| **Market** | The equities' tab, there while the wallet has the category: buckets vs their planned shares (editable, add your own), each bucket's instruments and their percentages, what to buy for an amount, instruments moved between buckets, prices and price symbols edited in a table, exchange rates (one click for today's ECB rates), new instruments, and a download of the missing prices and rates, which first shows what it sends and where |
+| **Precious metals**, **Bonds** | A tab for each other category the wallet has, under its name: its buckets which hold something, the same instrument table and add form for its instruments, the download of prices and the exchange rates |
+| **Cash** | Cash accounts: roles, currencies and balances; in a wallet without any category, the exchange rates too |
 | **Transactions** | Buy / sell / adjust, cash deposits and withdrawals; deleting a transaction undoes it |
 | **Contribution calculator** | Amount → emergency fund → prepayment pot → purchases by target; record the whole plan with one click |
 | **Mortgage & home** | Payments (from the schedule or a bank statement), prepayments with a preview of their effect, balance and interest charts, yearly prepayment simulator |
 | **Recommendations** | Automatic hints (emergency fund, limits, drift, stale prices, bond maturities, price alerts) + your strategy notes in Markdown |
-| **Settings** | Language, allocation targets, buckets, budget |
+| **Settings** | Language, which categories the wallet has and their allocation targets, buckets, budget |
 | **Data & privacy** | How the app works in plain words, remembering the wallet file (off by default), what the browser holds now with a button that removes it, and whom the page talks to |
 
 Also:
@@ -66,7 +66,7 @@ The browser's cache of web requests is another place, and the questions to the t
 
 ## Security
 
-- The page requests data from its own server, and from two outside services after a click: the exchange rate service (`api.frankfurter.dev`: **Market → ECB rates**, and a download of prices) and the price service (`www.alphavantage.co`: a download of prices only). The Content Security Policy in `app.html` names these three and the browser enforces it. It makes leaking harder; it cannot protect against someone who controls the server, because they control the page and its policy. It covers requests, not leaving the page: a clicked link goes where it leads, so links in the notes of a wallet file work only towards web pages and e-mail addresses (`scripts/core/links.js`).
+- The page requests data from its own server, and from two outside services after a click: the exchange rate service (`api.frankfurter.dev`: the **ECB rates** button of the exchange rates panel, which stands at the bottom of every category's tab, or of **Cash** in a wallet without a category, and a download of prices) and the price service (`www.alphavantage.co`: a download of prices only). The Content Security Policy in `app.html` names these three and the browser enforces it. It makes leaking harder; it cannot protect against someone who controls the server, because they control the page and its policy. It covers requests, not leaving the page: a clicked link goes where it leads, so links in the notes of a wallet file work only towards web pages and e-mail addresses (`scripts/core/links.js`).
 - **What the services get.** The rate service: your currencies' three-letter codes, in a download also the first day of the period. The price service: your key, and one symbol with each question (the `price_symbol` of an instrument held; `GOLD` or `SILVER` for a metal). No quantities, amounts, transactions, names or file go to either. Each sees your IP address, your browser and the address of the page. The price window says all of it, with the hosts, symbols, codes and day in bold, before you click **Download**. No question to either goes through the browser's cache (see [What the browser remembers](#what-the-browser-remembers)).
 - **The price service key** is kept in your wallet file only, which is not encrypted. The page shows it covered but for its last four characters and sends it to the price service as the `apikey` parameter of each question about prices; what comes back is shown with the key blanked out. The key is part of such a question's address, so the browser's own developer tools show it while they are open: the network panel for every question, the console for one which fails.
 - **Give the app an address of its own** (`wallet.example.com`, not `example.com/wallet`). Browser storage and file permissions belong to the whole address, so every page of a shared one has them.
@@ -140,7 +140,7 @@ fortress_wallet/
 │   │   │   ├── mortgage.js   #   the schedule, what prepaying is worth, changes of the loan checked against it
 │   │   │   ├── valuation.js  #   positions, worth in EUR, net worth
 │   │   │   ├── plan.js       #   contribution calculator, recording its plan, every line checked
-│   │   │   ├── settings.js   #   the settings view's save, the price service key
+│   │   │   ├── settings.js   #   the settings view's save, categories taken out and brought in, the price service key
 │   │   │   ├── wallet-history.js # snapshots, stored prices, the history
 │   │   │   ├── price-history.js #  what is missing of prices and rates, what to ask, what is taken of answers and
 │   │   │   │                 #     remembered as asked
@@ -218,7 +218,7 @@ The main keys:
 | `version` | the version of this format (now 7; a file without it is 1) |
 | `settings.price_api_key` | your own [Alpha Vantage](https://www.alphavantage.co/support/#api-key) key, saved from the price window. It is private: keep it in your file only, never in the example |
 | `settings` | language, exchange rates (`fx`: units per 1 EUR), emergency fund target, income, % for prepayment, thresholds |
-| `categories` | `equities`, `metals`, `bonds`: target % and `buy` (false = frozen: never bought, never sold) |
+| `categories` | any of `equities`, `metals`, `bonds`, or none (a file without the key gets all three): target % and `buy` (false = frozen: never bought, never sold). **Settings** brings one in, as the last one and with a bucket named after it in the wallet's language (none when it has a bucket already or the name is taken), and takes one out with its buckets, only when no instrument is of it or in its buckets, sold-out ones counted; the history keeps its `cat_<id>`. A category other than the three, which a file may hold, can be taken out and not brought in |
 | `buckets` | groups inside a category, each with its share (`target_pct_in_category`) and an optional `max_pct_in_category` limit. Shares in a category must add up to 100% (a category with one bucket may have none). Instrument targets in a bucket must add up to 100%, or be all 0 (you pick the instrument yourself). The calculator splits money by both |
 | `assets` | instruments: currency, opening quantity, price, target within bucket, sell alert |
 | `transactions` | buy / sell / adjust; quantity = opening quantity + transactions |
@@ -266,7 +266,7 @@ The questions and the requests are in `scripts/core/online.js`, what the wallet 
 
 ### The download in the page
 
-**Market → Download prices** asks for what the wallet lacks, from the browser. Opening the window sends nothing. Without a key it says what one is for and where to get it, and saves it into the wallet (8 to 128 letters, digits, dots, dashes and underscores). With one it shows what a download would send and to whom, what is missing instrument by instrument, who is not asked about and why, how many questions go to the price service (a free key allows 25 a day) and about how long they take. A question a service refuses goes out once more at the end, so more may go out than that. **Download** is the one thing which sends them.
+**Download prices**, at the top of every category's tab (**Market** is the equities'), asks for what the wallet lacks, of every category, from the browser. Opening the window sends nothing. Without a key it says what one is for and where to get it, and saves it into the wallet (8 to 128 letters, digits, dots, dashes and underscores). With one it shows what a download would send and to whom, what is missing instrument by instrument, who is not asked about and why, how many questions go to the price service (a free key allows 25 a day) and about how long they take. A question a service refuses goes out once more at the end, so more may go out than that. **Download** is the one thing which sends them.
 
 - **What is missing** is counted as of today, from what is stored and what is remembered. The last session is the weekday before today (holidays are not known), and the daily series reaches 100 weekdays back. A series lacks a week or a day of its period which is neither stored nor remembered as asked about:
 
@@ -309,7 +309,7 @@ tonka test fortress_wallet          # or one suite: node .tests/<name>.test.cjs
 |---|---|
 | `core` | the module rules (each file loads alone, reaches exactly what is listed, every `Module.name` exists, every public name has a reader), valuation, the contribution calculator, the mortgage, recommendations (their texts and order against `advice.golden.json`), the file |
 | `market` | the market view's rules: percentages in a bucket are 100% or all 0%, bucket shares are 100%, moves and deletions keep that, one save of the buckets for both views, the "what to buy" calculator, no sell alerts for equities |
-| `rules` | the saves of the settings, cash, mortgage and transactions views, of the price service key, the changes of the loan and of the instruments (price symbols among them, and what a changed series removes and forgets), transactions removed, a cash movement, a plan and exchange rates recorded: everything checked first, a refusal changes nothing, what is accepted leaves a wallet which opens; the loan's schedule counts every event booked in full, whatever the parameters saved or the events deleted, no booking, save or deletion cuts more off an event a file already cuts, no capital part below 0 is booked, and the pot pays its cost in its currency; every cash balance moves by what its log says, and an account with movements keeps its currency; dates the calendar does not have, the rate service's and the price tool's among them; what a transaction does to a quantity; the loan's yearly totals, payment on a day and prepayment preview |
+| `rules` | the saves of the settings, cash, mortgage and transactions views, of the price service key, the changes of the loan and of the instruments (price symbols among them, and what a changed series removes and forgets), transactions removed, a cash movement, a plan and exchange rates recorded: everything checked first, a refusal changes nothing, what is accepted leaves a wallet which opens; the loan's schedule counts every event booked in full, whatever the parameters saved or the events deleted, no booking, save or deletion cuts more off an event a file already cuts, no capital part below 0 is booked, and the pot pays its cost in its currency; every cash balance moves by what its log says, and an account with movements keeps its currency; dates the calendar does not have, the rate service's and the price tool's among them; what a transaction does to a quantity; the loan's yearly totals, payment on a day and prepayment preview; the wallet's categories: taken out only when no instrument is in them, brought in with a bucket of their name, whose targets add up, how the bucket table of the same save fares, the rows of their table, and a wallet with any set of the three |
 | `format` | the file's version and keys, a new instrument's keys, ids given on opening, migrations, files refused for values the app cannot use, dates the calendar does not have and remembered periods among them |
 | `history` | stored prices, the history built from them, the ranges and axes of the charts, the XTB import |
 | `store` | saving: the autosave, changes during a save, a file changed elsewhere, downloads; a change the wallet would not open with, or one that throws, is refused and undone |
@@ -334,7 +334,7 @@ What the suites cannot reach, as they run in Node: worth a look before a release
 4. **Firefox:** change something, download, cancel the download: the message says nothing was saved; download again.
 5. **Notes:** a note with `[x](javascript:alert(1))` shows *x* as plain text, and a note with `[x](https://example.com)` as a link.
 6. **Built page:** after `tonka build … -i -f`, `tonka test` checks `index.html`; open it from the server and look in **Data & privacy** at the servers fetched from: this page's own and nothing else.
-7. **Prices:** with your own key and one price symbol, **Market → Download prices**: **Stop** during the first pause and look in the network panel that nothing goes out after it. Download again: the browser reaches both services and shows what came (no suite asks a real service), and asks only for what had no answer. After that the window has nothing to send that day. Click **Market → ECB rates** twice: both requests reach the service, neither is answered from the cache.
+7. **Prices:** with your own key and one price symbol, **Download prices** at the top of a category's tab: **Stop** during the first pause and look in the network panel that nothing goes out after it. Download again: the browser reaches both services and shows what came (no suite asks a real service), and asks only for what had no answer. After that the window has nothing to send that day. Click **ECB rates** at the bottom of that tab twice: both requests reach the service, neither is answered from the cache.
 
 ## Disclaimer
 

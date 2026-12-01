@@ -1,12 +1,15 @@
 // scripts/App.jsx
 //
-// The shell: a rail of views on the left, the file status and actions on top,
-// the view in the middle and net worth in the footer. Views are plain functions
-// of the app context; after every change the current one is drawn again.
+// The shell: a rail of views on the left, one of them for each category of the wallet,
+// the file status and actions on top, the view in the middle and net worth in the
+// footer. Views are plain functions of the app context; after every change the current
+// one is drawn again.
 
 let _appUnsub = null;
 let _appRoot = null;        // the app standing on the page
 let _appView = "dashboard"; // the open view, kept over a rebuild
+// the icons of the categories' own views; a category not among them has a general one
+const _CATEGORY_ICONS = { metals: "diamond", bonds: "request_quote" };
 
 /**
  * Builds the whole app again (after opening another wallet, changing language or a
@@ -38,10 +41,14 @@ const App = () => {
 
   // ---------------------------------------------------------- views
   const recBadge = <Badge color="wrn" size="sm" pos="top-right" hidden></Badge>;
+  /** A category's view: the equities' is the market, any other goes by its name. */
+  const categoryTab = (c) => c === "equities"
+    ? { key: "market", icon: "candlestick_chart", title: T("tab_market"), render: MarketView }
+    : { key: `category:${c}`, icon: Object.hasOwn(_CATEGORY_ICONS, c) ? _CATEGORY_ICONS[c] : "category",
+      title: Texts.categoryLabel(data, c), render: () => CategoryView(app, c) };
   const views = [
     { key: "dashboard", icon: "dashboard", title: T("tab_dashboard"), render: DashboardView },
-    { key: "market", icon: "candlestick_chart", title: T("tab_market"), render: MarketView },
-    { key: "other", icon: "diamond", title: T("tab_other"), render: OtherAssetsView },
+    ...Object.keys(data.categories).map(categoryTab),
     { key: "cash", icon: "account_balance_wallet", title: T("tab_cash"), render: CashView },
     { key: "transactions", icon: "receipt_long", title: T("tab_transactions"), render: TransactionsView },
     { key: "calculator", icon: "calculate", title: T("tab_calculator"), render: CalculatorView },
@@ -50,7 +57,8 @@ const App = () => {
     { key: "settings", icon: "settings", title: T("tab_settings"), render: SettingsView },
     { key: "privacy", icon: "shield", title: T("tab_privacy"), render: PrivacyView },
   ];
-  let current = _appView;
+  // the view open before the rebuild may be gone: a category taken out, another wallet
+  let current = views.some(v => v.key === _appView) ? _appView : "dashboard";
   for(const v of views) v.nav = <SidebarBtn icon={v.icon} title={v.title} badge={v.badge} onClick={() => show(v.key)} />;
 
   const heading = <h2 class="view-title"></h2>;

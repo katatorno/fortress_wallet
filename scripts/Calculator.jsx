@@ -35,12 +35,14 @@ const CalculatorView = (app) => {
       planTable(app, plan),
       ...plan.notes.map(n => <Note level="info">{n}</Note>),
       <Panel title={T("chart_before_after")} icon="bar_chart">
-        <GroupedBars lang={app.L} cats={cats.map(c => Texts.categoryLabel(data, c))} targetName={T("legend_target")}
-          targets={cats.map(c => Number(data.categories[c].target_pct || 0) / tsum * 100)}
-          series={[
-            { name: T("legend_before"), cls: "c1", values: cats.map(c => plan.before_pct[c] || 0) },
-            { name: T("legend_after"), cls: "c2", values: cats.map(c => plan.after_pct[c] || 0) },
-          ]} />
+        {cats.length
+          ? <GroupedBars lang={app.L} cats={cats.map(c => Texts.categoryLabel(data, c))} targetName={T("legend_target")}
+            targets={cats.map(c => Number(data.categories[c].target_pct || 0) / tsum * 100)}
+            series={[
+              { name: T("legend_before"), cls: "c1", values: cats.map(c => plan.before_pct[c] || 0) },
+              { name: T("legend_after"), cls: "c2", values: cats.map(c => plan.after_pct[c] || 0) },
+            ]} />
+          : <Empty icon="bar_chart" />}
       </Panel>,
     );
   }

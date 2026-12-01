@@ -3,7 +3,7 @@
 // Equities only: what was put in vs what it is worth over time, the buckets' shares
 // vs the plan (edited there), each bucket with its targets, what to buy for an
 // amount, the instruments and the exchange rates, and the way to the price window
-// (PriceDialog.jsx).
+// (PriceDialog.jsx). The last two are every category's view's.
 
 /** Invested vs worth: the three numbers of today and both lines over time. */
 function portfolioPanel(app) {
@@ -32,9 +32,51 @@ function portfolioPanel(app) {
   );
 }
 
+/** The way to the price window. */
+const pricesButton = (app) => (
+  <row><Button icon="cloud_download" title={app.T("btn_prices_help")}
+    onClick={() => openPriceDialog(app)}>{app.T("btn_prices")}</Button></row>
+);
+
+/** The exchange rates: typed and saved, or today's fetched from the ECB. */
+function ratesPanel(app) {
+  const { data, T } = app;
+  const fxInputs = Object.entries(data.settings.fx)
+    .map(([cur, rate]) => [cur, <NumberInput value={rate} step="0.0001" min="0.0001" />]);
+  return (
+    <Panel title={T("fx_title")} icon="currency_exchange"
+      actions={<Button size="sm" icon="cloud_download" title={T("btn_update_fx_help")} onClick={async (e) => {
+        const btn = e.currentTarget;
+        btn.loading = true;
+        try {
+          const res = await Online.fetchFx(data, Store.get);
+          if(res.replaced) return; // another wallet is open now: nothing was written
+          app.commit(T("flash_fx_updated", { names: res.updated.join(", "), date: Dates.dayMonthYear(res.date) }));
+          if(res.skipped.length) Alert.wrn(T("warn_fx_skipped", { names: res.skipped.join(", ") }));
+        }
+        catch(err) { Alert.err(T("err_fx_update", { error: err.message })); }
+        finally { btn.loading = false; }
+      }}>{T("btn_update_fx")}</Button>}>
+      <stack gap="sm">
+        <row gap="md">
+          {fxInputs.map(([cur, input]) => <inline gap="sm"><strong>EUR/{cur}</strong>{input}</inline>)}
+        </row>
+        <row><Button variant="primary" icon="save" onClick={() => {
+          try { Rates.save(data, Object.fromEntries(fxInputs.map(([cur, input]) => [cur, input.value]))); }
+          catch(e) {
+            if(!(e instanceof Rules.RuleError)) throw e;
+            Alert.err(T(e.key, e.vars));
+            return;
+          }
+          app.commit(T("flash_fx_saved"));
+        }}>{T("btn_save_fx")}</Button></row>
+      </stack>
+    </Panel>
+  );
+}
+
 const MarketView = (app) => {
   const { data, T, money } = app;
-  const s = data.settings;
   const pos = Valuation.positions(data).filter(p => p.category === "equities");
   // the same wallet as the calculator sees it, with equities as the only thing to buy
   const equitiesOnly = () => ({ ...data, categories: { equities: data.categories.equities || { buy: false } } });
@@ -90,44 +132,5 @@ const MarketView = (app) => {
     </Panel>
   );
 
-  // ---------------------------------------------------------- exchange rates
-  const fxInputs = Object.entries(s.fx).map(([cur, rate]) => [cur, <NumberInput value={rate} step="0.0001" min="0.0001" />]);
-  const fxPanel = (
-    <Panel title={T("fx_title")} icon="currency_exchange"
-      actions={<Button size="sm" icon="cloud_download" title={T("btn_update_fx_help")} onClick={async (e) => {
-        const btn = e.currentTarget;
-        btn.loading = true;
-        try {
-          const res = await Online.fetchFx(data, Store.get);
-          if(res.replaced) return; // another wallet is open now: nothing was written
-          app.commit(T("flash_fx_updated", { names: res.updated.join(", "), date: Dates.dayMonthYear(res.date) }));
-          if(res.skipped.length) Alert.wrn(T("warn_fx_skipped", { names: res.skipped.join(", ") }));
-        }
-        catch(err) { Alert.err(T("err_fx_update", { error: err.message })); }
-        finally { btn.loading = false; }
-      }}>{T("btn_update_fx")}</Button>}>
-      <stack gap="sm">
-        <row gap="md">
-          {fxInputs.map(([cur, input]) => <inline gap="sm"><strong>EUR/{cur}</strong>{input}</inline>)}
-        </row>
-        <row><Button variant="primary" icon="save" onClick={() => {
-          try { Rates.save(data, Object.fromEntries(fxInputs.map(([cur, input]) => [cur, input.value]))); }
-          catch(e) {
-            if(!(e instanceof Rules.RuleError)) throw e;
-            Alert.err(T(e.key, e.vars));
-            return;
-          }
-          app.commit(T("flash_fx_saved"));
-        }}>{T("btn_save_fx")}</Button></row>
-      </stack>
-    </Panel>
-  );
-
-  // ---------------------------------------------------------- prices from outside
-  const prices = (
-    <row><Button icon="cloud_download" title={T("btn_prices_help")}
-      onClick={() => openPriceDialog(app)}>{T("btn_prices")}</Button></row>
-  );
-
-  return <stack gap="md">{prices}{shares}{buy}{instrumentPanels(app, ["equities"])}{fxPanel}</stack>;
+  return <stack gap="md">{pricesButton(app)}{shares}{buy}{instrumentPanels(app, ["equities"])}{ratesPanel(app)}</stack>;
 };

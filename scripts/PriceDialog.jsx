@@ -1,6 +1,6 @@
 // scripts/PriceDialog.jsx
 //
-// The price window, opened from the market view. Without a key: what one is for, where
+// The price window, opened from a category's view. Without a key: what one is for, where
 // it is had, and the field which saves it. With one: what a download would send and to
 // whom, and the button which starts it. Under either, what the wallet lacks, instrument
 // by instrument. While a download runs, the state of each question and a button which

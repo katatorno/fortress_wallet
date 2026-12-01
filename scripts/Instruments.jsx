@@ -1,7 +1,7 @@
 // scripts/Instruments.jsx
 //
-// The instrument table and the add form, used by the market view for equities and
-// by the view of everything else (metals, bonds). Prices and price symbols are
+// The instrument table and the add form, used by the market view for equities and by
+// the view of every other category, and that view itself. Prices and price symbols are
 // edited here, and an instrument is moved to another bucket here; quantities change
 // through transactions. Targets are set in the bucket itself and recalculated to 100%
 // when its instruments change. An instrument's category is its bucket's: choosing the
@@ -110,16 +110,23 @@ function instrumentPanels(app, categories) {
   return [instruments, add];
 }
 
-/** Everything that is not traded as equities: metals, bonds. */
-const OtherAssetsView = (app) => {
-  const categories = Object.keys(app.data.categories).filter(c => c !== "equities");
+/**
+ * The view of a category other than equities: its buckets which hold something, its
+ * instruments and the form adding one, between the way to the price window and the
+ * exchange rates.
+ * @param {object} app
+ * @param {string} category
+ */
+const CategoryView = (app, category) => {
   const pos = Valuation.positions(app.data);
   return (
     <stack gap="md">
-      {categories.flatMap(c => Buckets.of(app.data, c))
+      {pricesButton(app)}
+      {Buckets.of(app.data, category)
         .filter(b => pos.some(p => p.bucket === b))
         .map(b => <BucketPanel app={app} positions={pos} bucket={b} footer={targetEditor(app, b)} />)}
-      {instrumentPanels(app, categories)}
+      {instrumentPanels(app, [category])}
+      {ratesPanel(app)}
     </stack>
   );
 };
