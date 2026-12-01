@@ -728,6 +728,16 @@ function refusal(fn, start = example) {
     && none(traded(1.2345676, -1.234568)), JSON.stringify([both(traded(1.2345684, -1.234568)), both(traded(1.2345676, -1.234568))]));
   ok("0.0001 units stays a quantity", both(traded(1, -0.9999)).every(q => Math.abs(q - 0.0001) < 1e-12),
     JSON.stringify(both(traded(1, -0.9999))));
+  /** Whether each list of price questions asks about "webg". */
+  const asked = (d) => [PriceHistory.questions(d, "2026-01-05"), PriceHistory.gaps(d, "2026-03-11").list]
+    .map(list => list.some(q => q.asset_id === "webg" && !q.skip));
+  // the threshold itself, by one purchase: a difference of two quantities would miss it
+  const least = traded(0.000001), under = traded(0.0000009);
+  ok("one purchase of exactly a millionth of a unit is that quantity: not sold out, and asked about its prices",
+    both(least).every(q => q === 0.000001) && !Instruments.soldOut(least, asset(least, "webg")) && asked(least).every(Boolean),
+    JSON.stringify([both(least), asked(least)]));
+  ok("one purchase of 0.0000009 units is nothing: sold out, and nobody asks about its prices", none(under)
+    && Instruments.soldOut(under, asset(under, "webg")) && !asked(under).some(Boolean), JSON.stringify([both(under), asked(under)]));
   // a file may hold less than nothing on a day: that is a quantity like any other
   const through = traded(2, -3, 1.5);
   ok("the quantity of a day in the middle is the sum up to it, one below 0 too",

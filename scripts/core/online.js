@@ -247,15 +247,21 @@ const Online = (() => {
   /**
    * The page's run over a list of `PriceHistory.gaps`: the questions go out as in
    * `download`, with the wallet's key and no stored answers, while the wallet stays as
-   * it is. At the end, once, also after a stop, the limit or a question which failed,
-   * all that came goes into `data` (`PriceHistory.takeAll`), but only while it is still
-   * the open wallet. Nothing is saved: that is the caller's.
+   * it is. After the list, each question which was refused is asked once more, in the
+   * list's order and as any question is, but for a price question once the limit is
+   * reached; a stop or a failure ends the asking, this second round too. The answer or
+   * the refusal which comes then takes the first one's place; without either, the first
+   * refusal stays. At the end, once, also after a stop, the limit or a question which
+   * failed, all that came goes into `data` (`PriceHistory.takeAll`), but only while it
+   * is still the open wallet. Nothing is saved: that is the caller's.
    *
-   * `onStep` is waited for, and told of the list's entries in their order:
+   * `onStep` is waited for, and told of the list's entries in their order, then of those
+   * asked once more:
    * - `{question, wait}` before a request goes out, `wait` the milliseconds of the pause
    *   before it, 0 for none;
-   * - `{question, outcome, message?}` once for every entry: "answered", or the reason
-   *   why there is no answer.
+   * - `{question, outcome, message?}` once for every entry, and once more after each
+   *   `wait` of the second round: "answered", or the reason why there is no answer, as
+   *   the question stands then.
    * An error `onStep` throws ends the asking as a question which fails does.
    *
    * The reasons: "skipped" (an entry with `skip`), "refused" (`message`: the service's
@@ -270,10 +276,11 @@ const Online = (() => {
    * @param {(step: object) => any} [options.onStep]
    * @param {AbortSignal} [options.signal]  stops the run
    * @param {(ms: number, signal?: AbortSignal) => Promise<void>} [options.pause]  how to wait
-   * @returns {Promise<{answers: Array<{question:object, result?:object, reason?:string, message?:string}>,
+   * @returns {Promise<{answers: Array<{question:object, result?:object, reason?:string, message?:string, again?:true}>,
    *   requests:number, limited:boolean, stopped:boolean, failed:?string, replaced:boolean, changed:boolean}>}
-   *   `answers` an entry of the list each, `result` that of `takePrices` or `takeRates`;
-   *   `requests` those sent to the price service; `changed` whether `data` is another
+   *   `answers` an entry of the list each, `result` that of `takePrices` or `takeRates`,
+   *   `again` when what it holds came of asking once more; `requests` those sent to the
+   *   price service; `changed` whether `data` is another
    */
   async function fetchPrices(data, list, { current = () => data, onStep = () => {}, signal, pause = _wait } = {}) {
     const key = data.settings.price_api_key;
@@ -281,6 +288,12 @@ const Online = (() => {
       ready: (question, wait) => onStep({ question, wait }) };
     let failed = null; // the first failure ends the asking
     const fail = (e) => { failed ??= _hide(e?.message ?? e, key).slice(0, 160); };
+    const ask = async (question) => _kept(await (question.kind === "rates" ? _askRates : _askPrice)(question, run));
+    /** Tells what stays of a question; an error of the receiver's is a failure like any. */
+    const tell = async ({ question, reason: outcome = "answered", message }) => {
+      try { await onStep({ question, outcome, ...(message === undefined ? {} : { message }) }); }
+      catch(e) { fail(e); }
+    };
     const came = [];
     for(const question of list) {
       let one;
@@ -289,20 +302,33 @@ const Online = (() => {
         else if(signal?.aborted) one = { reason: "stopped" };
         else if(failed !== null) one = { reason: "unasked" };
         else if(question.kind !== "rates" && !key) one = { reason: "no_key" };
-        else one = _kept(await (question.kind === "rates" ? _askRates : _askPrice)(question, run));
+        else one = await ask(question);
       }
       catch(e) { fail(e); one = { reason: "failed", message: failed }; }
       came.push({ question, ...one });
-      const { reason: outcome = "answered", message } = one;
-      try { await onStep({ question, outcome, ...(message === undefined ? {} : { message }) }); }
+      await tell(came.at(-1));
+    }
+    // the second round: what was refused goes out once more, as a refusal may pass in a while
+    for(const [i, { question, reason }] of came.entries()) {
+      if(signal?.aborted || failed !== null) break;
+      if(reason !== "refused" || (question.kind !== "rates" && run.limited)) continue;
+      try {
+        const one = await ask(question);
+        // given up at a stop, the question keeps its first refusal
+        if(one.reason !== "stopped") came[i] = { question, ...one, again: true };
+      }
       catch(e) { fail(e); }
+      await tell(came[i]);
     }
     const answered = came.filter(a => a.rows || a.rates);
     const replaced = current() !== data;
     const { results, changed } = replaced || !answered.length ? { results: [], changed: false }
       : PriceHistory.takeAll(data, answered);
-    const answers = came.map(a => !answered.includes(a) ? a : replaced ? { question: a.question, reason: "replaced" }
-      : { question: a.question, result: results[answered.indexOf(a)] });
+    const answers = came.map(a => {
+      if(!answered.includes(a)) return a;
+      const { rows, rates, ...entry } = a;
+      return replaced ? { ...entry, reason: "replaced" } : { ...entry, result: results[answered.indexOf(a)] };
+    });
     return { answers, requests: run.requests, limited: run.limited, stopped: !!signal?.aborted, failed, replaced, changed };
   }
 

@@ -4,10 +4,11 @@
 // it is had, and the field which saves it. With one: what a download would send and to
 // whom, and the button which starts it. Under either, what the wallet lacks, instrument
 // by instrument. While a download runs, the state of each question and a button which
-// stops it; after it, what came of each question. Opening the window sends nothing;
-// closing it stops a download, and so does opening another wallet. What is missing,
-// asked, sent and taken is the logic's (PriceHistory, Online, Settings): this file
-// shows it and calls it.
+// stops it; after it, what came of each question. Under way and after, a question
+// asked once more after a refusal says so. Opening the window sends nothing; closing
+// it stops a download, and so does opening another wallet. What is missing, asked,
+// sent and taken is the logic's (PriceHistory, Online, Settings): this file shows it
+// and calls it.
 
 let _pricesRunning = false; // one download at a time, whichever window started it
 
@@ -125,6 +126,7 @@ function _priceMissing(app, found) {
             : T("prices_rates_complete")}</span>
         <strong>{T("prices_totals", { entries: found.entries, requests: found.requests,
           perDay: Online.services.prices.perDay, seconds: found.seconds })}</strong>
+        {found.list.some(q => !q.skip) ? <span>{T("prices_again")}</span> : null}
         <small tone="note">{T("prices_effect")}</small>
       </stack>
     </Panel>
@@ -134,6 +136,8 @@ function _priceMissing(app, found) {
 /** The result of a run (`Online.fetchPrices`): how it went, and what came of each question. */
 function _priceResult(app, res) {
   const { T } = app;
+  const cell = (a) => !a.again ? _priceCame(app, a)
+    : <span>{_priceCame(app, a)}<br /><small tone="note">{T("prices_came_twice")}</small></span>;
   return (
     <Panel title={T("prices_result_title")} icon="task_alt">
       <stack gap="sm">
@@ -145,7 +149,7 @@ function _priceResult(app, res) {
         {res.failed !== null ? <Note level="err">{T("prices_failed", { message: res.failed })}</Note> : null}
         <Table class="facts" columns={[T("col_name"), T("prices_col_question"), T("prices_col_result")]}
           rows={res.answers.filter(a => !a.question.skip)
-            .map(a => [..._priceQuestion(app, a.question), _priceCame(app, a)])} />
+            .map(a => [..._priceQuestion(app, a.question), cell(a)])} />
         <small tone="note">{T("prices_requests", { count: res.requests })}</small>
       </stack>
     </Panel>
@@ -155,6 +159,7 @@ function _priceResult(app, res) {
 /**
  * The questions of a run under way, each with its state, which follows what the run
  * tells: in line, waiting (with the seconds left of the pause), asked, or what came.
+ * One whose request comes after what came of it is being asked again, and says so.
  * @returns {{element: Element, heard: (step:object) => void, halt: () => void}}
  *   `halt` ends the count of the seconds
  */
@@ -162,18 +167,26 @@ function _priceProgress(app, list) {
   const { T } = app;
   const asked = list.filter(q => !q.skip);
   const states = new Map(asked.map(q => [q, <strong>{T("prices_state_queued")}</strong>]));
+  const ended = new Set(); // the questions of which an outcome was heard
   let timer = null;
   const halt = () => clearInterval(timer);
+
+  /** A state before the outcome: `left` seconds of the pause, or asked, when none is left. */
+  const pending = (again, left) => {
+    if(left > 0) return again ? T("prices_state_waiting_again", { seconds: left }) : T("prices_state_waiting", { seconds: left });
+    return again ? T("prices_state_asking_again") : T("prices_state_asking");
+  };
 
   function heard({ question, wait, outcome, message }) {
     const state = states.get(question);
     if(!state) return; // an entry which asks nothing
     halt();
-    if(outcome) { state.textContent = _priceReason(app, outcome, message); return; }
+    if(outcome) { ended.add(question); state.textContent = _priceReason(app, outcome, message); return; }
+    const again = ended.has(question);
     const ends = Date.now() + wait;
     const show = () => {
       const left = Math.ceil((ends - Date.now()) / 1000);
-      state.textContent = left > 0 ? T("prices_state_waiting", { seconds: left }) : T("prices_state_asking");
+      state.textContent = pending(again, left);
       if(left <= 0) halt();
     };
     timer = setInterval(show, 250);
