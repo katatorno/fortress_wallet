@@ -124,8 +124,8 @@ const WalletHistory = (() => {
         const q = Transactions.change(t);
         if(q < 0) h.cost -= h.cost * (h.quantity > 0 ? Math.min(-q / h.quantity, 1) : 1);
         else if(t.type === "buy") h.cost += q * Number(t.price || 0) / rate(a.currency, t.date) + Number(t.fee || 0);
-        h.quantity += q;
-        if(Math.abs(h.quantity) < 1e-6) { h.quantity = 0; h.cost = 0; }
+        h.quantity = Transactions.settled(h.quantity + q);
+        if(h.quantity === 0) h.cost = 0;
       }
       let invested = 0, value = 0;
       for(const a of assets) {

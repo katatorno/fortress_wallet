@@ -117,7 +117,7 @@ const Instruments = (() => {
 
   /** Nothing is held any more, and no percentage points at it. */
   const soldOut = (data, asset) => !Number(asset.target_in_bucket || 0)
-    && data.transactions.some(t => t.asset_id === asset.id) && Math.abs(Transactions.quantities(data)[asset.id]) < 1e-6;
+    && data.transactions.some(t => t.asset_id === asset.id) && Transactions.quantities(data)[asset.id] === 0;
 
   return { add, save, soldOut };
 })();

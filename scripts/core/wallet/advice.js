@@ -85,9 +85,9 @@ const Advice = (() => {
     });
   }
 
-  /** Sell thresholds (e.g. precious metals); equities are only bought. */
+  /** Sell thresholds (e.g. precious metals) of what is held; equities are only bought. */
   function _sellThresholds({ data, summary }) {
-    return summary.positions.filter(p => p.category !== "equities" && !Base.isBlank(p.alert_price)
+    return summary.positions.filter(p => p.category !== "equities" && p.quantity > 0 && !Base.isBlank(p.alert_price)
       && Number(p.alert_price) !== 0 && Number(p.price) >= Number(p.alert_price))
       .map(p => _hint(data, "warn", "rec_alert_t", "rec_alert_x",
         { name: p.name, price: Texts.num(data, p.price, 2), currency: p.currency, alert: Texts.num(data, p.alert_price, 2) }));

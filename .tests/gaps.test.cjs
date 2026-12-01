@@ -428,6 +428,16 @@ ok("the weekdays of a span are counted, both ends among them", Dates.countDays("
   const closing = took(held(), { question: asks("one", "daily", "2026-03-02"), rows: rows("2026-03-10") });
   ok("so is one whose only row is of the last session itself", same(closing.one, { daily: ["2026-03-02", "2026-03-10"] }),
     JSON.stringify(closing.one));
+  for(const [id, kind] of [["one", "daily"], ["xau", "metal"]]) {
+    // asked on Wednesday the 11th: the answer has a row of that day too, whose session has not closed
+    const t = took(held(), { question: asks(id, kind, "2026-03-02"), rows: rows("2026-03-10", "2026-03-11") });
+    const period = t.d.assets.find(a => a.id === id).price_asked[kind];
+    const next = PriceHistory.gaps(t.d, "2026-03-12").list.find(q => q.asset_id === id);
+    ok(`${kind}: with a row of a day after the last session, the period remembered ends on that session`,
+      same(period, ["2026-03-02", "2026-03-10"]), JSON.stringify(period));
+    ok(`${kind}: and the next weekday that day is asked about`, next.kind === kind && next.since === "2026-03-11"
+      && next.until === "2026-03-11", JSON.stringify(next));
+  }
   const before = held();
   const early = took(before, { question: asks("one", "daily", "2026-03-06"), rows: rows("2026-03-04", "2026-03-05") });
   ok("so is one whose only rows lie before the period asked for: the wallet is another", early.changed && early.opens
