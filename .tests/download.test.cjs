@@ -742,6 +742,14 @@ const never = (then) => () => { then(); return new Promise(() => {}); };
     ok("the key is blanked out of a second refusal too", run.result.answers[0].message === "no such key ***"
       && run.result.answers[0].again && run.steps.at(-1).message === "no such key ***", JSON.stringify(run.result.answers[0]));
   }
+  {
+    const s = service({ ...GOOD, "TIME_SERIES_DAILY|ONE": turns(refused, good("TIME_SERIES_DAILY|ONE")),
+      rates: turns(unavailable, good("rates")) });
+    const run = await ran(s);
+    const held = run.result.answers.map(a => Object.keys(a).sort().join("+")).join(" ");
+    ok("of an answered question the result holds the question, what was taken and whether it was asked once more, no rows "
+      + "and no rates", held === "again+question+result question+result question+result again+question+result", held);
+  }
 
   // -------------------------------------------------------------- nothing to take
   for(const [how, answers, asked] of [
@@ -781,6 +789,16 @@ const never = (then) => () => { then(); return new Promise(() => {}); };
       JSON.stringify(d) === run.before && JSON.stringify(other) === otherBefore && s.sent.length === 4);
     ok("and the result says so", run.result.replaced && !run.result.changed && run.result.requests === 3
       && run.result.answers.every(a => a.reason === "replaced" && !a.result), JSON.stringify(run.result));
+  }
+  {
+    const s = service({ ...GOOD, "TIME_SERIES_DAILY|ONE": turns(refused, good("TIME_SERIES_DAILY|ONE")) });
+    const d = wallet(s.WalletFile);
+    const other = wallet(s.WalletFile);
+    let open = null;
+    const run = await ran(s, { d, current: () => open || d, onStep: (step) => { if(step.outcome === "answered") open = other; } });
+    ok("of a question answered when asked once more it says that too", JSON.stringify(d) === run.before
+      && run.result.answers[0].reason === "replaced" && run.result.answers[0].again === true
+      && run.result.answers.slice(1).every(a => a.reason === "replaced" && !a.again), JSON.stringify(run.result.answers));
   }
   {
     const s = service();

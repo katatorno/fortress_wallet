@@ -1,8 +1,9 @@
 // scripts/Settings.jsx
 //
-// Budget and emergency fund, allocation targets, buckets and language. The rules
-// of a save are in Settings.save: everything is checked first, and a refused
-// save changes nothing.
+// Budget and emergency fund, the wallet's categories and their allocation targets,
+// buckets and language. The rules of a save are in Settings.save: everything is checked
+// first, and a refused save changes nothing. A save which changed the set of categories
+// builds the app again, as each of them has a view.
 
 const SettingsView = (app) => {
   const { data, T } = app;
@@ -20,10 +21,9 @@ const SettingsView = (app) => {
   };
 
   const targets = (
-    <EditGrid rows={Object.entries(data.categories).map(([c, cfg]) => ({
-      category: c, label: Texts.categoryLabel(data, c), target_pct: Number(cfg.target_pct), buy: !!cfg.buy,
-    }))} columns={[
+    <EditGrid rows={Settings.categoryRows(data).map(r => ({ ...r, label: Texts.categoryLabel(data, r.category) }))} columns={[
       { key: "label", label: T("col_category"), type: "readonly" },
+      { key: "held", label: T("col_held"), type: "check" },
       { key: "target_pct", label: T("col_target_pct"), type: "number", min: 0, max: 100, width: "5rem" },
       { key: "buy", label: T("col_buy"), type: "check" },
     ]} />
@@ -55,6 +55,8 @@ const SettingsView = (app) => {
 
   function save() {
     const value = (input, fallback) => input.value ?? fallback;
+    const categories = () => JSON.stringify(Object.keys(data.categories));
+    const had = categories();
     try {
       Settings.save(data, {
         settings: {
@@ -72,7 +74,7 @@ const SettingsView = (app) => {
       Alert.err(T(e.key, e.vars));
       return;
     }
-    app.commit(T("flash_settings_saved"));
+    app.commit(T("flash_settings_saved"), { rebuild: categories() !== had });
   }
 
   return (
@@ -98,6 +100,7 @@ const SettingsView = (app) => {
       <Panel title={T("settings_targets_title")} icon="pie_chart">
         <stack gap="sm">
           {targets}
+          <small tone="note">{T("settings_categories_help")}</small>
           <small tone="note">{T("settings_targets_help")}</small>
         </stack>
       </Panel>

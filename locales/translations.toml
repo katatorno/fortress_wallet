@@ -26,11 +26,6 @@ en = "Market"
 pl = "Giełda"
 pt = "Bolsa"
 
-[tab_other]
-en = "Metals & bonds"
-pl = "Kruszce i obligacje"
-pt = "Metais e obrigações"
-
 [tab_cash]
 en = "Cash"
 pl = "Gotówka"
@@ -477,6 +472,11 @@ en = "The category targets must add up to 100% – now they give {sum}%."
 pl = "Cele kategorii muszą razem dawać 100% – teraz dają {sum}%."
 pt = "Os objetivos das categorias têm de somar 100% – agora somam {sum}%."
 
+[err_category_in_use]
+en = "The category {category} stays in the wallet while instruments are in it or in its buckets: {count}, sold-out ones included. Delete them or move them to another category first; a sold-out one is listed again once you delete, in Transactions, what emptied it."
+pl = "Kategorii {category} nie można wyjąć, dopóki w niej albo w jej koszykach są instrumenty: {count}, licząc wyprzedane. Najpierw je usuń albo przenieś do innej kategorii; wyprzedany wróci na listę, gdy w zakładce Transakcje usuniesz to, co go opróżniło."
+pt = "A categoria {category} não pode sair enquanto houver instrumentos nela ou nos seus grupos: {count}, contando os já vendidos. Elimine-os ou mova-os primeiro para outra categoria; um já vendido volta à lista quando eliminar, em Transações, o que o esvaziou."
+
 [col_share_pct]
 en = "Share (%)"
 pl = "Udział (%)"
@@ -861,9 +861,9 @@ pl = "Dodaj transakcję"
 pt = "Adicionar transação"
 
 [warn_add_instrument_first]
-en = "Add an instrument first in the Market tab."
-pl = "Najpierw dodaj instrument w zakładce Giełda."
-pt = "Adicione primeiro um instrumento no separador Bolsa."
+en = "Add an instrument first, in the tab of its category."
+pl = "Najpierw dodaj instrument w zakładce jego kategorii."
+pt = "Adicione primeiro um instrumento no separador da sua categoria."
 
 [warn_quantity_zero]
 en = "Quantity cannot be zero."
@@ -1596,6 +1596,16 @@ en = "Buying"
 pl = "Dokupuję"
 pt = "A comprar"
 
+[col_held]
+en = "In wallet"
+pl = "W portfelu"
+pt = "Na carteira"
+
+[settings_categories_help]
+en = "Saved unticked, a category leaves the wallet with its buckets, which it cannot while instruments are in it, sold-out ones included. Saved ticked, it joins the wallet with a bucket of its name, unless it has one already or the name is taken."
+pl = "Kategoria zapisana bez zaznaczenia wychodzi z portfela razem ze swoimi koszykami; nie wyjdzie, dopóki są w niej instrumenty, także wyprzedane. Kategoria zapisana z zaznaczeniem wchodzi do portfela z koszykiem o swojej nazwie, chyba że ma już koszyk albo nazwa jest zajęta."
+pt = "Guardada sem marca, a categoria sai da carteira com os seus grupos, o que não pode enquanto tiver instrumentos, incluindo os já vendidos. Guardada com marca, entra na carteira com um grupo com o seu nome, a não ser que já tenha um ou que o nome esteja ocupado."
+
 [settings_targets_help]
 en = "Categories not marked “Buying” are frozen: you don't buy or sell, and new contributions lower their share."
 pl = "Kategorie bez „Dokupuję” są zamrożone: nie kupujesz i nie sprzedajesz, nowe wpłaty obniżają ich udział."
@@ -1636,9 +1646,9 @@ pt = "Não é possível remover grupos com instrumentos: {buckets}"
 # -----------------------------------------------------------------------------
 
 [err_fx_missing]
-en = "Missing exchange rate for {currency} (Market → exchange rates)"
-pl = "Brak kursu dla waluty {currency} (Giełda → kursy walut)"
-pt = "Falta a taxa de câmbio para {currency} (Bolsa → taxas de câmbio)"
+en = "Missing exchange rate for {currency} (exchange rates)"
+pl = "Brak kursu dla waluty {currency} (kursy walut)"
+pt = "Falta a taxa de câmbio para {currency} (taxas de câmbio)"
 
 # -----------------------------------------------------------------------------
 #  Files and other web-app texts

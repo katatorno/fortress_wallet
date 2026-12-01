@@ -28,13 +28,15 @@ const DashboardView = (app) => {
 
   const allocation = (
     <Panel title={T("chart_allocation")} icon="donut_large" flex="1">
-      <TargetBars lang={app.L} currentName={T("legend_current")} targetName={T("legend_target")}
-        total={summ.investments} rows={cats.map(c => ({
-          label: Texts.categoryLabel(data, c) + (data.categories[c].buy ? "" : " 🔒"),
-          value: cur[c] || 0,
-          target: Number(data.categories[c].target_pct || 0) / tsum * 100,
-          cls: catCls(c),
-        }))} />
+      {cats.length
+        ? <TargetBars lang={app.L} currentName={T("legend_current")} targetName={T("legend_target")}
+          total={summ.investments} rows={cats.map(c => ({
+            label: Texts.categoryLabel(data, c) + (data.categories[c].buy ? "" : " 🔒"),
+            value: cur[c] || 0,
+            target: Number(data.categories[c].target_pct || 0) / tsum * 100,
+            cls: catCls(c),
+          }))} />
+        : <Empty icon="donut_large" />}
     </Panel>
   );
 

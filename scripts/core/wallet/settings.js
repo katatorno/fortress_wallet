@@ -1,9 +1,11 @@
 // scripts/core/wallet/settings.js
 //
-// The save of the settings view: budget values, category targets and the bucket table.
-// And the key of the price service: its save, and the form it may be shown in.
+// The save of the settings view: budget values, the wallet's categories and their
+// targets, and the bucket table; and the rows of the category table. And the key of the
+// price service: its save, and the form it may be shown in.
 
 const Settings = (() => {
+  const KNOWN = ["equities", "metals", "bonds"]; // the categories a wallet can be given, in their order
   const SETTING_LIMITS = {
     emergency_target: ["set_emergency_target", 0], monthly_expenses: ["set_monthly_expenses", 0],
     net_income: ["set_net_income", 0], prepay_share_pct: ["set_prepay_share", 0, 100],
@@ -14,9 +16,41 @@ const Settings = (() => {
   const COVER = "••••";                  // stands for what is not shown of it, however long
 
   /**
-   * The settings view: budget values, category targets (adding up to 100) and,
-   * when given, the bucket table.
-   * @param {{settings?:object, categories?:Array<{category:string, target_pct:any, buy:boolean}>, buckets?:object[]}} form
+   * The rows of the category table: the wallet's categories in its order, then the known
+   * ones it lacks, with a target of 0 and not bought.
+   * @returns {Array<{category:string, held:boolean, target_pct:number, buy:boolean}>}
+   */
+  function categoryRows(data) {
+    const row = (category, held, cfg = {}) =>
+      ({ category, held, target_pct: Number(cfg.target_pct || 0), buy: !!cfg.buy });
+    return [
+      ...Object.entries(data.categories).map(([c, cfg]) => row(c, true, cfg)),
+      ...KNOWN.filter(c => !Object.hasOwn(data.categories, c)).map(c => row(c, false)),
+    ];
+  }
+
+  /**
+   * Refuses to take a category out while an instrument is of it or stands in one of its
+   * buckets, a sold out one too. Throws Rules.RuleError.
+   */
+  function _checkUnused(data, category) {
+    const stands = (a) => Object.hasOwn(data.buckets, a.bucket) && data.buckets[a.bucket].category === category;
+    const count = data.assets.filter(a => String(a.category) === category || stands(a)).length;
+    if(count) throw new Rules.RuleError("err_category_in_use", { category: Texts.categoryLabel(data, category), count });
+  }
+
+  /**
+   * The settings view: budget values, the category table and, when given, the bucket
+   * table. A category row with `held: false` takes the wallet's category out, with its
+   * buckets, when no instrument is of it or stands in them; of a category the wallet
+   * lacks such a row says nothing. With `held: true` a row brings a known category the
+   * wallet lacks, as its last one, with a bucket of the category's name in the wallet's
+   * language unless it then has a bucket or the name is taken. The targets of the
+   * categories which stay or come add up to 100. The bucket table is held to the wallet
+   * the save leaves; its rows of the buckets going with a category are passed over. The
+   * history stays as it is. Throws Rules.RuleError and leaves the data as it was.
+   * @param {{settings?:object, categories?:Array<{category:string, target_pct:any, buy:boolean, held?:boolean}>,
+   *   buckets?:object[]}} form
    */
   function save(data, { settings = {}, categories = [], buckets = null }) {
     const values = {};
@@ -26,20 +60,50 @@ const Settings = (() => {
       const x = Rules.number(data, v, key, min, max);
       values[k] = k === "stale_days" ? Math.round(x) : x;
     }
-    const targets = categories.map(r => {
-      if(!Object.hasOwn(data.categories, r.category)) throw new Rules.RuleError("err_value_choice", { field: Texts.tr(data, "col_category") });
+    const kept = [], added = [], gone = new Set(); // rows of categories staying and coming; those going
+    for(const r of categories) {
+      const here = Object.hasOwn(data.categories, r.category);
+      if(r.held === false) {
+        if(!here) continue;
+        _checkUnused(data, r.category);
+        gone.add(r.category);
+        continue;
+      }
+      if(!here && !(r.held === true && KNOWN.includes(r.category))) {
+        throw new Rules.RuleError("err_value_choice", { field: Texts.tr(data, "col_category") });
+      }
       const field = `${Texts.categoryLabel(data, r.category)} · ${Texts.tr(data, "col_target_pct")}`;
-      return { category: r.category, buy: !!r.buy, target_pct: Rules.percent(r.target_pct, field) ?? 0 };
-    });
+      (here ? kept : added).push({ category: r.category,
+        cfg: { target_pct: Rules.percent(r.target_pct, field) ?? 0, buy: !!r.buy } });
+    }
+    const targets = [...kept, ...added];
     if(targets.length) {
-      const total = targets.reduce((a, r) => a + r.target_pct, 0);
+      const total = targets.reduce((a, r) => a + r.cfg.target_pct, 0);
       if(!Buckets.isWhole(total)) throw new Rules.RuleError("err_category_sum", { sum: Texts.num(data, total, total % 1 ? 2 : 0) });
     }
-    const plan = buckets ? Buckets.plan(data, buckets) : null;
+
+    // the categories and buckets the save leaves, which the bucket table is held to
+    const left = {
+      ...data,
+      categories: Object.fromEntries([
+        ...Object.entries(data.categories).filter(([c]) => !gone.has(c)),
+        ...added.map(r => [r.category, r.cfg]),
+      ]),
+      buckets: Object.fromEntries(Object.entries(data.buckets).filter(([, cfg]) => !gone.has(cfg.category))),
+    };
+    const goes = (name) => Object.hasOwn(data.buckets, name) && gone.has(data.buckets[name].category);
+    const plan = buckets ? Buckets.plan(left, buckets.filter(r => !(r.old && goes(r.old)))) : null;
+    const next = plan ? plan.buckets : left.buckets;
+    for(const { category } of added) {
+      const name = Texts.categoryLabel(data, category);
+      if(!Object.hasOwn(next, name) && !Buckets.of({ buckets: next }, category).length) next[name] = { category };
+    }
 
     Object.assign(data.settings, values);
-    for(const r of targets) Object.assign(data.categories[r.category], { target_pct: r.target_pct, buy: r.buy });
-    if(plan) Buckets.apply(data, plan);
+    for(const r of kept) Object.assign(data.categories[r.category], r.cfg);
+    for(const c of gone) delete data.categories[c];
+    for(const r of added) data.categories[r.category] = r.cfg;
+    Buckets.apply(data, { buckets: next, renamed: plan?.renamed ?? new Map() });
   }
 
   /**
@@ -63,5 +127,5 @@ const Settings = (() => {
     return key && COVER + (key.length >= 8 ? key.slice(-4) : "");
   }
 
-  return { save, saveKey, shownKey };
+  return { save, categoryRows, saveKey, shownKey };
 })();
