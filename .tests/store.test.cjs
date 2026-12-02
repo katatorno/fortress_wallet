@@ -294,6 +294,7 @@ function places(value, at = []) {
     w.WalletHistory.addPrice(live, asset.id, "2026-01-02", null, 10);
     live.fx_history["2026-01-02"] = { USD: 1.1 };
     asset.price_asked = { daily: ["2026-01-02", "2026-01-02"] };
+    live.bond_years = { PLN: { 2025: 10 } };
     live.fx_asked = { from: "2026-01-02", to: "2026-01-02", currencies: ["USD"] };
     w.Store.changed();
     await w.tick();

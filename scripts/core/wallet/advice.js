@@ -4,16 +4,6 @@
 // wallet's language.
 
 const Advice = (() => {
-  function bondMaturity(asset) {
-    if(asset.maturity) return Dates.parse(asset.maturity);
-    const m = `${asset.name || ""} ${asset.ticker || ""}`.match(/EDO(\d{2})(\d{2})/i);
-    if(m) {
-      const month = Number(m[1]), yy = Number(m[2]);
-      if(month >= 1 && month <= 12) return Dates.iso(2000 + yy, month, 1);
-    }
-    return null;
-  }
-
   /** A hint: its level, ok / info / warn, and its title and text in the wallet's language. */
   const _hint = (data, level, titleKey, textKey, vars = {}) =>
     ({ level, title: Texts.tr(data, titleKey, vars), text: Texts.tr(data, textKey, vars) });
@@ -136,10 +126,10 @@ const Advice = (() => {
       }));
   }
 
-  /** Bonds held which fall due within a year. */
+  /** Bonds held which fall due within a year, by the maturity the file holds or their series tells. */
   function _bondMaturities({ data, summary, now }) {
     return summary.positions.filter(p => p.category === "bonds" && !(p.quantity <= 0)).flatMap(p => {
-      const maturity = bondMaturity(p);
+      const maturity = Bonds.maturity(p);
       if(!maturity) return [];
       const days = Dates.daysBetween(now, maturity);
       if(!(days >= 0 && days <= 365)) return [];
@@ -161,5 +151,5 @@ const Advice = (() => {
     return RULES.flatMap(rule => rule({ data, summary, now })).sort((a, b) => ORDER[a.level] - ORDER[b.level]);
   }
 
-  return { bondMaturity, recommendations };
+  return { recommendations };
 })();
