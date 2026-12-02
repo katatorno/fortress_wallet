@@ -66,13 +66,7 @@ function bondsPanel(app) {
         {named ? <Note level="info">{T("bonds_named", { count: named })}</Note> : null}
         {grid}
         <row><Button variant="primary" icon="save" onClick={() => {
-          try { Bonds.save(data, grid.rows); }
-          catch(e) {
-            if(!(e instanceof Rules.RuleError)) throw e;
-            Alert.err(T(e.key, e.vars));
-            return;
-          }
-          app.commit(T("flash_bonds_saved"));
+          if(app.attempt(() => Bonds.save(data, grid.rows))) app.commit(T("flash_bonds_saved"));
         }}>{T("btn_save_bonds")}</Button></row>
         {totals}
         {sums.filter(s => s.unknown).map(s => <small tone="note">{T("bonds_unknown", { currency: s.currency, count: s.unknown })}</small>)}
@@ -107,13 +101,9 @@ function bondYearsPanels(app) {
           {y.missing.length ? <Note level="warn">{T("bond_years_missing", { years: y.missing.join(", ") })}</Note> : null}
           {grid}
           <row><Button variant="primary" icon="save" onClick={() => {
-            try { Bonds.saveYears(data, y.currency, changed()); }
-            catch(e) {
-              if(!(e instanceof Rules.RuleError)) throw e;
-              Alert.err(T(e.key, e.vars));
-              return;
+            if(app.attempt(() => Bonds.saveYears(data, y.currency, changed()))) {
+              app.commit(T("flash_bond_years_saved", { currency: y.currency }));
             }
-            app.commit(T("flash_bond_years_saved", { currency: y.currency }));
           }}>{T("btn_save_years")}</Button></row>
           <small tone="note">{T("bond_years_sums", { entered: amount(y.entered), gain: amount(y.gain) })}</small>
           {Base.round2(y.unentered) > 0 ? <small tone="note">{T("bond_years_unentered", { amount: amount(y.unentered) })}</small> : null}

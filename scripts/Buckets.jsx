@@ -5,7 +5,7 @@
 // those targets.
 
 /** A total of percentages as text: "100%", "73,68%". */
-const totalText = (data, sum) => Buckets.sumList(data, [{ name: "", sum }]).trim();
+const _totalText = (data, sum) => Buckets.sumList(data, [{ name: "", sum }]).trim();
 
 /**
  * Each bucket's share of the category vs its planned share.
@@ -90,19 +90,13 @@ function targetEditor(app, bucket) {
   const save = (
     <Button variant="primary" icon="save" onClick={() => {
       const targets = Object.fromEntries(grid.rows.map(r => [r.id, r.target]));
-      try { Buckets.saveTargets(data, bucket, targets); }
-      catch(e) {
-        if(!(e instanceof Rules.RuleError)) throw e;
-        Alert.err(T(e.key, e.vars));
-        return;
-      }
-      app.commit(T("flash_targets_saved", { bucket }));
+      if(app.attempt(() => Buckets.saveTargets(data, bucket, targets))) app.commit(T("flash_targets_saved", { bucket }));
     }}>{T("btn_save_targets")}</Button>
   );
   const total = liveNote(grid, (rows) => {
     save.disabled = !adds(rows);
     if(rows.every(r => !Number(r.target || 0))) return T("targets_none");
-    const sum = totalText(data, Buckets.targetSum(drafted(rows), bucket));
+    const sum = _totalText(data, Buckets.targetSum(drafted(rows), bucket));
     return save.disabled ? T("targets_wrong", { sum }) : T("sum_ok", { sum });
   });
   // fills the fields only: nothing changes until it is saved
@@ -136,13 +130,7 @@ function bucketEditor(app, category) {
     };
   });
   function save(list, message) {
-    try { Buckets.save(data, category, list); }
-    catch(e) {
-      if(!(e instanceof Rules.RuleError)) throw e;
-      Alert.err(T(e.key, e.vars));
-      return;
-    }
-    app.commit(message);
+    if(app.attempt(() => Buckets.save(data, category, list))) app.commit(message);
   }
 
   const grid = (
@@ -163,7 +151,7 @@ function bucketEditor(app, category) {
     const value = kept.reduce((a, r) => a + Number(r.share || 0), 0);
     // the rule the save holds the shares to
     saveTable.disabled = !!Buckets.badShares(kept.map(r => ({ category, target_pct_in_category: r.share }))).length;
-    const sum = totalText(data, value);
+    const sum = _totalText(data, value);
     return saveTable.disabled ? T("sum_wrong", { sum }) : T("sum_ok", { sum });
   });
   const f = { name: <Input /> };
@@ -173,7 +161,7 @@ function bucketEditor(app, category) {
         {formRow(T("col_name"), f.name)}
         <row><Button variant="primary" icon="add" onClick={() => {
           const name = f.name.value.trim();
-          if(!name) { Alert.wrn(T("err_bucket_name")); return; }
+          if(!name) { app.say("err_bucket_name"); return; }
           save([...rows(), { old: null, name, share: 0 }], T("flash_bucket_added", { name }));
         }}>{T("btn_add")}</Button></row>
       </stack>

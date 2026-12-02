@@ -2,6 +2,6 @@
 //
 // Values filled in from app.ini by `tonka serve` / `tonka build` (double-brace placeholders).
 
-const CONFIG = {
-  version: "{{version}}",
-};
+const Config = (() => {
+  return { version: "{{version}}" };
+})();

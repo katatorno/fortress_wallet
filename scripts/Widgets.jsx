@@ -1,11 +1,23 @@
 // scripts/Widgets.jsx
 //
 // Small building blocks shared by the views: a headline number, an editable table,
-// a collapsible section, a coloured note and a slider.
+// a collapsible section, a coloured note and a slider, and what several views look up:
+// how the known categories look and the key of the text of each state of the file.
 
-/** Category id → chart colour class (fixed order: blue, orange, aqua). */
-const CAT_CLS = { equities: "c1", metals: "c2", bonds: "c3" };
-const catCls = (c) => CAT_CLS[c] || "cn";
+/**
+ * How the known categories look: the icon of their tab, their colour class in the charts
+ * (blue, orange, aqua) and, for those with one, the colour of their line in the history
+ * of the net worth. Any other category has the general icon, the grey class and no line.
+ */
+const CATEGORY_LOOKS = {
+  equities: { icon: "candlestick_chart", cls: "c1" },
+  metals: { icon: "diamond", cls: "c2", line: "c4" },
+  bonds: { icon: "request_quote", cls: "c3" },
+};
+const catCls = (c) => Object.hasOwn(CATEGORY_LOOKS, c) ? CATEGORY_LOOKS[c].cls : "cn";
+
+/** The key of the text of each state of the open file (`Store.state().status`). */
+const STATUS_KEYS = { saved: "status_saved", dirty: "status_dirty", saving: "status_saving", conflict: "status_conflict", error: "status_error" };
 
 /** One headline number. */
 const Metric = ({ label, value, help }) => (
@@ -29,7 +41,7 @@ const Expander = ({ title, icon, open, children }) => {
   return el;
 };
 
-/** A hint in the colour of its level: warn / info / ok. */
+/** A hint in the colour of its level: warn / info / ok / err. */
 const Note = ({ level = "info", title, children }) => {
   const color = { warn: "wrn", info: "inf", ok: "ok", err: "err" }[level] || "inf";
   const icon = { warn: "warning", info: "info", ok: "check_circle", err: "error" }[level] || "info";

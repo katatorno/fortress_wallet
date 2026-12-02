@@ -5,7 +5,6 @@
 // price service: its save, and the form it may be shown in.
 
 const Settings = (() => {
-  const KNOWN = ["equities", "metals", "bonds"]; // the categories a wallet can be given, in their order
   const SETTING_LIMITS = {
     emergency_target: ["set_emergency_target", 0], monthly_expenses: ["set_monthly_expenses", 0],
     net_income: ["set_net_income", 0], prepay_share_pct: ["set_prepay_share", 0, 100],
@@ -25,7 +24,7 @@ const Settings = (() => {
       ({ category, held, target_pct: Number(cfg.target_pct || 0), buy: !!cfg.buy });
     return [
       ...Object.entries(data.categories).map(([c, cfg]) => row(c, true, cfg)),
-      ...KNOWN.filter(c => !Object.hasOwn(data.categories, c)).map(c => row(c, false)),
+      ...Categories.ids.filter(c => !Object.hasOwn(data.categories, c)).map(c => row(c, false)),
     ];
   }
 
@@ -69,7 +68,7 @@ const Settings = (() => {
         gone.add(r.category);
         continue;
       }
-      if(!here && !(r.held === true && KNOWN.includes(r.category))) {
+      if(!here && !(r.held === true && Categories.ids.includes(r.category))) {
         throw new Rules.RuleError("err_value_choice", { field: Texts.tr(data, "col_category") });
       }
       const field = `${Texts.categoryLabel(data, r.category)} · ${Texts.tr(data, "col_target_pct")}`;

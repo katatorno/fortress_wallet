@@ -8,7 +8,14 @@
 const Remember = (() => {
   const DB = "fortress-files", STORE = "files", KEY = "wallet";
   // left behind by earlier versions: nothing writes these any more
-  const OLD_PREFIXES = ["fw.", "fortress:"], OLD_DB = "fortress-wallet";
+  const OLD_PREFIXES = ["fw.", "fortress:"], OLD_DB = "fortress-wallet", OLD_COPY = "fw.cache";
+
+  /**
+   * The names of what the app keeps in the browser or has kept: the database of the
+   * remembered file, the database of an earlier version and the entry which held its
+   * copy of the wallet. Nothing but this file knows them.
+   */
+  const names = { database: DB, oldDatabase: OLD_DB, oldCopy: OLD_COPY };
 
   // ------------------------------------------------------------ the file
 
@@ -86,5 +93,5 @@ const Remember = (() => {
     for(const name of [DB, OLD_DB]) if(await _has(name)) await _drop(name);
   }
 
-  return { file, keepFile, forgetFile, inventory, clearAll };
+  return { names, file, keepFile, forgetFile, inventory, clearAll };
 })();

@@ -2,15 +2,15 @@
 //
 // Small charts, no library: horizontal bars with targets (HTML), and in SVG grouped
 // and stacked bars, lines with a hover read-out, and a treemap. Colours come from CSS
-// classes (`c1` `c2` `c3` for series, `cat-<id>` for categories), so light and dark
-// themes both work. Every SVG mark has a native tooltip (<title>); line charts also
-// follow the pointer.
+// classes (`c1` `c2` `c3` `c4` `cn`, the same for a series and for a category), so
+// light and dark themes both work. Every SVG mark has a native tooltip (<title>); line
+// charts also follow the pointer.
 
 const _SVG_W = 640;
 const _SVG_NS = "http://www.w3.org/2000/svg";
 
 /** Native SVG tooltip, made in the SVG namespace whatever the JSX runtime does with <title>. */
-function svgTip(text) {
+function _svgTip(text) {
   const el = document.createElementNS(_SVG_NS, "title");
   el.textContent = text;
   return el;
@@ -21,7 +21,7 @@ function svgTip(text) {
  * and on a wide screen; redraws when the box changes width.
  * @param {(width:number) => Element} draw
  */
-function responsiveChart(draw) {
+function _responsiveChart(draw) {
   const box = <div class="chart-box"></div>;
   let last = 0;
   function paint(w) {
@@ -59,7 +59,7 @@ const _fit = (text, px) => {
 const _ts = (iso) => { const [y, m, d] = iso.split("-").map(Number); return Date.UTC(y, m - 1, d); };
 
 /** Legend: a swatch and a name per series; `shape` "bar" | "line" | "dash" | "diamond". */
-const ChartLegend = ({ items }) => (
+const _ChartLegend = ({ items }) => (
   <row gap="md" class="chart-legend">
     {items.map(it => (
       <inline gap="xs">
@@ -107,7 +107,7 @@ const TargetBars = ({ rows, total, lang, currentName, targetName }) => {
 
   return (
     <stack gap="sm">
-      <ChartLegend items={[{ name: currentName, cls: rows[0]?.cls || "c1" },
+      <_ChartLegend items={[{ name: currentName, cls: rows[0]?.cls || "c1" },
         ...(planned ? [{ name: targetName, cls: [rows[0]?.cls || "c1", "pale"] }] : [])]} />
       {rows.map(r => (
         <div class="tbar">
@@ -134,7 +134,7 @@ const TargetBars = ({ rows, total, lang, currentName, targetName }) => {
  * @param {{cats:string[], series:Array<{name:string, values:number[], cls:string}>,
  *   targets?:number[], targetName?:string, lang:string, suffix?:string}} props
  */
-const GroupedBars = (props) => responsiveChart((W) => _GroupedBars(props, W));
+const GroupedBars = (props) => _responsiveChart((W) => _GroupedBars(props, W));
 const _GroupedBars = ({ cats, series, targets, targetName, lang, suffix = "%" }, W) => {
   const h = 240, left = 44, bottom = 28, top = 10, right = 8;
   const all = series.flatMap(s => s.values).concat(targets || []);
@@ -146,7 +146,7 @@ const _GroupedBars = ({ cats, series, targets, targetName, lang, suffix = "%" },
   const fmt = (v) => suffix === "%" ? I18N.percent(lang, v) : _compactMoney(lang, v);
   return (
     <stack gap="sm">
-      <ChartLegend items={[...series.map(s => ({ name: s.name, cls: s.cls })),
+      <_ChartLegend items={[...series.map(s => ({ name: s.name, cls: s.cls })),
         ...(targets ? [{ name: targetName, shape: "diamond" }] : [])]} />
       <svg viewBox={`0 0 ${W} ${h}`} class="chart" role="img">
         {ticks.map(t => <g>
@@ -160,11 +160,11 @@ const _GroupedBars = ({ cats, series, targets, targetName, lang, suffix = "%" },
               {series.map((s, si) => (
                 <rect x={gx + si * (barW + 4)} y={y(s.values[ci])} width={barW}
                   height={Math.max(1, y(0) - y(s.values[ci]))} rx="4" class={s.cls}>
-                  {svgTip(`${c} · ${s.name}: ${fmt(s.values[ci])}`)}
+                  {_svgTip(`${c} · ${s.name}: ${fmt(s.values[ci])}`)}
                 </rect>
               ))}
               {targets ? <path d={`M${left + ci * groupW + groupW / 2} ${y(targets[ci]) - 8} l7 8 l-7 8 l-7 -8 Z`} class="chart-target">
-                {svgTip(`${c} · ${targetName}: ${fmt(targets[ci])}`)}
+                {_svgTip(`${c} · ${targetName}: ${fmt(targets[ci])}`)}
               </path> : null}
               <text x={left + ci * groupW + groupW / 2} y={h - 8} text-anchor="middle" class="chart-label">{c}</text>
             </g>
@@ -179,7 +179,7 @@ const _GroupedBars = ({ cats, series, targets, targetName, lang, suffix = "%" },
  * Stacked vertical bars per x (years), e.g. principal + interest.
  * @param {{xs:(string|number)[], series:Array<{name:string, values:number[], cls:string}>, lang:string}} props
  */
-const StackedBars = (props) => responsiveChart((W) => _StackedBars(props, W));
+const StackedBars = (props) => _responsiveChart((W) => _StackedBars(props, W));
 const _StackedBars = ({ xs, series, lang }, W) => {
   const h = 240, left = 52, bottom = 26, top = 10, right = 8;
   const totals = xs.map((_, i) => series.reduce((a, s) => a + (s.values[i] || 0), 0));
@@ -190,7 +190,7 @@ const _StackedBars = ({ xs, series, lang }, W) => {
   const every = Math.ceil(xs.length / 10);
   return (
     <stack gap="sm">
-      <ChartLegend items={series.map(s => ({ name: s.name, cls: s.cls }))} />
+      <_ChartLegend items={series.map(s => ({ name: s.name, cls: s.cls }))} />
       <svg viewBox={`0 0 ${W} ${h}`} class="chart" role="img">
         {[0, 0.5, 1].map(f => <g>
           <line x1={left} x2={W - right} y1={y(f * max)} y2={y(f * max)} class="chart-grid" />
@@ -201,7 +201,7 @@ const _StackedBars = ({ xs, series, lang }, W) => {
           const tip = `${xv}: ` + series.map(s => `${s.name} ${I18N.money(lang, s.values[i] || 0)}`).join(" · ");
           return (
             <g>
-              {svgTip(tip)}
+              {_svgTip(tip)}
               {series.map(s => {
                 const v = s.values[i] || 0;
                 const el = <rect x={left + i * step + 1} y={y(acc + v)} width={barW}
@@ -225,7 +225,7 @@ const _StackedBars = ({ xs, series, lang }, W) => {
  *   points are [isoDate, value]; `marker` an ISO date drawn as a dotted line (today);
  *   `zoom` fits the value axis around the points instead of starting at zero
  */
-const LineChart = (props) => responsiveChart((W) => _LineChart(props, W));
+const LineChart = (props) => _responsiveChart((W) => _LineChart(props, W));
 const _LineChart = ({ series, lang, marker, height = 260, markers, zoom }, W) => {
   const h = height, left = 56, bottom = 26, top = 12, right = 12;
   const pts = series.flatMap(s => s.points);
@@ -329,7 +329,7 @@ const _LineChart = ({ series, lang, marker, height = 260, markers, zoom }, W) =>
 
   return (
     <stack gap="sm">
-      <ChartLegend items={series.map(s => ({ name: s.name, cls: s.cls, shape: s.dash ? "dash" : "line" }))} />
+      <_ChartLegend items={series.map(s => ({ name: s.name, cls: s.cls, shape: s.dash ? "dash" : "line" }))} />
       <div class="chart-wrap">{svg}{tip}</div>
     </stack>
   );
@@ -337,6 +337,8 @@ const _LineChart = ({ series, lang, marker, height = 260, markers, zoom }, W) =>
 
 // the range chosen for each history chart, for as long as the page is open
 const _chartRanges = {};
+// the key of the text of each range (`ChartMath.RANGES`)
+const _RANGE_KEYS = { all: "range_all", year: "range_year", quarter: "range_quarter", month: "range_month", week: "range_week" };
 
 /**
  * A history chart with the choice of how far back it looks: the whole history to
@@ -355,7 +357,7 @@ const RangeChart = ({ app, id, series }) => {
   const chosen = _chartRanges[id] || "all";
   const pick = (
     <Toggle size="sm" value={chosen} onChange={(range) => { _chartRanges[id] = range; draw(range); }}>
-      {ChartMath.RANGES.map(r => <ToggleBtn value={r} label={app.T("range_" + r)} />)}
+      {ChartMath.RANGES.map(r => <ToggleBtn value={r} label={app.T(_RANGE_KEYS[r])} />)}
     </Toggle>
   );
   draw(chosen);
@@ -367,7 +369,7 @@ const RangeChart = ({ app, id, series }) => {
  * its items stacked inside it as tall as theirs.
  * @param {{groups:Array<{label:string, cls:string, items:Array<{label:string, value:number}>}>, lang:string}} props
  */
-const Treemap = (props) => responsiveChart((W) => _Treemap(props, W));
+const Treemap = (props) => _responsiveChart((W) => _Treemap(props, W));
 const _Treemap = ({ groups, lang }, W) => {
   const H = 300, gap = 3;
   const live = groups.map(g => ({ ...g, items: g.items.filter(i => i.value > 0) }))
@@ -394,7 +396,7 @@ const _Treemap = ({ groups, lang }, W) => {
               const fits = w > 70 && hh > 30;
               return (
                 <g>
-                  {svgTip(`${g.label} · ${it.label}: ${I18N.money(lang, it.value)} (${I18N.percent(lang, share)})`)}
+                  {_svgTip(`${g.label} · ${it.label}: ${I18N.money(lang, it.value)} (${I18N.percent(lang, share)})`)}
                   <rect x={x} y={y} width={w} height={hh} rx="4" class={[g.cls, "chart-tile"]} />
                   {fits ? <text x={x + 8} y={y + 18} class="chart-tile-label">{_fit(it.label, w - 16)}</text> : null}
                   {fits && hh > 46 && w > 130 ? <text x={x + 8} y={y + 34} class="chart-tile-value">{`${I18N.money(lang, it.value)} · ${I18N.percent(lang, share)}`}</text> : null}

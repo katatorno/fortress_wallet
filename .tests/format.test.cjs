@@ -327,6 +327,13 @@ ok("the example carries no price service key", JSON.parse(text).settings.price_a
     const message = refusal(change);
     ok(`${name} is refused, naming where`, !!message && message.includes(where), message || "opened");
   }
+  // a year which is none is refused in the words of a year, in each language of the file
+  for(const [language, said] of [["en", "a year of four digits expected"], ["pl", "oczekiwano roku z czterech cyfr"],
+    ["pt", "esperado um ano de quatro dígitos"]]) {
+    const message = refusal((r) => { r.settings.language = language; r.bond_years = { PLN: { 25: 1 } }; });
+    ok(`a year which is no year is refused in the words of a year, in ${language}`,
+      !!message && message.includes(`bond_years.PLN.25: ${said}`), message || "opened");
+  }
   // JSON.stringify writes a number beyond any as null, so it is put into the text
   for(const key of ["id", "asset_id"]) {
     const raw = JSON.parse(text);

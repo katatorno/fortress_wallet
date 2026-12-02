@@ -77,7 +77,7 @@ const Advice = (() => {
 
   /** Sell thresholds (e.g. precious metals) of what is held; equities are only bought. */
   function _sellThresholds({ data, summary }) {
-    return summary.positions.filter(p => p.category !== "equities" && p.quantity > 0 && !Base.isBlank(p.alert_price)
+    return summary.positions.filter(p => Categories.sells(p.category) && p.quantity > 0 && !Base.isBlank(p.alert_price)
       && Number(p.alert_price) !== 0 && Number(p.price) >= Number(p.alert_price))
       .map(p => _hint(data, "warn", "rec_alert_t", "rec_alert_x",
         { name: p.name, price: Texts.num(data, p.price, 2), currency: p.currency, alert: Texts.num(data, p.alert_price, 2) }));
@@ -119,7 +119,7 @@ const Advice = (() => {
 
   /** Instruments in a bucket of another category (from a file made before the category followed the bucket). */
   function _categoryMismatch({ data, summary }) {
-    return summary.positions.filter(p => data.buckets[p.bucket] && data.buckets[p.bucket].category !== p.category)
+    return summary.positions.filter(p => Object.hasOwn(data.buckets, p.bucket) && data.buckets[p.bucket].category !== p.category)
       .map(p => _hint(data, "warn", "rec_category_mismatch_t", "rec_category_mismatch_x", {
         name: p.name, bucket: p.bucket, category: Texts.categoryLabel(data, p.category),
         bucket_category: Texts.categoryLabel(data, data.buckets[p.bucket].category),

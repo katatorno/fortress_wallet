@@ -57,7 +57,7 @@ const SettingsView = (app) => {
     const value = (input, fallback) => input.value ?? fallback;
     const categories = () => JSON.stringify(Object.keys(data.categories));
     const had = categories();
-    try {
+    const saved = app.attempt(() => {
       Settings.save(data, {
         settings: {
           emergency_target: value(f.emergency, s.emergency_target), monthly_expenses: value(f.expenses, s.monthly_expenses),
@@ -68,13 +68,8 @@ const SettingsView = (app) => {
         categories: targets.rows,
         buckets: buckets.rows.map(r => ({ old: r.old, name: r.bucket, category: r.category, share: r.target, limit: r.limit, delete: r.delete })),
       });
-    }
-    catch(e) {
-      if(!(e instanceof Rules.RuleError)) throw e;
-      Alert.err(T(e.key, e.vars));
-      return;
-    }
-    app.commit(T("flash_settings_saved"), { rebuild: categories() !== had });
+    });
+    if(saved) app.commit(T("flash_settings_saved"), { rebuild: categories() !== had });
   }
 
   return (

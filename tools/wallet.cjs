@@ -12,9 +12,10 @@ const APP = path.join(__dirname, "..");
 const CORE = path.join(APP, "scripts", "core");
 
 /**
- * The scripts of scripts/core the wallet logic is made of, in the order the page loads
- * them: those of scripts/core/wallet sorted by name, then those beside that folder
- * which need no browser.
+ * The scripts of scripts/core the tools load: the wallet logic, in the order the page
+ * loads it (those of scripts/core/wallet sorted by name), then the plain ones beside
+ * that folder which it needs. The others (store, local-file, remember, links, online,
+ * config) are the page's: a tool or a test names one it wants (`loadCore(["online.js"])`).
  */
 const CORE_FILES = [...fs.readdirSync(path.join(CORE, "wallet")).filter(f => f.endsWith(".js")).sort()
   .map(f => `wallet/${f}`), "base.js", "chart-math.js", "dates.js", "i18n.js"];

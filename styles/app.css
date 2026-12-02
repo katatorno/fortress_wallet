@@ -1,12 +1,12 @@
 /* styles/app.css – Fortress Wallet on top of the TonkaUI kit */
 
 :root {
-  /* series colours: one fixed order, light and dark steps (blue, orange, aqua) */
+  /* series colours: one fixed order, light and dark steps (blue, orange, aqua, grey, gold) */
   --c1: light-dark(#257de0, #338ced);
   --c2: light-dark(#f47230, #e76624);
   --c3: light-dark(#00b894, #00a888);
   --cn: light-dark(#8a8a8a, #7a7a80);
-  --c4: light-dark(#c99700, #e0b020); /* metals */
+  --c4: light-dark(#c99700, #e0b020); /* the line of the metals in the net worth history; their class elsewhere is c2 */
   /* how strong the target behind a current-share bar is */
   --pale: 0.3;
 }

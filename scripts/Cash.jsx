@@ -21,13 +21,7 @@ const CashView = (app) => {
       <stack gap="sm">
         {cashGrid}
         <row><Button variant="primary" icon="save" onClick={() => {
-          try { Cash.save(data, cashGrid.rows, T("note_manual_correction")); }
-          catch(e) {
-            if(!(e instanceof Rules.RuleError)) throw e;
-            Alert.err(T(e.key, e.vars));
-            return;
-          }
-          app.commit(T("flash_cash_saved"));
+          if(app.attempt(() => Cash.save(data, cashGrid.rows, T("note_manual_correction")))) app.commit(T("flash_cash_saved"));
         }}>{T("btn_save_cash")}</Button></row>
       </stack>
     </Panel>

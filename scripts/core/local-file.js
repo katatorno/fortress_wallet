@@ -1,4 +1,4 @@
-// scripts/core/files.js
+// scripts/core/local-file.js
 //
 // Local wallet files. Where the browser has the File System Access API
 // (Chrome / Edge on a computer) a file is opened once and saved back in place,
@@ -10,6 +10,7 @@
 
 const LocalFile = (() => {
   const TYPES = [{ description: "Fortress Wallet", accept: { "application/json": [".json"] } }];
+  const DEFAULT_NAME = "fortress-wallet.json"; // what a file is called when the wallet has no name for it
   const canWrite = () => typeof window !== "undefined" && "showOpenFilePicker" in window;
 
   /** What tells one version of a file from another. */
@@ -93,24 +94,30 @@ const LocalFile = (() => {
     return stamp(handle);
   }
 
-  /** "Save as": a new file chosen by the user, or a download where that is not possible. */
-  async function saveAs(text, suggestedName = "fortress-wallet.json") {
+  /**
+   * "Save as": a new file chosen by the user, or a download where that is not possible.
+   * @param {string} text
+   * @param {string} [suggestedName]  without one, or an empty one, the default name
+   */
+  async function saveAs(text, suggestedName) {
+    const name = suggestedName || DEFAULT_NAME;
     if("showSaveFilePicker" in window) {
       let handle;
-      try { handle = await window.showSaveFilePicker({ suggestedName, types: TYPES }); }
+      try { handle = await window.showSaveFilePicker({ suggestedName: name, types: TYPES }); }
       catch(e) { if(e.name === "AbortError") return null; throw e; }
       const stamped = await write(handle, text);
       return { name: handle.name, handle, stamp: stamped };
     }
-    download(text, suggestedName);
-    return { name: suggestedName, handle: null, stamp: null };
+    download(text, name);
+    return { name, handle: null, stamp: null };
   }
 
-  function download(text, name = "fortress-wallet.json") {
+  /** Downloads the text as a file of this name, the default name for none or an empty one. */
+  function download(text, name) {
     const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
     const a = document.createElement("a");
     a.href = url;
-    a.download = name;
+    a.download = name || DEFAULT_NAME;
     document.body.appendChild(a);
     a.click();
     a.remove();

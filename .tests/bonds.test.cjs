@@ -9,7 +9,7 @@
 
 const { loadCore } = require("../tools/wallet.cjs");
 
-const { Advice, Bonds, Dates, Instruments, Rules, Valuation, WalletFile } = loadCore();
+const { Advice, Bonds, Dates, I18N, Instruments, Rules, Valuation, WalletFile } = loadCore();
 
 let pass = 0, fail = 0;
 function ok(name, cond, detail = "") {
@@ -73,6 +73,11 @@ const move = (id, type, quantity, price, date, fee = 0) => ({ id: `t${Math.rando
     && m.named.join() === "bought,paid", JSON.stringify(m));
   const texts = wallet([bond("t", { name: "Plain", opening_quantity: 2, paid: "99.5" })]);
   ok("a price paid which the file writes as text is a number", row(texts, "t").paid === 99.5 && row(texts, "t").cost === 199, JSON.stringify(row(texts, "t")));
+  // a file may write a day with a time after it
+  const timed = wallet([bond("z", { name: "Plain", opening_quantity: 1, paid: 100, bought: "2024-05-06T10:11:12", maturity: "2034-05-06 23:59" })]);
+  ok("a day of purchase or of maturity which the file writes with a time is read as the day", row(timed, "z").bought === "2024-05-06"
+    && row(timed, "z").maturity === "2034-05-06" && Bonds.maturity(timed.assets[0]) === "2034-05-06" && row(timed, "z").named.length === 0,
+  JSON.stringify(row(timed, "z")));
   const euro = wallet([bond("e", { name: "EDO0134", currency: "EUR", opening_quantity: 1 }), bond("u", { name: "COI0629", currency: "USD", opening_quantity: 1 })]);
   ok("the price paid comes from the name for an instrument in zlotys only, the days for any", row(euro, "e").paid === null
     && row(euro, "e").maturity === "2034-01-01" && row(euro, "e").bought === "2024-01-01" && row(euro, "e").named.join() === "maturity,bought"
@@ -191,6 +196,29 @@ const move = (id, type, quantity, price, date, fee = 0) => ({ id: `t${Math.rando
   ok("a maturity before the purchase is refused with a text of its own", key(save([full("b", { bought: "2030-01-02", maturity: "2030-01-01" })]))
     === "err_bond_maturity");
   ok("on the very day it is not", key(save([full("b", { bought: "2030-01-02", maturity: "2030-01-02" })])) === null);
+
+  // the words of the refusals, in each language of the wallet: the bond is named, and each day is where it belongs
+  const said = (language, rows) => {
+    const d = base();
+    d.settings.language = language;
+    try { Bonds.save(d, rows, "2026-12-01"); } catch(e) { return I18N.t(language, e.key, e.vars); }
+    return "accepted";
+  };
+  const early = [full("b", { bought: "2030-01-02", maturity: "2030-01-01" })];
+  ok("a maturity before the purchase names the bond, the maturity and the purchase, each in its place", [
+    said("en", early) === "Bond b: the maturity (01.01.2030) is before the purchase (02.01.2030).",
+    said("pl", early) === "Bond b: wykup (01.01.2030) przypada przed zakupem (02.01.2030).",
+    said("pt", early) === "Bond b: o vencimento (01.01.2030) é anterior à compra (02.01.2030).",
+  ].every(Boolean), ["en", "pl", "pt"].map(l => said(l, early)).join(" | "));
+  const wrongDay = (column, value) => [full("b", { [column]: value })];
+  ok("a day the calendar does not have, in the table of bonds, names the bond and the column", [
+    said("en", wrongDay("bought", "2026-02-30")) === "Bond b · Bought: enter a date the calendar has.",
+    said("pl", wrongDay("bought", "2026-02-30")) === "Bond b · Zakup: wpisz datę, która jest w kalendarzu.",
+    said("pt", wrongDay("bought", "2026-02-30")) === "Bond b · Compra: indique uma data que exista no calendário.",
+    said("en", wrongDay("maturity", "2030-13-01")) === "Bond b · Maturity: enter a date the calendar has.",
+    said("pl", wrongDay("maturity", "2030-13-01")) === "Bond b · Wykup: wpisz datę, która jest w kalendarzu.",
+    said("pt", wrongDay("maturity", "2030-13-01")) === "Bond b · Vencimento: indique uma data que exista no calendário.",
+  ].every(Boolean), ["en", "pl", "pt"].flatMap(l => ["bought", "maturity"].map(c => said(l, wrongDay(c, "2026-02-30")))).join(" | "));
   ok("the day a changed price is dated by must be one of the calendar", key(save([full("b")], "2026-02-30")) === "err_date");
   ok("a later row's fault keeps every row from being saved", key(save([full("b", { price: 77 }), full("a", { paid: -1 })])) === "err_value_min");
   ok("one of the rows of a bond with transactions has units which are read by no one: nothing refuses them",
@@ -268,6 +296,11 @@ const move = (id, type, quantity, price, date, fee = 0) => ({ id: `t${Math.rando
   ok("a currency with an entry and no bond is listed, with no gain", eur && eur.first === null && years(eur) === "2025:7 2026:null"
     && eur.entered === 7 && eur.gain === 0 && eur.unentered === -7 && eur.unknown === 0 && eur.missing.length === 0, JSON.stringify(eur));
   ok("currencies come in the order of the bonds, then of the entries", Bonds.years(entered, ON).map(x => x.currency).join() === "PLN,EUR");
+  // the entries are written in another order than the bonds are met in: the currencies of the bonds held go first
+  const crossed = book([bond("a", { currency: "USD", opening_quantity: 1 }), bond("b", { opening_quantity: 1 })],
+    { bond_years: { EUR: { 2025: 1 }, PLN: { 2025: 2 }, CHF: { 2025: 3 } } });
+  ok("the currencies of the bonds held come first, whatever the order of the entries, then those of entries alone",
+    Bonds.years(crossed, ON).map(x => x.currency).join() === "USD,PLN,EUR,CHF", Bonds.years(crossed, ON).map(x => x.currency).join());
   const dim = book([bond("a", { name: "EDO0134", currency: "EUR", opening_quantity: 10, price: 110 }), bond("b", { opening_quantity: 2, price: 100, paid: 50 }), bond("c", { opening_quantity: 4, price: 100 })]);
   ok("bonds with a cost not known are counted, and out of the gain", one(dim, "PLN").unknown === 1 && one(dim, "PLN").gain === 100
     && one(dim, "EUR").unknown === 1 && one(dim, "EUR").gain === 0);
@@ -330,6 +363,12 @@ const move = (id, type, quantity, price, date, fee = 0) => ({ id: `t${Math.rando
   ok("a series in the ticker does as well", same(hints(wallet1("Treasury bond", { ticker: "OTS0127" })), ["Treasury bond matures 01.2027"]));
   ok("a series inside a word is no series", !hints(wallet1("XEDO0127")).length && !hints(wallet1("COI01270")).length);
   ok("the maturity the file holds is before the name's", same(hints(wallet1("EDO0134", { maturity: "2027-03-01" })), ["EDO0134 matures 03.2027"]));
+  const other = (category, bucket) => wallet([{ ...equity("q", { name: "COI0127" }), category, bucket }],
+    { categories: { equities: { target_pct: 60, buy: true }, bonds: { target_pct: 20, buy: false }, metals: { target_pct: 20, buy: false } },
+      buckets: { b: { category: "equities", target_pct_in_category: 100 }, o: { category: "bonds" }, m: { category: "metals" } } });
+  ok("only a bond is announced: an instrument of another category with a series in its name is not",
+    !hints(other("equities", "b")).length && !hints(other("metals", "m")).length && same(hints(other("bonds", "o")), ["COI0127 matures 01.2027"]),
+    JSON.stringify([hints(other("equities", "b")), hints(other("metals", "m")), hints(other("bonds", "o"))]));
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

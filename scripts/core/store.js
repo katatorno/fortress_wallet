@@ -195,7 +195,7 @@ const Store = (() => {
 
   /** Downloads the wallet as a file (the way to save on phones and for the example). */
   function download() {
-    LocalFile.download(WalletFile.serialize(data), source.name || "fortress-wallet.json");
+    LocalFile.download(WalletFile.serialize(data), source.name);
     if(!canSaveInPlace()) {
       savedRev = rev;
       _setStatus("saved");
@@ -206,7 +206,7 @@ const Store = (() => {
   async function saveAsLocal() {
     clearTimeout(timer);
     const at = rev;
-    const res = await LocalFile.saveAs(WalletFile.serialize(data), source.name || "fortress-wallet.json");
+    const res = await LocalFile.saveAs(WalletFile.serialize(data), source.name);
     if(!res) return false;
     if(res.handle) {
       source = { kind: "local", name: res.name };
