@@ -1514,6 +1514,14 @@ function refusal(fn, start = example) {
     text(l, "err_date").startsWith("X: ") && text(l, "err_date") !== text(l, "err_value_choice")));
 }
 
+// ---------------------------------------------------------------- the level of a refusal
+{
+  ok("a refusal whose key starts with warn_ is a warning", ["warn_confirm_delete", "warn_prepayment_over_balance", "warn_x"].every(key =>
+    Rules.level(key) === "warn" && Rules.level(new Rules.RuleError(key).key) === "warn"));
+  ok("any other is an error, whatever else is in its key", ["err_value_number", "err_date", "flash_saved", "xwarn_", "err_warn_x", "warn", "Warn_x",
+    "", undefined, null, 5].every(key => Rules.level(key) === "err"));
+}
+
 // ---------------------------------------------------------------- category from the bucket
 {
   const d = example();

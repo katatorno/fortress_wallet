@@ -8,8 +8,6 @@
 let _appUnsub = null;
 let _appRoot = null;        // the app standing on the page
 let _appView = "dashboard"; // the open view, kept over a rebuild
-// the icons of the categories' own views; a category not among them has a general one
-const _CATEGORY_ICONS = { metals: "diamond", bonds: "request_quote" };
 
 /**
  * Builds the whole app again (after opening another wallet, changing language or a
@@ -37,15 +35,17 @@ const App = () => {
   const sourceText = (st) => st.source.kind === "example" ? T("source_example")
     : T("source_local", { name: st.source.name });
 
-  const app = { data, L, T, money, commit, refresh, reload: mountApp, sourceText };
+  const app = { data, L, T, money, commit, refresh, reload: mountApp, sourceText, say, attempt };
 
   // ---------------------------------------------------------- views
   const recBadge = <Badge color="wrn" size="sm" pos="top-right" hidden></Badge>;
   /** A category's view: the equities' is the market, any other goes by its name. */
-  const categoryTab = (c) => c === "equities"
-    ? { key: "market", icon: "candlestick_chart", title: T("tab_market"), render: MarketView }
-    : { key: `category:${c}`, icon: Object.hasOwn(_CATEGORY_ICONS, c) ? _CATEGORY_ICONS[c] : "category",
-      title: Texts.categoryLabel(data, c), render: () => CategoryView(app, c) };
+  const categoryTab = (c) => {
+    const icon = Object.hasOwn(CATEGORY_LOOKS, c) ? CATEGORY_LOOKS[c].icon : "category";
+    return c === "equities"
+      ? { key: "market", icon, title: T("tab_market"), render: MarketView }
+      : { key: `category:${c}`, icon, title: Texts.categoryLabel(data, c), render: () => CategoryView(app, c) };
+  };
   const views = [
     { key: "dashboard", icon: "dashboard", title: T("tab_dashboard"), render: DashboardView },
     ...Object.keys(data.categories).map(categoryTab),
@@ -108,6 +108,27 @@ const App = () => {
     if(msg) Alert.ok(msg);
     if(opts.rebuild) mountApp();
     else refresh();
+  }
+
+  /** Shows the text of a key as a warning or an error, whichever `Rules.level` says of the key. */
+  function say(key, vars) {
+    (Rules.level(key) === "warn" ? Alert.wrn : Alert.err)(T(key, vars));
+  }
+
+  /**
+   * Makes a change of the wallet, which refuses with `Rules.RuleError` before it changes
+   * anything: the refusal is shown (`say`), any other error goes on.
+   * @param {() => void} change
+   * @returns {boolean} whether it was made
+   */
+  function attempt(change) {
+    try { change(); }
+    catch(e) {
+      if(!(e instanceof Rules.RuleError)) throw e;
+      say(e.key, e.vars);
+      return false;
+    }
+    return true;
   }
 
   // ---------------------------------------------------------- file status
@@ -189,7 +210,7 @@ const App = () => {
   function updateStatus(st) {
     const color = { saved: "ok", dirty: "wrn", saving: "inf", conflict: "err", error: "err" }[st.status];
     statusBadge.color = color;
-    statusBadge.text = `${sourceText(st)} · ${T("status_" + st.status)}`;
+    statusBadge.text = `${sourceText(st)} · ${T(STATUS_KEYS[st.status])}`;
     statusBadge.title = T("btn_file");
     saveBtn.hidden = !st.unsaved || st.status === "saving" || st.status === "conflict";
     footerSource.textContent = sourceText(st);
@@ -239,7 +260,7 @@ const App = () => {
       footer={<Footer left={<inline><Icon name="savings" size="sm" />{footerWorth}</inline>}
         center={<inline><Icon name="description" size="sm" />{footerSource}</inline>}
         right={<span tone="meta">
-          <span class="foot-name">Fortress Wallet {CONFIG.version.includes("{{") ? "" : CONFIG.version} · </span>
+          <span class="foot-name">Fortress Wallet {Config.version.includes("{{") ? "" : Config.version} · </span>
           Built with <a href="https://tonkajsx.com" target="_blank" rel="noopener noreferrer">TonkaJSX</a>
         </span>} />}>
       {content}

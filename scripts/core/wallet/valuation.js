@@ -62,7 +62,6 @@ const Valuation = (() => {
     const house = houseState(data);
     return {
       positions: pos, categories: cats, investments, cash, cash_total: cashTotal, house,
-      liquid: investments + cashTotal,
       net_worth: investments + cashTotal + house.equity,
     };
   }

@@ -1,0 +1,26 @@
+# 🤖 LLM brief: Fortress Wallet
+
+Written for a language model working in this folder, after the workspace's brief one level up.
+Kept short on purpose: what a change has to keep, and what holds it.
+
+**Map** is the README's "Project structure": it names every file but the kit's copies.
+
+**Layers** of `scripts/core`, each reaching only downwards: plain helpers (`base`, `dates`, `chart-math`, `i18n`, `links`, `config`), the wallet logic in `wallet/`, which runs in Node, and what reaches outside the wallet (`store`, `local-file`, `remember`, `online`). The views are `scripts/*.jsx`; `scripts/ui/` is the kit's copy.
+
+**Modules**: a file of `scripts/core` is one `const Name = (() => { … })();` named after it (`i18n.js` makes `I18N`), listed in `.tests/core.test.cjs` with what it reaches, giving only what another file reads.
+
+**Changes** of the wallet are functions of the logic: each checks first, refuses with `Rules.RuleError(key, vars)` and then has changed nothing. A view collects the fields, calls through `app.attempt` and shows what comes back.
+
+**Views**: `XView` lives in `X.jsx`, what views share in a file without a view; a top-level name only its file reads starts with `_`. `.tests/views.test.cjs` holds this.
+
+**Categories**: what the app knows of each is in `Categories` and in one table of the views; `.tests/core.test.cjs` lists the files which name one.
+
+**Texts** are keys of `locales/translations.toml`, in three languages with the same `{placeholders}`, written whole wherever the code names one.
+
+**Format**: a new key of the wallet file goes by the README's "Changing the format".
+
+**Style**: English; a file opens with its path, an empty comment line and what it holds; a test's name is a sentence.
+
+**Checks** are `tonka test fortress_wallet` from one level up, one suite `node .tests/<name>.test.cjs`. No check is removed or weakened. The views run in no suite, only what can be read off their text is checked: a change of what a view shows needs a look in the browser.
+
+**Private** is everything in `data/` but `wallet.example.json`.

@@ -84,12 +84,12 @@ const PrivacyView = (app) => {
 
   // ---------------------------------------------------------- what is there now
   function storedPanel(inv) {
-    const about = (key) => key === "fw.cache" ? T("privacy_what_old_copy") : T("privacy_what_old");
+    const about = (key) => key === Remember.names.oldCopy ? T("privacy_what_old_copy") : T("privacy_what_old");
     const rows = [
       ...[...inv.local, ...inv.session].map(e => [e.where, e.key, about(e.key), _raw(T, e.value)]),
-      ...(inv.file ? [["IndexedDB", "fortress-files", T("privacy_what_file"),
+      ...(inv.file ? [["IndexedDB", Remember.names.database, T("privacy_what_file"),
         _raw(T, T("privacy_file_value", { name: inv.file.name }))]] : []),
-      ...(inv.oldDb ? [["IndexedDB", "fortress-wallet", T("privacy_what_old_db"), "–"]] : []),
+      ...(inv.oldDb ? [["IndexedDB", Remember.names.oldDatabase, T("privacy_what_old_db"), "–"]] : []),
     ];
     return (
       <Panel title={T("privacy_stored_title")} icon="database">

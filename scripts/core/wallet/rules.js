@@ -12,6 +12,9 @@ const Rules = (() => {
     constructor(key, vars = {}) { super(key); this.key = key; this.vars = vars; }
   }
 
+  /** The level a refusal is shown at: "warn" for a key which starts with `warn_`, any other is an "err". */
+  const level = (key) => /^warn_/.test(key) ? "warn" : "err";
+
   /** A number typed into a form, held between limits; `key` is the label's key, `row` names a table's row. */
   function number(data, v, key, min = -Infinity, max = Infinity, row = "") {
     const field = row ? `${row} · ${Texts.tr(data, key)}` : Texts.tr(data, key);
@@ -38,5 +41,5 @@ const Rules = (() => {
     catch { throw new RuleError("err_date", { field: Texts.tr(data, key) }); }
   }
 
-  return { RuleError, number, percent, date };
+  return { RuleError, level, number, percent, date };
 })();

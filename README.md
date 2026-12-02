@@ -118,19 +118,23 @@ A standard TonkaJSX project: `.js` files load before `.jsx`, deeper folders firs
 
 ```
 fortress_wallet/
-├── app.html                  # entry for `tonka serve`
+├── AGENTS.md                 # the brief for a language model working in this folder
+├── README.md                 # this file
+├── app.html                  # entry for `tonka serve`, with the page's security policy
 ├── app.jsx                   # start-up: texts, wallet, app
 ├── app.ini                   # title, version, deploy target
+├── jsconfig.json             # the editor's reading of the scripts
 ├── fortress.svg              # icon
 ├── locales/
 │   └── translations.toml     # every text in the app, EN / PL / PT side by side
 ├── data/
 │   └── wallet.example.json   # example wallet (made-up numbers)
 ├── scripts/
-│   ├── core/                 # plain JS – the part that never depends on the UI
-│   │   ├── wallet/           # the wallet logic, a module a file:
+│   ├── core/                 # plain JS, no JSX – the part that never depends on the views
+│   │   ├── wallet/           # the wallet logic, a module a file; touches no DOM
 │   │   │   ├── texts.js      #   texts, numbers and amounts in the wallet's language
-│   │   │   ├── rules.js      #   the refusal of a change, checks of typed numbers and dates
+│   │   │   ├── rules.js      #   the refusal of a change and its level, checks of typed numbers and dates
+│   │   │   ├── categories.js #   the categories the app knows: their order, the key of their names, the targets of a new file, which are sold
 │   │   │   ├── rates.js      #   exchange rates and their save, the currencies, EUR and back
 │   │   │   ├── cash.js       #   cash accounts, their movements in cents and their table
 │   │   │   ├── transactions.js #  buy, sell, adjust, remove; quantities
@@ -152,41 +156,79 @@ fortress_wallet/
 │   │   ├── dates.js          # ISO dates of the calendar
 │   │   ├── chart-math.js     # ranges of the history charts, axes of the charts
 │   │   ├── i18n.js           # translations + number formats
-│   │   ├── store.js          # the open wallet: source, checked changes, saving, a file changed elsewhere
-│   │   ├── files.js          # local files (File System Access API / download)
-│   │   ├── remember.js       # the only place that keeps anything in the browser
 │   │   ├── links.js          # where a link in the wallet's notes may lead
-│   │   ├── online.js         # the outside services and their addresses: ECB rates, the downloads of the tool and the page
-│   │   └── config.js         # values from app.ini
+│   │   ├── config.js         # values from app.ini
+│   │   ├── store.js          # the open wallet: source, checked changes, saving, a file changed elsewhere
+│   │   ├── local-file.js     # local files (File System Access API / download)
+│   │   ├── remember.js       # the only place that keeps anything in the browser
+│   │   └── online.js         # the outside services and their addresses: ECB rates, the downloads of the tool and the page
 │   ├── ui/                   # TonkaUI kit (copy, never edited here)
-│   ├── App.jsx               # shell, navigation, file status, banners
-│   ├── Dashboard.jsx … Settings.jsx   # one file per view
+│   ├── App.jsx               # shell, navigation, file status, banners, the context a view is given (`commit`, `say`, `attempt`)
+│   ├── Dashboard.jsx         # the view of the dashboard
+│   ├── Market.jsx            # the view of the equities
+│   ├── Category.jsx          # the view of any other category
+│   ├── Cash.jsx              # the view of the cash accounts
+│   ├── Transactions.jsx      # the view of buying, selling and cash movements
+│   ├── Calculator.jsx        # the view of the contribution calculator
+│   ├── Mortgage.jsx          # the view of the home and the mortgage
+│   ├── Recommendations.jsx   # the view of the hints and the notes
+│   ├── Settings.jsx          # the view of the settings
+│   ├── Privacy.jsx           # the view of data & privacy
+│   ├── Instruments.jsx       # the instrument table and the add form of a category's tab
+│   ├── Buckets.jsx           # a category's buckets: their shares and the instruments' targets, and the editors of both
 │   ├── Bonds.jsx             # the panels of the bonds' tab: their table and the years
+│   ├── Rates.jsx             # the exchange rates panel, at the bottom of every category's tab
+│   ├── Plan.jsx              # a contribution plan as a table
 │   ├── FileDialog.jsx        # open / save
-│   ├── PriceDialog.jsx       # the download of prices: the key, what is sent, the run, its result
-│   ├── Privacy.jsx           # data & privacy
+│   ├── PriceDialog.jsx       # the download of prices: the key, what is sent, the run, its result, and the button which opens it
 │   ├── Charts.jsx            # SVG charts, no library
-│   └── Widgets.jsx           # metric, editable table, expander, note, slider
+│   └── Widgets.jsx           # metric, editable table, expander, note, slider; how the known categories look
 ├── styles/
 │   ├── face/ ui/             # TonkaUI kit styles
 │   └── app.css               # app styles and chart colours
-├── tools/                    # Node scripts: XTB import, price history, reading and writing a wallet
-└── .tests/                   # `tonka test fortress_wallet`
+├── tools/                    # Node scripts, run on your computer
+│   ├── wallet.cjs            #   the app's scripts loaded into Node, reading and writing a wallet file
+│   ├── import-xtb.cjs        #   the XTB import
+│   ├── fetch-prices.cjs      #   price history and exchange rates
+│   └── xlsx.cjs              #   the .xlsx reader
+└── .tests/                   # `tonka test fortress_wallet`: a suite is a `.test.cjs` file here (see Tests)
+    ├── source.cjs            #   how the suites read the scripts as text (no suite)
+    ├── advice.golden.json    #   the hints as the app gave them, for core.test
+    ├── core.test.cjs         #   the module rules, valuation, the calculator, the mortgage, the hints
+    ├── market.test.cjs       #   the market view's rules
+    ├── rules.test.cjs        #   the saves of the views and what they refuse
+    ├── format.test.cjs       #   the file's version, keys, migrations and refusals
+    ├── bonds.test.cjs        #   the series of a name, cost, gain, the years
+    ├── history.test.cjs      #   stored prices, the history, the charts' ranges, the XTB import
+    ├── store.test.cjs        #   saving the open wallet
+    ├── online.test.cjs       #   the exchange rates
+    ├── prices.test.cjs       #   the download of prices and rates, the services stood in for
+    ├── gaps.test.cjs         #   what the wallet lacks, and what a run leaves remembered
+    ├── download.test.cjs     #   the page's download
+    ├── links.test.cjs        #   which links in the notes keep their address
+    ├── remember.test.cjs     #   what the app keeps in the browser
+    ├── privacy.test.cjs      #   a lint of the sources, and the page's policy
+    ├── tools.test.cjs        #   the .xlsx reader, the copies the tools keep, the import
+    ├── translations.test.cjs #   the keys, their languages, and their use in the code
+    ├── views.test.cjs        #   what can be read off the text of the views
+    └── build.test.cjs        #   the built index.html
 ```
 
-`scripts/core` has no JSX, and `wallet/` with `base.js`, `dates.js`, `chart-math.js` and `i18n.js` touches no DOM: they run in Node too (the tools and the tests load them), and would move to another framework with the `I18N` texts.
+`scripts/core` has no JSX, and its files lie in three layers, each reaching only its own and the ones below: the plain files (`base.js`, `dates.js`, `chart-math.js`, `i18n.js`, `links.js`, `config.js`) know nothing of the wallet; `wallet/` is the wallet logic, which touches no DOM; the rest (`store.js`, `local-file.js`, `remember.js`, `online.js`) reaches outside the wallet: files, the browser's storage, the services. The wallet logic with the plain files it needs runs in Node too (the tools and the tests load it, `CORE_FILES` in `tools/wallet.cjs` lists them), and would move to another framework with the `I18N` texts.
 
 Each of those files is one **module**:
 
-- After its header comment a file is a single declaration, `const Name = (() => { … return { … }; })();`, and the global is named after the file: `wallet-file.js` makes `WalletFile` (`i18n.js` makes `I18N`).
+- After its header comment a file is a single declaration, `const Name = (() => { … return { … }; })();`, and the global is named after the file: `wallet-file.js` makes `WalletFile`, `local-file.js` makes `LocalFile`, `config.js` makes `Config` (`i18n.js` makes `I18N`).
 - A module names another one, `I18N` included, only inside a function. Every file therefore loads on its own, and the order of loading does not matter.
 - No local aliases of another module's functions: a call shows where it goes, as in `Dates.parse(x)`.
-- `base.js`, `dates.js` and `chart-math.js` know nothing of the wallet and reach no module of `wallet/`.
-- A module gives only what something outside its file reads: the app, the tools or the tests. This one holds for every file of `scripts/core`.
+- A module reaches only its own layer and those below, and there is no cycle among them: the plain files reach no module of `wallet/`, and `wallet/` none of the outer layer.
+- A module gives only what something outside its file reads: the app, the tools or the tests.
 
-A new module of the wallet goes into `wallet/`; one that knows nothing of the wallet goes beside it and into `CORE_FILES` in `tools/wallet.cjs`. Either way list it in `.tests/core.test.cjs` with the modules it reaches: the suite holds the files to these rules, the list and the sources to each other, every `Module.name` written in the app and the tools to a name the module gives, and every name a module gives to a reader.
+A new module goes into the layer it belongs to (`wallet/` for the wallet logic, beside it for the others; `CORE_FILES` in `tools/wallet.cjs` too, if the tools need it) and into `.tests/core.test.cjs` with the modules it reaches. The suite holds every file of `scripts/core` to these rules, the list and the sources to each other, every `Module.name` written in the app and the tools to a name the module gives, and every name a module gives to a reader. It also lists the files in which the id of a known category (`equities`, `metals`, `bonds`) stands between quotes, as a key or after a dot, each with its reason: what the app knows of the categories is in `Categories` and in the table of their looks (`CATEGORY_LOOKS` in `Widgets.jsx`), and a file which names one of them besides is a place more to change.
 
-A view changes the wallet through a function of the logic: it collects the fields, calls and shows the result. The function checks everything first; refusing, it throws `Rules.RuleError(key, vars)`, which the view shows as a message, and leaves the wallet as it was. Only the language, the theme and the strategy notes are assigned by their views.
+A view changes the wallet through a function of the logic: it collects the fields and calls it through `app.attempt`, which shows a refusal and tells the view whether the change was made. The function checks everything first; refusing, it throws `Rules.RuleError(key, vars)` and leaves the wallet as it was. `Rules.level` says how the refusal is shown, as a warning for a key which starts with `warn_`, as an error for any other. Only the language, the theme and the strategy notes are assigned by their views.
+
+The views are the `.jsx` files of `scripts/` and `app.jsx`, loaded by name, so they share one global scope as the modules do. A view `XView` lives in `X.jsx`, and its file gives the other files nothing else. What several views use lies in a file with no view of its own. A name at the top level of a file which only that file reads begins with `_`, and one which another file reads does not; no view file needs another, not even round a circle. The views run in no suite, but `.tests/views.test.cjs` reads their text for these rules and for every component and function they use having a source.
 
 ## Translations
 
@@ -202,7 +244,8 @@ pt = "Amortização antecipada de {amount} registada."
 - Edit a text and reload the page.
 - Keep the `{placeholders}` identical in every language.
 - **Adding a language:** add it under `[_languages]` (e.g. `de = "Deutsch"`) and add a `de = "..."` line to every key. Anything missing falls back to English.
-- `tonka test fortress_wallet` checks that every key has every language, that placeholders match, and that the code asks for no missing key.
+- A text is asked for by its whole key between quotes, never put together from pieces (`"cat_" + id`): where a name is chosen by a value, a table of whole keys does it.
+- `tonka test fortress_wallet` checks that every key has every language, that placeholders match, that every key stands whole in the code, and that every text the code names as a key is one.
 
 ## The wallet file
 
@@ -238,7 +281,9 @@ Older files, including those of the earlier Python version (with Polish category
 
 1. Raise `FORMAT` in `scripts/core/wallet/wallet-file.js`.
 2. Add a step to `MIGRATIONS` that turns the previous version into the new one.
-3. Update `SHAPE` and `VERSION` in `.tests/format.test.cjs`, and `version` in `data/wallet.example.json`.
+3. Give the key its default where `normalize` fills in what a file lacks (for a key of an instrument, `_completeAsset`), so that a wallet which has none gets it.
+4. Check its value: `_shapeProblems` holds the parts of a file to their kind, `problems` the values in them. Add a case of a wrong value to the refusals of `.tests/format.test.cjs`.
+5. Update `SHAPE` and `VERSION` in `.tests/format.test.cjs`, and `version` in `data/wallet.example.json`, which holds the key too.
 
 ## Broker history and prices
 
@@ -282,7 +327,7 @@ The questions and the requests are in `scripts/core/online.js`, what the wallet 
   | exchange rates | weekdays | the same | a rate of every currency asked about: the wallet's three-letter codes but EUR |
 
   A day the daily series lacks counts two entries, the opening and the close, or one when its close is stored. A series which lacks something is asked from the day after the last one stored before the first it lacks, and no day before its period's first; the daily and metal questions, and the day the window shows for the rates, take the first weekday from there. So a session the service did not have is asked for again with the next question. Who lacks nothing is not asked about.
-- **What is remembered.** For each series the wallet file keeps the period the page has asked about and had an answer to (`price_asked`, `fx_asked`), so what a service does not have is asked about once: weeks before a first quotation, holidays, a currency it does not publish. A day is remembered when it lies in that period, a week when its weekdays from the period's first day on do; the rates' period counts only when it was asked for every currency asked about now. A rates question is remembered when it brought a rate, a price question when its series is the instrument's own and the answer has a sound row of a day up to the last session, of before the period asked for too. The period answered ends on that session; a rates question's ends on the newest day its answer brought a rate for, when that is later, as today's is once it is out. A new period and the remembered one become one when the question passed nothing over: it reaches the remembered period, everything between the two is stored, and, but for weekly series, no weekday at the remembered period's end with nothing stored lies before the question's first day. Else the new one replaces it. A refusal, the limit, a stop, a failure or another wallet leaves nothing remembered, and neither `fetch-prices`, **ECB rates** nor the import remembers anything. A file of an older version remembers nothing, so its first download may ask once about each series.
+- **What is remembered.** For each series the wallet file keeps the period the page has asked about and had an answer to (`price_asked`, `fx_asked`), so what a service does not have is asked about once: weeks before a first quotation, holidays, a currency it does not publish. A day is remembered when it lies in that period, a week when its weekdays from the period's first day on do; the rates' period counts only when it was asked for every currency asked about now. A rates question is remembered when it brought a rate, a price question when its series is the instrument's own and the answer has a sound row of a day up to the last session, of before the period asked for too. The period answered ends on that session; a rates question's ends on the newest day its answer brought a rate for, when that is later, as today's is once it is out. A new period and the remembered one become one when the question passed nothing over: it reaches the remembered period, everything between the two is stored, and, but for weekly series, no weekday at the remembered period's end with nothing stored lies before the question's first day. Else the new one replaces it. A refusal, the limit, a stop, a failure or another wallet leaves nothing remembered, and neither `fetch-prices`, **ECB rates** nor the import remembers anything. A file of version 6 or older remembers nothing, so its first download may ask once about each series.
 - **A day may be asked about once more** when a remembered period ends in days with nothing, and a later day is stored already, as when `fetch-prices` ran since. The question then passes those days over, its period replaces the remembered one, and what only that one held is asked about again. A wallet whose one currency besides the euro is not published is refused by the rate service, so it is asked at every download, twice.
 - **While it runs** each question shows its state, with the seconds left of the pause of 13 s between two to the price service. After the last one, each question which was refused is asked once more, as a refusal may pass in a while: in the list's order and as any question is, a price question after the pause, and its state says it is asked again. Once the daily limit is reached, no price question is asked again, the one refused with those words neither; the rates are. No question goes out a third time. **Stop**, closing the window and opening another wallet end the run: no further question goes out. A question which fails ends the asking too. After either there is no second round, or no more of it, and a question which got nothing the second time keeps its first refusal. One download runs at a time.
 - **The wallet** does not change while it runs. At the end it takes all that came, once, and only if it is still the open one, and remembers what was answered; the app then saves it like any change, and rebuilds the net-worth history from the first day of the questions which brought something. No price of a day after the last session is taken, as that session has not closed. When one series of an instrument is another instrument's, none of that instrument's series of the same run is taken (the tool takes a series at a time).
@@ -316,11 +361,11 @@ tonka test fortress_wallet          # or one suite: node .tests/<name>.test.cjs
 
 | Suite | What it holds |
 |---|---|
-| `core` | the module rules (each file loads alone, reaches exactly what is listed, every `Module.name` exists, every public name has a reader), valuation, the contribution calculator, the mortgage, recommendations (their texts and order against `advice.golden.json`), the file, an instrument whose category or bucket is called like something every object has |
+| `core` | the module rules for every file of `scripts/core` (each loads alone, reaches exactly what is listed and only downwards through the layers, every `Module.name` exists, every public name has a reader), the files which write the id of a known category, the known categories themselves (their order, targets, which are sold, their names), valuation, the contribution calculator, the mortgage, recommendations (their texts and order against `advice.golden.json`), the file, an instrument whose category or bucket is called like something every object has, and a category or a bucket with nothing in it in the sums |
 | `market` | the market view's rules: percentages in a bucket are 100% or all 0%, bucket shares are 100%, moves and deletions keep that, one save of the buckets for both views, the "what to buy" calculator, no sell alerts for equities |
-| `rules` | the saves of the settings, cash, mortgage and transactions views, of the price service key, the changes of the loan and of the instruments (price symbols among them, and what a changed series removes and forgets), transactions removed, a cash movement, a plan and exchange rates recorded: everything checked first, a refusal changes nothing, what is accepted leaves a wallet which opens; the loan's schedule counts every event booked in full, whatever the parameters saved or the events deleted, no booking, save or deletion cuts more off an event a file already cuts, no capital part below 0 is booked, and the pot pays its cost in its currency; every cash balance moves by what its log says, and an account with movements keeps its currency; dates the calendar does not have, the rate service's and the price tool's among them; what a transaction does to a quantity; the loan's yearly totals, payment on a day and prepayment preview; the wallet's categories: taken out only when no instrument is in them, brought in with a bucket of their name, whose targets add up, how the bucket table of the same save fares, the rows of their table, and a wallet with any set of the three |
-| `format` | the file's version and keys, a new instrument's keys, ids given on opening, migrations (a file of version 7 gets the bonds' keys, empty), files refused for values the app cannot use, dates the calendar does not have, remembered periods and the keys of bonds among them |
-| `bonds` | the series of a name (its eight kinds, where it is searched and where not), what is known of a bond (the file before the name), what the bonds held cost, the rows and the sums by currency, the save of the table, what the bonds earned year by year and its save, the hint of a maturity for any series |
+| `rules` | the saves of the settings, cash, mortgage and transactions views, of the price service key, the changes of the loan and of the instruments (price symbols among them, and what a changed series removes and forgets), transactions removed, a cash movement, a plan and exchange rates recorded: everything checked first, a refusal changes nothing, what is accepted leaves a wallet which opens; the loan's schedule counts every event booked in full, whatever the parameters saved or the events deleted, no booking, save or deletion cuts more off an event a file already cuts, no capital part below 0 is booked, and the pot pays its cost in its currency; every cash balance moves by what its log says, and an account with movements keeps its currency; dates the calendar does not have, the rate service's and the price tool's among them; what a transaction does to a quantity; the loan's yearly totals, payment on a day and prepayment preview; the wallet's categories: taken out only when no instrument is in them, brought in with a bucket of their name, whose targets add up, how the bucket table of the same save fares, the rows of their table, and a wallet with any set of the three; the level of a refusal |
+| `format` | the file's version and keys, a new instrument's keys, ids given on opening, migrations (a file of version 7 gets the bonds' keys, empty), files refused for values the app cannot use, dates the calendar does not have, remembered periods and the keys of bonds among them, a year which is none refused in the words of a year |
+| `bonds` | the series of a name (its eight kinds, where it is searched and where not), what is known of a bond (the file before the name, a day with a time as a day), what the bonds held cost, the rows and the sums by currency, the save of the table and the words of its refusals, what the bonds earned year by year (the currencies in their order) and its save, the hint of a maturity for any series, and for bonds alone |
 | `history` | stored prices, the history built from them, the ranges and axes of the charts, the XTB import |
 | `store` | saving: the autosave, changes during a save, a file changed elsewhere, downloads; a change the wallet would not open with, or one that throws, is refused and undone |
 | `online` | the exchange rates: what is sent, past the browser's cache, what of the answer is taken, and that a wallet replaced meanwhile gets nothing |
@@ -331,7 +376,8 @@ tonka test fortress_wallet          # or one suite: node .tests/<name>.test.cjs
 | `remember` | what the app keeps in the browser |
 | `privacy` | a lint of the sources, the services' addresses and hosts in `online.js` alone and no HTML written from text in the app's own files among them, and the page's policy |
 | `tools` | the .xlsx reader, the copies the tools keep, what git ignores, the price cache's names, the markets, buckets and account currency of an import |
-| `translations` | every key in every language, placeholders, number formats |
+| `translations` | every key in every language, placeholders, every key written whole in the code and every text the code names as a key a key, number formats |
+| `views` | what can be read off the text of the views: every component and function they use has a source, a name only its file reads begins with `_`, a view `XView` is in `X.jsx` and gives nothing else, no view file needs another, not round a circle either |
 | `build` | the built `index.html`, when there is one |
 
 ### Manual checks

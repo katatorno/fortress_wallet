@@ -16,13 +16,21 @@ const Texts = (() => {
     return text === "–" ? text : `${text} ${currency}`;
   }
 
+  // the key of the text of each role, repayment mode and transaction type
+  const ROLES = { emergency: "role_emergency", prepay: "role_prepay", home: "role_home", other: "role_other" };
+  const MODES = { reduce_term: "mode_reduce_term", reduce_payment: "mode_reduce_payment" };
+  const TYPES = { buy: "tx_buy", sell: "tx_sell", adjust: "tx_adjust" };
+  /** The text a table gives for `id`, the id itself where it has none. */
+  const _named = (data, table, id) => Object.hasOwn(table, id) ? tr(data, table[id]) : id;
+
+  /** The name of a category: a known one in the wallet's language, any other by its id. */
   function categoryLabel(data, cat) {
-    const text = tr(data, "cat_" + cat);
-    return text === "cat_" + cat ? cat : text;
+    const key = Categories.nameKey(cat);
+    return key ? tr(data, key) : cat;
   }
-  const roleLabel = (data, role) => tr(data, "role_" + role);
-  const modeLabel = (data, mode) => tr(data, "mode_" + mode);
-  const txLabel = (data, tx) => tr(data, "tx_" + tx);
+  const roleLabel = (data, role) => _named(data, ROLES, role);
+  const modeLabel = (data, mode) => _named(data, MODES, mode);
+  const txLabel = (data, tx) => _named(data, TYPES, tx);
 
   return { lang, tr, money, num, amount, categoryLabel, roleLabel, modeLabel, txLabel };
 })();

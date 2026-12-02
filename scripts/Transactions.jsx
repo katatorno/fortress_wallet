@@ -45,15 +45,8 @@ const TransactionsView = (app) => {
         <row><Button variant="primary" icon="add" onClick={() => {
           const aid = instrument.value;
           const q = qty.value;
-          try {
-            Transactions.record(data, { assetId: aid, type: type.value, quantity: q, price: price.value, fee: fee.value,
-              date: date.value, note: note.value, updatePrice: updatePrice.checked });
-          }
-          catch(e) {
-            if(!(e instanceof Rules.RuleError)) throw e;
-            Alert.wrn(T(e.key, e.vars));
-            return;
-          }
+          if(!app.attempt(() => Transactions.record(data, { assetId: aid, type: type.value, quantity: q, price: price.value,
+            fee: fee.value, date: date.value, note: note.value, updatePrice: updatePrice.checked }))) return;
           app.commit(T("flash_transaction", { type: Texts.txLabel(data, type.value), name: byId[aid].name, quantity: String(q) }));
         }}>{T("btn_add_transaction")}</Button></row>
       </stack>
@@ -74,12 +67,9 @@ const TransactionsView = (app) => {
         {formRow(T("field_note"), cNote)}
         <row><Button variant="primary" icon="save" onClick={() => {
           let booked;
-          try { booked = Cash.record(data, { accountId: account.value, amount: amount.value, date: cDate.value, note: cNote.value }); }
-          catch(e) {
-            if(!(e instanceof Rules.RuleError)) throw e;
-            Alert.wrn(T(e.key, e.vars));
-            return;
-          }
+          if(!app.attempt(() => {
+            booked = Cash.record(data, { accountId: account.value, amount: amount.value, date: cDate.value, note: cNote.value });
+          })) return;
           const currency = data.cash.find(c => c.id === account.value).currency;
           app.commit(T("flash_cash_op", { amount: Texts.amount(data, booked, currency) }));
         }}>{T("btn_save")}</Button></row>
@@ -111,12 +101,7 @@ const TransactionsView = (app) => {
         <row><Button variant="danger" icon="delete" onClick={() => {
           const gone = new Set(grid.rows.filter(r => r.delete).map(r => r.id));
           if(!gone.size) return;
-          try { Transactions.remove(data, gone); }
-          catch(e) {
-            if(!(e instanceof Rules.RuleError)) throw e;
-            Alert.wrn(T(e.key, e.vars));
-            return;
-          }
+          if(!app.attempt(() => Transactions.remove(data, gone))) return;
           app.commit(T("flash_transactions_deleted", { count: gone.size }));
         }}>{T("btn_delete_transactions")}</Button></row>
       </stack>

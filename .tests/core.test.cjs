@@ -9,7 +9,7 @@
 const { readFileSync, readdirSync } = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
-const { APP, CORE_FILES, moduleName, loadCore } = require("../tools/wallet.cjs");
+const { APP, moduleName, loadCore } = require("../tools/wallet.cjs");
 
 const loaded = loadCore();
 const { Advice, Bonds, Cash, Dates, Mortgage, Plan, Rules, Texts, Transactions, Valuation, WalletFile, WalletHistory, I18N } = loaded;
@@ -24,32 +24,48 @@ const near = (a, b, tol = 0.01) => Math.abs(a - b) <= tol;
 
 // ---------------------------------------------------------------- the modules
 {
-  // the files of scripts/core the wallet logic is made of, and where each reaches
+  // each file of scripts/core with the modules it reaches: what stands here is what the source takes
   const REACHES = {
     "base.js": [],
-    "dates.js": ["Base"],
     "chart-math.js": ["Base", "Dates"],
-    "wallet/texts.js": ["I18N"],
-    "wallet/rules.js": ["Base", "Dates", "Texts"],
-    "wallet/rates.js": ["Base", "Rules", "Texts"],
-    "wallet/cash.js": ["Base", "Dates", "Rates", "Rules", "Texts"],
-    "wallet/transactions.js": ["Base", "Dates", "Rules", "Texts"],
-    "wallet/buckets.js": ["Base", "Texts", "Rules"],
-    "wallet/mortgage.js": ["Base", "Cash", "Dates", "Rates", "Rules", "Texts"],
-    "wallet/instruments.js": ["Dates", "Buckets", "Transactions", "PriceHistory", "Rates", "Rules", "Texts", "WalletFile"],
-    "wallet/valuation.js": ["Dates", "Rates", "Cash", "Transactions", "Mortgage"],
-    "wallet/plan.js": ["Base", "Dates", "Rates", "Rules", "Texts", "Valuation", "Cash"],
-    "wallet/settings.js": ["Texts", "Rules", "Buckets"],
-    "wallet/wallet-history.js": ["Base", "Dates", "Rates", "Transactions", "Valuation"],
-    "wallet/price-history.js": ["Base", "Dates", "Rates", "Valuation", "WalletHistory"],
-    "wallet/advice.js": ["Base", "Bonds", "Dates", "Texts", "Mortgage", "Valuation"],
+    "config.js": [],
+    "dates.js": ["Base"],
+    "i18n.js": [],
+    "links.js": [],
+    "wallet/advice.js": ["Base", "Bonds", "Categories", "Dates", "Texts", "Mortgage", "Valuation"],
     "wallet/bonds.js": ["Base", "Dates", "Instruments", "Rates", "Rules", "Texts", "Transactions", "Valuation"],
+    "wallet/buckets.js": ["Base", "Texts", "Rules"],
+    "wallet/cash.js": ["Base", "Dates", "Rates", "Rules", "Texts"],
+    "wallet/categories.js": [],
+    "wallet/instruments.js": ["Dates", "Buckets", "Transactions", "PriceHistory", "Rates", "Rules", "Texts", "WalletFile"],
+    "wallet/mortgage.js": ["Base", "Cash", "Dates", "Rates", "Rules", "Texts"],
+    "wallet/plan.js": ["Base", "Dates", "Rates", "Rules", "Texts", "Valuation", "Cash"],
+    "wallet/price-history.js": ["Base", "Dates", "Rates", "Valuation", "WalletHistory"],
+    "wallet/rates.js": ["Base", "Rules", "Texts"],
+    "wallet/rules.js": ["Base", "Dates", "Texts"],
+    "wallet/settings.js": ["Buckets", "Categories", "Rules", "Texts"],
+    "wallet/texts.js": ["Categories", "I18N"],
+    "wallet/transactions.js": ["Base", "Dates", "Rules", "Texts"],
+    "wallet/valuation.js": ["Dates", "Rates", "Cash", "Transactions", "Mortgage"],
     // I18N: the language of a wallet that names none
-    "wallet/wallet-file.js": ["Base", "Dates", "Texts", "Cash", "Mortgage", "Rates", "Transactions", "Valuation", "I18N"],
+    "wallet/wallet-file.js": ["Base", "Categories", "Dates", "Texts", "Cash", "Mortgage", "Rates", "Transactions", "Valuation", "I18N"],
+    "wallet/wallet-history.js": ["Base", "Dates", "Rates", "Transactions", "Valuation"],
+    "local-file.js": [],
+    "online.js": ["Dates", "PriceHistory", "Rates"],
+    "remember.js": [],
+    "store.js": ["LocalFile", "WalletFile", "WalletHistory"],
   };
-  const files = CORE_FILES.filter(f => f !== "i18n.js");
-  const names = CORE_FILES.map(moduleName);
-  const text = (f) => readFileSync(path.join(APP, "scripts", "core", f), "utf8");
+  // three layers, each reaching its own and the ones below: the plain ones, the wallet logic
+  // (wallet/), and what reaches outside the wallet: the browser's files and storage, the services
+  const PLAIN = ["base.js", "chart-math.js", "config.js", "dates.js", "i18n.js", "links.js"];
+  const OUTER = ["local-file.js", "online.js", "remember.js", "store.js"];
+  const LAYERS = ["the plain ones", "the wallet logic", "what reaches outside the wallet"];
+  /** The layer of a file of scripts/core, 0 for the lowest; -1 for one in none. */
+  const layerOf = (f) => PLAIN.includes(f) ? 0 : f.startsWith("wallet/") ? 1 : OUTER.includes(f) ? 2 : -1;
+
+  const walk = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap(e =>
+    e.isDirectory() ? (e.name === "ui" ? [] : walk(path.join(dir, e.name))) : [path.join(dir, e.name)]);
+  const rel = (f) => path.relative(APP, f).split(path.sep).join("/");
   /** A source without its comments and spreads; a "//" right after a letter or a colon (an address) stays. */
   const code = (source) => source.replace(/\/\*[\s\S]*?\*\//g, "")
     .split("\n").map(line => line.replace(/(^|\s)\/\/.*$/, "$1")).join("\n").replaceAll("...", " ");
@@ -58,80 +74,167 @@ const near = (a, b, tol = 0.01) => Math.abs(a - b) <= tol;
     if(wrong.length) console.log("       " + wrong.join("\n       "));
   };
 
-  const alone = [];
-  if([...files].sort().join() !== Object.keys(REACHES).sort().join()) alone.push("the list of this test names other files");
-  for(const f of files) {
+  // ---- the rules, each a function of sources `{ file: text }` which answers the places that break it
+
+  /** The files which are not just `const Name = (() => { … })();`, named after the file, or which, run alone, do not make that one global. */
+  const notAlone = (sources) => Object.entries(sources).flatMap(([f, source]) => {
     const name = moduleName(f);
-    // one declaration: whatever stands between its first and its last line is indented
-    const lines = code(text(f)).split("\n").filter(line => line.trim());
+    const lines = code(source).split("\n").filter(line => line.trim());
     if(lines[0] !== `const ${name} = (() => {` || lines.at(-1) !== "})();" || lines.slice(1, -1).some(line => !/^\s/.test(line))) {
-      alone.push(`${f}: more at the top level than \`const ${name} = (() => { … })();\``);
+      return [`${f}: more at the top level than \`const ${name} = (() => { … })();\``];
     }
     try {
       const empty = vm.createContext({});
       const globals = () => vm.runInContext("Object.getOwnPropertyNames(globalThis).join()", empty);
       const before = globals();
-      vm.runInContext(text(f), empty, { filename: f });
-      if(globals() !== before || vm.runInContext(`typeof ${name}`, empty) !== "object") alone.push(`${f}: not the one global ${name}`);
+      vm.runInContext(source, empty, { filename: f });
+      if(globals() !== before || vm.runInContext(`typeof ${name}`, empty) !== "object") return [`${f}: not the one global ${name}`];
     }
-    catch(e) { alone.push(`${f}: ${e.message}`); }
-  }
-  check("each module file loads alone and makes one global, named after it", alone);
-
-  const astray = [];
-  const reached = (f) => names.filter(n => n !== moduleName(f) && new RegExp(`(?<![\\w$.])${n}(?![\\w$])`).test(code(text(f))));
-  const list = Object.fromEntries(Object.entries(REACHES).map(([f, to]) => [moduleName(f), to]));
-  const cycle = (name, way = []) => way.includes(name) ? [...way, name].join(" → ")
-    : (list[name] || []).map(next => cycle(next, [...way, name])).find(Boolean);
-  const loop = Object.keys(list).map(name => cycle(name)).find(Boolean);
-  if(loop) astray.push(`a cycle in the list: ${loop}`);
-  const wallet = files.filter(f => f.startsWith("wallet/")).map(moduleName);
-  for(const f of files) {
-    const found = reached(f), allowed = REACHES[f] || [];
-    astray.push(...found.filter(n => !allowed.includes(n)).map(n => `${f}: reaches ${n}`));
-    if(!f.startsWith("wallet/")) {
-      astray.push(...[...found, ...allowed].filter(n => wallet.includes(n)).map(n => `${f}: reaches into wallet/ (${n})`));
-    }
-  }
-  check("modules reach only where the list lets them, without a cycle, the plain ones never into wallet/", astray);
-
-  // the other way round: the list says what is, so it holds nothing a source does not take
-  const unused = files.flatMap(f => {
-    const found = reached(f);
-    return (REACHES[f] || []).filter(n => !found.includes(n)).map(n => `${f}: lists ${n}, reaches it nowhere`);
+    catch(e) { return [`${f}: ${e.message}`]; }
+    return [];
   });
-  check("every module the list names for a file is one its source reaches", unused);
 
-  // the views run in no test: this is what catches a name no module gives
-  const walk = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap(e =>
-    e.isDirectory() ? (e.name === "ui" ? [] : walk(path.join(dir, e.name))) : [path.join(dir, e.name)]);
-  const written = [...walk(path.join(APP, "scripts")), path.join(APP, "app.jsx"), ...walk(path.join(APP, "tools"))]
-    .filter(f => /\.(jsx?|cjs)$/.test(f));
-  const reference = new RegExp(`(?<![\\w$.])(${names.join("|")})\\??\\.([A-Za-z_$][\\w$]*)`, "g");
-  const references = written.flatMap(f => [...code(readFileSync(f, "utf8")).matchAll(reference)]
-    .map(([, module, key]) => ({ file: path.relative(APP, f), module, key })));
-  const unknown = references.filter(r => !Object.hasOwn(loaded[r.module], r.key)).map(r => `${r.file}: ${r.module}.${r.key}`);
-  const seen = (end) => references.some(r => r.file.endsWith(end));
-  if(!seen(".jsx") || !seen(".cjs")) unknown.push("no reference found in the views or in the tools: the search misses them");
-  check("every Module.name the app and the tools write is one the module gives", unknown);
+  /** The modules a source reaches: the global of each other file, written outside a comment and not after a dot. */
+  const reached = (f, source, names) => names.filter(n => n !== moduleName(f)
+    && new RegExp(`(?<![\\w$.])${n}(?![\\w$])`).test(code(source)));
 
-  // and what a module gives, someone else reads: a name only its own file reads is not public
-  const readers = [...written, ...walk(path.join(APP, ".tests")).filter(f => f.endsWith(".cjs"))]
-    .map(f => [f, code(readFileSync(f, "utf8")).replace(/"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'/g, '""')]);
+  /**
+   * What is wrong between the sources and the list `reaches`: other files than the list names, a reach
+   * beyond the list, a cycle in it, a file in no layer, and a reach up into a layer above the file's own.
+   */
+  const astray = (sources, reaches, layerOf) => {
+    const wrong = [];
+    const names = Object.keys(sources).map(moduleName);
+    if(Object.keys(sources).sort().join() !== Object.keys(reaches).sort().join()) wrong.push("the list names other files than there are");
+    const list = Object.fromEntries(Object.entries(reaches).map(([f, to]) => [moduleName(f), to]));
+    const cycle = (name, way = []) => way.includes(name) ? [...way, name].join(" → ")
+      : (list[name] || []).map(next => cycle(next, [...way, name])).find(Boolean);
+    const loop = Object.keys(list).map(name => cycle(name)).find(Boolean);
+    if(loop) wrong.push(`a cycle in the list: ${loop}`);
+    const layers = Object.fromEntries(Object.keys(sources).map(f => [moduleName(f), layerOf(f)]));
+    for(const [f, source] of Object.entries(sources)) {
+      const own = layers[moduleName(f)];
+      if(own < 0) wrong.push(`${f}: in no layer`);
+      const found = reached(f, source, names), allowed = reaches[f] || [];
+      wrong.push(...found.filter(n => !allowed.includes(n)).map(n => `${f}: reaches ${n}`));
+      wrong.push(...[...found, ...allowed].filter(n => layers[n] > own)
+        .map(n => `${f} (${LAYERS[own]}): reaches up into ${LAYERS[layers[n]]} (${n})`));
+    }
+    return wrong;
+  };
+
+  /** What the list names for a file and its source does not reach. */
+  const unused = (sources, reaches) => Object.entries(sources).flatMap(([f, source]) => {
+    const found = reached(f, source, Object.keys(sources).map(moduleName));
+    return (reaches[f] || []).filter(n => !found.includes(n)).map(n => `${f}: lists ${n}, reaches it nowhere`);
+  });
+
+  /** Every `Module.name` of the modules `names` which the sources write. */
+  const references = (written, names) => {
+    const reference = new RegExp(`(?<![\\w$.])(${names.join("|")})\\??\\.([A-Za-z_$][\\w$]*)`, "g");
+    return Object.entries(written).flatMap(([file, source]) => [...code(source).matchAll(reference)]
+      .map(([, module, key]) => ({ file, module, key })));
+  };
+  /** The `Module.name` the sources write which the module does not give (`gives`: module → the names it gives). */
+  const unknown = (written, gives) => references(written, Object.keys(gives))
+    .filter(r => !gives[r.module].includes(r.key)).map(r => `${r.file}: ${r.module}.${r.key}`);
+
   /** Whether a source reads a name of a module: as `Module.name`, or taken out of the module in braces. */
   const reads = (source, module, key) => new RegExp(`(?<![\\w$])${module}\\??\\.${key}(?![\\w$])`).test(source)
     || [...source.matchAll(new RegExp(`\\{([^{}]*)\\}\\s*=\\s*${module}\\b`, "g"))]
       .some(m => m[1].split(",").some(part => part.split(":")[0].trim() === key));
-  const modules = walk(path.join(APP, "scripts", "core")).filter(f => f.endsWith(".js"));
-  const unread = modules.flatMap(f => {
-    const source = readFileSync(f, "utf8"), name = source.match(/^const (\w+) = /m)[1];
+
+  /** What the modules give (`gave`: file → { name, keys }) and no other file of `readers` (`{ file: text }`) reads. */
+  const unread = (gave, readers) => {
+    const stripped = Object.entries(readers).map(([f, source]) =>
+      [f, code(source).replace(/"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'/g, '""')]);
+    return Object.entries(gave).flatMap(([f, { name, keys }]) => keys
+      .filter(key => !stripped.some(([file, s]) => file !== f && reads(s, name, key))).map(key => `${f}: ${name}.${key}`));
+  };
+
+  // ---- the sources, and what each module gives
+
+  const core = path.join(APP, "scripts", "core");
+  const files = walk(core).filter(f => f.endsWith(".js")).map(f => path.relative(core, f).split(path.sep).join("/")).sort();
+  const sources = Object.fromEntries(files.map(f => [f, readFileSync(path.join(core, f), "utf8")]));
+  const gave = Object.fromEntries(files.map(f => {
     const alone = vm.createContext({});
-    vm.runInContext(source, alone, { filename: f });
-    return vm.runInContext(`Object.keys(${name})`, alone)
-      .filter(key => !readers.some(([file, s]) => file !== f && reads(s, name, key)))
-      .map(key => `${path.relative(APP, f)}: ${name}.${key}`);
-  });
-  check("every public name of a module is one something outside its file reads", unread);
+    vm.runInContext(sources[f], alone, { filename: f });
+    const name = moduleName(f);
+    return [`scripts/core/${f}`, { name, keys: vm.runInContext(`Object.keys(${name})`, alone) }];
+  }));
+  const gives = Object.fromEntries(Object.values(gave).map(({ name, keys }) => [name, keys]));
+  const textsOf = (list) => Object.fromEntries(list.filter(f => /\.(jsx?|cjs)$/.test(f)).map(f => [rel(f), readFileSync(f, "utf8")]));
+  // what the app and the tools write; the views run in no test, so this is what finds a name no module gives
+  const written = textsOf([...walk(path.join(APP, "scripts")), path.join(APP, "app.jsx"), ...walk(path.join(APP, "tools"))]);
+  const readers = { ...written, ...textsOf(walk(path.join(APP, ".tests"))) };
+
+  // ---- the checks
+
+  check("each module file loads alone and makes one global, named after it", notAlone(sources));
+  check("modules reach only where the list lets them, without a cycle, each layer only downwards", astray(sources, REACHES, layerOf));
+  check("every module the list names for a file is one its source reaches", unused(sources, REACHES));
+  const found = references(written, Object.keys(gives));
+  check("every Module.name the app and the tools write is one the module gives", [...unknown(written, gives),
+    ...(found.some(r => r.file.endsWith(".jsx")) && found.some(r => r.file.endsWith(".cjs")) && files.length > 20 ? []
+      : ["no reference found in the views or in the tools: the search misses them"])]);
+  check("every public name of a module is one something outside its file reads", unread(gave, readers));
+
+  // each search is shown to find a breach made up for it: one which finds nothing anywhere proves nothing
+  const made = (body, name = "Made") => `const ${name} = (() => {\n  ${body}\n  return {};\n})();`;
+  const has = (found, ...parts) => parts.every(part => found.some(line => line.includes(part)));
+  ok("the search for a file which is not one module finds a loose line, a wrong name, a global made and a reach", has([
+    ...notAlone({ "made.js": `let loose = 1;\n${made("")}` }), ...notAlone({ "other.js": made("") }),
+    ...notAlone({ "made.js": made("globalThis.leak = 1;") }), ...notAlone({ "made.js": made("Missing.f();") }),
+  ], "made.js: more at the top level", "other.js: more at the top level", "made.js: not the one global", "made.js: Missing is not defined"));
+  const pair = { "a.js": made("const f = () => B.g();", "A"), "b.js": made("const g = () => A.f();", "B") };
+  const low = (f) => f === "a.js" ? 0 : 1;
+  ok("the search for reaches finds one beyond the list, one upwards, a cycle, a file in no layer and a file the list lacks", has([
+    ...astray(pair, { "a.js": [], "b.js": ["A"] }, low), ...astray(pair, { "a.js": ["B"], "b.js": ["A"] }, () => 0),
+    ...astray(pair, { "a.js": ["B"], "b.js": ["A"] }, (f) => f === "a.js" ? -1 : 0), ...astray(pair, { "a.js": [] }, low),
+  ], "a.js: reaches B", "a.js (the plain ones): reaches up into the wallet logic (B)", "a cycle in the list: A → B → A",
+  "a.js: in no layer", "the list names other files than there are"));
+  ok("the search for what the list names beyond the source finds it", has(unused(pair, { "a.js": ["B", "C"], "b.js": ["A"] }),
+    "a.js: lists C, reaches it nowhere") && !unused(pair, { "a.js": ["B"], "b.js": ["A"] }).length);
+  ok("the search for a name no module gives finds it, and one which is given or only looks like one it does not", has(unknown({
+    "view.jsx": "Dates.nothing(); Dates.today(); Texts.tr(); Other.thing(); x.Dates.nope(); // Dates.said\n",
+  }, { Dates: ["today"], Texts: ["tr"] }), "view.jsx: Dates.nothing") && unknown({
+    "view.jsx": "Dates.today(); Texts.tr(); Other.thing(); x.Dates.nope(); // Dates.said\n",
+  }, { Dates: ["today"], Texts: ["tr"] }).length === 0);
+  ok("the search for a name nobody outside the file reads finds it, and takes a read in braces for one", has(unread(
+    { "m.js": { name: "M", keys: ["used", "own", "braced", "idle"] } },
+    { "m.js": "M.idle(); M.own();", "view.jsx": "M.used(); const { braced } = M;" }), "m.js: M.idle", "m.js: M.own")
+    && unread({ "m.js": { name: "M", keys: ["used", "braced"] } }, { "view.jsx": "M.used(); const { braced } = M;" }).length === 0);
+
+  // ---- the files which name a category
+
+  // The known categories are named in one place (`Categories`, and the table of their looks in the views):
+  // a file which writes the id of one says why here. Any other is one more place to change when a category comes.
+  const NAMING = [
+    "scripts/App.jsx",                      // which view a category's tab has: the market for the equities
+    "scripts/Category.jsx",                 // the bonds' tab holds the table of the bonds and the years
+    "scripts/Market.jsx",                   // the market is the view of the equities alone
+    "scripts/Widgets.jsx",                  // how the known categories look: the one table of the views
+    "scripts/core/wallet/advice.js",        // the hint of a bond's maturity
+    "scripts/core/wallet/bonds.js",         // bonds are the instruments of one category
+    "scripts/core/wallet/categories.js",    // the one table of the categories the app knows
+    "scripts/core/wallet/price-history.js", // the price series of a metal, which the service has by its name
+    "scripts/core/wallet/wallet-file.js",   // the old Polish names of the three, which a migration renames
+    "tools/import-xtb.cjs",                 // an import puts a bond fund among the bonds and the rest among the equities
+  ];
+  /** The files among `sources` which write the id of a known category: quoted, as the key of an object, or after a dot. */
+  const naming = (sources, ids) => Object.entries(sources)
+    .filter(([, source]) => ids.some(id => new RegExp(`(["'\`])${id}\\1|(?<![\\w$.])${id}\\s*:(?!:)|\\.${id}(?![\\w$])`)
+      .test(code(source))))
+    .map(([f]) => f).sort();
+  const named = naming(written, loaded.Categories.ids);
+  check("a known category's id stands in the files of the list only, each with its reason", [
+    ...named.filter(f => !NAMING.includes(f)).map(f => `${f}: writes the id of a category and is not in the list`),
+    ...NAMING.filter(f => !named.includes(f)).map(f => `${f}: is in the list and writes none`)]);
+  const probe = { "quoted.jsx": 'const c = "metals";', "key.jsx": "const o = { bonds: 1 };", "dot.jsx": "x.categories.equities;",
+    "word.jsx": 'const w = "equities_x"; const bondsOf = 1; // "metals"' };
+  ok("the search for a known category's id finds it quoted, as a key and after a dot, and not as part of a word or in a comment",
+    naming(probe, loaded.Categories.ids).join() === "dot.jsx,key.jsx,quoted.jsx");
 }
 
 // ---------------------------------------------------------------- valuation
@@ -170,6 +273,56 @@ const near = (a, b, tol = 0.01) => Math.abs(a - b) <= tol;
     }
   }
   ok("an instrument whose category or bucket is called like something every object has counts like any other", !wrong.length, wrong.join("\n       "));
+
+  // a bucket which an instrument names and the wallet has none of may be called so too
+  const hinted = [];
+  for(const name of NAMES) {
+    const d = WalletFile.normalize({ version: WalletFile.FORMAT, settings: { emergency_target: 0 },
+      categories: { equities: { target_pct: 50, buy: true }, metals: { target_pct: 50, buy: false } },
+      buckets: { b: { category: "equities", target_pct_in_category: 100 } },
+      assets: [{ id: "e", name: "E", category: "equities", bucket: "b", opening_quantity: 2, price: 10 },
+        { id: "k", name: "K", category: "equities", bucket: name, opening_quantity: 4, price: 10 },
+        { id: "x", name: "X", category: "metals", bucket: "b", opening_quantity: 1, price: 10 }] });
+    const titles = Advice.recommendations(d, "2026-11-25").map(h => h.title).filter(title => /another category/.test(title));
+    if(titles.join() !== "X is in a bucket of another category") hinted.push(`${name}: ${titles.join(" | ") || "no hint at all"}`);
+  }
+  ok("an instrument in a bucket called like something every object has, which is no bucket of the wallet, gets no hint of another category's"
+    + ", one in a bucket of another category does", !hinted.length, hinted.join("\n       "));
+
+  // a category and a bucket with no instrument in them are in the sums, at 0
+  const empty = [];
+  for(const name of [...NAMES, "metals"]) {
+    const d = WalletFile.normalize({ version: WalletFile.FORMAT, settings: { emergency_target: 0 },
+      categories: { equities: { target_pct: 50, buy: true }, [name]: { target_pct: 50, buy: false } },
+      buckets: { b: { category: "equities", target_pct_in_category: 100 }, [name]: { category: name } },
+      assets: [{ id: "e", name: "E", category: "equities", bucket: "b", opening_quantity: 2, price: 10 }] });
+    const categories = Valuation.categoryValues(d), buckets = Valuation.bucketValues(d);
+    const at = (sums, key) => Object.hasOwn(sums, key) ? sums[key] : "missing";
+    if(at(categories, "equities") !== 20 || at(categories, name) !== 0 || at(buckets, "b") !== 20 || at(buckets, name) !== 0
+      || Object.keys(categories).length !== 2 || Object.keys(buckets).length !== 2) {
+      empty.push(`${name}: ${JSON.stringify(Object.entries(categories))} ${JSON.stringify(Object.entries(buckets))}`);
+    }
+  }
+  ok("a category and a bucket with no instrument in them stand in the sums of the categories and of the buckets, with a value of 0",
+    !empty.length, empty.join("\n       "));
+}
+
+// ---------------------------------------------------------------- the categories the app knows
+{
+  const { Categories } = loaded;
+  const fresh = WalletFile.normalize({ version: WalletFile.FORMAT }).categories;
+  ok("a file with no categories gets the three known ones, in their order, with their targets and which are bought",
+    JSON.stringify(fresh) === JSON.stringify({ equities: { target_pct: 75, buy: true }, metals: { target_pct: 15, buy: false },
+      bonds: { target_pct: 10, buy: false } }) && Categories.ids.join() === "equities,metals,bonds", JSON.stringify(fresh));
+  ok("each one gets its own copy of them", Categories.defaults().equities !== Categories.defaults().equities
+    && JSON.stringify(Categories.defaults()) === JSON.stringify(fresh));
+  ok("only the equities are never sold: every other category is, one the app does not know too",
+    Categories.sells("equities") === false && ["metals", "bonds", "gems", "toString", "__proto__", undefined].every(c => Categories.sells(c) === true));
+  const d = example();
+  const named = (language, category) => { d.settings.language = language; return Texts.categoryLabel(d, category); };
+  ok("a known category is named in the wallet's language, any other by its id",
+    ["en", "pl", "pt"].every(l => Categories.ids.every(c => named(l, c) === I18N.t(l, `cat_${c}`) && named(l, c) !== c))
+    && ["gems", "toString", "__proto__", "cat_metals"].every(c => named("pl", c) === c));
 }
 
 // ---------------------------------------------------------------- calculator

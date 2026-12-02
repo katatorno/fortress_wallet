@@ -59,7 +59,8 @@ const DashboardView = (app) => {
           { name: T("net_worth"), cls: "c1", points: line("net_worth") },
           { name: T("investments"), cls: "c2", points: line("investments") },
           { name: T("cash"), cls: "c3", points: line("cash") },
-          ...(hist.some(h => h.cat_metals) ? [{ name: Texts.categoryLabel(data, "metals"), cls: "c4", points: line("cat_metals") }] : []),
+          ...Object.entries(CATEGORY_LOOKS).filter(([c, look]) => look.line && hist.some(h => h[`cat_${c}`]))
+            .map(([c, look]) => ({ name: Texts.categoryLabel(data, c), cls: look.line, points: line(`cat_${c}`) })),
         ]} />
         : <Empty icon="show_chart" description={T("history_empty")} />}
     </Panel>

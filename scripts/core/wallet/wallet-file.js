@@ -124,11 +124,7 @@ const WalletFile = (() => {
     Base.setDefault(s, "alt_safe_yield_pct", 2.5);
     Base.setDefault(s, "drift_alert_pp", 2);
     Base.setDefault(s, "stale_days", 14);
-    Base.setDefault(data, "categories", {
-      equities: { target_pct: 75, buy: true },
-      metals: { target_pct: 15, buy: false },
-      bonds: { target_pct: 10, buy: false },
-    });
+    Base.setDefault(data, "categories", Categories.defaults());
     Base.setDefault(data, "buckets", {});
     Base.setDefault(data, "assets", []);
     Base.setDefault(data, "transactions", []);
@@ -200,27 +196,27 @@ const WalletFile = (() => {
    * and answers whether the value is fine. `maybe(kind)` lets an empty value pass.
    */
   function _checker(data, out) {
-    const bad = (where, what) => { out.push(`${where}: ${Texts.tr(data, "val_" + what)}`); return false; };
+    const bad = (where, key) => { out.push(`${where}: ${Texts.tr(data, key)}`); return false; };
     const c = {
-      object: (w, v) => _isObj(v) || bad(w, "object"),
-      list: (w, v) => Array.isArray(v) || bad(w, "list"),
-      text: (w, v) => typeof v === "string" || bad(w, "text"),
+      object: (w, v) => _isObj(v) || bad(w, "val_object"),
+      list: (w, v) => Array.isArray(v) || bad(w, "val_list"),
+      text: (w, v) => typeof v === "string" || bad(w, "val_text"),
       // NaN and Infinity are no labels: a file would hold them as null
-      label: (w, v) => typeof v === "string" || Number.isFinite(v) || bad(w, "text"),
-      name: (w, v) => (typeof v === "string" && v.trim() !== "" && !Base.isReserved(v)) || bad(w, "name"),
-      number: (w, v) => Base.isNumeric(v) || bad(w, "number"),
-      positive: (w, v) => (Base.isNumeric(v) && Number(v) >= 0) || bad(w, "positive"),
-      rate: (w, v) => Rates.isRate(v) || bad(w, "rate"),
-      date: (w, v) => (typeof v === "string" && Dates.isDate(v)) || bad(w, "date"),
+      label: (w, v) => typeof v === "string" || Number.isFinite(v) || bad(w, "val_text"),
+      name: (w, v) => (typeof v === "string" && v.trim() !== "" && !Base.isReserved(v)) || bad(w, "val_name"),
+      number: (w, v) => Base.isNumeric(v) || bad(w, "val_number"),
+      positive: (w, v) => (Base.isNumeric(v) && Number(v) >= 0) || bad(w, "val_positive"),
+      rate: (w, v) => Rates.isRate(v) || bad(w, "val_rate"),
+      date: (w, v) => (typeof v === "string" && Dates.isDate(v)) || bad(w, "val_date"),
       // two days written alone, without a time, the first no later than the second
       period: (w, v) => (Array.isArray(v) && v.length === 2 && Dates.isDay(v[0]) && Dates.isDay(v[1]) && v[0] <= v[1])
-        || bad(w, "period"),
-      code: (w, v) => (typeof v === "string" && Rates.isCode(v)) || bad(w, "code"),
-      year: (w, v) => (typeof v === "string" && /^\d{4}$/.test(v)) || bad(w, "year"),
-      choice: (list) => (w, v) => list.includes(v) || bad(w, "choice"),
+        || bad(w, "val_period"),
+      code: (w, v) => (typeof v === "string" && Rates.isCode(v)) || bad(w, "val_code"),
+      year: (w, v) => (typeof v === "string" && /^\d{4}$/.test(v)) || bad(w, "val_year"),
+      choice: (list) => (w, v) => list.includes(v) || bad(w, "val_choice"),
       maybe: (kind) => (w, v) => Base.isBlank(v) || kind(w, v),
       /** A map's keys: none reserved. */
-      keys: (w, v) => Object.keys(v).every(k => !Base.isReserved(k) || bad(`${w}.${k}`, "name")),
+      keys: (w, v) => Object.keys(v).every(k => !Base.isReserved(k) || bad(`${w}.${k}`, "val_name")),
     };
     return c;
   }

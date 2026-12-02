@@ -1,6 +1,7 @@
 // scripts/PriceDialog.jsx
 //
-// The price window, opened from a category's view. Without a key: what one is for, where
+// The price window, opened by the button at the top of a category's view (`pricesButton`).
+// Without a key: what one is for, where
 // it is had, and the field which saves it. With one: what a download would send and to
 // whom, and the button which starts it. Under either, what the wallet lacks, instrument
 // by instrument. While a download runs, the state of each question and a button which
@@ -202,7 +203,7 @@ function _priceProgress(app, list) {
   return { element, heard, halt };
 }
 
-function openPriceDialog(app) {
+function _openPriceDialog(app) {
   const { T, data } = app;
   const body = <stack gap="md"></stack>;
   const foot = <row gap="sm"></row>;
@@ -236,12 +237,7 @@ function openPriceDialog(app) {
 
   // ---------------------------------------------------------- the key
   function saveKey(text, message) {
-    try { Settings.saveKey(data, text); }
-    catch(e) {
-      if(!(e instanceof Rules.RuleError)) throw e;
-      Alert.err(T(e.key, e.vars));
-      return;
-    }
+    if(!app.attempt(() => Settings.saveKey(data, text))) return;
     changingKey = false;
     if(commit(message)) render();
   }
@@ -296,7 +292,7 @@ function openPriceDialog(app) {
 
   // ---------------------------------------------------------- the download
   async function download(list) {
-    if(_pricesRunning) { Alert.wrn(T("warn_prices_running")); return; }
+    if(_pricesRunning) { app.say("warn_prices_running"); return; }
     _pricesRunning = true;
     const run = stop = new AbortController();
     const progress = _priceProgress(app, list);
@@ -349,3 +345,9 @@ function openPriceDialog(app) {
   render();
   modal.open();
 }
+
+/** The way to the price window, at the top of every category's view. */
+const pricesButton = (app) => (
+  <row><Button icon="cloud_download" title={app.T("btn_prices_help")}
+    onClick={() => _openPriceDialog(app)}>{app.T("btn_prices")}</Button></row>
+);

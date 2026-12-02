@@ -38,7 +38,7 @@ function openFileDialog(app) {
   function render() {
     const st = Store.state();
     body.replaceChildren(
-      <Note level={st.status === "saved" ? "ok" : "warn"} title={app.sourceText(st)}>{T("status_" + st.status)}</Note>,
+      <Note level={st.status === "saved" ? "ok" : "warn"} title={app.sourceText(st)}>{T(STATUS_KEYS[st.status])}</Note>,
       localPanel(),
       <row><Button variant="ghost" icon="science" onClick={() => guarded(() => Store.openExample(app.L))}>{T("btn_load_example")}</Button></row>,
     );

@@ -1,12 +1,14 @@
 // .tests/translations.test.cjs
 //
 // locales/translations.toml: every key has every language, placeholders match the
-// English text, and every key the code asks for exists.
+// English text, every key stands whole in the code, between quotes, and every text the
+// code names as a key is one.
 // Run: tonka test fortress_wallet   (or: node .tests/translations.test.cjs)
 
 const { readFileSync, readdirSync } = require("node:fs");
 const path = require("node:path");
 const { APP, loadScripts } = require("../tools/wallet.cjs");
+const { scan } = require("./source.cjs");
 
 const I18N = loadScripts(["i18n.js"]).run("I18N");
 const strings = I18N.parseToml(readFileSync(path.join(APP, "locales", "translations.toml"), "utf8"));
@@ -34,33 +36,77 @@ for(const [key, entry] of Object.entries(strings)) {
 ok("every key has every language", !missing.length, missing.join(", "));
 ok("placeholders match English", !mismatched.length, mismatched.join("\n       "));
 
-// keys the code asks for
+// the keys the code names, read off the text of the app's scripts
 function walk(dir) {
   return readdirSync(dir, { withFileTypes: true }).flatMap(e =>
     e.isDirectory() ? (e.name === "ui" ? [] : walk(path.join(dir, e.name))) : [path.join(dir, e.name)]);
 }
-const src = [...walk(path.join(APP, "scripts")), path.join(APP, "app.jsx")]
-  .filter(f => /\.jsx?$/.test(f)).map(f => readFileSync(f, "utf8")).join("\n");
-const used = new Set();
-for(const re of [/\bT\(\s*"([a-z0-9_]+)"/g, /\btr\(data,\s*"([a-z0-9_]+)"/g, /I18N\.t\([^,()]+,\s*"([a-z0-9_]+)"/g,
-  /\badd\("\w+",\s*"([a-z0-9_]+)",\s*"([a-z0-9_]+)"/g, /"((?:rec|err|flash|note|plan|warn)_[a-z0-9_]+)"/g]) {
-  for(const m of src.matchAll(re)) for(const k of m.slice(1)) if(k && !k.endsWith("_")) used.add(k); // "cat_" + id is built
+const sources = Object.fromEntries([...walk(path.join(APP, "scripts")), path.join(APP, "app.jsx")]
+  .filter(f => /\.jsx?$/.test(f)).map(f => [path.relative(APP, f).split(path.sep).join("/"), readFileSync(f, "utf8")]));
+const keys = new Set(Object.keys(strings).filter(k => k !== I18N.META));
+
+// The words of the names of icons and of fields of the wallet file which a key starts with too
+// (`bar_chart`, `price_symbol`): a text which begins with one is no key for that.
+const NOT_KEYS = ["add", "alert", "bar", "bond", "cash", "event", "fx", "net", "prepayment", "price", "target"];
+
+/** What stands up to the comma or the bracket which ends the argument that starts at `from`. */
+function argument(code, from) {
+  let depth = 0;
+  for(let i = from; i < code.length; i++) {
+    if("([{".includes(code[i])) depth++;
+    else if(")]}".includes(code[i])) { if(!depth) return code.slice(from, i); depth--; }
+    else if(code[i] === "," && !depth) return code.slice(from, i);
+  }
+  return code.slice(from);
 }
-// built from variables in the code
-for(const p of ["cat_equities", "cat_metals", "cat_bonds", "role_emergency", "role_prepay", "role_home", "role_other",
-  "mode_reduce_term", "mode_reduce_payment", "tx_buy", "tx_sell", "tx_adjust",
-  "status_saved", "status_dirty", "status_saving", "status_conflict", "status_error",
-  "plan_kind_cash", "plan_kind_buy", "plan_kind_skip", "plan_kind_unassigned",
-  "val_object", "val_list", "val_text", "val_name", "val_unique", "val_number", "val_positive", "val_rate", "val_date",
-  "val_choice", "val_price_day", "val_period", "val_code", "val_year",
-  "file_local_help_write", "file_local_help_download",
-  "range_all", "range_year", "range_quarter", "range_month", "range_week",
-  "event_payment", "event_prepayment", "source_local", "rec_prepay_wins", "rec_prepay_loses",
-  "rec_drift_above_t", "rec_drift_below_t"]) used.add(p);
-const unknown = [...used].filter(k => !(k in strings)).sort();
-ok("the code asks only for existing keys", !unknown.length, unknown.join(", "));
-const unused = Object.keys(strings).filter(k => k !== I18N.META && !used.has(k));
-if(unused.length) console.log("  (info) keys not found in code:", unused.join(", "));
+
+/** Every quoted text of the sources, with the file. */
+const quoted = (sources) => Object.entries(sources).flatMap(([file, source]) => scan(source).strings.map(text => ({ file, text })));
+
+/** The keys which no source writes whole between quotes: one built from pieces, or not asked for at all. */
+const unwritten = (sources, keys) => {
+  const written = new Set(quoted(sources).map(s => s.text));
+  return [...keys].filter(key => !written.has(key)).sort();
+};
+
+/**
+ * The texts the sources name as keys: the quoted ones in the first argument of `T(`, of `tr(data,` and of
+ * `I18N.t(language,` (both of a choice `condition ? "a" : "b"`, but not a text compared with `===`), and
+ * every quoted text which starts as a key does, with the first word of one and an "_", the words of
+ * `exempt` aside.
+ * @returns {Array<{file:string, text:string}>}
+ */
+function named(sources, keys, exempt) {
+  const first = new Set([...keys].map(key => key.split("_")[0]));
+  return Object.entries(sources).flatMap(([file, source]) => {
+    const { code, strings } = scan(source);
+    const asked = [];
+    for(const call of code.matchAll(/\bT\(|\btr\(\s*[\w.]+\s*,|\bI18N\.t\(\s*[^,()]+,/g)) {
+      const from = call.index + call[0].length;
+      for(const text of argument(code, from).matchAll(/(["'])(\d+)\1/g)) {
+        const at = from + text.index;
+        const compared = /(?:[=!]==?)\s*$/.test(code.slice(0, at)) || /^\s*[=!]==?/.test(code.slice(at + text[0].length));
+        if(!compared) asked.push(strings[text[2]]);
+      }
+    }
+    const like = strings.filter(text => /^[A-Za-z0-9]+_/.test(text) && first.has(text.split("_")[0]) && !exempt.includes(text.split("_")[0]));
+    return [...new Set([...asked, ...like])].map(text => ({ file, text }));
+  });
+}
+const strangers = (sources, keys, exempt) => named(sources, keys, exempt).filter(n => !keys.has(n.text))
+  .map(n => `${n.file}: ${n.text}`);
+
+ok("every key of the file is written whole in the code, between quotes", !unwritten(sources, keys).length, unwritten(sources, keys).join(", "));
+ok("the code asks only for existing keys", !strangers(sources, keys, NOT_KEYS).length, strangers(sources, keys, NOT_KEYS).join("\n       "));
+// the same searches, shown to find what is made up for them
+const probe = {
+  "view.jsx": 'T("tab_dashboard"); T(v === "payment" ? "tab_cash" : "tab_gone"); Texts.tr(data, "nope_missing"); I18N.t(L, "flash_one");\n'
+    + 'const a = "tab_" + x; const b = "price_symbol"; const c = "cell-input"; // T("ghost_comment")\n',
+};
+const wanted = new Set(["tab_dashboard", "tab_cash", "flash_one", "price_one", "tab_unused"]);
+ok("the search for a key which is not written whole finds one", unwritten(probe, wanted).join() === "price_one,tab_unused");
+ok("the search for a text named as a key finds one which is none: asked for, in a choice, or only looking like one",
+  strangers(probe, wanted, NOT_KEYS).join() === "view.jsx: tab_gone,view.jsx: nope_missing,view.jsx: tab_");
 
 ok("number formats", I18N.money("en", 12345.6) === "€12,346" && I18N.money("pl", 12345.6) === "12 346 €"
   && I18N.money("pt", -1500.5, 2) === "-1 500,50 €");

@@ -1,7 +1,7 @@
 // scripts/Instruments.jsx
 //
 // The instrument table and the add form, used by the market view for equities and by
-// the view of every other category, and that view itself. Prices and price symbols are
+// the view of every other category (Category.jsx). Prices and price symbols are
 // edited here, and an instrument is moved to another bucket here; quantities change
 // through transactions. Targets are set in the bucket itself and recalculated to 100%
 // when its instruments change. An instrument's category is its bucket's: choosing the
@@ -22,7 +22,7 @@ function instrumentPanels(app, categories) {
   // with buckets of several categories each one says its category
   const several = categories.length > 1;
   const bucketOptions = bucketNames.map(b => [b, several ? `${b} (${Texts.categoryLabel(data, data.buckets[b].category)})` : b]);
-  const alerts = !categories.includes("equities"); // equities are only bought: no sell alerts
+  const alerts = categories.every(c => Categories.sells(c)); // what is only bought has no sell alerts
 
   /**
    * Makes a change of the instruments, commits it and says in which buckets the
@@ -32,13 +32,7 @@ function instrumentPanels(app, categories) {
    */
   function change(make, message) {
     let done;
-    try { done = make(); }
-    catch(e) {
-      if(!(e instanceof Rules.RuleError)) throw e;
-      const say = e.key.startsWith("warn_") ? Alert.wrn : Alert.err;
-      say(T(e.key, e.vars));
-      return;
-    }
+    if(!app.attempt(() => { done = make(); })) return;
     const { buckets, cleared = [] } = done;
     app.commit([
       message,
@@ -75,7 +69,7 @@ function instrumentPanels(app, categories) {
         {grid}
         {confirm}
         <row><Button variant="primary" icon="save" onClick={() => {
-          if(grid.rows.some(r => r.delete) && !confirm.checked) { Alert.wrn(T("warn_confirm_delete")); return; }
+          if(grid.rows.some(r => r.delete) && !confirm.checked) { app.say("warn_confirm_delete"); return; }
           change(() => Instruments.save(data, grid.rows), T("flash_instruments_saved"));
         }}>{T("btn_save_instruments")}</Button></row>
       </stack>
@@ -109,25 +103,3 @@ function instrumentPanels(app, categories) {
 
   return [instruments, add];
 }
-
-/**
- * The view of a category other than equities: its buckets which hold something, for bonds
- * their table and the years (Bonds.jsx), its instruments and the form adding one, between the
- * way to the price window and the exchange rates.
- * @param {object} app
- * @param {string} category
- */
-const CategoryView = (app, category) => {
-  const pos = Valuation.positions(app.data);
-  return (
-    <stack gap="md">
-      {pricesButton(app)}
-      {Buckets.of(app.data, category)
-        .filter(b => pos.some(p => p.bucket === b))
-        .map(b => <BucketPanel app={app} positions={pos} bucket={b} footer={targetEditor(app, b)} />)}
-      {category === "bonds" ? [bondsPanel(app), ...bondYearsPanels(app)] : null}
-      {instrumentPanels(app, [category])}
-      {ratesPanel(app)}
-    </stack>
-  );
-};
