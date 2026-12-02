@@ -13,16 +13,24 @@ const Valuation = (() => {
     });
   }
 
-  function categoryValues(data, pos = positions(data)) {
-    const vals = Object.fromEntries(Object.keys(data.categories).map(c => [c, 0]));
-    for(const p of pos) vals[p.category] = (vals[p.category] || 0) + p.value_eur;
+  /**
+   * What each name is worth in sum, the names of `names` first, then those the positions
+   * bring. Kept in an object without a prototype: a name such as `toString` or `__proto__`,
+   * which an instrument's file may hold, is then a name like any other.
+   */
+  function _sums(names, pos, nameOf) {
+    const vals = Object.create(null);
+    for(const name of names) vals[name] = 0;
+    for(const p of pos) vals[nameOf(p)] = (vals[nameOf(p)] || 0) + p.value_eur;
     return vals;
   }
 
+  function categoryValues(data, pos = positions(data)) {
+    return _sums(Object.keys(data.categories), pos, p => p.category);
+  }
+
   function bucketValues(data, pos = positions(data)) {
-    const vals = Object.fromEntries(Object.keys(data.buckets).map(b => [b, 0]));
-    for(const p of pos) vals[p.bucket] = (vals[p.bucket] || 0) + p.value_eur;
-    return vals;
+    return _sums(Object.keys(data.buckets), pos, p => p.bucket);
   }
 
   function cashByRole(data) {

@@ -45,10 +45,11 @@ const Note = ({ level = "info", title, children }) => {
 
 /**
  * Editable table. Each row is edited as a draft copy; read the result from `.rows`.
- * Column types: text | number | select | check | readonly.
+ * Column types: text | number | date | select | check | readonly; a column's type may be a
+ * function of the row, for a cell which is read-only in one row and typed in another.
  *
  * @param {object} props
- * @param {Array<{key:string, label:string, type?:string, options?:Array<[string,string]>,
+ * @param {Array<{key:string, label:string, type?:string|((row:object)=>string), options?:Array<[string,string]>,
  *   step?:string, min?:number, max?:number, fmt?:(v:any, row:object)=>string,
  *   width?:string, help?:string}>} props.columns
  * @param {object[]} props.rows
@@ -61,9 +62,16 @@ const EditGrid = ({ columns, rows, newRow, addLabel = "+" }) => {
 
   function cell(col, draft) {
     const v = draft[col.key];
-    const type = col.type || "text";
+    const type = (typeof col.type === "function" ? col.type(draft) : col.type) || "text";
     if(type === "readonly") {
       return <td class="cell-ro" text={col.align}>{col.fmt ? col.fmt(v, draft) : (v ?? "")}</td>;
+    }
+    if(type === "date") {
+      // a day as the browser's date field gives it, "YYYY-MM-DD", or nothing
+      const day = <input type="date" class="cell-input" />;
+      day.value = v ?? "";
+      day.addEventListener("input", () => { draft[col.key] = day.value; });
+      return <td>{day}</td>;
     }
     if(type === "check") {
       const box = <input type="checkbox" class="cell-check" />;

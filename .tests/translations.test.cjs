@@ -52,7 +52,7 @@ for(const p of ["cat_equities", "cat_metals", "cat_bonds", "role_emergency", "ro
   "status_saved", "status_dirty", "status_saving", "status_conflict", "status_error",
   "plan_kind_cash", "plan_kind_buy", "plan_kind_skip", "plan_kind_unassigned",
   "val_object", "val_list", "val_text", "val_name", "val_unique", "val_number", "val_positive", "val_rate", "val_date",
-  "val_choice", "val_price_day", "val_period", "val_code",
+  "val_choice", "val_price_day", "val_period", "val_code", "val_year",
   "file_local_help_write", "file_local_help_download",
   "range_all", "range_year", "range_quarter", "range_month", "range_week",
   "event_payment", "event_prepayment", "source_local", "rec_prepay_wins", "rec_prepay_loses",

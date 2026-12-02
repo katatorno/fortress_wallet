@@ -16,7 +16,7 @@ const WalletFile = (() => {
    * Whenever the format changes: raise it, add the step to MIGRATIONS and update
    * .tests/format.test.cjs. A file without a version is version 1.
    */
-  const FORMAT = 7;
+  const FORMAT = 8;
 
   /** MIGRATIONS[n] turns a file of version n into version n + 1. */
   const MIGRATIONS = {
@@ -55,6 +55,15 @@ const WalletFile = (() => {
       Base.setDefault(data, "fx_asked", null);
       for(const a of data.assets || []) Base.setDefault(a, "price_asked", {});
     },
+    // 8: what a bond cost (the day of its purchase and the price paid for each of its units),
+    // and what bonds earned in each year, by currency
+    7(data) {
+      Base.setDefault(data, "bond_years", {});
+      for(const a of data.assets || []) {
+        Base.setDefault(a, "bought", null);
+        Base.setDefault(a, "paid", null);
+      }
+    },
   };
 
   /** The version a wallet is of, without one 1; throws for one the app does not know. */
@@ -77,6 +86,8 @@ const WalletFile = (() => {
     Base.setDefault(a, "ticker", "");
     Base.setDefault(a, "price_symbol", "");
     Base.setDefault(a, "price_asked", {});   // kind of price question → [first, last] day asked about
+    Base.setDefault(a, "bought", null);      // the day the opening quantity was bought
+    Base.setDefault(a, "paid", null);        // the price of one unit of it, in the instrument's currency
     Base.setDefault(a, "opening_quantity", 0);
     Base.setDefault(a, "price", 0);
     Base.setDefault(a, "currency", "EUR");
@@ -141,6 +152,7 @@ const WalletFile = (() => {
     Base.setDefault(data, "prices", {});     // asset id → date → [open or null, close]
     Base.setDefault(data, "fx_history", {}); // date → units per 1 EUR, like settings.fx
     Base.setDefault(data, "fx_asked", null); // { from, to, currencies } of the rates asked about
+    Base.setDefault(data, "bond_years", {}); // currency → year → what the bonds of that currency earned in it
     Base.setDefault(data, "strategy_notes", "");
     for(const a of data.assets) _completeAsset(a);
     for(const c of data.cash) {
@@ -204,6 +216,7 @@ const WalletFile = (() => {
       period: (w, v) => (Array.isArray(v) && v.length === 2 && Dates.isDay(v[0]) && Dates.isDay(v[1]) && v[0] <= v[1])
         || bad(w, "period"),
       code: (w, v) => (typeof v === "string" && Rates.isCode(v)) || bad(w, "code"),
+      year: (w, v) => (typeof v === "string" && /^\d{4}$/.test(v)) || bad(w, "year"),
       choice: (list) => (w, v) => list.includes(v) || bad(w, "choice"),
       maybe: (kind) => (w, v) => Base.isBlank(v) || kind(w, v),
       /** A map's keys: none reserved. */
@@ -236,6 +249,7 @@ const WalletFile = (() => {
     part("history", "list", true);
     part("prices", "object", true);
     part("fx_history", "object", true);
+    part("bond_years", "object", true);
     if(_isObj(data.settings) && data.settings.fx !== undefined) c.object("settings.fx", data.settings.fx);
     if(_isObj(data.mortgage) && data.mortgage.events !== undefined && c.list("mortgage.events", data.mortgage.events)) {
       for(const [i, e] of data.mortgage.events.entries()) c.object(`mortgage.events[${i}]`, e);
@@ -286,6 +300,8 @@ const WalletFile = (() => {
       c.maybe(c.number)(`${w}.alert_price`, a.alert_price);
       c.maybe(c.date)(`${w}.price_updated`, a.price_updated);
       c.maybe(c.date)(`${w}.maturity`, a.maturity);
+      c.maybe(c.date)(`${w}.bought`, a.bought);
+      c.maybe(c.positive)(`${w}.paid`, a.paid);
       if(c.object(`${w}.price_asked`, a.price_asked)) {
         for(const [kind, period] of Object.entries(a.price_asked)) {
           const at = `${w}.price_asked.${kind}`;
@@ -349,6 +365,13 @@ const WalletFile = (() => {
       c.date(`fx_history.${day}`, day);
       c.keys(`fx_history.${day}`, rates);
       for(const [cur, rate] of Object.entries(rates)) c.rate(`fx_history.${day}.${cur}`, rate);
+    }
+    for(const [currency, years] of Object.entries(data.bond_years)) {
+      c.code(`bond_years.${currency}`, currency);
+      for(const [year, earned] of Object.entries(years)) {
+        c.year(`bond_years.${currency}.${year}`, year);
+        c.number(`bond_years.${currency}.${year}`, earned);
+      }
     }
     const asked = data.fx_asked;
     if(asked !== null && c.object("fx_asked", asked)) {

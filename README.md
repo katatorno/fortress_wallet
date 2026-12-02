@@ -31,7 +31,7 @@ A spreadsheet stopped being enough once a mortgage joined the portfolio. Fortres
 |---|---|
 | **Dashboard** | Net worth, allocation vs target, portfolio treemap, net worth history, drift of each ETF from its target |
 | **Market** | The equities' tab, there while the wallet has the category: buckets vs their planned shares (editable, add your own), each bucket's instruments and their percentages, what to buy for an amount, instruments moved between buckets, prices and price symbols edited in a table, exchange rates (one click for today's ECB rates), new instruments, and a download of the missing prices and rates, which first shows what it sends and where |
-| **Precious metals**, **Bonds** | A tab for each other category the wallet has, under its name: its buckets which hold something, the same instrument table and add form for its instruments, the download of prices and the exchange rates |
+| **Precious metals**, **Bonds** | A tab for each other category the wallet has, under its name: its buckets which hold something, the same instrument table and add form for its instruments, the download of prices and the exchange rates. The bonds' tab has more: a table of the bonds in the currency each is held in (units, the price paid, the days of purchase and maturity, the price; what they cost, are worth and gained), its sums by currency and in EUR, and for each currency what the bonds earned, year by year |
 | **Cash** | Cash accounts: roles, currencies and balances; in a wallet without any category, the exchange rates too |
 | **Transactions** | Buy / sell / adjust, cash deposits and withdrawals; deleting a transaction undoes it |
 | **Contribution calculator** | Amount → emergency fund → prepayment pot → purchases by target; record the whole plan with one click |
@@ -135,6 +135,8 @@ fortress_wallet/
 │   │   │   ├── cash.js       #   cash accounts, their movements in cents and their table
 │   │   │   ├── transactions.js #  buy, sell, adjust, remove; quantities
 │   │   │   ├── buckets.js    #   a category's buckets, their percentages and saves
+│   │   │   ├── bonds.js      #   the series a bond's name tells, what bonds cost and gained in their own currency, what they
+│   │   │   │                 #     earned year by year, their saves
 │   │   │   ├── instruments.js #   adding one, their table's save (a changed price series drops its prices and what was
 │   │   │   │                 #     asked about it), sold out ones
 │   │   │   ├── mortgage.js   #   the schedule, what prepaying is worth, changes of the loan checked against it
@@ -159,6 +161,7 @@ fortress_wallet/
 │   ├── ui/                   # TonkaUI kit (copy, never edited here)
 │   ├── App.jsx               # shell, navigation, file status, banners
 │   ├── Dashboard.jsx … Settings.jsx   # one file per view
+│   ├── Bonds.jsx             # the panels of the bonds' tab: their table and the years
 │   ├── FileDialog.jsx        # open / save
 │   ├── PriceDialog.jsx       # the download of prices: the key, what is sent, the run, its result
 │   ├── Privacy.jsx           # data & privacy
@@ -215,12 +218,13 @@ The main keys:
 
 | Key | Contents |
 |---|---|
-| `version` | the version of this format (now 7; a file without it is 1) |
+| `version` | the version of this format (now 8; a file without it is 1) |
 | `settings.price_api_key` | your own [Alpha Vantage](https://www.alphavantage.co/support/#api-key) key, saved from the price window. It is private: keep it in your file only, never in the example |
 | `settings` | language, exchange rates (`fx`: units per 1 EUR), emergency fund target, income, % for prepayment, thresholds |
 | `categories` | any of `equities`, `metals`, `bonds`, or none (a file without the key gets all three): target % and `buy` (false = frozen: never bought, never sold). **Settings** brings one in, as the last one and with a bucket named after it in the wallet's language (none when it has a bucket already or the name is taken), and takes one out with its buckets, only when no instrument is of it or in its buckets, sold-out ones counted; the history keeps its `cat_<id>`. A category other than the three, which a file may hold, can be taken out and not brought in |
 | `buckets` | groups inside a category, each with its share (`target_pct_in_category`) and an optional `max_pct_in_category` limit. Shares in a category must add up to 100% (a category with one bucket may have none). Instrument targets in a bucket must add up to 100%, or be all 0 (you pick the instrument yourself). The calculator splits money by both |
-| `assets` | instruments: currency, opening quantity, price, target within bucket, sell alert |
+| `assets` | instruments: currency, opening quantity, price, target within bucket, sell alert. `bought` (the day the opening quantity was bought, or null) and `paid` (the price of one unit of it, in the instrument's currency, 0 or more, or null) say what it cost; a bond may also have `maturity` (a day). Where a bond's file has none of the three, its series tells them (see [How it calculates](#how-it-calculates)) |
+| `bond_years` | what the bonds of a currency earned in a year: currency (three capital letters) → year (four digits) → a number, which may be below 0. Typed in the bonds' tab, it changes no price and no value |
 | `transactions` | buy / sell / adjust; quantity = opening quantity + transactions |
 | `cash`, `cash_log` | cash accounts with a role (`emergency`, `prepay`, `home`, `other`) and their movements, each amount in its account's currency |
 | `house`, `mortgage` | the home (price, value, deposit, deed date) and the loan (amount, rate, payments, fee, events) |
@@ -295,7 +299,12 @@ Stopping a download needs `AbortSignal.any`: Chrome and Edge 116, Firefox 124, S
 - **Net prepayment gain** = interest saved compared with no prepayments, minus fees.
 - **Net worth** = investments + cash + (before the deed: deposit | after the deed: home value − mortgage balance).
 - **Quantities** = opening quantity + transactions. Less than a millionth of a unit, in either direction, counts as none, such as what a sale of everything leaves over from adding fractions or from rounding to six decimals. A sale of more than is held that day or later is refused, and so is deleting transactions after which an instrument would be held below 0 (and lower than before) at the end of some day.
-- **Recommendations** come from nine rules: the emergency fund, categories against their targets, bucket limits, drift inside the bought buckets, sell thresholds, stale prices, the mortgage, instruments in a bucket of another category and bond maturities. Warnings come first.
+- **Bonds** are the instruments of the category `bonds`, counted in the currency they are held in: the rates of `settings.fx` give only the last column of the table, the value in EUR, so neither cost nor gain depends on them.
+  - **The series of a name.** The retail treasury series are three letters and the month and year of the maturity, `MMRR`: OTS, ROR, DOR, TOS, COI, EDO, ROS and ROD, which are sold 3, 12, 24, 36, 48, 120, 72 and 144 months before it. The name is searched, then the ticker, in any case and not inside a run of letters and digits; the first with a month from 01 to 12 counts. It gives the maturity (the first of that month of 20RR), the day of purchase (the first of the month that many months before) and a price paid of 100, but for an instrument in zlotys only.
+  - **What is known of a bond** is the `maturity`, `bought` and `paid` its file holds, each field alone, and where it holds none the series' value (a price paid of 0 is a price). The table fills the fields with it and says how many bonds have such data; saving the table writes it into the file.
+  - **Cost** of what is held: the opening quantity at the price paid, then the transactions by date, those of a day with the sales last. A purchase adds its units at its price (a fee is not part of it); what takes units away, a sale or an adjustment below 0, takes the share of the cost they are of the units held, the whole of it when they are all; an adjustment up adds none. With nothing held the cost is 0, and it is not known while there is an opening quantity with no price paid. **Gain** is the value less the cost; the sums by currency leave out the bonds whose cost is not known and say how many they are.
+  - **Years.** For each currency of a bond held or of an entry, the table lists the years from that of the earliest purchase (by the day it was bought, else by the first purchase among the transactions) to last year, those with an entry and this one, and asks for the years which are over without an entry. An entry of 0 is an entry. Under the table: the sum of the entries, the gain from prices and what no entry covers.
+- **Recommendations** come from nine rules: the emergency fund, categories against their targets, bucket limits, drift inside the bought buckets, sell thresholds, stale prices, the mortgage, instruments in a bucket of another category and bond maturities (of a bond held, by its file's maturity or the series of its name, of any of the eight kinds). Warnings come first.
 
 Prices of stocks, ETFs and metals are entered by hand in the app, or downloaded: in the page, or by `tools/fetch-prices.cjs` from your computer (see [Broker history and prices](#broker-history-and-prices)). Exchange rates come from the ECB via the free [Frankfurter API](https://frankfurter.dev).
 
@@ -307,10 +316,11 @@ tonka test fortress_wallet          # or one suite: node .tests/<name>.test.cjs
 
 | Suite | What it holds |
 |---|---|
-| `core` | the module rules (each file loads alone, reaches exactly what is listed, every `Module.name` exists, every public name has a reader), valuation, the contribution calculator, the mortgage, recommendations (their texts and order against `advice.golden.json`), the file |
+| `core` | the module rules (each file loads alone, reaches exactly what is listed, every `Module.name` exists, every public name has a reader), valuation, the contribution calculator, the mortgage, recommendations (their texts and order against `advice.golden.json`), the file, an instrument whose category or bucket is called like something every object has |
 | `market` | the market view's rules: percentages in a bucket are 100% or all 0%, bucket shares are 100%, moves and deletions keep that, one save of the buckets for both views, the "what to buy" calculator, no sell alerts for equities |
 | `rules` | the saves of the settings, cash, mortgage and transactions views, of the price service key, the changes of the loan and of the instruments (price symbols among them, and what a changed series removes and forgets), transactions removed, a cash movement, a plan and exchange rates recorded: everything checked first, a refusal changes nothing, what is accepted leaves a wallet which opens; the loan's schedule counts every event booked in full, whatever the parameters saved or the events deleted, no booking, save or deletion cuts more off an event a file already cuts, no capital part below 0 is booked, and the pot pays its cost in its currency; every cash balance moves by what its log says, and an account with movements keeps its currency; dates the calendar does not have, the rate service's and the price tool's among them; what a transaction does to a quantity; the loan's yearly totals, payment on a day and prepayment preview; the wallet's categories: taken out only when no instrument is in them, brought in with a bucket of their name, whose targets add up, how the bucket table of the same save fares, the rows of their table, and a wallet with any set of the three |
-| `format` | the file's version and keys, a new instrument's keys, ids given on opening, migrations, files refused for values the app cannot use, dates the calendar does not have and remembered periods among them |
+| `format` | the file's version and keys, a new instrument's keys, ids given on opening, migrations (a file of version 7 gets the bonds' keys, empty), files refused for values the app cannot use, dates the calendar does not have, remembered periods and the keys of bonds among them |
+| `bonds` | the series of a name (its eight kinds, where it is searched and where not), what is known of a bond (the file before the name), what the bonds held cost, the rows and the sums by currency, the save of the table, what the bonds earned year by year and its save, the hint of a maturity for any series |
 | `history` | stored prices, the history built from them, the ranges and axes of the charts, the XTB import |
 | `store` | saving: the autosave, changes during a save, a file changed elsewhere, downloads; a change the wallet would not open with, or one that throws, is refused and undone |
 | `online` | the exchange rates: what is sent, past the browser's cache, what of the answer is taken, and that a wallet replaced meanwhile gets nothing |

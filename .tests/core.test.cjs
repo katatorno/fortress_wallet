@@ -12,7 +12,7 @@ const vm = require("node:vm");
 const { APP, CORE_FILES, moduleName, loadCore } = require("../tools/wallet.cjs");
 
 const loaded = loadCore();
-const { Advice, Cash, Dates, Mortgage, Plan, Rules, Texts, Transactions, Valuation, WalletFile, I18N } = loaded;
+const { Advice, Bonds, Cash, Dates, Mortgage, Plan, Rules, Texts, Transactions, Valuation, WalletFile, WalletHistory, I18N } = loaded;
 const example = () => WalletFile.parse(readFileSync(path.join(APP, "data", "wallet.example.json"), "utf8"));
 
 let pass = 0, fail = 0;
@@ -42,7 +42,8 @@ const near = (a, b, tol = 0.01) => Math.abs(a - b) <= tol;
     "wallet/settings.js": ["Texts", "Rules", "Buckets"],
     "wallet/wallet-history.js": ["Base", "Dates", "Rates", "Transactions", "Valuation"],
     "wallet/price-history.js": ["Base", "Dates", "Rates", "Valuation", "WalletHistory"],
-    "wallet/advice.js": ["Base", "Dates", "Texts", "Mortgage", "Valuation"],
+    "wallet/advice.js": ["Base", "Bonds", "Dates", "Texts", "Mortgage", "Valuation"],
+    "wallet/bonds.js": ["Base", "Dates", "Instruments", "Rates", "Rules", "Texts", "Transactions", "Valuation"],
     // I18N: the language of a wallet that names none
     "wallet/wallet-file.js": ["Base", "Dates", "Texts", "Cash", "Mortgage", "Rates", "Transactions", "Valuation", "I18N"],
   };
@@ -146,6 +147,31 @@ const near = (a, b, tol = 0.01) => Math.abs(a - b) <= tol;
   ok("after the deed: home value minus mortgage", near(owned.house.equity, d.house.value - d.mortgage.amount));
 }
 
+{
+  // a category or a bucket an instrument names may be called like something every object has
+  const NAMES = ["toString", "valueOf", "hasOwnProperty", "constructor", "__proto__", "prototype"];
+  const wrong = [];
+  for(const name of NAMES) {
+    const d = WalletFile.normalize({ version: WalletFile.FORMAT, settings: { emergency_target: 0 },
+      categories: { equities: { target_pct: 100, buy: true } }, buckets: { b: { category: "equities", target_pct_in_category: 100 } },
+      assets: [{ id: "e", name: "E", category: "equities", bucket: "b", opening_quantity: 2, price: 10 },
+        { id: "c", name: "C", category: name, bucket: "b", opening_quantity: 3, price: 10 },
+        { id: "k", name: "K", category: "equities", bucket: name, opening_quantity: 4, price: 10 },
+        { id: "o", name: "O", category: name, bucket: name, opening_quantity: 5, price: 10 }] });
+    const pos = Valuation.positions(d);
+    const worth = pos.reduce((a, p) => a + p.value_eur, 0);
+    const s = Valuation.summary(d);
+    WalletHistory.upsertSnapshot(d, "2026-11-25");
+    const shot = d.history.at(-1);
+    const sums = [Object.values(s.categories), Object.values(Valuation.bucketValues(d, pos))];
+    if(!(s.investments === worth && worth === 140) || sums.some(v => !v.every(Number.isFinite) || v.reduce((a, b) => a + b, 0) !== worth)
+      || !Object.values(shot).every(v => typeof v === "string" || Number.isFinite(v)) || WalletFile.check(d).length) {
+      wrong.push(`${name}: ${s.investments} ${JSON.stringify(shot)} ${WalletFile.check(d).join("; ")}`);
+    }
+  }
+  ok("an instrument whose category or bucket is called like something every object has counts like any other", !wrong.length, wrong.join("\n       "));
+}
+
 // ---------------------------------------------------------------- calculator
 {
   const a = Plan.waterfill({ a: 50, b: 0 }, { a: 50, b: 50 }, 20);
@@ -213,7 +239,7 @@ const near = (a, b, tol = 0.01) => Math.abs(a - b) <= tol;
   d.settings.language = "en";
   d.assets.find(a => a.id === "gold").alert_price = 1;
   ok("sell alert fires at the threshold", /threshold/.test(titles()));
-  ok("EDO maturity from the series name", Advice.bondMaturity({ name: "EDO1033" }) === "2033-10-01");
+  ok("EDO maturity from the series name", Bonds.maturity({ name: "EDO1033" }) === "2033-10-01");
 }
 {
   // one wallet per hint, every other hint kept quiet

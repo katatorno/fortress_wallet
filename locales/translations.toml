@@ -2288,6 +2288,11 @@ en = "a currency code of three capital letters expected"
 pl = "oczekiwano kodu waluty z trzech wielkich liter"
 pt = "esperado um código de moeda de três letras maiúsculas"
 
+[val_year]
+en = "a year of four digits expected"
+pl = "oczekiwano roku z czterech cyfr"
+pt = "esperado um ano de quatro dígitos"
+
 [val_price_day]
 en = "[opening or null, close] expected"
 pl = "oczekiwano [otwarcie lub null, zamknięcie]"
@@ -2785,3 +2790,127 @@ pt = "Não chegou nenhuma taxa para: {codes}."
 en = "Asked twice."
 pl = "Pytane dwa razy."
 pt = "Perguntada duas vezes."
+
+# -----------------------------------------------------------------------------
+#  Bonds in their own currency
+# -----------------------------------------------------------------------------
+
+[bonds_title]
+en = "Bonds in their own currency"
+pl = "Obligacje w swojej walucie"
+pt = "Obrigações na sua moeda"
+
+[bonds_help]
+en = "Units can be set only for a bond without transactions. The price paid and the day of purchase describe the opening quantity. Cost, value and gain are in the bond's own currency; only the last column goes through the exchange rates."
+pl = "Sztuki ustawisz tylko przy obligacji bez transakcji. Cena i dzień zakupu opisują ilość początkową. Koszt, wartość i zysk są w walucie obligacji; przez kursy przechodzi tylko ostatnia kolumna."
+pt = "As unidades só se definem numa obrigação sem transações. O preço pago e o dia da compra descrevem a quantidade inicial. Custo, valor e ganho estão na moeda da obrigação; só a última coluna passa pelas taxas de câmbio."
+
+[bonds_named]
+en = "Bonds with data taken from the name of their series: {count}. The fields are filled with it, and saving the table writes it into the file."
+pl = "Obligacje z danymi z nazwy serii: {count}. Pola są nimi wypełnione, a zapis tabeli zapisze je w pliku."
+pt = "Obrigações com dados tirados do nome da série: {count}. Os campos vêm preenchidos com eles, e guardar a tabela escreve-os no ficheiro."
+
+[bonds_unknown]
+en = "{currency}: {count} without a price paid, left out of the cost and the gain."
+pl = "{currency}: bez ceny zakupu {count}, poza kosztem i zyskiem."
+pt = "{currency}: sem preço de compra {count}, fora do custo e do ganho."
+
+[bonds_total_eur]
+en = "Total in EUR"
+pl = "Razem w euro"
+pt = "Total em euros"
+
+[col_paid]
+en = "Price paid"
+pl = "Cena zakupu"
+pt = "Preço de compra"
+
+[col_bought]
+en = "Bought"
+pl = "Zakup"
+pt = "Compra"
+
+[col_maturity]
+en = "Maturity"
+pl = "Wykup"
+pt = "Vencimento"
+
+[col_cost]
+en = "Cost"
+pl = "Koszt"
+pt = "Custo"
+
+[col_value]
+en = "Value"
+pl = "Wartość"
+pt = "Valor"
+
+[col_gain]
+en = "Gain"
+pl = "Zysk"
+pt = "Ganho"
+
+[col_year]
+en = "Year"
+pl = "Rok"
+pt = "Ano"
+
+[col_earned]
+en = "Earned"
+pl = "Wypracowane"
+pt = "Rendimento"
+
+[btn_save_bonds]
+en = "Save bonds"
+pl = "Zapisz obligacje"
+pt = "Guardar obrigações"
+
+[btn_save_years]
+en = "Save the years"
+pl = "Zapisz lata"
+pt = "Guardar os anos"
+
+[flash_bonds_saved]
+en = "Bonds saved."
+pl = "Zapisano obligacje."
+pt = "Obrigações guardadas."
+
+[flash_bond_years_saved]
+en = "Years saved: {currency}."
+pl = "Zapisano lata: {currency}."
+pt = "Anos guardados: {currency}."
+
+[bond_years_title]
+en = "Earned year by year, {currency}"
+pl = "Wypracowane rok po roku, {currency}"
+pt = "Rendimento ano a ano, {currency}"
+
+[bond_years_help]
+en = "Enter what the bonds in {currency} earned in each year, in {currency}. An empty field is no entry. Entries change neither the prices nor the value of the wallet."
+pl = "Wpisz, ile obligacje w {currency} wypracowały w każdym roku, w {currency}. Puste pole to brak wpisu. Wpisy nie zmieniają cen ani wartości portfela."
+pt = "Indique quanto renderam as obrigações em {currency} em cada ano, em {currency}. Um campo vazio não é registo. Os registos não alteram os preços nem o valor da carteira."
+
+[bond_years_missing]
+en = "Missing for {years}: enter what the bonds earned in these years."
+pl = "Brakuje wpisu za lata: {years}. Wpisz, ile obligacje wypracowały w tych latach."
+pt = "Faltam os anos: {years}. Indique quanto as obrigações renderam nesses anos."
+
+[bond_years_sums]
+en = "Entered: {entered}. Gain from prices: {gain}."
+pl = "Suma wpisów: {entered}. Zysk z cen: {gain}."
+pt = "Soma dos registos: {entered}. Ganho nos preços: {gain}."
+
+[bond_years_unentered]
+en = "Not covered by any entry: {amount}."
+pl = "Czego żaden wpis nie obejmuje: {amount}."
+pt = "Não coberto por nenhum registo: {amount}."
+
+[err_bond_maturity]
+en = "{name}: the maturity ({maturity}) is before the purchase ({bought})."
+pl = "{name}: wykup ({maturity}) przypada przed zakupem ({bought})."
+pt = "{name}: o vencimento ({maturity}) é anterior à compra ({bought})."
+
+[err_bond_year]
+en = "The year must be a whole number from {min} to {max}."
+pl = "Rok musi być liczbą całkowitą od {min} do {max}."
+pt = "O ano tem de ser um número inteiro de {min} a {max}."
