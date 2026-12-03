@@ -364,6 +364,11 @@ const targets = (d, bucket, given) => Object.fromEntries(
   Object.assign(asset(dated, "gold"), { bought: "2024-02-15", paid: 2400 });
   ok("the day and the price are those of the file", same(metals(dated).map(r => [r.id, r.bought, r.paid]),
     [["silver", null, null], ["gold", "2024-02-15", 2400]]));
+  const free = example();
+  Object.assign(asset(free, "silver"), { bought: "2023-01-02", paid: 0 });
+  ok("a price paid of 0 is listed as 0, a price, and an empty one as none",
+    same(metals(free).map(r => [r.id, r.bought, r.paid]), [["silver", "2023-01-02", 0], ["gold", null, null]])
+    && metals(free)[0].paid === 0 && metals(free)[1].paid === null);
 
   // ---- the save
   const saved = example();

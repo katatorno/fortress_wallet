@@ -85,7 +85,7 @@ const readsName = (code, name) => new RegExp(`(?<![\\w$.])${name.replace(/\$/g, 
 
 // what the page gives a script, and the words which stand before a bracket in code
 const BUILT_IN = ["AbortController", "Array", "Boolean", "Date", "Error", "Event", "Map", "Number", "Object", "Promise", "ResizeObserver",
-  "Set", "String", "URL", "clearInterval", "clearTimeout", "setInterval", "setTimeout"];
+  "Set", "String", "URL", "Uint8Array", "clearInterval", "clearTimeout", "setInterval", "setTimeout"];
 const KEYWORDS = ["await", "catch", "delete", "for", "function", "if", "return", "switch", "throw", "typeof", "void", "while"];
 
 /** What each of `files` (`{ file: text }`) makes of its text: its code, and what it declares and binds. */

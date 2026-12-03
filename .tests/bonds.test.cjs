@@ -420,6 +420,41 @@ const move = (id, type, quantity, price, date, fee = 0) => ({ id: `t${Math.rando
     { bond_years: { PLN: { 2023: 0, 2024: 0, 2025: 0 }, USD: { 2024: 1, 2025: 2 } } });
   ok("each currency has its own, in its own currency, the rates of none used", same(shown(points(dollars, AT, "USD")), [["2024-12-31", 80, 81], ["2025-12-31", 80, 83], [AT, 80, 88]])
     && same(shown(points(dollars)).map(p => p[1]), [1000, 1000, 1000, 1000]));
+
+  // ---- the worth of a year over counts the entries of every year up to it
+  const values = (list) => shown(list).map(p => p[2]);
+  ok("an entry of a year before the first one counts in the worth of every year from it on, and a missing one there makes none null",
+    same(values(points(held([a], [], { 2022: 7, 2023: 12, 2024: 30, 2025: 0 }))), [1019, 1049, 1049, 1100])
+    && same(values(points(held([a], [], { 2019: 100, 2023: 1, 2024: 2, 2025: 3 }))), [1101, 1103, 1106, 1100])
+    && same(values(points(held([a], [], { 2023: 1, 2024: 2, 2025: 3 }))), [1001, 1003, 1006, 1100]));
+  ok("the entries of a year after one are not in it, and a missing entry before the first year is no gap",
+    same(values(points(held([a], [], { 2023: 12, 2024: 30, 2025: 50 }))), [1012, 1042, 1092, 1100])
+    && same(values(points(held([a], [], { 2022: 7, 2024: 30 }))), [null, null, null, 1100]));
+
+  // ---- one count of the cost: the table's and the points'
+  const total = (d, field) => Bonds.rows(d).filter(r => r.currency === "PLN" && r.cost !== null).reduce((sum, r) => sum + r[field], 0);
+  const zero = held([a, bond("c", { opening_quantity: 5 })], [move("c", "sell", 5, 120, "2024-03-01"), move("c", "buy", 4, 100, "2025-02-01")], { 2023: 0, 2024: 0, 2025: 0 });
+  ok("a bond with no price paid, sold to nothing and bought again, is counted from the day its cost is known, at 0 then and at what it cost after",
+    row(zero, "c").cost === 400 && same(shown(points(zero)), [["2023-12-31", 1000, 1000], ["2024-12-31", 1000, 1000], ["2025-12-31", 1400, 1400], [AT, 1400, 1500]]));
+  const part = held([a, bond("c", { opening_quantity: 5 })], [move("c", "sell", 2, 120, "2024-03-01")], { 2023: 0, 2024: 0, 2025: 0 });
+  ok("one sold in part keeps its cost unknown, and stays out of every point", row(part, "c").cost === null && Bonds.totals(part)[0].unknown === 1
+    && same(shown(points(part)), [["2023-12-31", 1000, 1000], ["2024-12-31", 1000, 1000], ["2025-12-31", 1000, 1000], [AT, 1000, 1100]]));
+  const mixed = held([a, bond("c", { opening_quantity: 5 })], [move("c", "buy", 3, 100, "2024-02-01"), move("c", "sell", 8, 120, "2024-09-01"),
+    move("c", "buy", 2, 110, "2025-03-01")], { 2023: 0, 2024: 0, 2025: 0 });
+  ok("what was bought while the cost was unknown does not make it known: only holding nothing does",
+    row(mixed, "c").cost === 220 && same(shown(points(mixed)), [["2023-12-31", 1000, 1000], ["2024-12-31", 1000, 1000], ["2025-12-31", 1220, 1220], [AT, 1220, 1300]]));
+  const wallets = [d, sold, gone, adjusted, early, series, zero, part, mixed, held([a, b], [move("b", "buy", 5, 105, "2024-06-01", 3)])];
+  ok("the last point is what the table shows of the bonds whose cost is known: their cost and their worth, in every wallet above",
+    wallets.every(w => near(points(w).at(-1).invested, total(w, "cost"), 1e-6) && near(points(w).at(-1).value, total(w, "value"), 1e-6)));
+
+  // ---- what is counted, and what is not
+  const fees = held([a, b], [move("b", "buy", 5, 105, "2024-06-01", 3), move("a", "sell", 5, 120, "2025-06-01", 4)], { 2023: 12, 2024: 30, 2025: 20 });
+  ok("a fee of a purchase is no part of the cost, nor a fee of a sale of the profit: the table's and the points' agree",
+    row(fees, "b").cost === 525 && same(shown(points(fees)), [["2023-12-31", 1000, 1012], ["2024-12-31", 1525, 1567], ["2025-12-31", 1025, 987], [AT, 1025, 1075]]));
+  const stock = held([a, equity("q", { currency: "PLN", opening_quantity: 7, bought: "2023-01-01", paid: 40, price: 50 })], [], { 2023: 12, 2024: 30, 2025: 0 });
+  ok("an instrument of another category in the currency of the bonds is not among them", same(shown(points(stock)),
+    [["2023-12-31", 1000, 1012], ["2024-12-31", 1000, 1042], ["2025-12-31", 1000, 1042], [AT, 1000, 1100]]) && Bonds.years(stock, AT)[0].first === 2023);
+
   const own = Bonds.years(d, AT);
   ok("the points are the only new field of a currency's years: the rest is what it was", same(Object.keys(own[0]),
     ["currency", "first", "rows", "missing", "entered", "gain", "unentered", "unknown", "points"]));

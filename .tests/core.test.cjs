@@ -9,7 +9,7 @@ const { readFileSync, readdirSync } = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 const { APP, moduleName, loadCore } = require("../tools/wallet.cjs");
-const { functions } = require("./source.cjs");
+const { functions, scan } = require("./source.cjs");
 const { ok, done, helpers } = require("./check.cjs");
 
 const loaded = loadCore();
@@ -26,6 +26,7 @@ const { example } = helpers(loaded);
     "dates.js": ["Base"],
     "i18n.js": [],
     "links.js": [],
+    "xlsx.js": [],
     "wallet/advice.js": ["Base", "Bonds", "Categories", "Dates", "Texts", "Mortgage", "Valuation"],
     "wallet/bonds.js": ["Base", "Dates", "Instruments", "Rates", "Rules", "Texts", "Transactions", "Valuation"],
     "wallet/buckets.js": ["Base", "Texts", "Rules"],
@@ -34,7 +35,7 @@ const { example } = helpers(loaded);
     "wallet/instruments.js": ["Base", "Dates", "Buckets", "Transactions", "PriceHistory", "Rates", "Rules", "Texts", "WalletFile"],
     "wallet/mortgage.js": ["Base", "Cash", "Dates", "Rates", "Rules", "Texts"],
     "wallet/plan.js": ["Base", "Dates", "Rates", "Rules", "Texts", "Valuation", "Cash"],
-    "wallet/price-history.js": ["Base", "Dates", "Rates", "Valuation", "WalletHistory"],
+    "wallet/price-history.js": ["Base", "Dates", "Rates", "Valuation", "WalletHistory", "Xtb"],
     "wallet/rates.js": ["Base", "Rules", "Texts"],
     "wallet/rules.js": ["Base", "Dates", "Texts"],
     "wallet/settings.js": ["Buckets", "Categories", "Rules", "Texts"],
@@ -44,6 +45,7 @@ const { example } = helpers(loaded);
     // I18N: the language of a wallet that names none
     "wallet/wallet-file.js": ["Base", "Categories", "Dates", "Texts", "Cash", "Mortgage", "Rates", "Transactions", "Valuation", "I18N"],
     "wallet/wallet-history.js": ["Base", "Dates", "Rates", "Transactions", "Valuation"],
+    "wallet/xtb.js": ["Base", "Buckets", "Rules", "Texts", "Transactions", "WalletFile", "WalletHistory"],
     "local-file.js": [],
     "online.js": ["Dates", "PriceHistory", "Rates"],
     "remember.js": [],
@@ -51,7 +53,7 @@ const { example } = helpers(loaded);
   };
   // three layers, each reaching its own and the ones below: the plain ones, the wallet logic
   // (wallet/), and what reaches outside the wallet: the browser's files and storage, the services
-  const PLAIN = ["base.js", "chart-math.js", "config.js", "dates.js", "i18n.js", "links.js"];
+  const PLAIN = ["base.js", "chart-math.js", "config.js", "dates.js", "i18n.js", "links.js", "xlsx.js"];
   const OUTER = ["local-file.js", "online.js", "remember.js", "store.js"];
   const LAYERS = ["the plain ones", "the wallet logic", "what reaches outside the wallet"];
   /** The layer of a file of scripts/core, 0 for the lowest; -1 for one in none. */
@@ -88,9 +90,12 @@ const { example } = helpers(loaded);
     return [];
   });
 
-  /** The modules a source reaches: the global of each other file, written outside a comment and not after a dot. */
+  /**
+   * The modules a source reaches: the global of each other file, written in its code, not in a comment or a text
+   * (a sheet called "Cash Operations" reaches no `Cash`), and not after a dot.
+   */
   const reached = (f, source, names) => names.filter(n => n !== moduleName(f)
-    && new RegExp(`(?<![\\w$.])${n}(?![\\w$])`).test(code(source)));
+    && new RegExp(`(?<![\\w$.])${n}(?![\\w$])`).test(scan(source).code));
 
   /**
    * What is wrong between the sources and the list `reaches`: other files than the list names, a reach
@@ -204,8 +209,11 @@ const { example } = helpers(loaded);
   ok("the search for reaches finds one beyond the list, one upwards, a cycle, a file in no layer and a file the list lacks", has([
     ...astray(pair, { "a.js": [], "b.js": ["A"] }, low), ...astray(pair, { "a.js": ["B"], "b.js": ["A"] }, () => 0),
     ...astray(pair, { "a.js": ["B"], "b.js": ["A"] }, (f) => f === "a.js" ? -1 : 0), ...astray(pair, { "a.js": [] }, low),
+    ...astray({ "a.js": made("const t = `${B.g()}`;", "A"), "b.js": made("", "B") }, { "a.js": [], "b.js": [] }, () => 0),
   ], "a.js: reaches B", "a.js (the plain ones): reaches up into the wallet logic (B)", "a cycle in the list: A → B → A",
-  "a.js: in no layer", "the list names other files than there are"));
+  "a.js: in no layer", "the list names other files than there are")
+    && !astray({ "a.js": made('const t = "B and B.g()"; // B.g()\n  const u = `B ${1}`;', "A"), "b.js": made("", "B") },
+      { "a.js": [], "b.js": [] }, () => 0).length);
   ok("the search for what the list names beyond the source finds it", has(unused(pair, { "a.js": ["B", "C"], "b.js": ["A"] }),
     "a.js: lists C, reaches it nowhere") && !unused(pair, { "a.js": ["B"], "b.js": ["A"] }).length);
   ok("the search for a name no module gives finds it, and one which is given or only looks like one it does not", has(unknown({
@@ -244,7 +252,7 @@ const { example } = helpers(loaded);
     "scripts/core/wallet/categories.js",    // the one table of the categories the app knows
     "scripts/core/wallet/price-history.js", // the price series of a metal, which the service has by its name
     "scripts/core/wallet/wallet-file.js",   // the old Polish names of the three, which a migration renames
-    "tools/import-xtb.cjs",                 // an import puts a bond fund among the bonds and the rest among the equities
+    "scripts/core/wallet/xtb.js",           // an import puts a bond fund among the bonds and the rest among the equities
   ];
   /** The files among `sources` which write the id of a known category: quoted, as the key of an object, or after a dot. */
   const naming = (sources, ids) => Object.entries(sources)

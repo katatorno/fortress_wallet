@@ -1,0 +1,238 @@
+// scripts/core/wallet/xtb.js
+//
+// The import of an XTB account export: the records its sheets hold (`Xlsx` reads the file), and what putting them
+// into a wallet does: a transaction per lot bought and sold, the account's cash with its log, the prices paid as
+// price points and the broker's current prices. Importing again replaces what an earlier import brought in. A
+// refusal is a `Rules.RuleError`, checked before anything of the wallet is changed.
+
+const Xtb = (() => {
+  /** The note of a transaction an import brought in; `PriceHistory` takes the prices paid in them for the broker's. */
+  const NOTE = "XTB";
+  const TRANSFER = "XTB transfer"; // the note of a lot which came over from another broker
+  const ACCOUNT = "xtb";           // the cash account of the broker
+  const PREFIX = "xtb-";           // what the ids of everything an import brings in begin with
+
+  // XTB ticker → the instrument it is in the wallet, and its symbol at the price service
+  const KNOWN = {
+    "WEBN.DE": { id: "webg", symbol: "WEBN.DEX" },
+    "ZPRS.DE": { id: "wosc", symbol: "ZPRS.DEX" },
+    "EMXC.DE": { id: "emxc", symbol: "EMXC.DEX" },
+    "VWCG.DE": { id: "vwcg", symbol: "VWCG.DEX" },
+    "CNYA.DE": { id: "cnya", symbol: "36BZ.DEX" },
+    "2B77.DE": { id: "aging", symbol: "2B77.DEX" },
+    "NKE.US": { id: "nke", symbol: "NKE" },
+    "GPC.US": { id: "gpc", symbol: "GPC" },
+    "GALP.PT": { id: "galp", symbol: "GALP.LIS" },
+  };
+  const BOND_FUNDS = ["LYQ2.DE"];
+  // the currency of a market, by the ticker's ending; a market not named here is refused rather than
+  // guessed (London, for one, quotes in pence)
+  const MARKETS = {
+    US: "USD", PL: "PLN", CH: "CHF", DK: "DKK", SE: "SEK", NO: "NOK",
+    DE: "EUR", FR: "EUR", NL: "EUR", BE: "EUR", PT: "EUR", ES: "EUR", IT: "EUR", FI: "EUR", IE: "EUR", AT: "EUR",
+  };
+
+  /** A day from the number a sheet holds it as (days since 1899-12-30). */
+  const _serial = (x) => new Date(Math.round((Number(x) - 25569) * 864e5)).toISOString().slice(0, 10);
+  const _after = (rows, head) => rows.slice(rows.findIndex(r => r.A === head) + 1);
+
+  /**
+   * The currency a ticker is quoted in, by its market (the ending after the last dot). Throws Rules.RuleError for a
+   * market it does not know.
+   */
+  function currencyOf(ticker) {
+    const market = String(ticker).split(".").pop();
+    if(!Object.hasOwn(MARKETS, market)) throw new Rules.RuleError("err_xtb_market", { ticker, market });
+    return MARKETS[market];
+  }
+
+  /** A new instrument's id from its ticker: letters and digits, never empty nor a reserved name. */
+  const _idOf = (ticker) => {
+    const id = String(ticker).toLowerCase().replace(/[^a-z0-9]/g, "");
+    return !id || Base.isReserved(id) ? `x${id}` : id;
+  };
+
+  /**
+   * The export as plain records, from the sheets `Xlsx.read` gives. `lots` are the open positions (`id`, `ticker`,
+   * `side`, `volume`, `openPrice`, `openDate`, the broker's current `price`), `closed` those which were closed
+   * (`id`, `name`, `ticker`, `side`, `volume`, `openPrice`, `openDate`, `closePrice`, `closeDate`, `comment`), `cash`
+   * the account's operations (`type`, `ticker`, `date`, `amount`, `id`, `comment`), `names` the name of each ticker
+   * and `date` the day of the report. Throws Rules.RuleError for sheets which are no XTB export, and for a position
+   * which was not bought.
+   * @param {Object<string, Array<Object<string,string>>>} sheets
+   * @returns {{lots:object[], closed:object[], cash:object[], names:Object<string,string>, date:string}}
+   */
+  function read(sheets) {
+    const sheet = (name) => {
+      const rows = sheets && Object.hasOwn(sheets, name) ? sheets[name] : null;
+      if(!Array.isArray(rows)) throw new Rules.RuleError("err_xtb_sheets");
+      return rows;
+    };
+    let x;
+    try {
+      const openRows = _after(sheet("Open Positions"), "Product");
+      // a lot has a side; the summary row of a ticker has none (the sheet's two header rows are skipped)
+      const lots = openRows.filter(r => r.E === "BUY" || r.E === "SELL").map(r => ({
+        id: String(Number(r.B)), ticker: r.C, side: r.E, volume: Number(r.F), openPrice: Number(r.I), openDate: _serial(r.J),
+        price: Number(r.H),
+      }));
+      const names = Object.fromEntries(openRows.filter(r => !r.E && r.C && r.C !== "Ticker").map(r => [r.C, r.B]));
+      const closed = _after(sheet("Closed Positions"), "Instrument").filter(r => r.B).map((r, i) => ({
+        id: `${Number(r.X)}-${i}`, name: r.A, ticker: r.B, side: r.D, volume: Number(r.E), openPrice: Number(r.F),
+        openDate: _serial(r.G), closePrice: Number(r.H), closeDate: _serial(r.I), comment: r.Y || "",
+      }));
+      const cash = _after(sheet("Cash Operations"), "Type").filter(r => r.A && r.A !== "Total").map(r => ({
+        type: r.A, ticker: r.C || "", date: _serial(r.E), amount: Number(r.F), id: String(Number(r.G)), comment: r.H || "",
+      }));
+      const report = sheet("Open Positions").find(r => r.A === "Data as of report generated");
+      for(const c of closed) names[c.ticker] ??= c.name;
+      x = { lots, closed, cash, names, date: _serial(report.B) };
+    }
+    catch(e) {
+      // rows which are not an XTB export's make no records
+      if(e instanceof Rules.RuleError) throw e;
+      throw new Rules.RuleError("err_xtb_sheets");
+    }
+    const odd = [...x.lots, ...x.closed].filter(l => l.side !== "BUY");
+    if(odd.length) throw new Rules.RuleError("err_xtb_side", { sides: [...new Set(odd.map(l => l.side))].join(", ") });
+    return x;
+  }
+
+  /**
+   * What an import does, or would do, to a wallet: `rows` one for each ticker of the export (`id` and `name` of its
+   * instrument, `added` when the wallet had none, its `category`, `bucket` and `currency`, the quantity held `before`,
+   * not counting what an earlier import brought in, and `now`, and the `price` the wallet has of it), `first` the
+   * first day of the cash operations and transactions, `cash` the balance of the broker's account, `operations`
+   * the number of cash operations of the export and `transactions` those of the wallet after the import.
+   * @typedef {{rows:Array<{ticker:string, id:string, name:string, added:boolean, category:string, bucket:string,
+   *   currency:string, before:number, now:number, price:number}>, first:string, cash:number, operations:number,
+   *   transactions:number}} Imported
+   */
+
+  /**
+   * Makes the import on a copy of what it changes, so that a refusal leaves the wallet as it was: the refusals are
+   * all met on the way, the copy is what an import leaves.
+   * @returns {{result:Imported, work:object}}
+   */
+  function _import(data, x, buckets) {
+    // the export's amounts are in euros
+    const currency = data.cash.find(c => c.id === ACCOUNT)?.currency || "EUR";
+    if(currency !== "EUR") throw new Rules.RuleError("err_xtb_account_currency", { currency });
+    const work = {
+      ...data,
+      assets: data.assets.map(a => ({ ...a })),
+      transactions: data.transactions.filter(t => !t.id.startsWith(PREFIX)),
+      cash: data.cash.map(c => ({ ...c })),
+      cash_log: data.cash_log.filter(l => !l.id.startsWith(PREFIX)),
+      prices: Object.fromEntries(Object.entries(data.prices).map(([id, days]) => [id, { ...days }])),
+    };
+    // shares brought over from another broker carry their old cost, a gift its token price:
+    // neither says what the instrument was worth that day
+    const marketPrice = (lot, price) => !/Transfer/i.test(lot.comment || "") && price >= 0.01;
+
+    const tickers = [...new Set([...x.lots, ...x.closed].map(l => l.ticker))];
+    const rows = [];
+    for(const ticker of tickers) {
+      const known = KNOWN[ticker];
+      const id = known?.id ?? work.assets.find(a => a.ticker === ticker)?.id ?? _idOf(ticker);
+      let asset = work.assets.find(a => a.id === id);
+      const added = !asset;
+      const held = x.lots.filter(l => l.ticker === ticker);
+      const gone = x.closed.filter(l => l.ticker === ticker);
+      if(added) {
+        const category = BOND_FUNDS.includes(ticker) ? "bonds" : "equities";
+        const own = Buckets.of(work, category);
+        if(!own.length) throw new Rules.RuleError("err_xtb_no_bucket", { ticker, category: Texts.categoryLabel(data, category) });
+        const chosen = buckets && Object.hasOwn(buckets, ticker) ? buckets[ticker] : null;
+        if(chosen && !own.includes(chosen)) {
+          throw new Rules.RuleError("err_xtb_bucket", { ticker, bucket: chosen, category: Texts.categoryLabel(data, category) });
+        }
+        asset = WalletFile.instrument({ id, name: x.names[ticker], category, bucket: chosen || own[own.length - 1],
+          currency: currencyOf(ticker), price_symbol: known?.symbol || "" });
+        work.assets.push(asset);
+      }
+      if(asset.currency !== currencyOf(ticker)) throw new Rules.RuleError("err_xtb_instrument_currency", { ticker, currency: asset.currency });
+      const before = Transactions.quantities(work)[id];
+      Object.assign(asset, { ticker, opening_quantity: 0, price_symbol: asset.price_symbol || known?.symbol || "" });
+
+      const trade = (lotId, type, date, quantity, price, note) =>
+        work.transactions.push({ id: `${PREFIX}${lotId}-${type}`, date, asset_id: id, type, quantity, price, fee: 0, note });
+      for(const l of held) {
+        trade(l.id, "buy", l.openDate, l.volume, l.openPrice, NOTE);
+        if(marketPrice(l, l.openPrice)) WalletHistory.addPrice(work, id, l.openDate, null, l.openPrice, true);
+      }
+      for(const l of gone) {
+        trade(l.id, "buy", l.openDate, l.volume, l.openPrice, /Transfer/i.test(l.comment) ? TRANSFER : NOTE);
+        trade(l.id, "sell", l.closeDate, l.volume, l.closePrice, NOTE);
+        if(marketPrice(l, l.openPrice)) WalletHistory.addPrice(work, id, l.openDate, null, l.openPrice, true);
+        WalletHistory.addPrice(work, id, l.closeDate, null, l.closePrice, true);
+      }
+      if(held.length) {
+        asset.price = held[0].price;
+        asset.price_updated = x.date;
+        WalletHistory.addPrice(work, id, x.date, null, held[0].price, true);
+      }
+      else {
+        const last = [...gone].sort((a, b) => a.closeDate.localeCompare(b.closeDate)).at(-1);
+        asset.price = last.closePrice;
+        asset.price_updated = last.closeDate;
+      }
+      const now = Transactions.quantities(work)[id];
+      const expected = held.reduce((s, l) => s + l.volume, 0);
+      if(Math.abs(now - expected) > 1e-6) {
+        const units = (n) => Texts.num(data, n, Math.abs(n - Math.round(n)) < 5e-5 ? 0 : 4);
+        throw new Rules.RuleError("err_xtb_quantity", { ticker, now: units(now), expected: units(expected) });
+      }
+      rows.push({ ticker, id, name: asset.name, added, category: asset.category, bucket: asset.bucket, currency: asset.currency,
+        before, now: Math.round(now * 1e4) / 1e4, price: asset.price });
+    }
+
+    // the account's money
+    let account = work.cash.find(c => c.id === ACCOUNT);
+    if(!account) {
+      account = { id: ACCOUNT, name: "XTB", role: "other", currency: "EUR", amount: 0 };
+      work.cash.push(account);
+    }
+    for(const c of x.cash) {
+      work.cash_log.push({ id: `${PREFIX}${c.id}`, date: c.date, account_id: ACCOUNT, amount: c.amount,
+        note: c.ticker ? `${c.type}: ${c.ticker}` : c.type });
+    }
+    work.cash_log.sort((a, b) => a.date.localeCompare(b.date));
+    account.amount = Base.round2(x.cash.reduce((s, c) => s + c.amount, 0));
+    work.transactions.sort((a, b) => a.date.localeCompare(b.date));
+    const first = [...x.cash.map(c => c.date), ...work.transactions.map(t => t.date)].sort()[0];
+    // what the import leaves must open: an instrument in a currency with no rate, for one, would not
+    const found = WalletFile.check(work);
+    if(found.length) throw new Rules.RuleError("err_xtb_result", { problems: WalletFile.problemList(found) });
+    return { result: { rows, first, cash: account.amount, operations: x.cash.length, transactions: work.transactions.length }, work };
+  }
+
+  /**
+   * Puts an export into the wallet: replaces what an earlier import brought in (transactions and cash operations whose
+   * ids start with `xtb-`), sets the opening quantity of every instrument of the export to 0, as it holds all of its
+   * lots, adds the instruments the wallet lacks, and puts the account's cash and its log in. Everything is checked
+   * before anything is changed: it throws Rules.RuleError and leaves the wallet as it was when the account is
+   * kept in another currency than euros, a ticker's market is not known, a new instrument has no bucket of its
+   * category (or `buckets` gives it one of another), an instrument is held in another currency than its market's,
+   * the quantity held after the import is not the export's, or the wallet it leaves would not open.
+   * @param {object} data  the wallet
+   * @param {object} x  `read`'s records
+   * @param {Object<string,string>} [buckets]  the bucket of a ticker whose instrument the wallet does not have yet; the
+   *   last bucket of its category where a ticker has none
+   * @returns {Imported}
+   */
+  function apply(data, x, buckets = {}) {
+    const { result, work } = _import(data, x, buckets);
+    Object.assign(data, { assets: work.assets, transactions: work.transactions, cash: work.cash, cash_log: work.cash_log,
+      prices: work.prices });
+    return result;
+  }
+
+  /**
+   * What `apply` would give, and the refusal it would make, with the wallet left as it is.
+   * @returns {Imported}
+   */
+  const preview = (data, x, buckets = {}) => _import(data, x, buckets).result;
+
+  return { read, apply, preview, currencyOf, NOTE };
+})();

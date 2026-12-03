@@ -2939,3 +2939,138 @@ pt = "{name}: o vencimento ({maturity}) é anterior à compra ({bought})."
 en = "The year must be a whole number from {min} to {max}."
 pl = "Rok musi być liczbą całkowitą od {min} do {max}."
 pt = "O ano tem de ser um número inteiro de {min} a {max}."
+
+[err_xlsx_zip]
+en = "This file cannot be read: it is not a zip archive, or it is cut short or damaged."
+pl = "Tego pliku nie można odczytać: to nie jest archiwum zip albo jest ucięte lub uszkodzone."
+pt = "Não é possível ler este ficheiro: não é um arquivo zip, ou está cortado ou danificado."
+
+[err_xlsx_size]
+en = "This file is too big to be read here: it holds too many parts, or one which unpacks to more than the limit."
+pl = "Ten plik jest zbyt duży, żeby go tu odczytać: ma zbyt wiele części albo część, która po rozpakowaniu przekracza limit."
+pt = "Este ficheiro é demasiado grande para ser lido aqui: tem partes a mais, ou uma que, descompactada, passa do limite."
+
+[err_xlsx_book]
+en = "This file is not an .xlsx export: it holds no workbook."
+pl = "To nie jest eksport w formacie .xlsx: w pliku nie ma skoroszytu."
+pt = "Este ficheiro não é uma exportação .xlsx: não contém nenhum livro."
+
+[err_xtb_sheets]
+en = "This is not an XTB export: its sheets Open Positions, Closed Positions and Cash Operations, or the day of the report, were not found."
+pl = "To nie jest eksport z XTB: nie znaleziono jego arkuszy Open Positions, Closed Positions i Cash Operations ani dnia raportu."
+pt = "Esta não é uma exportação da XTB: não foram encontradas as suas folhas Open Positions, Closed Positions e Cash Operations, nem o dia do relatório."
+
+[err_xtb_side]
+en = "Only bought positions are understood, found: {sides}."
+pl = "Rozumiane są tylko pozycje kupione, znaleziono: {sides}."
+pt = "Só são entendidas posições compradas, encontradas: {sides}."
+
+[err_xtb_market]
+en = "{ticker}: the market .{market} is not known, so its currency is not either (London, for one, quotes in pence). Add its currency to the markets in scripts/core/wallet/xtb.js."
+pl = "{ticker}: rynek .{market} nie jest znany, więc nie jest znana jego waluta (Londyn na przykład notuje w pensach). Dopisz jego walutę do rynków w scripts/core/wallet/xtb.js."
+pt = "{ticker}: o mercado .{market} não é conhecido, e a sua moeda também não (Londres, por exemplo, cota em pence). Acrescente a sua moeda aos mercados em scripts/core/wallet/xtb.js."
+
+[err_xtb_account_currency]
+en = "The wallet keeps the XTB account in {currency}, and the amounts of the export are in EUR."
+pl = "Portfel trzyma konto XTB w {currency}, a kwoty w eksporcie są w EUR."
+pt = "A carteira tem a conta XTB em {currency}, e os valores da exportação estão em EUR."
+
+[err_xtb_no_bucket]
+en = "{ticker}: the wallet has no bucket of {category} for it. Add one in Settings → Buckets and import again."
+pl = "{ticker}: portfel nie ma dla niego koszyka kategorii {category}. Dodaj go w Ustawienia → Koszyki i zaimportuj jeszcze raz."
+pt = "{ticker}: a carteira não tem um grupo da categoria {category} para ele. Acrescente um em Definições → Grupos e importe outra vez."
+
+[err_xtb_bucket]
+en = "{ticker}: the bucket {bucket} is not one of {category}."
+pl = "{ticker}: koszyk {bucket} nie należy do kategorii {category}."
+pt = "{ticker}: o grupo {bucket} não é da categoria {category}."
+
+[err_xtb_instrument_currency]
+en = "{ticker}: the wallet has it in {currency}, not in the currency of its market."
+pl = "{ticker}: portfel ma go w {currency}, a nie w walucie jego rynku."
+pt = "{ticker}: a carteira tem-no em {currency}, e não na moeda do seu mercado."
+
+[err_xtb_result]
+en = "With this import the app could not open the wallet, so nothing was imported. To correct: {problems}"
+pl = "Z tym importem aplikacja nie otworzyłaby portfela, więc niczego nie zaimportowano. Do poprawienia: {problems}"
+pt = "Com esta importação a aplicação não conseguiria abrir a carteira, por isso nada foi importado. A corrigir: {problems}"
+
+[err_xtb_quantity]
+en = "{ticker}: {now} held after the import, the export holds {expected}."
+pl = "{ticker}: po imporcie {now}, a eksport ma {expected}."
+pt = "{ticker}: {now} depois da importação, a exportação tem {expected}."
+
+[import_title]
+en = "Import an XTB export"
+pl = "Import eksportu z XTB"
+pt = "Importar uma exportação da XTB"
+
+[import_help]
+en = "Put in the export of your XTB account (an .xlsx file, or the zip it comes in): its transactions, the cash of the account and the prices paid. The file is read on this device and goes nowhere."
+pl = "Wrzuć eksport swojego konta XTB (plik .xlsx albo zip, w którym przychodzi): jego transakcje, gotówkę konta i ceny zakupu. Plik jest czytany na tym urządzeniu i nigdzie nie idzie."
+pt = "Carregue a exportação da sua conta XTB (um ficheiro .xlsx, ou o zip em que vem): as suas transações, o dinheiro da conta e os preços pagos. O ficheiro é lido neste dispositivo e não vai para lado nenhum."
+
+[import_again_help]
+en = "Importing a newer export later replaces this one: what an import brought in is replaced, not added to."
+pl = "Kolejny import nowszego eksportu zastępuje ten: to, co przyniósł import, jest zastępowane, a nie dodawane."
+pt = "Importar mais tarde uma exportação mais recente substitui esta: o que uma importação trouxe é substituído, não acrescentado."
+
+[import_drop_title]
+en = "Drop the export here"
+pl = "Upuść tu eksport"
+pt = "Largue aqui a exportação"
+
+[import_drop_description]
+en = "or click to choose a .xlsx or .zip file"
+pl = "albo kliknij, żeby wybrać plik .xlsx lub .zip"
+pt = "ou clique para escolher um ficheiro .xlsx ou .zip"
+
+[err_import_file]
+en = "Choose one .xlsx or .zip file of at most {size}."
+pl = "Wybierz jeden plik .xlsx lub .zip, nie większy niż {size}."
+pt = "Escolha um único ficheiro .xlsx ou .zip, de {size} no máximo."
+
+[import_col_new]
+en = "New"
+pl = "Nowy"
+pt = "Novo"
+
+[import_new]
+en = "new"
+pl = "nowy"
+pt = "novo"
+
+[import_col_before]
+en = "Before"
+pl = "Przed"
+pt = "Antes"
+
+[import_col_after]
+en = "After"
+pl = "Po"
+pt = "Depois"
+
+[import_preview_help]
+en = "Before is what the wallet holds without what an earlier import brought in, after is what it holds with this one. A new instrument goes into the bucket you choose; the last bucket of its category is the first choice."
+pl = "Przed to ilość w portfelu bez tego, co przyniósł wcześniejszy import, po to ilość z tym importem. Nowy instrument trafia do wybranego koszyka; domyślnie jest to ostatni koszyk jego kategorii."
+pt = "Antes é o que a carteira tem sem o que uma importação anterior trouxe, depois é o que tem com esta. Um instrumento novo vai para o grupo que escolher; por omissão, o último grupo da sua categoria."
+
+[import_summary]
+en = "Cash operations: {operations}. After the import the XTB account holds {cash}. The first day is {first}."
+pl = "Operacji gotówkowych: {operations}. Po imporcie konto XTB ma {cash}. Pierwszy dzień to {first}."
+pt = "Operações de caixa: {operations}. Depois da importação a conta XTB tem {cash}. O primeiro dia é {first}."
+
+[import_prices_help]
+en = "The import brings the prices paid and the broker's current prices. The prices of the other days, and with them the history of the net worth, come with a download of prices."
+pl = "Import przynosi ceny zakupu i bieżące ceny brokera. Ceny z pozostałych dni, a z nimi historię wartości netto, uzupełni pobranie cen."
+pt = "A importação traz os preços pagos e os preços atuais da corretora. Os preços dos outros dias, e com eles o histórico do património, vêm com uma descarga de cotações."
+
+[btn_import]
+en = "Import"
+pl = "Importuj"
+pt = "Importar"
+
+[flash_import_done]
+en = "Imported the XTB export. Instruments: {instruments}, cash operations: {operations}."
+pl = "Zaimportowano eksport z XTB. Instrumentów: {instruments}, operacji gotówkowych: {operations}."
+pt = "Exportação da XTB importada. Instrumentos: {instruments}, operações de caixa: {operations}."

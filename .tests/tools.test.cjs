@@ -1,78 +1,25 @@
 // .tests/tools.test.cjs
 //
-// The tools in tools/: the .xlsx reader on a small export made here (and on broken
-// and oversized ones), the copy kept before a wallet is written, the names git
-// keeps out, the price cache's file names, the currencies of the markets, where an
-// import puts a new instrument and which currency its account has to be in.
+// The tools in tools/: the copy kept before a wallet is written, the names git keeps out, the price
+// cache's file names, the import tool run on a small export made here (what it prints, what it writes,
+// how it refuses, in the wallet's language), and the day `fetch-prices` starts from. The reader and the
+// import themselves are held by the suites of their modules (xlsx, xtb).
 // Run: tonka test fortress_wallet   (or: node .tests/tools.test.cjs)
 
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const zlib = require("node:zlib");
 const { spawnSync } = require("node:child_process");
-const { APP, WalletFile, save, backupName } = require("../tools/wallet.cjs");
-const { readXlsx, unzip } = require("../tools/xlsx.cjs");
+const { APP, Texts, WalletFile, Xtb, save, backupName } = require("../tools/wallet.cjs");
 const { cachePath } = require("../tools/fetch-prices.cjs");
-const { currencyOf, importInto } = require("../tools/import-xtb.cjs");
 
 const { ok, done } = require("./check.cjs");
-const throws = (fn, pattern) => { try { fn(); return false; } catch(e) { return pattern.test(e.message); } };
-
-/** A zip of the given files, each deflated; `claim` overrides the unpacked size the directory states. */
-function zip(entries, claim = {}) {
-  const parts = [], central = [];
-  let offset = 0;
-  for(const [name, content] of Object.entries(entries)) {
-    const data = Buffer.from(content), packed = zlib.deflateRawSync(data), n = Buffer.from(name);
-    const local = Buffer.alloc(30);
-    local.writeUInt32LE(0x04034b50, 0); local.writeUInt16LE(20, 4); local.writeUInt16LE(8, 8);
-    local.writeUInt32LE(packed.length, 18); local.writeUInt32LE(data.length, 22); local.writeUInt16LE(n.length, 26);
-    const head = Buffer.alloc(46);
-    head.writeUInt32LE(0x02014b50, 0); head.writeUInt16LE(8, 10); head.writeUInt32LE(packed.length, 20);
-    head.writeUInt32LE(claim[name] ?? data.length, 24); head.writeUInt16LE(n.length, 28); head.writeUInt32LE(offset, 42);
-    parts.push(local, n, packed);
-    central.push(head, n);
-    offset += 30 + n.length + packed.length;
-  }
-  const dir = Buffer.concat(central), end = Buffer.alloc(22), count = Object.keys(entries).length;
-  end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(count, 8); end.writeUInt16LE(count, 10);
-  end.writeUInt32LE(dir.length, 12); end.writeUInt32LE(offset, 16);
-  return Buffer.concat([...parts, dir, end]);
-}
+const { workbook, xtbSheets, zip } = require("./export.cjs");
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "fortress-tools-"));
 const put = (name, content) => { const f = path.join(tmp, name); fs.writeFileSync(f, content); return f; };
 
 try {
-  // -------------------------------------------------------------- the .xlsx reader
-  const BOOK = {
-    "xl/workbook.xml": '<workbook><sheets><sheet name="Cash Operations" sheetId="1" r:id="rId1"/></sheets></workbook>',
-    "xl/_rels/workbook.xml.rels": '<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>',
-    "xl/sharedStrings.xml": "<sst><si><t>Deposit</t></si></sst>",
-    "xl/worksheets/sheet1.xml": '<worksheet><sheetData><row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1"><v>12.5</v></c>'
-      + '<c r="C1" t="inlineStr"><is><t>a &amp; b</t></is></c></row></sheetData></worksheet>',
-  };
-  const rows = readXlsx(put("export.xlsx", zip(BOOK)))["Cash Operations"];
-  ok("a sheet is read: shared text, numbers, text in the cell", rows?.[0]?.A === "Deposit" && rows[0].B === "12.5" && rows[0].C === "a & b",
-    JSON.stringify(rows));
-
-  const big = Buffer.alloc(2 * 1024 * 1024);
-  const small = { entries: 10, bytes: 1024 * 1024 };
-  ok("a part within the limit unpacks", unzip(zip({ "x": big }))["x"]().length === big.length);
-  ok("a part that says it unpacks too big is refused", throws(() => unzip(zip({ "x": big }), small)["x"](), /unpacks to/));
-  ok("one that lies about its size is stopped all the same",
-    throws(() => unzip(zip({ "x": big }, { x: 10 }), small)["x"](), /./));
-  ok("too many parts are refused", throws(() => unzip(zip(Object.fromEntries(Array.from({ length: 11 }, (_, i) => [`f${i}`, "x"]))), small),
-    /11 entries/));
-  const whole = zip(BOOK);
-  ok("a cut file is refused, not read past its end", throws(() => readXlsx(put("cut.xlsx", whole.subarray(0, whole.length - 30))), /zip/));
-  ok("parts not asked for are not unpacked", (() => {
-    const files = unzip(zip({ ...BOOK, "bomb": big }, { bomb: 10 }), small);
-    return typeof files.bomb === "function" && !!files["xl/workbook.xml"]();
-  })());
-  ok("an export without a workbook is named as such", throws(() => readXlsx(put("empty.xlsx", zip({ "a.txt": "x" }))), /workbook/));
-
   // -------------------------------------------------------------- the copy before a write
   const example = fs.readFileSync(path.join(APP, "data", "wallet.example.json"), "utf8");
   const wallet = put("my.json", example);
@@ -106,38 +53,60 @@ try {
   ok("a plain symbol keeps its name", path.basename(cachePath({ function: "F", symbol: "WEBN.DEX" }, "2026-11-27", dir))
     === "2026-11-27_F_WEBN.DEX.json");
 
-  // -------------------------------------------------------------- markets
-  ok("a market's currency comes from the ticker", currencyOf("NKE.US") === "USD" && currencyOf("WEBN.DE") === "EUR"
-    && currencyOf("CDR.PL") === "PLN");
-  ok("an unknown market is refused, not taken for euros", throws(() => currencyOf("VOD.UK"), /\.UK/));
-
-  // -------------------------------------------------------------- a new instrument's bucket
-  const equities = () => WalletFile.normalize({ version: WalletFile.FORMAT,
-    buckets: { first: { category: "equities" }, last: { category: "equities" } } });
-  const bought = (ticker) => ({ date: "2026-03-01", names: { [ticker]: ticker }, closed: [], cash: [],
-    lots: [{ id: "1", ticker, side: "BUY", volume: 1, openPrice: 10, openDate: "2026-01-05", price: 12 }] });
-  const taken = equities();
-  importInto(taken, bought("NEW.DE"));
-  ok("a new instrument goes into the last bucket of its category", taken.assets[0].bucket === "last");
-  ok("one of a category without a bucket is refused, saying so",
-    throws(() => importInto(equities(), bought("LYQ2.DE")), /LYQ2\.DE.*no bucket of bonds/));
-
-  // -------------------------------------------------------------- the account's currency
-  /** The wallet with an `xtb` account of 100 in `currency`, and an export which pays 50 in. */
-  const kept = (currency) => {
-    const d = equities();
-    d.cash.push({ id: "xtb", name: "XTB", role: "other", currency, amount: 100 });
-    return d;
+  // -------------------------------------------------------------- the import tool
+  const records = { day: "2026-03-01", names: { "WEBN.DE": "World", "OLD.US": "Old Co" },
+    lots: [{ id: 1, ticker: "WEBN.DE", volume: 3, openPrice: 10, openDay: "2026-01-05", price: 12 }],
+    closed: [{ name: "Old Co", ticker: "OLD.US", volume: 5, openPrice: 20, openDay: "2026-01-06", closePrice: 25, closeDay: "2026-02-01", id: 2, comment: "STC Transfer IN" }],
+    cash: [{ type: "Deposit", day: "2026-01-04", amount: 100, id: 9 }] };
+  const exported = put("xtb.xlsx", workbook(xtbSheets(records)));
+  const zipped = put("xtb.zip", zip({ "export.xlsx": workbook(xtbSheets(records)) }));
+  const tool = path.join(APP, "tools", "import-xtb.cjs");
+  const run = (...args) => spawnSync(process.execPath, [tool, ...args], { encoding: "utf8" });
+  const own = (language) => {
+    const d = WalletFile.parse(example);
+    d.settings.language = language;
+    return WalletFile.serialize(d);
   };
-  const paid = { ...bought("NEW.DE"), cash: [{ id: "9", type: "Deposit", ticker: "", date: "2026-01-04", amount: 50 }] };
-  const zloty = kept("PLN"), before = JSON.stringify(zloty);
-  ok("an import into an account kept in another currency than euros is refused, saying so",
-    throws(() => importInto(zloty, paid), /xtb.*PLN.*EUR/));
-  ok("and the wallet is left as it was", JSON.stringify(zloty) === before);
-  ok("so is one of an export without cash operations", throws(() => importInto(kept("USD"), bought("NEW.DE")), /xtb.*USD/));
-  const euros = kept("EUR");
-  importInto(euros, paid);
-  ok("an account kept in euros takes the import", euros.cash.at(-1).amount === 50 && euros.cash_log.length === 1);
+  const target = put("import.json", own("en"));
+  const before = fs.readFileSync(target, "utf8");
+  const dry = run(exported, target, "--dry-run");
+  ok("a dry run says what the import would do and writes nothing", dry.status === 0 && fs.readFileSync(target, "utf8") === before
+    && dry.stdout.includes("dry run: nothing written") && !fs.readdirSync(tmp).some(f => f.startsWith("import.backup")), dry.stdout + dry.stderr);
+  const expected = (() => {
+    const d = WalletFile.parse(before);
+    return { d, done: Xtb.apply(d, Xtb.read(xtbSheets(records))) };
+  })();
+  ok("it prints the table of the instruments that are held or were, the sold out ones, and the counts",
+    dry.stdout.split("\n").slice(0, 4).join("\n") === ["ticker     | id     | quantity before → now | price", "WEBN.DE    | webg   | 115.15 → 3 | 12",
+      "sold out: OLD.US", `transactions ${expected.done.transactions}, cash operations 1, XTB cash 100, since 2026-01-04`].join("\n"), dry.stdout);
+  const written = run(exported, target);
+  ok("a run writes the wallet as the import leaves it, keeps the file as it was beside it and says where",
+    written.status === 0 && WalletFile.serialize(WalletFile.parse(fs.readFileSync(target, "utf8"))) === WalletFile.serialize(expected.d)
+    && /written, previous version kept in .*import\.backup-\d{8}T\d{6}\.json/.test(written.stdout)
+    && fs.readdirSync(tmp).filter(f => f.startsWith("import.backup")).every(f => fs.readFileSync(path.join(tmp, f), "utf8") === before), written.stdout + written.stderr);
+  const second = put("import-zip.json", own("en"));
+  ok("an export which comes as a zip is imported the same", run(zipped, second).status === 0
+    && WalletFile.serialize(WalletFile.parse(fs.readFileSync(second, "utf8"))) === WalletFile.serialize(expected.d));
+
+  const refused = (file, language, ...more) => {
+    const own1 = put(`refused-${language}.json`, own(language));
+    const was = fs.readFileSync(own1, "utf8");
+    const r = run(file, own1, ...more);
+    return { r, same: fs.readFileSync(own1, "utf8") === was && !fs.readdirSync(tmp).some(f => f.startsWith(`refused-${language}.backup`)) };
+  };
+  const text = (language, key, vars) => Texts.tr({ settings: { language } }, key, vars);
+  const london = put("london.xlsx", workbook(xtbSheets({ ...records, names: { "VOD.UK": "Vod" }, lots: [{ ...records.lots[0], ticker: "VOD.UK" }], closed: [] })));
+  const notExport = put("notes.xlsx", workbook({ Notes: [{ A: "hello" }] }));
+  const csv = put("data.csv", "a,b\n1,2\n");
+  for(const language of ["en", "pl", "pt"]) {
+    const l = refused(london, language), n = refused(notExport, language), c = refused(csv, language);
+    ok(`a refusal of the import is printed in the wallet's language (${language}), the exit code is 1 and nothing is written`,
+      l.r.status === 1 && l.r.stdout.trim() === text(language, "err_xtb_market", { ticker: "VOD.UK", market: "UK" }) && l.same
+      && n.r.status === 1 && n.r.stdout.trim() === text(language, "err_xtb_sheets") && n.same
+      && c.r.status === 1 && c.r.stdout.trim() === text(language, "err_xlsx_zip") && c.same, [l, n, c].map(x => x.r.stdout + x.r.stderr).join("|"));
+  }
+  ok("with no file or no wallet it says how to run it, and a wallet which is not there is no refusal of the import",
+    run().status === 1 && run().stdout.startsWith("node tools/import-xtb.cjs") && run(exported).status === 1);
 }
 finally {
   fs.rmSync(tmp, { recursive: true, force: true });
