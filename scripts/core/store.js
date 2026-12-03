@@ -40,8 +40,11 @@ const Store = (() => {
   const canSaveInPlace = () => source.kind === "local" && !!handle;
   /** Whether leaving now would lose changes. */
   const unsaved = () => source.kind !== "example" && rev !== savedRev;
+  /** The open wallet. */
   const get = () => data;
+  /** The state of the open wallet: its `data` and `source`, `status` (saved, dirty, saving, conflict or error), the `error`, whether it `canSaveInPlace` and is `unsaved`. */
   const state = () => ({ data, source, status, error, canSaveInPlace: canSaveInPlace(), unsaved: unsaved() });
+  /** Calls `fn` with the state after every change of it; answers what stops that. */
   function onChange(fn) { subs.add(fn); return () => subs.delete(fn); }
   /** Tells the listeners; one that fails takes neither the change nor the save down with it. */
   function emit() {
@@ -75,6 +78,7 @@ const Store = (() => {
 
   // ------------------------------------------------------------ open
 
+  /** Opens the example wallet, in `lang` where one is given. */
   async function openExample(lang) {
     const res = await fetch("data/wallet.example.json", { cache: "no-cache" });
     const d = WalletFile.parse(await res.text());
@@ -84,6 +88,7 @@ const Store = (() => {
 
   const _openFile = (f) => _open(WalletFile.parse(f.text), { kind: "local", name: f.name }, f.handle, f.stamp || null);
 
+  /** Lets the user choose a file and opens it; false when none is chosen. */
   async function openLocal() {
     const f = await LocalFile.open();
     if(!f) return false;

@@ -1,26 +1,20 @@
 // .tests/core.test.cjs
 //
-// The wallet logic of scripts/core as the page loads it (plain scripts, one global scope):
-// the rules its modules keep, valuation in EUR, the contribution calculator, the
-// mortgage with prepayments, recommendations in every language, the JSON file and the
-// migration of old files.
+// The wallet logic of scripts/core as the page loads it (plain scripts, one global scope): the rules its modules
+// keep, and the files which write the id of a known category, with the known categories themselves. What each
+// module does is held by the suite of its module (see the README's table of suites).
 // Run: tonka test fortress_wallet   (or: node .tests/core.test.cjs)
 
 const { readFileSync, readdirSync } = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 const { APP, moduleName, loadCore } = require("../tools/wallet.cjs");
+const { functions } = require("./source.cjs");
+const { ok, done, helpers } = require("./check.cjs");
 
 const loaded = loadCore();
-const { Advice, Bonds, Cash, Dates, Mortgage, Plan, Rules, Texts, Transactions, Valuation, WalletFile, WalletHistory, I18N } = loaded;
-const example = () => WalletFile.parse(readFileSync(path.join(APP, "data", "wallet.example.json"), "utf8"));
-
-let pass = 0, fail = 0;
-function ok(name, cond) {
-  if(cond) pass++; else fail++;
-  console.log(`  ${cond ? "ok  " : "FAIL"} ${name}`);
-}
-const near = (a, b, tol = 0.01) => Math.abs(a - b) <= tol;
+const { Dates, Rules, Texts, Transactions, WalletFile, I18N } = loaded;
+const { example } = helpers(loaded);
 
 // ---------------------------------------------------------------- the modules
 {
@@ -37,7 +31,7 @@ const near = (a, b, tol = 0.01) => Math.abs(a - b) <= tol;
     "wallet/buckets.js": ["Base", "Texts", "Rules"],
     "wallet/cash.js": ["Base", "Dates", "Rates", "Rules", "Texts"],
     "wallet/categories.js": [],
-    "wallet/instruments.js": ["Dates", "Buckets", "Transactions", "PriceHistory", "Rates", "Rules", "Texts", "WalletFile"],
+    "wallet/instruments.js": ["Base", "Dates", "Buckets", "Transactions", "PriceHistory", "Rates", "Rules", "Texts", "WalletFile"],
     "wallet/mortgage.js": ["Base", "Cash", "Dates", "Rates", "Rules", "Texts"],
     "wallet/plan.js": ["Base", "Dates", "Rates", "Rules", "Texts", "Valuation", "Cash"],
     "wallet/price-history.js": ["Base", "Dates", "Rates", "Valuation", "WalletHistory"],
@@ -46,7 +40,7 @@ const near = (a, b, tol = 0.01) => Math.abs(a - b) <= tol;
     "wallet/settings.js": ["Buckets", "Categories", "Rules", "Texts"],
     "wallet/texts.js": ["Categories", "I18N"],
     "wallet/transactions.js": ["Base", "Dates", "Rules", "Texts"],
-    "wallet/valuation.js": ["Dates", "Rates", "Cash", "Transactions", "Mortgage"],
+    "wallet/valuation.js": ["Dates", "Rates", "Cash", "Transactions", "Mortgage", "Buckets"],
     // I18N: the language of a wallet that names none
     "wallet/wallet-file.js": ["Base", "Categories", "Dates", "Texts", "Cash", "Mortgage", "Rates", "Transactions", "Valuation", "I18N"],
     "wallet/wallet-history.js": ["Base", "Dates", "Rates", "Transactions", "Valuation"],
@@ -152,6 +146,21 @@ const near = (a, b, tol = 0.01) => Math.abs(a - b) <= tol;
       .filter(key => !stripped.some(([file, s]) => file !== f && reads(s, name, key))).map(key => `${f}: ${name}.${key}`));
   };
 
+  /** The functions declared directly in a module which are longer than `limit` lines, from the line which declares one to the line which closes it. */
+  const tooLong = (sources, limit = 100) => Object.entries(sources).flatMap(([file, source]) => functions(source, 2)
+    .filter(fn => fn.lines > limit).map(fn => `${file}: ${fn.name} is ${fn.lines} lines, from line ${fn.from}`));
+
+  /** The public functions of the modules (`gave`: file → { name, callable }) with no comment right above their declaration. */
+  const uncommented = (sources, gave) => Object.entries(gave).flatMap(([file, { name, callable }]) => {
+    const lines = sources[file.replace("scripts/core/", "")].split("\n");
+    return callable.flatMap(key => {
+      const declares = new RegExp(`^  (?:async\\s+)?(?:function\\s*\\*?\\s*|class\\s+|(?:const|let|var)\\s+)${key}\\b`);
+      const at = lines.findIndex(line => declares.test(line));
+      if(at < 0) return [`${file}: ${name}.${key} is declared nowhere at the top of the module`];
+      return /^\s*\/\/|\*\/\s*$/.test(lines[at - 1] ?? "") ? [] : [`${file}: ${name}.${key} has no comment`];
+    });
+  });
+
   // ---- the sources, and what each module gives
 
   const core = path.join(APP, "scripts", "core");
@@ -161,7 +170,8 @@ const near = (a, b, tol = 0.01) => Math.abs(a - b) <= tol;
     const alone = vm.createContext({});
     vm.runInContext(sources[f], alone, { filename: f });
     const name = moduleName(f);
-    return [`scripts/core/${f}`, { name, keys: vm.runInContext(`Object.keys(${name})`, alone) }];
+    return [`scripts/core/${f}`, { name, keys: vm.runInContext(`Object.keys(${name})`, alone),
+      callable: vm.runInContext(`Object.keys(${name}).filter(k => typeof ${name}[k] === "function")`, alone) }];
   }));
   const gives = Object.fromEntries(Object.values(gave).map(({ name, keys }) => [name, keys]));
   const textsOf = (list) => Object.fromEntries(list.filter(f => /\.(jsx?|cjs)$/.test(f)).map(f => [rel(f), readFileSync(f, "utf8")]));
@@ -179,6 +189,8 @@ const near = (a, b, tol = 0.01) => Math.abs(a - b) <= tol;
     ...(found.some(r => r.file.endsWith(".jsx")) && found.some(r => r.file.endsWith(".cjs")) && files.length > 20 ? []
       : ["no reference found in the views or in the tools: the search misses them"])]);
   check("every public name of a module is one something outside its file reads", unread(gave, readers));
+  check("no function declared directly in a module is longer than 100 lines", tooLong(sources));
+  check("every public function of a module has a comment right above its declaration", uncommented(sources, gave));
 
   // each search is shown to find a breach made up for it: one which finds nothing anywhere proves nothing
   const made = (body, name = "Made") => `const ${name} = (() => {\n  ${body}\n  return {};\n})();`;
@@ -201,6 +213,18 @@ const near = (a, b, tol = 0.01) => Math.abs(a - b) <= tol;
   }, { Dates: ["today"], Texts: ["tr"] }), "view.jsx: Dates.nothing") && unknown({
     "view.jsx": "Dates.today(); Texts.tr(); Other.thing(); x.Dates.nope(); // Dates.said\n",
   }, { Dates: ["today"], Texts: ["tr"] }).length === 0);
+  /** A module with one function of `lines` lines, as a declaration or as an arrow. */
+  const lengthy = (lines, arrow = false) => made(arrow
+    ? `const f = () => {\n${"    x();\n".repeat(lines - 2)}  };`
+    : `function f() {\n${"    x();\n".repeat(lines - 2)}  }`);
+  ok("the search for a long function finds one of 101 lines, declared or an arrow, and not one of 100, nor a short one beside a long value", has(
+    tooLong({ "a.js": lengthy(101), "b.js": lengthy(102, true) }), "a.js: f is 101 lines", "b.js: f is 102 lines")
+    && !tooLong({ "a.js": lengthy(100), "b.js": lengthy(100, true),
+      "c.js": made(`const table = [\n${"    1,\n".repeat(150)}  ];\n  const g = () => 1;`) }).length);
+  const own = { "wallet/m.js": made("// about a\n  const a = () => 1;\n  const b = () => 2;\n  /** c */\n  function c() {}", "M") };
+  ok("the search for a function with no comment finds it, and takes a line comment or a block comment above for one", has(
+    uncommented(own, { "scripts/core/wallet/m.js": { name: "M", callable: ["a", "b", "c", "d"] } }), "M.b has no comment", "M.d is declared nowhere")
+    && !uncommented(own, { "scripts/core/wallet/m.js": { name: "M", callable: ["a", "c"] } }).length);
   ok("the search for a name nobody outside the file reads finds it, and takes a read in braces for one", has(unread(
     { "m.js": { name: "M", keys: ["used", "own", "braced", "idle"] } },
     { "m.js": "M.idle(); M.own();", "view.jsx": "M.used(); const { braced } = M;" }), "m.js: M.idle", "m.js: M.own")
@@ -235,76 +259,26 @@ const near = (a, b, tol = 0.01) => Math.abs(a - b) <= tol;
     "word.jsx": 'const w = "equities_x"; const bondsOf = 1; // "metals"' };
   ok("the search for a known category's id finds it quoted, as a key and after a dot, and not as part of a word or in a comment",
     naming(probe, loaded.Categories.ids).join() === "dot.jsx,key.jsx,quoted.jsx");
-}
 
-// ---------------------------------------------------------------- valuation
-{
-  const d = example();
-  const s = Valuation.summary(d);
-  const edo = d.assets.find(a => a.category === "bonds");
-  ok("bonds valued in EUR through the PLN rate", near(s.categories.bonds, edo.opening_quantity * edo.price / d.settings.fx.PLN));
-  const cash = d.cash.reduce((a, c) => a + c.amount, 0);
-  ok("net worth = investments + cash + deposit before the deed", near(s.net_worth, s.investments + cash + d.house.deposit_paid));
-  d.house.deed_date = "2026-12-20";
-  const owned = Valuation.summary(d);
-  ok("after the deed: home value minus mortgage", near(owned.house.equity, d.house.value - d.mortgage.amount));
-}
+  // ---- what the browser's stores and a wallet's file are called
 
-{
-  // a category or a bucket an instrument names may be called like something every object has
-  const NAMES = ["toString", "valueOf", "hasOwnProperty", "constructor", "__proto__", "prototype"];
-  const wrong = [];
-  for(const name of NAMES) {
-    const d = WalletFile.normalize({ version: WalletFile.FORMAT, settings: { emergency_target: 0 },
-      categories: { equities: { target_pct: 100, buy: true } }, buckets: { b: { category: "equities", target_pct_in_category: 100 } },
-      assets: [{ id: "e", name: "E", category: "equities", bucket: "b", opening_quantity: 2, price: 10 },
-        { id: "c", name: "C", category: name, bucket: "b", opening_quantity: 3, price: 10 },
-        { id: "k", name: "K", category: "equities", bucket: name, opening_quantity: 4, price: 10 },
-        { id: "o", name: "O", category: name, bucket: name, opening_quantity: 5, price: 10 }] });
-    const pos = Valuation.positions(d);
-    const worth = pos.reduce((a, p) => a + p.value_eur, 0);
-    const s = Valuation.summary(d);
-    WalletHistory.upsertSnapshot(d, "2026-11-25");
-    const shot = d.history.at(-1);
-    const sums = [Object.values(s.categories), Object.values(Valuation.bucketValues(d, pos))];
-    if(!(s.investments === worth && worth === 140) || sums.some(v => !v.every(Number.isFinite) || v.reduce((a, b) => a + b, 0) !== worth)
-      || !Object.values(shot).every(v => typeof v === "string" || Number.isFinite(v)) || WalletFile.check(d).length) {
-      wrong.push(`${name}: ${s.investments} ${JSON.stringify(shot)} ${WalletFile.check(d).join("; ")}`);
-    }
-  }
-  ok("an instrument whose category or bucket is called like something every object has counts like any other", !wrong.length, wrong.join("\n       "));
-
-  // a bucket which an instrument names and the wallet has none of may be called so too
-  const hinted = [];
-  for(const name of NAMES) {
-    const d = WalletFile.normalize({ version: WalletFile.FORMAT, settings: { emergency_target: 0 },
-      categories: { equities: { target_pct: 50, buy: true }, metals: { target_pct: 50, buy: false } },
-      buckets: { b: { category: "equities", target_pct_in_category: 100 } },
-      assets: [{ id: "e", name: "E", category: "equities", bucket: "b", opening_quantity: 2, price: 10 },
-        { id: "k", name: "K", category: "equities", bucket: name, opening_quantity: 4, price: 10 },
-        { id: "x", name: "X", category: "metals", bucket: "b", opening_quantity: 1, price: 10 }] });
-    const titles = Advice.recommendations(d, "2026-11-25").map(h => h.title).filter(title => /another category/.test(title));
-    if(titles.join() !== "X is in a bucket of another category") hinted.push(`${name}: ${titles.join(" | ") || "no hint at all"}`);
-  }
-  ok("an instrument in a bucket called like something every object has, which is no bucket of the wallet, gets no hint of another category's"
-    + ", one in a bucket of another category does", !hinted.length, hinted.join("\n       "));
-
-  // a category and a bucket with no instrument in them are in the sums, at 0
-  const empty = [];
-  for(const name of [...NAMES, "metals"]) {
-    const d = WalletFile.normalize({ version: WalletFile.FORMAT, settings: { emergency_target: 0 },
-      categories: { equities: { target_pct: 50, buy: true }, [name]: { target_pct: 50, buy: false } },
-      buckets: { b: { category: "equities", target_pct_in_category: 100 }, [name]: { category: name } },
-      assets: [{ id: "e", name: "E", category: "equities", bucket: "b", opening_quantity: 2, price: 10 }] });
-    const categories = Valuation.categoryValues(d), buckets = Valuation.bucketValues(d);
-    const at = (sums, key) => Object.hasOwn(sums, key) ? sums[key] : "missing";
-    if(at(categories, "equities") !== 20 || at(categories, name) !== 0 || at(buckets, "b") !== 20 || at(buckets, name) !== 0
-      || Object.keys(categories).length !== 2 || Object.keys(buckets).length !== 2) {
-      empty.push(`${name}: ${JSON.stringify(Object.entries(categories))} ${JSON.stringify(Object.entries(buckets))}`);
-    }
-  }
-  ok("a category and a bucket with no instrument in them stand in the sums of the categories and of the buckets, with a value of 0",
-    !empty.length, empty.join("\n       "));
+  /** The files of `sources` which hold `name` alone between quotes, as a string of its own. */
+  const quotedIn = (sources, name) => Object.entries(sources).filter(([, source]) =>
+    new RegExp(`(["'\`])${name.replace(/[.*+?^${}()|[\]\\-]/g, "\\$&")}\\1`).test(code(source))).map(([f]) => f);
+  const stores = vm.createContext({});
+  vm.runInContext(sources["remember.js"], stores);
+  const OWNED = [
+    ...vm.runInContext("Object.values(Remember.names)", stores).map(name => [name, "scripts/core/remember.js"]),
+    [/DEFAULT_NAME = "([^"]+)"/.exec(sources["local-file.js"])?.[1] ?? "(the default name is not written as DEFAULT_NAME)", "scripts/core/local-file.js"],
+  ];
+  check("the names of the browser's stores and the default name of a wallet's file stand between quotes in one file each, the file which owns it",
+    OWNED.flatMap(([name, owner]) => {
+      const where = quotedIn(written, name);
+      return where.length === 1 && where[0] === owner ? [] : [`"${name}" stands in ${where.join(", ") || "no file"}, not in ${owner} alone`];
+    }));
+  ok("the search for a name between quotes finds it in quotes of either kind and in a template, and not as part of a longer text or in a comment",
+    quotedIn({ "a.js": 'const x = "fortress-files";', "b.js": "const y = `fortress-files`;", "c.js": "const z = 'fortress-files';",
+      "d.js": 'const w = "fortress-files-old"; const v = "a fortress-files b"; // "fortress-files"' }, "fortress-files").join() === "a.js,b.js,c.js");
 }
 
 // ---------------------------------------------------------------- the categories the app knows
@@ -325,208 +299,4 @@ const near = (a, b, tol = 0.01) => Math.abs(a - b) <= tol;
     && ["gems", "toString", "__proto__", "cat_metals"].every(c => named("pl", c) === c));
 }
 
-// ---------------------------------------------------------------- calculator
-{
-  const a = Plan.waterfill({ a: 50, b: 0 }, { a: 50, b: 50 }, 20);
-  ok("waterfill tops up the most underweight first", near(a.b, 20) && near(a.a, 0));
-  const b = Plan.waterfill({ x: 3, y: 1, z: 9 }, { x: 1, y: 2, z: 3 }, 77);
-  ok("waterfill hands out exactly the amount", near(b.x + b.y + b.z, 77, 1e-6));
-
-  const d = example();
-  const deficit = d.settings.emergency_target - Valuation.cashByRole(d).emergency;
-  const p1 = Plan.contribution(d, deficit);
-  ok("emergency fund comes first", p1.lines.length === 1 && p1.lines[0].kind === "cash" && near(p1.lines[0].eur, deficit));
-
-  Cash.add(d, "emergency", d.settings.emergency_target);
-  const p2 = Plan.contribution(d, 1000);
-  const cash = p2.lines.filter(l => l.kind === "cash");
-  const buys = p2.lines.filter(l => l.kind === "buy");
-  ok("30% of the rest goes to the prepayment pot", cash.length === 1 && near(cash[0].eur, 300));
-  ok("the bucket at 0% is left to pick by hand, the rest is bought", buys.every(l => d.assets.find(a => a.id === l.asset_id).bucket === "fortress"));
-  const open = p2.lines.filter(l => l.kind === "unassigned");
-  ok("purchases and the hand-picked amount add up to the rest",
-    near([...buys, ...open].reduce((s, l) => s + l.eur, 0), 700, 0.02));
-  const before = Transactions.quantities(d).cnya;
-  Plan.apply(d, p2, "2026-11-25");
-  ok("recording the plan adds transactions", Transactions.quantities(d).cnya >= before && d.transactions.length === buys.length);
-}
-
-// ---------------------------------------------------------------- mortgage
-{
-  const m = { amount: 229500, rate_pct: 3.70, term_months: 444, first_payment_date: "2027-02-01",
-    bank_payment: 950, prepayment_fee_pct: 1, default_mode: "reduce_term", events: [] };
-  const base = Mortgage.run(m).info;
-  ok("schedule ends after 444 payments", base.end_date === Dates.addMonths("2027-02-01", 443));
-  ok("total interest in the expected range", base.total_interest > 180000 && base.total_interest < 200000);
-  ok("implied rate from the payment", near(Mortgage.impliedRate(229500, 950, 444), 3.70, 0.01));
-  for(let i = 0; i < 12; i++) m.events.push(Mortgage.nextPaymentEvent(m));
-  const bal = Mortgage.state(m).balance;
-  ok("balance after 12 payments", bal > 226000 && bal < 227000);
-  m.events.push({ id: "x", date: "2028-01-15", type: "prepayment", amount: 10000, fee_pct: 1, mode: "reduce_term" });
-  const r = Mortgage.report(m).info;
-  ok("prepayment fee 1%", near(r.total_fees, 100));
-  ok("prepayment saves interest and ends earlier", r.interest_saved > 15000 && r.end_date < base.end_date);
-  const m2 = JSON.parse(JSON.stringify(m));
-  m2.events[m2.events.length - 1].mode = "reduce_payment";
-  ok("lower-payment mode keeps the end, lowers the payment",
-    Mortgage.state(m2).payment < 950 && Mortgage.run(m2).info.end_date === base.end_date);
-  const st2 = Mortgage.state(m2);
-  ok("the lower payment spreads the balance over the payments left",
-    near(st2.payment, Mortgage.annuity(st2.balance, 3.70, 444 - st2.paid_count), 0.005));
-  let threw = false, thrown = null;
-  try { Mortgage.run({ ...m, bank_payment: 1, events: [] }); } catch(e) { thrown = e; threw = e.key === "err_payment_too_low"; }
-  ok("a payment below the interest is reported", threw);
-  ok("as a refusal like any other, a RuleError", thrown instanceof Rules.RuleError);
-}
-
-// ---------------------------------------------------------------- recommendations
-{
-  const d = example();
-  d.house.deed_date = "2026-12-20";
-  const titles = () => Advice.recommendations(d, "2026-11-25").map(r => r.title).join(" | ");
-  ok("English recommendations", /Emergency fund/.test(titles()) && /Precious metals/.test(titles()) && /net income/.test(titles()));
-  d.settings.language = "pl";
-  ok("Polish recommendations", /Poduszka/.test(titles()) && /Kruszce/.test(titles()));
-  d.settings.language = "pt";
-  ok("Portuguese recommendations", /Fundo de emergência/.test(titles()) && /Metais preciosos/.test(titles()));
-  d.settings.language = "en";
-  d.assets.find(a => a.id === "gold").alert_price = 1;
-  ok("sell alert fires at the threshold", /threshold/.test(titles()));
-  ok("EDO maturity from the series name", Bonds.maturity({ name: "EDO1033" }) === "2033-10-01");
-}
-{
-  // one wallet per hint, every other hint kept quiet
-  const wallet = (assets, categories) => WalletFile.normalize({
-    version: WalletFile.FORMAT,
-    settings: { emergency_target: 0, drift_alert_pp: 2, stale_days: 14 },
-    categories, buckets: { b: { category: "equities", target_pct_in_category: 100 }, o: { category: "bonds" } },
-    assets: assets.map(a => ({ currency: "EUR", unit: "pcs", price_updated: "2026-11-20", ...a })),
-  });
-  const titles = (d, on = "2026-11-25") => Advice.recommendations(d, on).map(r => r.title);
-  const t = (key, vars) => I18N.t("en", key, vars);
-  /** Whether a title is the text of `key`, the placeholders not given standing for anything. */
-  const has = (list, key, vars) => {
-    const re = new RegExp("^" + t(key, vars).replace(/[.*+?^$()|[\]\\]/g, "\\$&").replace(/\{\w+\}/g, ".*") + "$");
-    return list.some(x => re.test(x));
-  };
-  const both = { equities: { target_pct: 50, buy: true }, bonds: { target_pct: 50, buy: true } };
-  const d = wallet([{ id: "e", name: "E", category: "equities", bucket: "b", opening_quantity: 1, price: 100 }], both);
-  ok("a category above its target is said to be above", has(titles(d), "rec_drift_above_t", { name: Texts.categoryLabel(d, "equities") })
-    && !has(titles(d), "rec_drift_below_t", { name: Texts.categoryLabel(d, "equities") }));
-  ok("one below its target is said to be below", has(titles(d), "rec_drift_below_t", { name: Texts.categoryLabel(d, "bonds") }));
-
-  const old = wallet([{ id: "e", name: "E", category: "equities", bucket: "b", opening_quantity: 1, price: 1, price_updated: "2026-10-01" }], both);
-  ok("a price older than the limit is named", titles(old).includes(t("rec_stale_t", { count: 1 })));
-  ok("a fresh price is not", !titles(d).includes(t("rec_stale_t", { count: 1 })));
-
-  const bond = wallet([{ id: "x", name: "EDO0127", category: "bonds", bucket: "o", opening_quantity: 1, price: 100 }], both);
-  ok("a bond due within a year is announced", has(titles(bond), "rec_bond_t", { name: "EDO0127", date: "01.2027" }));
-  ok("not earlier than a year before", !has(titles(bond, "2025-06-01"), "rec_bond_t", { name: "EDO0127" }));
-
-  /** Gives a wallet the purchases (above 0) and sales (below 0) of the instruments named, a day each. */
-  const traded = (d, moves) => {
-    d.transactions = Object.entries(moves).flatMap(([id, quantities]) => quantities.map((q, i) => ({ id: `${id}${i}`,
-      date: `2026-11-0${i + 1}`, asset_id: id, type: q > 0 ? "buy" : "sell", quantity: Math.abs(q), price: 1, fee: 0, note: "" })));
-    return d;
-  };
-  const SOLD = [0.1, 0.2, -0.3]; // all of it sold: the sum of the three is 5.6e-17, not 0
-
-  const aged = { category: "equities", bucket: "b", price: 1, price_updated: "2026-10-01" };
-  const sold = traded(wallet([{ id: "e", name: "Held", ...aged, opening_quantity: 1 }, { id: "f", name: "Sold", ...aged }], both),
-    { f: SOLD });
-  const stale = Advice.recommendations(sold, "2026-11-25").find(r => r.title === t("rec_stale_t", { count: 1 }));
-  ok("an instrument sold in full is not named among the prices to update", stale?.text === "Held");
-
-  const matured = traded(wallet([{ id: "x", name: "EDO0127", category: "bonds", bucket: "o", price: 100 }], both), { x: SOLD });
-  ok("a bond sold in full is not announced as falling due", !has(titles(matured), "rec_bond_t", { name: "EDO0127" }));
-
-  const metal = { category: "metals", bucket: "m", price: 100, alert_price: 50 };
-  const metals = traded(wallet([{ id: "g", name: "Gold", ...metal }, { id: "s", name: "Silver", ...metal, opening_quantity: 1 }],
-    { ...both, metals: { target_pct: 0, buy: false } }), { g: SOLD });
-  ok("a metal sold in full has no sell alert", !has(titles(metals), "rec_alert_t", { name: "Gold" }));
-  ok("one held at its threshold has", has(titles(metals), "rec_alert_t", { name: "Silver" }));
-
-  const three = { equities: { target_pct: 75, buy: true }, metals: { target_pct: 15, buy: false },
-    bonds: { target_pct: 10, buy: false } };
-  const lot = (id, category, bucket, price, more = {}) => ({ id, name: id, category, bucket, price, ...more });
-  // each sold in full; what the sums leave is above 0, or below it
-  for(const [what, moves] of [
-    ["above 0", { e: SOLD, g: [1.2345684, -1.234568] }],
-    ["on both sides of 0", { e: [0.3, -0.1, -0.2], f: SOLD, g: [1.2345684, -1.234568], x: [1.2345676, -1.234568] }]]) {
-    const empty = traded(wallet([lot("e", "equities", "b", 100, { target_in_bucket: 60 }),
-      lot("f", "equities", "b", 40, { target_in_bucket: 40 }), lot("g", "metals", "m", 3000, { alert_price: 1 }),
-      lot("x", "bonds", "o", 100)], three), moves);
-    empty.buckets.m = { category: "metals", max_pct_in_category: 50 };
-    const shares = Object.values(Valuation.allocationPct(Valuation.summary(empty).categories));
-    ok(`everything sold, the remainders ${what}: every category's share is 0%`, shares.length === 3 && shares.every(s => s === 0));
-    const said = Advice.recommendations(empty, "2026-11-25").map(r => `${r.title} ${r.text}`);
-    ok(`everything sold, the remainders ${what}: no hint speaks of 100% or of a share below 0`,
-      said.length > 0 && !said.some(s => /(?<![\d.])100(\.0)?%|-[\d.]+%/.test(s)));
-  }
-}
-
-{
-  // the hints, their texts and their order as the app showed them before the rules were split
-  const golden = JSON.parse(readFileSync(path.join(APP, ".tests", "advice.golden.json"), "utf8"));
-  /** The example where every rule has something to say. */
-  const hinted = (d) => {
-    d.house.deed_date = "2026-03-15";
-    d.cash.find(c => c.id === "prepay").amount = 5000;
-    d.buckets.sandbox.max_pct_in_category = 3;
-    d.buckets.fortress.max_pct_in_category = 100;
-    const of = (id) => d.assets.find(a => a.id === id);
-    of("gold").alert_price = 10;
-    of("edo0134").maturity = "2027-05-01";
-    of("gpc").category = "bonds";
-    of("webg").price_updated = "2026-01-02";
-    of("emxc").opening_quantity = 100;
-    return d;
-  };
-  /** Little to say: a full emergency fund, a payment of a third of the income, safe yields above the loan's rate. */
-  const calm = (d) => {
-    d.cash.find(c => c.id === "emergency").amount = 50000;
-    Object.assign(d.settings, { net_income: 3381, alt_safe_yield_pct: 9, stale_days: 4000 });
-    return d;
-  };
-  /** Much wrong: no emergency fund, a payment of half the income, a frozen category without a target, old prices. */
-  const strained = (d) => {
-    d.cash.find(c => c.id === "emergency").amount = 0;
-    d.settings.net_income = 2480;
-    d.categories.metals.target_pct = 0;
-    d.assets.push(...["a", "b"].map(id => ({ ...d.assets[0], id, name: `Copy ${id}` })));
-    for(const a of d.assets) a.price_updated = null;
-    d.assets.find(a => a.id === "edo0134").name = "EDO0127";
-    return d;
-  };
-  for(const [name, make] of [["example", (d) => d], ["hinted", hinted], ["calm", calm], ["strained", strained]]) {
-    for(const language of ["en", "pl", "pt"]) {
-      const d = make(example());
-      d.settings.language = language;
-      const hints = Advice.recommendations(d, "2026-11-27").map(h => [h.level, h.title, h.text]);
-      ok(`the hints of the ${name} wallet in ${language}: the same texts, warnings first`,
-        JSON.stringify(hints) === JSON.stringify(golden[`${name} ${language}`]));
-    }
-  }
-}
-
-// ---------------------------------------------------------------- file
-{
-  const d = example();
-  d.strategy_notes = "line 1\nline \"2\"";
-  const back = WalletFile.parse(WalletFile.serialize(d));
-  ok("JSON round trip keeps the numbers", near(Valuation.summary(back).net_worth, Valuation.summary(d).net_worth, 1e-9));
-  ok("JSON round trip keeps text", back.strategy_notes === d.strategy_notes);
-  let bad = false;
-  try { WalletFile.parse("{ not json"); } catch(e) { bad = true; }
-  ok("a broken file is refused", bad);
-  const old = WalletFile.normalize({
-    categories: { akcje: { target_pct: 75, buy: true }, kruszce: { target_pct: 25, buy: false } },
-    buckets: { forteca: { category: "akcje", auto: true, target_pct_in_category: 100 } },
-    assets: [{ id: "x", name: "X", category: "akcje", bucket: "forteca", currency: "EUR", opening_quantity: 1, price: 10 }],
-  });
-  ok("old category ids are migrated", "equities" in old.categories && old.assets[0].category === "equities"
-    && old.buckets.forteca.category === "equities");
-}
-
-console.log(`\n${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);
+done();

@@ -81,6 +81,7 @@ const I18N = (() => {
   /** Uses already parsed strings (tests, or an embedded copy). */
   const use = (parsed) => { strings = parsed; };
 
+  /** The languages the texts hold: their codes and their names. */
   const languages = () => strings[META] || { [DEFAULT]: "English" };
 
   /**
@@ -116,6 +117,7 @@ const I18N = (() => {
     return sign + int + (frac ? dp + frac : "");
   }
 
+  /** An amount in euros as written in the language, "€1,234" in English and "1 234 €" in the others; a value that is no number is a dash. */
   function money(lang, x, dec = 0) {
     const v = x === null || x === undefined || x === "" ? 0 : Number(x);
     if(!Number.isFinite(v)) return "–";
@@ -124,6 +126,7 @@ const I18N = (() => {
     return lang === "en" ? `${sign}€${n}` : `${sign}${n} €`;
   }
 
+  /** A number as a percentage in the language's way. */
   const percent = (lang, x, dec = 1) => number(lang, x, dec) + "%";
 
   return { DEFAULT, META, parseToml, load, use, languages, t, placeholders, number, money, percent };

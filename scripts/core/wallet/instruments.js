@@ -1,6 +1,7 @@
 // scripts/core/wallet/instruments.js
 //
-// Instruments: adding one, the save of their table, and which of them are sold out.
+// Instruments: adding one, the save of their table, which of them are sold out, and the day and
+// the price of the purchase of what each held to begin with.
 
 const Instruments = (() => {
   /** What the form and the table both give of an instrument; `row` names a row of the table. */
@@ -119,5 +120,62 @@ const Instruments = (() => {
   const soldOut = (data, asset) => !Number(asset.target_in_bucket || 0)
     && data.transactions.some(t => t.asset_id === asset.id) && Transactions.quantities(data)[asset.id] === 0;
 
-  return { add, save, soldOut };
+  /**
+   * The instruments of a category which have an opening quantity above 0 or no transaction, those sold out
+   * left out, in the wallet's order: what the file says of that quantity, the day it was bought and what was
+   * paid for a unit of it.
+   * @returns {Array<{id:string, name:string, currency:string, units:number, fixed:boolean, bought:?string, paid:?number}>}
+   *   `units` the opening quantity, `fixed` when the instrument has transactions, `bought` the day and `paid` the
+   *   price of a unit in the instrument's currency, null where the file has none
+   */
+  function opening(data, category) {
+    const traded = new Set(data.transactions.map(t => t.asset_id));
+    return data.assets.filter(a => a.category === category && (Number(a.opening_quantity || 0) > 0 || !traded.has(a.id)) && !soldOut(data, a))
+      .map(a => ({ id: a.id, name: a.name, currency: a.currency, units: Number(a.opening_quantity || 0), fixed: traded.has(a.id),
+        bought: a.bought ?? null, paid: a.paid ?? null }));
+  }
+
+  /** A day of the opening stock: empty (null) or one of the calendar no later than `today`; a refusal names the instrument. */
+  function _boughtDay(data, value, row, today) {
+    const field = `${row} · ${Texts.tr(data, "col_bought")}`;
+    let day;
+    try { day = Rules.date(data, value, "col_bought"); }
+    catch(e) {
+      if(e instanceof Rules.RuleError) throw new Rules.RuleError(e.key, { field });
+      throw e;
+    }
+    if(day && day > today) throw new Rules.RuleError("err_day_future", { field });
+    return day;
+  }
+
+  /**
+   * Saves the opening stock of a category's instruments. Every row is checked before any is saved: `id` is an
+   * instrument of the category; `units` (0 or more, empty is 0) is the opening quantity, of an instrument
+   * without transactions only, and of another it is not read; `paid` is empty or 0 or more, in the instrument's
+   * currency; `bought` is empty or a day of the calendar, not after today (`on`). An empty `paid` or `bought` is
+   * saved as null. Instruments not among the rows stay as they are. Throws Rules.RuleError, naming the
+   * instrument and the column, and leaves the data as it was.
+   * @param {Array<{id:string, units:any, bought:any, paid:any}>} rows
+   * @param {?string} [on]  the day which is today, today by default
+   */
+  function saveOpening(data, category, rows, on = null) {
+    const today = Rules.date(data, on, "field_date") || Dates.today();
+    const own = new Map(data.assets.filter(a => a.category === category).map(a => [a.id, a]));
+    const traded = new Set(data.transactions.map(t => t.asset_id));
+    const checked = rows.map(r => {
+      const a = own.get(r.id);
+      if(!a) throw new Rules.RuleError("err_value_choice", { field: Texts.tr(data, "field_instrument") });
+      const row = String(a.name ?? "").trim();
+      const number = (v, key, fallback) => Base.isBlank(v) ? fallback : Rules.number(data, v, key, 0, Infinity, row);
+      const units = traded.has(a.id) ? null : number(r.units, "col_quantity", 0);
+      const paid = number(r.paid, "col_paid", null);
+      return { a, units, paid, bought: _boughtDay(data, r.bought, row, today) };
+    });
+    for(const { a, units, paid, bought } of checked) {
+      if(units !== null) a.opening_quantity = units;
+      Object.assign(a, { paid, bought });
+    }
+  }
+
+  return { add, save, soldOut, opening, saveOpening };
 })();

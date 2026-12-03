@@ -13,20 +13,9 @@ const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const { APP, loadCore } = require("../tools/wallet.cjs");
 
-let pass = 0, fail = 0;
-function ok(name, cond, detail = "") {
-  if(cond) pass++; else fail++;
-  console.log(`  ${cond ? "ok  " : "FAIL"} ${name}${cond ? "" : "\n       " + detail}`);
-}
+const { ok, done } = require("./check.cjs");
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
-// a suite which waits for what never comes leaves Node nothing to do, and it would end well
-let finished = false;
-process.on("exit", () => {
-  if(finished) return;
-  console.log("  FAIL the suite ran to its end");
-  process.exitCode = 1;
-});
 
 const KEY = "TEST7KEY0000";
 const SINCE = "2026-01-05";
@@ -140,6 +129,25 @@ const take = (s, d) => ({ question, rows, rates }) => {
     ok("the first day is that of the first transaction, whatever time follows it",
       PriceHistory.startDay(traded("2026-03-02", "2026-01-07T10:00")) === "2026-01-07");
     ok("without transactions it is a year back", PriceHistory.startDay(traded()) === Dates.addMonths(Dates.today(), -12));
+    /** The wallet of `traded`, its instrument holding an opening quantity of `units` bought on `bought`. */
+    const held = (units, bought, ...dates) => {
+      const d = traded(...dates);
+      Object.assign(d.assets.find(a => a.id === "one"), { opening_quantity: units, bought });
+      return d;
+    };
+    ok("the first day is that of the earliest day an opening quantity was bought, where that is before the first transaction",
+      PriceHistory.startDay(held(2, "2024-05-03", "2026-03-02")) === "2024-05-03"
+      && PriceHistory.startDay(held(2, "2024-05-03T10:00", "2026-03-02")) === "2024-05-03");
+    ok("or the first transaction, where that is before it", PriceHistory.startDay(held(2, "2026-05-03", "2026-03-02", "2026-04-01")) === "2026-03-02");
+    ok("without a transaction it is the day an opening quantity was bought, the earliest of those of all instruments", (() => {
+      const d = held(2, "2025-02-01");
+      d.assets.push({ ...d.assets[0], id: "other", opening_quantity: 1, bought: "2024-09-09" });
+      return PriceHistory.startDay(d) === "2024-09-09";
+    })());
+    ok("a day bought of no quantity, or of none, begins nothing: it is a year back, or the first transaction",
+      PriceHistory.startDay(held(0, "2024-05-03")) === Dates.addMonths(Dates.today(), -12)
+      && PriceHistory.startDay(held(2, null)) === Dates.addMonths(Dates.today(), -12)
+      && PriceHistory.startDay(held(0, "2024-05-03", "2026-03-02")) === "2026-03-02");
   }
 
   // -------------------------------------------------------------- what goes out, and when it waits
@@ -687,7 +695,5 @@ const take = (s, d) => ({ question, rows, rates }) => {
   }
   finally { fs.rmSync(dir, { recursive: true, force: true }); }
 
-  finished = true;
-  console.log(`\n${pass} passed, ${fail} failed`);
-  process.exit(fail ? 1 : 0);
+  done();
 })().catch((e) => { console.log(e); process.exit(1); });

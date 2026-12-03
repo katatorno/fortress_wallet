@@ -50,6 +50,14 @@ function _compactMoney(lang, v) {
   return I18N.number(lang, v, 0) + " €";
 }
 
+/** 123456 → "123k" for the axis of a chart which writes its amounts another way than in euros. */
+function _compactNumber(lang, v) {
+  const a = Math.abs(v);
+  if(a >= 1e6) return I18N.number(lang, v / 1e6, 1) + "M";
+  if(a >= 1e3) return I18N.number(lang, v / 1e3, 0) + "k";
+  return I18N.number(lang, v, 0);
+}
+
 /** Cuts a label to about `px` pixels of 12px text. */
 const _fit = (text, px) => {
   const max = Math.max(3, Math.floor(px / 6.6));
@@ -221,27 +229,15 @@ const _StackedBars = ({ xs, series, lang }, W) => {
 /**
  * Lines over time with a crosshair read-out that follows the pointer.
  * @param {{series:Array<{name:string, cls:string, dash?:boolean, points:Array<[string, number]>}>,
- *   lang:string, marker?:string, height?:number, markers?:boolean, zoom?:boolean}} props
+ *   lang:string, marker?:string, height?:number, markers?:boolean, zoom?:boolean, money?:(v:number) => string}} props
  *   points are [isoDate, value]; `marker` an ISO date drawn as a dotted line (today);
- *   `zoom` fits the value axis around the points instead of starting at zero
+ *   `zoom` fits the value axis around the points instead of starting at zero; `money` writes an
+ *   amount in the read-out, where it is not in euros, which the axis is then given without a sign
  */
 const LineChart = (props) => _responsiveChart((W) => _LineChart(props, W));
-const _LineChart = ({ series, lang, marker, height = 260, markers, zoom }, W) => {
-  const h = height, left = 56, bottom = 26, top = 12, right = 12;
-  const pts = series.flatMap(s => s.points);
-  if(!pts.length) return <Empty icon="show_chart" />;
-  const xs = pts.map(p => _ts(p[0]));
-  const x0 = Math.min(...xs), x1 = Math.max(...xs, x0 + 86400000);
-  const values = pts.map(p => p[1]);
-  const full = ChartMath.niceMax(Math.max(...values, 1));
-  const axis = zoom ? ChartMath.axisRange(Math.min(...values), Math.max(...values))
-    : { lo: 0, hi: full, ticks: [0, 0.25, 0.5, 0.75, 1].map(f => f * full) };
-  // short money ("19k") only where the steps are whole thousands
-  const label = (v) => !zoom || axis.step % 1000 === 0 ? _compactMoney(lang, v) : I18N.number(lang, v, 0) + " €";
-  const X = (t) => left + (t - x0) / (x1 - x0) * (W - left - right);
-  const Y = (v) => top + (1 - (v - axis.lo) / (axis.hi - axis.lo)) * (h - top - bottom);
-  const path = (points) => points.map((p, i) => `${i ? "L" : "M"}${X(_ts(p[0])).toFixed(1)} ${Y(p[1]).toFixed(1)}`).join(" ");
-  // ticks: days for a couple of months, then months, then years
+
+/** What the time axis of a line chart shows between two times: days for a couple of months, then months, then years. */
+function _timeTicks(x0, x1, W, left, right) {
   const y0 = new Date(x0).getUTCFullYear(), y1 = new Date(x1).getUTCFullYear();
   const span = y1 - y0;
   const yearStep = span > 30 ? 5 : span > 12 ? 2 : 1;
@@ -257,33 +253,30 @@ const _LineChart = ({ series, lang, marker, height = 260, markers, zoom }, W) =>
     const first = new Date(x0);
     for(let m = first.getUTCMonth() + 1; Date.UTC(y0, m, 1) <= x1; m += every) months.push(Date.UTC(y0, m, 1));
   }
-  const monthLabel = (t) => Dates.monthYear(new Date(t).toISOString().slice(0, 10));
+  return { years, months, showDays, byMonth };
+}
 
-  const cursor = <line y1={top} y2={h - bottom} class="chart-cursor" visibility="hidden" />;
-  const dots = series.map(s => <circle r="4" class={["chart-dot", "s-" + s.cls]} visibility="hidden" />);
-  const tip = <div class="chart-tip" hidden></div>;
-  const svg = (
-    <svg viewBox={`0 0 ${W} ${h}`} class="chart" role="img">
-      {axis.ticks.map(v => <g>
-        <line x1={left} x2={W - right} y1={Y(v)} y2={Y(v)} class="chart-grid" />
-        <text x={left - 6} y={Y(v) + 4} text-anchor="end" class="chart-axis">{label(v)}</text>
-      </g>)}
-      {showDays
-        ? series[0].points.filter((p, i, all) => i % Math.ceil(all.length / 8) === 0)
-          .map(p => <text x={X(_ts(p[0]))} y={h - 8} text-anchor="middle" class="chart-axis">{Dates.dayMonthYear(p[0]).slice(0, 5)}</text>)
-        : byMonth
-          ? months.map(t => <text x={X(t)} y={h - 8} text-anchor="middle" class="chart-axis">{monthLabel(t)}</text>)
-          : years.map(y => <text x={X(Date.UTC(y, 0, 1))} y={h - 8} text-anchor="middle" class="chart-axis">{y}</text>)}
-      {marker && _ts(marker) >= x0 && _ts(marker) <= x1
-        ? <line x1={X(_ts(marker))} x2={X(_ts(marker))} y1={top} y2={h - bottom} class="chart-marker" /> : null}
-      {series.map(s => <path d={path(s.points)} class={["chart-line", "s-" + s.cls, s.dash && "chart-dash"]} />)}
-      {markers ? series.map(s => s.points.map(p => <circle cx={X(_ts(p[0]))} cy={Y(p[1])} r="4" class={["chart-dot", "s-" + s.cls]} />)) : null}
-      {cursor}
-      {dots}
-      <rect x={left} y={top} width={W - left - right} height={h - top - bottom} class="chart-hit" />
-    </svg>
-  );
+/** The value axis of a line chart, from 0 up to a round number or, zoomed, around the values, and how a tick is written. */
+function _valueAxis(values, zoom, lang, money) {
+  const full = ChartMath.niceMax(Math.max(...values, 1));
+  const axis = zoom ? ChartMath.axisRange(Math.min(...values), Math.max(...values))
+    : { lo: 0, hi: full, ticks: [0, 0.25, 0.5, 0.75, 1].map(f => f * full) };
+  // short money ("19k") only where the steps are whole thousands; amounts written another way than in euros are numbers alone
+  const label = (v) => money ? _compactNumber(lang, v)
+    : !zoom || axis.step % 1000 === 0 ? _compactMoney(lang, v) : I18N.number(lang, v, 0) + " €";
+  return { axis, label };
+}
 
+/**
+ * Makes a line chart follow the pointer: a crosshair, a dot on each series at the point nearest it and
+ * a read-out of those points.
+ * @param {Element} svg
+ * @param {{cursor:Element, dots:Element[], tip:Element}} parts  what is shown, hidden until the pointer comes
+ * @param {object} g  what the chart is drawn in: `W`, `left`, `right`, `x0`, `x1`, `X`, `Y`, `series`, `lang`,
+ *   `byDay` (whether the read-out names the day) and `amount` (how it writes an amount)
+ */
+function _followPointer(svg, { cursor, dots, tip }, g) {
+  const { W, left, right, x0, x1, X, Y, series, lang, byDay, amount } = g;
   // nearest point of each series to the pointer
   function nearest(points, t) {
     let best = null, bd = Infinity;
@@ -312,8 +305,8 @@ const _LineChart = ({ series, lang, marker, height = 260, markers, zoom }, W) =>
       dots[i].setAttribute("visibility", "visible");
     });
     tip.replaceChildren(
-      <strong>{showDays || byMonth ? Dates.dayMonthYear(ref[0]) : Dates.monthYear(ref[0])}</strong>,
-      ...series.map((s, i) => hits[i] ? <inline gap="xs"><span class={["chart-key", s.cls]}></span>{s.name}: <b>{I18N.money(lang, hits[i][1])}</b></inline> : null).filter(Boolean),
+      <strong>{byDay ? Dates.dayMonthYear(ref[0]) : Dates.monthYear(ref[0])}</strong>,
+      ...series.map((s, i) => hits[i] ? <inline gap="xs"><span class={["chart-key", s.cls]}></span>{s.name}: <b>{amount(hits[i][1])}</b></inline> : null).filter(Boolean),
     );
     tip.hidden = false;
     const px = cx / W * box.width;
@@ -326,6 +319,47 @@ const _LineChart = ({ series, lang, marker, height = 260, markers, zoom }, W) =>
   }
   svg.addEventListener("pointermove", move);
   svg.addEventListener("pointerleave", leave);
+}
+
+const _LineChart = ({ series, lang, marker, height = 260, markers, zoom, money }, W) => {
+  const h = height, left = 56, bottom = 26, top = 12, right = 12;
+  const pts = series.flatMap(s => s.points);
+  if(!pts.length) return <Empty icon="show_chart" />;
+  const xs = pts.map(p => _ts(p[0]));
+  const x0 = Math.min(...xs), x1 = Math.max(...xs, x0 + 86400000);
+  const { axis, label } = _valueAxis(pts.map(p => p[1]), zoom, lang, money);
+  const amount = money || ((v) => I18N.money(lang, v));
+  const X = (t) => left + (t - x0) / (x1 - x0) * (W - left - right);
+  const Y = (v) => top + (1 - (v - axis.lo) / (axis.hi - axis.lo)) * (h - top - bottom);
+  const path = (points) => points.map((p, i) => `${i ? "L" : "M"}${X(_ts(p[0])).toFixed(1)} ${Y(p[1]).toFixed(1)}`).join(" ");
+  const { years, months, showDays, byMonth } = _timeTicks(x0, x1, W, left, right);
+  const monthLabel = (t) => Dates.monthYear(new Date(t).toISOString().slice(0, 10));
+
+  const cursor = <line y1={top} y2={h - bottom} class="chart-cursor" visibility="hidden" />;
+  const dots = series.map(s => <circle r="4" class={["chart-dot", "s-" + s.cls]} visibility="hidden" />);
+  const tip = <div class="chart-tip" hidden></div>;
+  const svg = (
+    <svg viewBox={`0 0 ${W} ${h}`} class="chart" role="img">
+      {axis.ticks.map(v => <g>
+        <line x1={left} x2={W - right} y1={Y(v)} y2={Y(v)} class="chart-grid" />
+        <text x={left - 6} y={Y(v) + 4} text-anchor="end" class="chart-axis">{label(v)}</text>
+      </g>)}
+      {showDays
+        ? series[0].points.filter((p, i, all) => i % Math.ceil(all.length / 8) === 0)
+          .map(p => <text x={X(_ts(p[0]))} y={h - 8} text-anchor="middle" class="chart-axis">{Dates.dayMonthYear(p[0]).slice(0, 5)}</text>)
+        : byMonth
+          ? months.map(t => <text x={X(t)} y={h - 8} text-anchor="middle" class="chart-axis">{monthLabel(t)}</text>)
+          : years.map(y => <text x={X(Date.UTC(y, 0, 1))} y={h - 8} text-anchor="middle" class="chart-axis">{y}</text>)}
+      {marker && _ts(marker) >= x0 && _ts(marker) <= x1
+        ? <line x1={X(_ts(marker))} x2={X(_ts(marker))} y1={top} y2={h - bottom} class="chart-marker" /> : null}
+      {series.map(s => <path d={path(s.points)} class={["chart-line", "s-" + s.cls, s.dash && "chart-dash"]} />)}
+      {markers ? series.map(s => s.points.map(p => <circle cx={X(_ts(p[0]))} cy={Y(p[1])} r="4" class={["chart-dot", "s-" + s.cls]} />)) : null}
+      {cursor}
+      {dots}
+      <rect x={left} y={top} width={W - left - right} height={h - top - bottom} class="chart-hit" />
+    </svg>
+  );
+  _followPointer(svg, { cursor, dots, tip }, { W, left, right, x0, x1, X, Y, series, lang, byDay: showDays || byMonth, amount });
 
   return (
     <stack gap="sm">

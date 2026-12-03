@@ -61,20 +61,9 @@ function load(local = storage(), session = storage(), idb = database()) {
   return { R: run("Remember"), local, session, idb };
 }
 
-let pass = 0, fail = 0;
-function ok(name, cond, detail = "") {
-  if(cond) pass++; else fail++;
-  console.log(`  ${cond ? "ok  " : "FAIL"} ${name}${cond ? "" : "\n       " + detail}`);
-}
+const { ok, done } = require("./check.cjs");
 const json = JSON.stringify;
 
-// a suite which waits for what never comes leaves Node nothing to do, and it would end well
-let finished = false;
-process.on("exit", () => {
-  if(finished) return;
-  console.log("  FAIL the suite ran to its end");
-  process.exitCode = 1;
-});
 
 (async () => {
   // ---------------------------------------------------------- off by default
@@ -123,7 +112,5 @@ process.on("exit", () => {
     ok("a browser that blocks storage gives an empty list", !inv.session.length && !inv.file && !inv.oldDb);
   }
 
-  finished = true;
-  console.log(`\n${pass} passed, ${fail} failed`);
-  process.exit(fail ? 1 : 0);
+  done();
 })().catch((e) => { console.log(e); process.exit(1); });

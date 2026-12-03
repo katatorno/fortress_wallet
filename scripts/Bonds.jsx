@@ -76,9 +76,31 @@ function bondsPanel(app) {
 }
 
 /**
+ * What the bonds of a currency cost and were worth at the end of each year and today, in that currency: two
+ * lines, a year with no entry left out of the line of the worth. Null with fewer than two points.
+ * @param {object} app
+ * @param {{currency:string, points:Array<{date:string, invested:number, value:?number}>}} y  a year table of `Bonds.years`
+ * @returns {Element|null}
+ */
+function _bondChart(app, y) {
+  const { T } = app;
+  if(y.points.length < 2) return null;
+  return (
+    <stack gap="sm">
+      <strong>{T("bond_chart_title", { currency: y.currency })}</strong>
+      <LineChart lang={app.L} markers money={(v) => _bondAmount(app.data, v, y.currency)} series={[
+        { name: T("legend_value"), cls: "c1", points: y.points.filter(p => p.value !== null).map(p => [p.date, p.value]) },
+        { name: T("legend_invested"), cls: "cn", dash: true, points: y.points.map(p => [p.date, p.invested]) },
+      ]} />
+    </stack>
+  );
+}
+
+/**
  * For each currency in which bonds are held or years are entered, the table of what they
  * earned in each year, asking for the years which are over without an entry, with the sums
- * under it. Saving it is `Bonds.saveYears`, of the years changed.
+ * under it and the chart of what they cost and were worth. Saving the table is
+ * `Bonds.saveYears`, of the years changed.
  * @param {object} app
  * @returns {Element[]}
  */
@@ -108,6 +130,7 @@ function bondYearsPanels(app) {
           <small tone="note">{T("bond_years_sums", { entered: amount(y.entered), gain: amount(y.gain) })}</small>
           {Base.round2(y.unentered) > 0 ? <small tone="note">{T("bond_years_unentered", { amount: amount(y.unentered) })}</small> : null}
           {y.unknown ? <small tone="note">{T("bonds_unknown", { currency: y.currency, count: y.unknown })}</small> : null}
+          {_bondChart(app, y)}
         </stack>
       </Panel>
     );

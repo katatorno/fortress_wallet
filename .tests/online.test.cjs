@@ -7,19 +7,8 @@
 
 const { loadCore } = require("../tools/wallet.cjs");
 
-let pass = 0, fail = 0;
-function ok(name, cond, detail = "") {
-  if(cond) pass++; else fail++;
-  console.log(`  ${cond ? "ok  " : "FAIL"} ${name}${cond ? "" : "\n       " + detail}`);
-}
+const { ok, done } = require("./check.cjs");
 
-// a suite which waits for what never comes leaves Node nothing to do, and it would end well
-let finished = false;
-process.on("exit", () => {
-  if(finished) return;
-  console.log("  FAIL the suite ran to its end");
-  process.exitCode = 1;
-});
 
 /** The rates code with a service answering `answer`; `asked` collects the addresses. */
 function service(answer, status = 200) {
@@ -95,7 +84,5 @@ const wallet = (WalletFile, fx) => WalletFile.normalize({ version: WalletFile.FO
       && d.settings.fx.USD === 0.000001 && d.settings.fx.PLN === 1000000 && d.settings.fx.CHF === 1 && d.settings.fx.GBP === 1
       && d.settings.fx.SEK === 1, JSON.stringify(d.settings.fx));
   }
-  finished = true;
-  console.log(`\n${pass} passed, ${fail} failed`);
-  process.exit(fail ? 1 : 0);
+  done();
 })().catch((e) => { console.log(e); process.exit(1); });

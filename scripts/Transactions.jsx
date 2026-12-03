@@ -3,12 +3,9 @@
 // Buy / sell / adjust, cash deposits and withdrawals, and both histories.
 // Deleting a transaction undoes it: quantity = opening quantity + transactions.
 
-const TransactionsView = (app) => {
-  const { data, T, money } = app;
-  const pos = Valuation.positions(data);
-  const byId = Object.fromEntries(pos.map(p => [p.id, p]));
-
-  // ---------------------------------------------------------- new transaction
+/** The form of a new transaction. */
+function _transactionForm(app, pos, byId) {
+  const { data, T } = app;
   const first = pos[0];
   const priceLabel = <span>{T("field_unit_price_cur", { currency: first?.currency || "EUR" })}</span>;
   const price = <NumberInput value={first ? Number(first.price) : 0} min="0" step="any" />;
@@ -31,7 +28,7 @@ const TransactionsView = (app) => {
   const updatePrice = <Checkbox checked label={T("field_update_price")} />;
   const note = <Input />;
 
-  const txPanel = (
+  return (
     <Panel title={T("new_transaction_title")} icon="add_shopping_cart" flex="1">
       <stack gap="sm">
         {formRow(T("field_instrument"), instrument)}
@@ -52,23 +49,26 @@ const TransactionsView = (app) => {
       </stack>
     </Panel>
   );
+}
 
-  // ---------------------------------------------------------- cash deposit / withdrawal
+/** The form of a cash deposit or withdrawal. */
+function _cashMovementForm(app) {
+  const { data, T } = app;
   const account = <Select>{options(data.cash.map(c => [c.id, c.name]))}</Select>;
   const amount = <NumberInput step="0.01" />;
-  const cDate = <DatePicker format="%Y-%m-%d" value={Dates.today()} />;
-  const cNote = <Input />;
-  const cashPanel = (
+  const date = <DatePicker format="%Y-%m-%d" value={Dates.today()} />;
+  const note = <Input />;
+  return (
     <Panel title={T("cash_op_title")} icon="payments" flex="1">
       <stack gap="sm">
         {formRow(T("col_account"), account)}
         {formRow(T("field_amount_signed"), amount)}
-        {formRow(T("field_date"), cDate)}
-        {formRow(T("field_note"), cNote)}
+        {formRow(T("field_date"), date)}
+        {formRow(T("field_note"), note)}
         <row><Button variant="primary" icon="save" onClick={() => {
           let booked;
           if(!app.attempt(() => {
-            booked = Cash.record(data, { accountId: account.value, amount: amount.value, date: cDate.value, note: cNote.value });
+            booked = Cash.record(data, { accountId: account.value, amount: amount.value, date: date.value, note: note.value });
           })) return;
           const currency = data.cash.find(c => c.id === account.value).currency;
           app.commit(T("flash_cash_op", { amount: Texts.amount(data, booked, currency) }));
@@ -76,57 +76,67 @@ const TransactionsView = (app) => {
       </stack>
     </Panel>
   );
+}
 
-  // ---------------------------------------------------------- history
-  let history;
-  if(data.transactions.length) {
-    const rows = [...data.transactions].sort((a, b) => b.date.localeCompare(a.date)).map(t => ({
-      ...t, instrument: byId[t.asset_id]?.name || t.asset_id, delete: false,
-    }));
-    const grid = (
-      <EditGrid rows={rows} columns={[
-        { key: "date", label: T("field_date"), type: "readonly", fmt: Dates.dayMonthYear },
-        { key: "instrument", label: T("field_instrument"), type: "readonly" },
-        { key: "type", label: T("field_type"), type: "readonly", fmt: (v) => Texts.txLabel(data, v) },
-        { key: "quantity", label: T("col_quantity"), type: "readonly", align: "right", fmt: (v) => I18N.number(app.L, v, 4) },
-        { key: "price", label: T("col_price"), type: "readonly", align: "right", fmt: (v) => I18N.number(app.L, v, 4) },
-        { key: "fee", label: T("field_fee_eur"), type: "readonly", align: "right", fmt: (v) => money(v || 0, 2) },
-        { key: "note", label: T("field_note"), type: "readonly" },
-        { key: "delete", label: T("col_delete"), type: "check" },
-      ]} />
-    );
-    history = (
-      <stack gap="sm">
-        {grid}
-        <row><Button variant="danger" icon="delete" onClick={() => {
-          const gone = new Set(grid.rows.filter(r => r.delete).map(r => r.id));
-          if(!gone.size) return;
-          if(!app.attempt(() => Transactions.remove(data, gone))) return;
-          app.commit(T("flash_transactions_deleted", { count: gone.size }));
-        }}>{T("btn_delete_transactions")}</Button></row>
-      </stack>
-    );
-  }
-  else history = <Empty icon="receipt_long" description={T("tx_empty")} />;
+/** The transactions, newest first, with the deletion of some of them. */
+function _transactionHistory(app, byId) {
+  const { data, T, money } = app;
+  if(!data.transactions.length) return <Empty icon="receipt_long" description={T("tx_empty")} />;
+  const rows = [...data.transactions].sort((a, b) => b.date.localeCompare(a.date)).map(t => ({
+    ...t, instrument: byId[t.asset_id]?.name || t.asset_id, delete: false,
+  }));
+  const grid = (
+    <EditGrid rows={rows} columns={[
+      { key: "date", label: T("field_date"), type: "readonly", fmt: Dates.dayMonthYear },
+      { key: "instrument", label: T("field_instrument"), type: "readonly" },
+      { key: "type", label: T("field_type"), type: "readonly", fmt: (v) => Texts.txLabel(data, v) },
+      { key: "quantity", label: T("col_quantity"), type: "readonly", align: "right", fmt: (v) => I18N.number(app.L, v, 4) },
+      { key: "price", label: T("col_price"), type: "readonly", align: "right", fmt: (v) => I18N.number(app.L, v, 4) },
+      { key: "fee", label: T("field_fee_eur"), type: "readonly", align: "right", fmt: (v) => money(v || 0, 2) },
+      { key: "note", label: T("field_note"), type: "readonly" },
+      { key: "delete", label: T("col_delete"), type: "check" },
+    ]} />
+  );
+  return (
+    <stack gap="sm">
+      {grid}
+      <row><Button variant="danger" icon="delete" onClick={() => {
+        const gone = new Set(grid.rows.filter(r => r.delete).map(r => r.id));
+        if(!gone.size) return;
+        if(!app.attempt(() => Transactions.remove(data, gone))) return;
+        app.commit(T("flash_transactions_deleted", { count: gone.size }));
+      }}>{T("btn_delete_transactions")}</Button></row>
+    </stack>
+  );
+}
 
+/** The cash movements, newest first; null when there are none. */
+function _cashMovements(app) {
+  const { data, T } = app;
+  if(!data.cash_log.length) return null;
   const accounts = Object.fromEntries(data.cash.map(c => [c.id, c]));
   /** A movement as the log shows it, in its account's currency (euros once the account is gone). */
   const movement = (c) => {
     const of = accounts[c.account_id];
     return [Dates.dayMonthYear(c.date), of?.name || c.account_id, Texts.amount(data, c.amount, of?.currency), c.note || ""];
   };
-  const cashLog = data.cash_log.length ? (
+  return (
     <Panel title={T("cash_log_title")} icon="history">
       <Table columns={[T("field_date"), T("col_account"), T("col_amount"), T("field_note")]}
         rows={[...data.cash_log].reverse().map(movement)} />
     </Panel>
-  ) : null;
+  );
+}
 
+const TransactionsView = (app) => {
+  const { T } = app;
+  const pos = Valuation.positions(app.data);
+  const byId = Object.fromEntries(pos.map(p => [p.id, p]));
   return (
     <stack gap="md">
-      <row gap="md" align="start">{txPanel}{cashPanel}</row>
-      <Panel title={T("tx_history_title")} icon="receipt_long">{history}</Panel>
-      {cashLog}
+      <row gap="md" align="start">{_transactionForm(app, pos, byId)}{_cashMovementForm(app)}</row>
+      <Panel title={T("tx_history_title")} icon="receipt_long">{_transactionHistory(app, byId)}</Panel>
+      {_cashMovements(app)}
     </stack>
   );
 };

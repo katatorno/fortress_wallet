@@ -2,49 +2,35 @@
 //
 // Home and mortgage: parameters, booking payments, prepayments with a preview of
 // their effect, the schedule charts and a yearly-prepayment simulator. Every change
-// of the loan and every number of it comes from `Mortgage`.
+// of the loan and every number of it comes from `Mortgage`. Each part of the view is a
+// panel of its own; `change`, which they share, is given to them.
 
-const MortgageView = (app) => {
+/** The ways a prepayment may go, as [id, name] for a choice. */
+const _mortgageModes = (data) => Mortgage.MODES.map(x => [x, Texts.modeLabel(data, x)]);
+
+/** The headline numbers of the loan, as `Mortgage.report` gives them. */
+function _mortgageMetrics(app, info) {
+  const { T, money } = app;
+  return (
+    <div class="metrics">
+      <Metric label={T("mortgage_balance")} value={money(info.balance)} />
+      <Metric label={T("current_payment")} value={money(info.payment, 2)} />
+      <Metric label={T("payments_made")} value={String(info.paid_count)} />
+      <Metric label={T("end_forecast")} value={Dates.monthYear(info.end_date)}
+        help={T("end_without_prepayments", { date: Dates.monthYear(info.baseline_end) })} />
+      <Metric label={T("future_interest")} value={money(info.future_interest)} />
+      <Metric label={T("prepayment_gain")} value={money(info.net_saved)}
+        help={T("prepayment_gain_help", { saved: money(info.interest_saved), fees: money(info.total_fees) })} />
+    </div>
+  );
+}
+
+/** The form of the home and the loan's parameters, saved by `Mortgage.save`. */
+function _mortgageParams(app) {
   const { data, T, money } = app;
   const h = data.house;
   const m = data.mortgage;
   const deed = Dates.parse(h.deed_date);
-  const modeOptions = Mortgage.MODES.map(x => [x, Texts.modeLabel(data, x)]);
-  const out = [];
-
-  if(!deed) out.push(<Note level="info">{T("mortgage_planning_mode")}</Note>);
-  if(!Number(m.amount)) out.push(<Note level="info">{T("mortgage_enter_amount")}</Note>);
-
-  let report = null;
-  try { report = Mortgage.report(m); }
-  catch(e) {
-    if(e instanceof Rules.RuleError) out.push(<Note level="err">{T(e.key, e.vars)}</Note>);
-    else throw e;
-  }
-  const info = report?.info;
-
-  /** Makes a change of the loan and commits it; a refusal is shown and nothing changes. */
-  function change(make, message) {
-    if(app.attempt(make)) app.commit(message);
-  }
-
-  // ---------------------------------------------------------- headline numbers
-  if(info && Number(m.amount)) {
-    out.push(
-      <div class="metrics">
-        <Metric label={T("mortgage_balance")} value={money(info.balance)} />
-        <Metric label={T("current_payment")} value={money(info.payment, 2)} />
-        <Metric label={T("payments_made")} value={String(info.paid_count)} />
-        <Metric label={T("end_forecast")} value={Dates.monthYear(info.end_date)}
-          help={T("end_without_prepayments", { date: Dates.monthYear(info.baseline_end) })} />
-        <Metric label={T("future_interest")} value={money(info.future_interest)} />
-        <Metric label={T("prepayment_gain")} value={money(info.net_saved)}
-          help={T("prepayment_gain_help", { saved: money(info.interest_saved), fees: money(info.total_fees) })} />
-      </div>
-    );
-  }
-
-  // ---------------------------------------------------------- parameters
   const p = {
     purchase: <NumberInput value={Number(h.purchase_price)} min="0" step="1000" />,
     value: <NumberInput value={Number(h.value)} min="0" step="1000" title={T("field_house_value_help")} />,
@@ -57,7 +43,7 @@ const MortgageView = (app) => {
     first: <DatePicker format="%Y-%m-%d" value={Mortgage.firstPaymentDate(m)} />,
     bank: <NumberInput value={Number(m.bank_payment || 0)} min="0" step="0.01" onChange={() => implied()} />,
     fee: <NumberInput value={Number(m.prepayment_fee_pct)} min="0" step="0.01" />,
-    mode: <Select value={m.default_mode || "reduce_term"}>{options(modeOptions)}</Select>,
+    mode: <Select value={m.default_mode || "reduce_term"}>{options(_mortgageModes(data))}</Select>,
   };
   const impliedNote = <small tone="note"></small>;
   function implied() {
@@ -66,7 +52,7 @@ const MortgageView = (app) => {
       ? T("implied_rate", { payment: money(pay, 2), rate: I18N.number(app.L, Mortgage.impliedRate(amt, pay, term), 2) }) : "";
   }
   implied();
-  out.push(
+  return (
     <Expander title={T("mortgage_params_title")} icon="tune" open={!deed}>
       <stack gap="sm">
         {formRow(T("field_purchase_price"), p.purchase)}
@@ -97,10 +83,12 @@ const MortgageView = (app) => {
       </stack>
     </Expander>
   );
+}
 
-  if(!info || !Number(m.amount)) return <stack gap="md">{out}</stack>;
-
-  // ---------------------------------------------------------- payments
+/** The next payment, booked as the schedule has it or from a bank statement. */
+function _mortgagePayments(app, change) {
+  const { data, T, money } = app;
+  const m = data.mortgage;
   const next = Mortgage.nextPaymentEvent(m);
   const s1 = {
     date: <DatePicker format="%Y-%m-%d" value={next.date} />,
@@ -108,7 +96,7 @@ const MortgageView = (app) => {
     interest: <NumberInput value={next.interest} step="0.01" />,
     principal: <NumberInput value={next.principal} step="0.01" />,
   };
-  out.push(
+  return (
     <Panel title={T("payments_title")} icon="event_repeat">
       <stack gap="sm">
         <row gap="sm" align="center" justify="between">
@@ -133,8 +121,13 @@ const MortgageView = (app) => {
       </stack>
     </Panel>
   );
+}
 
-  // ---------------------------------------------------------- prepayment
+/** A prepayment, with the preview of what it would change or why it would be refused. */
+function _mortgagePrepayment(app, change) {
+  const { data, T, money } = app;
+  const m = data.mortgage;
+  const modeOptions = _mortgageModes(data);
   const pot = Mortgage.prepaymentPot(data); // in EUR, whatever the account's currency
   const pp = {
     amount: <NumberInput value={1000} min="0" step="100" onChange={() => preview()} />,
@@ -165,7 +158,7 @@ const MortgageView = (app) => {
     effect.replaceChildren(...UI.markup(T("prepayment_effect", { effect: what, saved: money(gain.saved), fee: money(gain.fee, 2), net: money(gain.net) })));
   }
   preview();
-  out.push(
+  return (
     <Panel title={T("prepayment_title")} icon="trending_down">
       <stack gap="sm">
         {formRow(T("field_prepayment_amount"), pp.amount)}
@@ -181,39 +174,45 @@ const MortgageView = (app) => {
       </stack>
     </Panel>
   );
+}
 
-  // ---------------------------------------------------------- recorded events
-  if(m.events.length) {
-    const grid = (
-      <EditGrid rows={[...m.events].sort((a, b) => b.date.localeCompare(a.date)).map(e => ({ ...e, delete: false }))} columns={[
-        { key: "date", label: T("field_date"), type: "readonly", fmt: Dates.dayMonthYear },
-        { key: "type", label: T("field_type"), type: "readonly", fmt: (v) => T(v === "payment" ? "event_payment" : "event_prepayment") },
-        { key: "amount", label: T("col_amount_eur"), type: "readonly", align: "right", fmt: (v) => money(v, 2) },
-        { key: "interest", label: T("field_interest_part"), type: "readonly", align: "right", fmt: (v) => v == null ? "" : money(v, 2) },
-        { key: "principal", label: T("field_principal_part"), type: "readonly", align: "right", fmt: (v) => v == null ? "" : money(v, 2) },
-        { key: "fee_pct", label: T("field_fee_pct"), type: "readonly", align: "right", fmt: (v) => v == null ? "" : I18N.percent(app.L, v, 2) },
-        { key: "mode", label: T("field_mode"), type: "readonly", fmt: (v) => v ? Texts.modeLabel(data, v) : "" },
-        { key: "delete", label: T("col_delete"), type: "check" },
-      ]} />
-    );
-    out.push(
-      <Expander title={T("events_title", { count: m.events.length })} icon="list">
-        <stack gap="sm">
-          {grid}
-          <row><Button variant="danger" icon="delete" onClick={() => {
-            const gone = new Set(grid.rows.filter(r => r.delete).map(r => r.id));
-            if(!gone.size) return;
-            change(() => Mortgage.deleteEvents(data, gone), T("flash_events_deleted", { count: gone.size }));
-          }}>{T("btn_delete_events")}</Button></row>
-        </stack>
-      </Expander>
-    );
-  }
+/** The events booked, newest first, with the deletion of some of them; null when there are none. */
+function _mortgageEvents(app, change) {
+  const { data, T, money } = app;
+  const m = data.mortgage;
+  if(!m.events.length) return null;
+  const grid = (
+    <EditGrid rows={[...m.events].sort((a, b) => b.date.localeCompare(a.date)).map(e => ({ ...e, delete: false }))} columns={[
+      { key: "date", label: T("field_date"), type: "readonly", fmt: Dates.dayMonthYear },
+      { key: "type", label: T("field_type"), type: "readonly", fmt: (v) => T(v === "payment" ? "event_payment" : "event_prepayment") },
+      { key: "amount", label: T("col_amount_eur"), type: "readonly", align: "right", fmt: (v) => money(v, 2) },
+      { key: "interest", label: T("field_interest_part"), type: "readonly", align: "right", fmt: (v) => v == null ? "" : money(v, 2) },
+      { key: "principal", label: T("field_principal_part"), type: "readonly", align: "right", fmt: (v) => v == null ? "" : money(v, 2) },
+      { key: "fee_pct", label: T("field_fee_pct"), type: "readonly", align: "right", fmt: (v) => v == null ? "" : I18N.percent(app.L, v, 2) },
+      { key: "mode", label: T("field_mode"), type: "readonly", fmt: (v) => v ? Texts.modeLabel(data, v) : "" },
+      { key: "delete", label: T("col_delete"), type: "check" },
+    ]} />
+  );
+  return (
+    <Expander title={T("events_title", { count: m.events.length })} icon="list">
+      <stack gap="sm">
+        {grid}
+        <row><Button variant="danger" icon="delete" onClick={() => {
+          const gone = new Set(grid.rows.filter(r => r.delete).map(r => r.id));
+          if(!gone.size) return;
+          change(() => Mortgage.deleteEvents(data, gone), T("flash_events_deleted", { count: gone.size }));
+        }}>{T("btn_delete_events")}</Button></row>
+      </stack>
+    </Expander>
+  );
+}
 
-  // ---------------------------------------------------------- charts
+/** The balance with and without prepayments, and the yearly principal and interest. */
+function _mortgageCharts(app, report) {
+  const { T } = app;
   const pays = report.rows.filter(r => r.kind.startsWith("payment"));
   const years = Mortgage.yearlyTotals(report.rows);
-  out.push(
+  return (
     <row gap="md" align="stretch">
       <Panel title={T("chart_balance")} icon="show_chart" flex="1">
         <LineChart lang={app.L} marker={Dates.today()} series={[
@@ -229,8 +228,13 @@ const MortgageView = (app) => {
       </Panel>
     </row>
   );
+}
 
-  // ---------------------------------------------------------- simulator
+/** What a yearly prepayment would do, either way it is made, against none. */
+function _mortgageSimulator(app, report) {
+  const { data, T, money } = app;
+  const m = data.mortgage;
+  const info = report.info;
   const sim = {
     amount: <NumberInput value={3000} min="0" step="500" onChange={() => simulate()} />,
     start: <DatePicker format="%Y-%m-%d" value={Dates.addMonths(Mortgage.firstPaymentDate(m), 11)} onChange={() => simulate()} />,
@@ -263,7 +267,7 @@ const MortgageView = (app) => {
     );
   }
   simulate();
-  out.push(
+  return (
     <Panel title={T("sim_title")} icon="science">
       <stack gap="sm">
         {formRow(T("sim_amount"), sim.amount)}
@@ -273,6 +277,39 @@ const MortgageView = (app) => {
       </stack>
     </Panel>
   );
+}
 
-  return <stack gap="md">{out}</stack>;
+const MortgageView = (app) => {
+  const { data, T } = app;
+  const m = data.mortgage;
+  const out = [];
+
+  if(!Dates.parse(data.house.deed_date)) out.push(<Note level="info">{T("mortgage_planning_mode")}</Note>);
+  if(!Number(m.amount)) out.push(<Note level="info">{T("mortgage_enter_amount")}</Note>);
+
+  let report = null;
+  try { report = Mortgage.report(m); }
+  catch(e) {
+    if(e instanceof Rules.RuleError) out.push(<Note level="err">{T(e.key, e.vars)}</Note>);
+    else throw e;
+  }
+  const info = report?.info;
+
+  /** Makes a change of the loan and commits it; a refusal is shown and nothing changes. */
+  function change(make, message) {
+    if(app.attempt(make)) app.commit(message);
+  }
+
+  if(info && Number(m.amount)) out.push(_mortgageMetrics(app, info));
+  out.push(_mortgageParams(app));
+  if(!info || !Number(m.amount)) return <stack gap="md">{out}</stack>;
+
+  out.push(
+    _mortgagePayments(app, change),
+    _mortgagePrepayment(app, change),
+    _mortgageEvents(app, change),
+    _mortgageCharts(app, report),
+    _mortgageSimulator(app, report),
+  );
+  return <stack gap="md">{out.filter(Boolean)}</stack>;
 };

@@ -25,6 +25,7 @@ const WalletHistory = (() => {
     data.history = [...data.history.filter(h => !days.has(h.date)), ...snaps].sort((a, b) => a.date.localeCompare(b.date));
   }
 
+  /** Puts the snapshot of the wallet as it stands into the history, for the day `on` (today by default), replacing that day's. */
   function upsertSnapshot(data, on = null) {
     _putSnapshots(data, [_snapshot(data, Dates.parse(on) || Dates.today())]);
   }
@@ -83,23 +84,28 @@ const WalletHistory = (() => {
   }
 
   /**
-   * What a category's instruments cost and what they are worth, day by day, in EUR.
-   * `invested` is the purchase cost (with fees, at the day's rate) of what is still
-   * held: a sale takes its share of the cost out, so realised gains are not in it.
-   * Opening quantities, whose cost is unknown, count at their first known price.
-   * @returns {Array<{date:string, invested:number, value:number}>} from the first
-   *   transaction to `to`; the last day uses the current prices and rates
+   * What the instruments held cost and what they are worth, day by day, in EUR: those of a category, or all of
+   * them where `category` is null. `invested` is the purchase cost (with fees, at the day's rate) of what is still
+   * held: a sale takes its share of the cost out, so realised gains are not in it. An opening quantity enters on
+   * the day it was bought (`bought`), or on the day of the instrument's first transaction where that is earlier,
+   * and costs its quantity at the price paid (`paid`, in the instrument's currency), or, where none is known, at
+   * the price known on the day it enters; one with no such day enters on the first day of the history.
+   * @returns {Array<{date:string, invested:number, value:number}>} from the first transaction or the first day an
+   *   opening quantity was bought, whichever is earlier, to `to`; the last day uses the current prices and rates
    */
   function portfolio(data, category, to = Dates.today()) {
-    const assets = data.assets.filter(a => a.category === category);
+    const assets = category === null ? data.assets : data.assets.filter(a => a.category === category);
     const byId = Object.fromEntries(assets.map(a => [a.id, a]));
-    const moves = data.transactions.filter(t => t.asset_id in byId && t.date <= to)
+    const moves = data.transactions.filter(t => Object.hasOwn(byId, t.asset_id) && t.date <= to)
       .sort((a, b) => a.date.localeCompare(b.date) || (a.type === "sell" ? 1 : 0) - (b.type === "sell" ? 1 : 0));
-    if(!moves.length) return [];
-    const start = moves[0].date;
+    // the day each opening quantity above 0 was bought, where the file says and it is not after `to`
+    const bought = Object.fromEntries(assets.filter(a => Number(a.opening_quantity || 0) > 0 && Dates.isDate(a.bought)
+      && Dates.parse(a.bought) <= to).map(a => [a.id, Dates.parse(a.bought)]));
+    if(!moves.length && !Object.keys(bought).length) return [];
+    const start = [moves[0]?.date, ...Object.values(bought)].filter(Boolean).sort()[0];
     const known = Object.fromEntries(assets.map(a => [a.id, Object.keys(data.prices[a.id] || {}).sort()]));
     const fxDates = Object.keys(data.fx_history).sort();
-    const dates = [...new Set([...Object.values(known).flat(), ...moves.map(t => t.date), to])]
+    const dates = [...new Set([...Object.values(known).flat(), ...moves.map(t => t.date), ...Object.values(bought), to])]
       .filter(d => d >= start && d <= to).sort();
 
     const rate = (currency, date) => {
@@ -113,12 +119,22 @@ const WalletHistory = (() => {
       return close ?? open;
     };
 
-    const held = Object.fromEntries(assets.map(a => {
-      const quantity = Number(a.opening_quantity || 0);
-      return [a.id, { quantity, cost: quantity ? quantity * price(a, start) / rate(a.currency, start) : 0 }];
+    const held = Object.fromEntries(assets.map(a => [a.id, { quantity: 0, cost: 0 }]));
+    // each opening quantity enters on its day: the day it was bought or that of the first transaction, whichever is earlier
+    const first = {};
+    for(const t of moves) if(!Object.hasOwn(first, t.asset_id)) first[t.asset_id] = t.date;
+    const entering = assets.filter(a => Number(a.opening_quantity || 0) !== 0).map(a => ({
+      a, day: Object.hasOwn(bought, a.id) ? (first[a.id] < bought[a.id] ? first[a.id] : bought[a.id]) : start, entered: false,
     }));
     let next = 0;
     return dates.map(date => {
+      for(const e of entering.filter(x => !x.entered && x.day <= date)) {
+        const quantity = Number(e.a.opening_quantity), h = held[e.a.id];
+        const paid = Base.isBlank(e.a.paid) ? price(e.a, e.day) : Number(e.a.paid);
+        e.entered = true;
+        h.quantity = quantity;
+        h.cost = quantity * paid / rate(e.a.currency, e.day);
+      }
       for(; next < moves.length && moves[next].date <= date; next++) {
         const t = moves[next], a = byId[t.asset_id], h = held[t.asset_id];
         const q = Transactions.change(t);
@@ -138,5 +154,22 @@ const WalletHistory = (() => {
     });
   }
 
-  return { upsertSnapshot, addPrice, rebuild, portfolio };
+  /**
+   * How much of their own money was in the investments on each day of the history: for each day of a snapshot, the
+   * `invested` of the last day of `portfolio(data, null)` which is no later than it, 0 before that history begins.
+   * @returns {Array<{date:string, invested:number}>}
+   */
+  function invested(data) {
+    const days = portfolio(data, null);
+    return data.history.map(h => {
+      let lo = 0, hi = days.length; // the first day after the snapshot's, the days being in order
+      while(lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if(days[mid].date.slice(0, 10) <= h.date.slice(0, 10)) lo = mid + 1; else hi = mid;
+      }
+      return { date: h.date, invested: lo ? days[lo - 1].invested : 0 };
+    });
+  }
+
+  return { upsertSnapshot, addPrice, rebuild, portfolio, invested };
 })();

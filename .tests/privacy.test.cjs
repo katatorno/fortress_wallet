@@ -47,11 +47,7 @@ const KEEPER_ONLY = {
 // wherever they stand: assigned, added to, in brackets, a JSX attribute or a key of an object
 const AS_HTML = /\b(?:innerHTML|outerHTML|insertAdjacentHTML)\b|document\s*\.\s*write/;
 
-let pass = 0, fail = 0;
-function ok(name, cond, detail = "") {
-  if(cond) pass++; else fail++;
-  console.log(`  ${cond ? "ok  " : "FAIL"} ${name}${cond ? "" : "\n       " + detail}`);
-}
+const { ok, done } = require("./check.cjs");
 
 ok("the sources are found", own.length > 10 && scripts.length > own.length && styles.length > 5);
 const using = (files, pattern) => files.filter(f => pattern.test(code(f))).map(rel);
@@ -118,5 +114,4 @@ ok("outside scripts are named by the policy", outside.every(u => SERVED.includes
 const loose = outside.filter(u => new URL(u).origin === "https://unpkg.com" && !/@\d+\.\d+\.\d+\//.test(u));
 ok("packages from unpkg name their exact version", !loose.length, loose.join(", "));
 
-console.log(`\n${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);
+done();

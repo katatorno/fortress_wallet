@@ -1,16 +1,15 @@
 // scripts/Dashboard.jsx
 //
-// Net worth at a glance: headline numbers, allocation vs target, what the
-// portfolio is made of, net worth history and each bought bucket vs its targets.
+// Net worth at a glance: headline numbers, allocation vs target, what the portfolio is
+// made of, net worth history (with a line for the metals, one for the bonds and a dashed
+// one for what was put in) and each bought bucket vs its targets.
 
 const DashboardView = (app) => {
   const { data, T, money } = app;
   const s = data.settings;
   const summ = Valuation.summary(data);
   const house = summ.house;
-  const cats = Object.keys(data.categories);
-  const cur = Valuation.allocationPct(summ.categories);
-  const tsum = cats.reduce((a, c) => a + Number(data.categories[c].target_pct || 0), 0) || 1;
+  const alloc = Valuation.allocation(data, summ.categories);
 
   const metrics = (
     <div class="metrics">
@@ -28,13 +27,11 @@ const DashboardView = (app) => {
 
   const allocation = (
     <Panel title={T("chart_allocation")} icon="donut_large" flex="1">
-      {cats.length
+      {alloc.length
         ? <TargetBars lang={app.L} currentName={T("legend_current")} targetName={T("legend_target")}
-          total={summ.investments} rows={cats.map(c => ({
-            label: Texts.categoryLabel(data, c) + (data.categories[c].buy ? "" : " 🔒"),
-            value: cur[c] || 0,
-            target: Number(data.categories[c].target_pct || 0) / tsum * 100,
-            cls: catCls(c),
+          total={summ.investments} rows={alloc.map(a => ({
+            label: Texts.categoryLabel(data, a.category) + (a.buy ? "" : " 🔒"),
+            value: a.share, target: a.target, cls: catCls(a.category),
           }))} />
         : <Empty icon="donut_large" />}
     </Panel>
@@ -42,7 +39,7 @@ const DashboardView = (app) => {
 
   const composition = (
     <Panel title={T("chart_composition")} icon="grid_view" flex="1">
-      <Treemap lang={app.L} groups={cats.map(c => ({
+      <Treemap lang={app.L} groups={alloc.map(({ category: c }) => ({
         label: Texts.categoryLabel(data, c), cls: catCls(c),
         items: summ.positions.filter(p => p.category === c).map(p => ({ label: p.name, value: p.value_eur })),
       }))} />
@@ -52,12 +49,15 @@ const DashboardView = (app) => {
   // a day whose value could not be worked out (null) is left out of the lines
   const line = (key) => data.history.filter(h => h[key] != null).map(h => [h.date, h[key]]);
   const hist = data.history;
+  const invested = WalletHistory.invested(data); // what of one's own was in the investments, day by day
   const history = (
     <Panel title={T("chart_history")} icon="show_chart">
       {hist.length >= 2
         ? <RangeChart app={app} id="worth" series={[
           { name: T("net_worth"), cls: "c1", points: line("net_worth") },
           { name: T("investments"), cls: "c2", points: line("investments") },
+          ...(invested.some(d => d.invested > 0)
+            ? [{ name: T("legend_invested"), cls: "cn", dash: true, points: invested.map(d => [d.date, d.invested]) }] : []),
           { name: T("cash"), cls: "c3", points: line("cash") },
           ...Object.entries(CATEGORY_LOOKS).filter(([c, look]) => look.line && hist.some(h => h[`cat_${c}`]))
             .map(([c, look]) => ({ name: Texts.categoryLabel(data, c), cls: look.line, points: line(`cat_${c}`) })),

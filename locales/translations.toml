@@ -528,9 +528,9 @@ pl = "Wpłacone = tyle zapłacono za to, co jest dziś w portfelu; zyski ze sprz
 pt = "Investido = o que pagou pelo que tem hoje; os ganhos das vendas não estão incluídos."
 
 [market_history_empty]
-en = "The chart appears once there are transactions on at least two days."
-pl = "Wykres pojawi się, gdy będą transakcje z co najmniej dwóch dni."
-pt = "O gráfico aparece quando houver transações em pelo menos dois dias."
+en = "The chart appears once there are two days with a transaction or with the purchase of an opening stock."
+pl = "Wykres pojawi się, gdy będą dwa dni z transakcją albo z zakupem stanu początkowego."
+pt = "O gráfico aparece quando houver dois dias com uma transação ou com a compra da posição inicial."
 
 [range_all]
 en = "All"
@@ -620,6 +620,21 @@ pt = "Instrumentos"
 en = "Edit prices directly in the table (in the instrument's currency). Change quantities with transactions."
 pl = "Edytuj ceny bezpośrednio w tabeli (w walucie instrumentu). Ilość zmieniasz transakcjami."
 pt = "Edite os preços diretamente na tabela (na moeda do instrumento). As quantidades mudam através de transações."
+
+[stock_title]
+en = "Opening stock"
+pl = "Stan początkowy"
+pt = "Posição inicial"
+
+[stock_help]
+en = "The day and the price of the purchase of what you held to begin with. Later purchases go into Transactions, with the day they were bought."
+pl = "Dzień i cena zakupu tego, co było na początku. Późniejsze zakupy wpisuje się w „Transakcjach” z datą zakupu."
+pt = "O dia e o preço da compra do que tinha no início. As compras posteriores registam-se em Transações, com a data da compra."
+
+[flash_stock_saved]
+en = "Opening stock saved."
+pl = "Zapisano stan początkowy."
+pt = "Posição inicial guardada."
 
 [alert_help]
 en = "“Sell alert” reminds you when the price reaches it (e.g. for precious metals)."
@@ -2342,6 +2357,11 @@ en = "{field}: enter a date the calendar has."
 pl = "{field}: wpisz datę, która jest w kalendarzu."
 pt = "{field}: indique uma data que exista no calendário."
 
+[err_day_future]
+en = "{field}: the day cannot be later than today."
+pl = "{field}: dzień nie może być późniejszy niż dziś."
+pt = "{field}: o dia não pode ser posterior a hoje."
+
 [warn_sell_more]
 en = "{name}: only {held} held on that day or later, so no more can be sold."
 pl = "{name}: tego dnia lub później w portfelu jest tylko {held}, więc więcej nie da się sprzedać."
@@ -2879,6 +2899,11 @@ pt = "Obrigações guardadas."
 en = "Years saved: {currency}."
 pl = "Zapisano lata: {currency}."
 pt = "Anos guardados: {currency}."
+
+[bond_chart_title]
+en = "Put in vs worth, {currency}"
+pl = "Wpłacone vs wartość, {currency}"
+pt = "Investido vs valor, {currency}"
 
 [bond_years_title]
 en = "Earned year by year, {currency}"

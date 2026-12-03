@@ -9,6 +9,7 @@
 const Mortgage = (() => {
   const MODES = ["reduce_term", "reduce_payment"];
 
+  /** The constant payment which repays `balance` in `months` at the annual rate `annualRatePct`. */
   function annuity(balance, annualRatePct, months) {
     if(months <= 0) return balance;
     const i = annualRatePct / 1200;
@@ -27,12 +28,14 @@ const Mortgage = (() => {
     return (lo + hi) / 2;
   }
 
+  /** The day of the first payment of a loan: the one it holds, else the first day of the month two months on. */
   function firstPaymentDate(m) {
     const d = Dates.parse(m.first_payment_date);
     if(d) return d;
     return Dates.addMonths(Dates.today().slice(0, 8) + "01", 2);
   }
 
+  /** The payment of a loan before any event: the bank's where it is given, else the annuity. */
   function initialPayment(m) {
     if(!Base.isBlank(m.bank_payment) && Number(m.bank_payment) !== 0) return Number(m.bank_payment);
     return annuity(Number(m.amount), Number(m.rate_pct), Number(m.term_months));
@@ -50,12 +53,46 @@ const Mortgage = (() => {
   }
 
   /**
+   * A line of the schedule: a payment or a prepayment, booked (`actual`) or projected.
+   * @typedef {object} ScheduleRow
+   * @property {string} date
+   * @property {"payment"|"prepayment"|"payment_plan"|"prepayment_plan"} kind  the plan kinds are projected
+   * @property {number} n  the number of payments made, with this one if it is a payment
+   * @property {number} payment  what is paid, in cents
+   * @property {number} interest  the part of it which is interest
+   * @property {number} principal  the part which repays the loan
+   * @property {number} prepayment  what a prepayment repays
+   * @property {number} fee  the fee of a prepayment
+   * @property {number} balance  what is left to repay after this line
+   * @property {boolean} actual  booked, not projected
+   */
+
+  /**
+   * Where the loan stands and where the schedule ends.
+   * @typedef {object} ScheduleInfo
+   * @property {number} balance  what is left to repay after the events booked
+   * @property {number} payment  the payment due now
+   * @property {number} paid_count  the payments booked
+   * @property {number} interest_paid  the interest of the payments booked
+   * @property {number} fees_paid  the fees of the prepayments booked
+   * @property {number} prepaid  what the prepayments booked repaid
+   * @property {string} next_due  the day the next payment falls due
+   * @property {number} rate_pct
+   * @property {?string} end_date  the day of the last payment (with a projection)
+   * @property {?number} remaining_payments  the payments left, null when the loan is never repaid
+   * @property {number} total_interest  the interest of the whole loan
+   * @property {number} future_interest  the interest still to come
+   * @property {number} total_fees  the fees of the whole loan
+   * @property {number} total_prepaid  what the prepayments repay in all
+   * With no projection (`project` false) only the fields down to `rate_pct`.
+   */
+
+  /**
    * Books the recorded events (payments and prepayments), then projects to the end.
    * extraEvents: hypothetical prepayments ({date, amount, mode, fee_pct}) for simulations.
    * onEvent(e, left, given) is told of each recorded event before it is booked: what is
    * left to repay then, and what the event repays, of which no more than that is counted.
-   * Row kinds: payment, prepayment, payment_plan, prepayment_plan.
-   * @returns {{rows: object[], info: object}} throws Rules.RuleError for a payment
+   * @returns {{rows: ScheduleRow[], info: ScheduleInfo}} throws Rules.RuleError for a payment
    *   which does not cover the interest, so the loan is never paid off
    */
   function run(m, extraEvents = [], project = true, onEvent = null) {
@@ -145,12 +182,18 @@ const Mortgage = (() => {
     return { rows, info };
   }
 
+  /** Where the loan stands after its events, as the `info` of `run` says (a loan of nothing: a balance of 0). */
   function state(m) {
     if(!Number(m.amount)) return { balance: 0, payment: 0, paid_count: 0 };
     return run(m, [], false).info;
   }
 
-  /** Schedule + comparison with a variant without any prepayments. */
+  /**
+   * The schedule with the comparison with a variant without any prepayments: `info` has, besides the
+   * fields of `ScheduleInfo`, `baseline_interest`, `baseline_end`, `interest_saved` and `net_saved` (what the
+   * prepayments save, less their fees); `baseRows` is the schedule of the variant.
+   * @returns {{rows: ScheduleRow[], info: ScheduleInfo, baseRows: ScheduleRow[]}}
+   */
   function report(m, extraEvents = []) {
     const { rows, info } = run(m, extraEvents);
     const base = run({ ...m, events: [] });
@@ -163,12 +206,14 @@ const Mortgage = (() => {
     return { rows, info, baseRows: base.rows };
   }
 
+  /** A prepayment of `amount` on `start` and on each of its anniversaries, `years` of them, to try what that would do. */
   function yearlyPrepayments(start, amount, mode, feePct, years = 60) {
     return Array.from({ length: years }, (_, y) => ({
       date: Dates.addMonths(start, 12 * y), amount, mode, fee_pct: feePct,
     }));
   }
 
+  /** How many months of interest at the loan's rate a prepayment's fee equals, so how long the prepayment takes to pay for it; null for a loan with no interest. */
   function prepaymentBreakEvenMonths(m) {
     const rate = Number(m.rate_pct || 0);
     if(rate <= 0) return null;

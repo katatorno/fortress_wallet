@@ -12,18 +12,15 @@
 
 const { readFileSync, readdirSync } = require("node:fs");
 const path = require("node:path");
-const { scan } = require("./source.cjs");
+const { scan, functions } = require("./source.cjs");
+const { loadCore } = require("../tools/wallet.cjs");
 
 const APP = path.join(__dirname, "..");
 const walk = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap(e =>
   e.isDirectory() ? walk(path.join(dir, e.name)) : [path.join(dir, e.name)]);
 const rel = (f) => path.relative(APP, f).split(path.sep).join("/");
 
-let pass = 0, fail = 0;
-function ok(name, cond, detail = "") {
-  if(cond) pass++; else fail++;
-  console.log(`  ${cond ? "ok  " : "FAIL"} ${name}${cond ? "" : "\n       " + detail}`);
-}
+const { ok, done } = require("./check.cjs");
 const check = (name, wrong) => ok(name, !wrong.length, wrong.join("\n       "));
 
 // ---------------------------------------------------------------- reading the text
@@ -142,12 +139,52 @@ const circles = (views) => {
   });
 };
 
+/** The functions at the top level of a view's file longer than `limit` lines, from the line which declares one to the line which closes it. */
+const tooLong = (texts, limit = 100) => Object.entries(texts).flatMap(([file, text]) => functions(text, 0)
+  .filter(fn => fn.lines > limit).map(fn => `${file}: ${fn.name} is ${fn.lines} lines, from line ${fn.from}`));
+
+/**
+ * The files of the views which name `Rules.RuleError`, which a view meets only where a refusal is not shown the usual way
+ * (`app.attempt`): those not among `allowed` (`{ file: reason }`), and those among them which name it no more.
+ */
+const catches = (views, allowed) => [
+  ...Object.entries(views).filter(([file, { code }]) => /\bRuleError\b/.test(code) && !Object.hasOwn(allowed, file))
+    .map(([file]) => `${file}: names RuleError and is not among those allowed`),
+  ...Object.keys(allowed).filter(file => !views[file] || !/\bRuleError\b/.test(views[file].code)).map(file => `${file}: is allowed to name RuleError and does not`),
+];
+
+/**
+ * The names a kit module gives, read off the object its file returns (the last `return {` of the module).
+ * @param {string} source  the text of the file
+ */
+function kitNames(source) {
+  const { code } = scan(source);
+  const at = code.lastIndexOf("return {");
+  if(at < 0) return [];
+  const body = inside(code, code.indexOf("{", at));
+  const names = [];
+  let depth = 0, item = "";
+  for(const c of `${body},`) {
+    if("({[".includes(c)) depth++;
+    else if(")}]".includes(c)) depth--;
+    if(c === "," && depth === 0) { const name = /^\s*([A-Za-z_$][\w$]*)/.exec(item); if(name) names.push(name[1]); item = ""; }
+    else item += c;
+  }
+  return names;
+}
+
+/** The `Module.name` the views write of the kit's `Alert`, `Theme` and `UI` which the kit does not give (`gives`: module → names). */
+const kitMisses = (views, gives) => Object.entries(views).flatMap(([file, { code }]) =>
+  [...code.matchAll(new RegExp(`(?<![\\w$.])(${Object.keys(gives).join("|")})\\.(${IDENT})`, "g"))]
+    .filter(([, module, name]) => !gives[module].includes(name)).map(([, module, name]) => `${file}: ${module}.${name}`));
+
 // ---------------------------------------------------------------- the sources
 
 const scripts = walk(path.join(APP, "scripts")).filter(f => /\.jsx?$/.test(f));
 const viewFiles = [...scripts.filter(f => path.dirname(f) === path.join(APP, "scripts") && f.endsWith(".jsx")), path.join(APP, "app.jsx")];
 const texts = (list) => Object.fromEntries(list.map(f => [rel(f), readFileSync(f, "utf8")]));
-const views = read(texts(viewFiles));
+const viewTexts = texts(viewFiles);
+const views = read(viewTexts);
 const everything = read(texts([...scripts, path.join(APP, "app.jsx")]));
 const declared = new Set(Object.values(everything).flatMap(({ tops }) => [...tops]));
 
@@ -161,6 +198,26 @@ check("a name at the top level of a view's file which no other file reads begins
   underscores(views));
 check("a view XView stands in X.jsx, and its file gives the others nothing but it", placement(views));
 check("no view file needs another, not round a circle either", circles(views));
+check("no function at the top level of a view's file is longer than 100 lines", tooLong(viewTexts));
+// where a view meets a RuleError itself: the others show a refusal through app.attempt, and a view which catches and
+// shows one its own way is not held to the colour and the words of the rest
+const CATCHES = {
+  "scripts/App.jsx": "attempt: the one place which catches a refusal of a change and shows it",
+  "scripts/Mortgage.jsx": "two refusals written into the page and not shown as a message: a loan which has no schedule, and the preview of a prepayment",
+};
+check("a view names RuleError only in the files listed, each with its reason", catches(views, CATCHES));
+const kit = (file, module) => kitNames(readFileSync(path.join(APP, "scripts", "ui", file), "utf8"));
+const kitGives = { Alert: kit("Alert.jsx"), Theme: kit("theme.js"), UI: kit("ui.js") };
+// one table says how each level of a message looks: its colour is a toast of the kit, and it has a row for every level a refusal has
+const levels = /const LEVELS = \{([\s\S]*?)\n\};/.exec(viewTexts["scripts/Widgets.jsx"])?.[1] ?? "";
+const refusalLevels = [loadCore().Rules.level("warn_x"), loadCore().Rules.level("err_x")];
+check("the table of levels gives each level a colour which is a toast of the kit, and has a row for the levels of a refusal", [
+  ...[...levels.matchAll(/color: "(\w+)"/g)].filter(([, color]) => !kitGives.Alert.includes(color)).map(([, color]) => `${color} is no toast of the kit`),
+  ...refusalLevels.filter(level => !new RegExp(`^\\s*${level}: \\{`, "m").test(levels)).map(level => `no row for the level ${level}`),
+  ...(levels ? [] : ["the table of levels is not found"])]);
+check("every Alert, Theme and UI name the views write is one the kit gives", [
+  ...kitMisses(views, kitGives),
+  ...(kitGives.Alert.includes("ok") && kitGives.Theme.includes("toggle") && kitGives.UI.includes("markup") ? [] : ["the names of the kit are not found in its text"])]);
 
 // ---------------------------------------------------------------- each rule finds a breach made up for it
 
@@ -186,9 +243,24 @@ ok("the search for a circle finds two files which need each other and three whic
 })).length === 1 && circles(made({
   "a.jsx": "const A = () => B();", "b.jsx": "const B = () => C();", "c.jsx": "const C = () => 1;",
 })).length === 0);
+/** A view file with one function of `lines` lines, as a declaration or as an arrow. */
+const lengthy = (lines, arrow = false) => arrow
+  ? `const A = () => {\n${"  x();\n".repeat(lines - 2)}};\n` : `function a() {\n${"  x();\n".repeat(lines - 2)}}\n`;
+ok("the search for a long function finds one of 101 lines, declared or an arrow, and not one of 100, nor a short one beside a long value", tooLong({
+  "a.jsx": lengthy(101), "b.jsx": lengthy(102, true) }).join("|") === "a.jsx: a is 101 lines, from line 1|b.jsx: A is 102 lines, from line 1"
+  && !tooLong({ "a.jsx": lengthy(100), "b.jsx": lengthy(100, true), "c.jsx": `const T = {\n${"  k: 1,\n".repeat(150)}};\nconst g = () => 1;\n` }).length);
+ok("the search for a view which meets a RuleError finds one not allowed and an allowed one which does not, and not a comment", catches(made({
+  "a.jsx": "const A = () => { try { x(); } catch(e) { if(e instanceof Rules.RuleError) y(); } };", "b.jsx": "const B = () => 1; // RuleError\n",
+  "c.jsx": "const C = () => 1;" }), { "b.jsx": "no", "c.jsx": "no" }).join("|")
+  === "a.jsx: names RuleError and is not among those allowed|b.jsx: is allowed to name RuleError and does not|c.jsx: is allowed to name RuleError and does not");
+const kitText = "const Alert = (() => {\n  const show = () => {};\n  // a note, { not: 1 }\n  return {\n    show, ask: (a, { b }) => a,\n    /** A toast. */\n    ok: (msg) => show(\"ok\", msg),\n    err: (msg, ms) => show(\"err\", msg, ms),\n  };\n})();";
+ok("the names of a kit module are read off the object it returns, with each item's own brackets and comments left alone",
+  kitNames(kitText).join() === "show,ask,ok,err");
+ok("the search for a kit name finds one the kit does not give, and not one it gives, a property of another thing or a comment", kitMisses(made({
+  "a.jsx": "const A = () => { Alert.ok(1); Alert.info(2); x.Alert.nope(); Theme.set(); Theme.paint(); UI.markup(); }; // Alert.gone()\n",
+}), { Alert: kitNames(kitText), Theme: ["set"], UI: ["markup"] }).join() === "a.jsx: Alert.info,a.jsx: Theme.paint");
 ok("the search reads a template's expression, a regular expression and a comment as they are", unsourcedCalls(made({
   "a.jsx": "const A = () => `x ${lost()} fn(a)`; const r = /(a+)b(/; // gone()\n/* gone() */ const s = 'it(' + \"x(\";\n",
 }), here).join() === "a.jsx: lost(");
 
-console.log(`\n${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);
+done();

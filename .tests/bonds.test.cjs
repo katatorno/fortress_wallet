@@ -11,11 +11,7 @@ const { loadCore } = require("../tools/wallet.cjs");
 
 const { Advice, Bonds, Dates, I18N, Instruments, Rules, Valuation, WalletFile } = loadCore();
 
-let pass = 0, fail = 0;
-function ok(name, cond, detail = "") {
-  if(cond) pass++; else fail++;
-  console.log(`  ${cond ? "ok  " : "FAIL"} ${name}${cond || !detail ? "" : "\n       " + detail}`);
-}
+const { ok, done } = require("./check.cjs");
 const near = (a, b, tol = 1e-9) => typeof a === "number" && Math.abs(a - b) <= tol;
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -370,6 +366,63 @@ const move = (id, type, quantity, price, date, fee = 0) => ({ id: `t${Math.rando
     !hints(other("equities", "b")).length && !hints(other("metals", "m")).length && same(hints(other("bonds", "o")), ["COI0127 matures 01.2027"]),
     JSON.stringify([hints(other("equities", "b")), hints(other("metals", "m")), hints(other("bonds", "o"))]));
 }
+// ---------------------------------------------------------------- what the bonds cost and were worth, year by year
+{
+  const AT = "2026-02-15";
+  /** A wallet of the bonds given, their transactions and what they earned in zlotys, year by year. */
+  const held = (assets, moves = [], earned = { 2023: 12, 2024: 30 }, more = {}) => wallet(assets, { transactions: moves, bond_years: { PLN: earned }, ...more });
+  const a = bond("a", { opening_quantity: 10, bought: "2023-03-10", paid: 100, price: 110 });
+  const b = bond("b", { opening_quantity: 0, price: 105 });
+  const c = bond("c", { opening_quantity: 5 }); // no price paid: its cost is not known
+  const points = (d, on = AT, currency = "PLN") => Bonds.years(d, on).find(y => y.currency === currency).points;
+  const shown = (list) => list.map(p => [p.date, p.invested === null ? null : Math.round(p.invested * 1e6) / 1e6, p.value === null ? null : Math.round(p.value * 1e6) / 1e6]);
 
-console.log(`\n${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);
+  const d = held([a, b, c], [move("b", "buy", 5, 105, "2024-06-01")]);
+  ok("a point at the end of each year from that of the first purchase, and one for the day given: what the bonds cost, what they were worth",
+    same(shown(points(d)), [["2023-12-31", 1000, 1012], ["2024-12-31", 1525, 1567], ["2025-12-31", 1525, null], [AT, 1525, 1625]])
+    && Bonds.years(d, AT)[0].first === 2023);
+  ok("a bond whose cost is not known, one with an opening quantity and no price paid, is in none of them", row(d, "c").cost === null
+    && same(shown(points(d)).map(p => p[1]), [1000, 1525, 1525, 1525]));
+  const sold = held([a, b, c], [move("b", "buy", 5, 105, "2024-06-01"), move("a", "sell", 5, 120, "2025-06-01")], { 2023: 12, 2024: 30, 2025: 20 });
+  ok("a sale takes its share of the cost out, and the profit it took out is not in the worth of a year, whose entries are",
+    same(shown(points(sold)), [["2023-12-31", 1000, 1012], ["2024-12-31", 1525, 1567], ["2025-12-31", 1025, 987], [AT, 1025, 1075]]));
+  const gone = held([a, bond("d", { opening_quantity: 2, bought: "2023-05-01", paid: 50, price: 90 })],
+    [move("d", "sell", 2, 80, "2024-09-01")], { 2023: 0, 2024: 0 });
+  ok("a bond sold out is in the years it was held, and its profit in those after", !Bonds.rows(gone).some(r => r.id === "d")
+    && same(shown(points(gone)), [["2023-12-31", 1100, 1100], ["2024-12-31", 1000, 940], ["2025-12-31", 1000, null], [AT, 1000, 1100]]));
+  const adjusted = held([a], [move("a", "adjust", -4, 0, "2024-02-01")], { 2023: 0, 2024: 0 });
+  ok("an adjustment below 0 takes its share of the cost out, and no profit", same(shown(points(adjusted)).slice(0, 2), [["2023-12-31", 1000, 1000], ["2024-12-31", 600, 600]]));
+  const before = held([bond("x", { opening_quantity: 1, bought: "2023-02-01", paid: 50, price: 100 }),
+    bond("y", { opening_quantity: 10, bought: "2024-03-01", paid: 100, price: 110 })], [move("y", "buy", 2, 105, "2023-06-01")], { 2023: 0, 2024: 0 });
+  ok("a transaction before the day a bond was bought brings its opening quantity in on the day of that transaction",
+    same(shown(points(before)).map(p => p[1]), [1260, 1260, 1260, 1260]) && same(shown(points(before)).map(p => p[2]).slice(0, 2), [1260, 1260]));
+  const early = held([a, bond("f", { opening_quantity: 2, paid: 50, price: 100 })]);
+  ok("a bond with no known day is there from the first point", same(shown(points(early)).map(p => p[1]), [1100, 1100, 1100, 1100]));
+  const series = held([bond("e", { name: "EDO0134", opening_quantity: 3 })], [], { 2024: 5, 2025: 6 });
+  ok("the day and the price are known as the rows know them: the file's, else the name's", same(shown(points(series)), [["2024-12-31", 300, 305],
+    ["2025-12-31", 300, 311], [AT, 300, 300]]) && row(series, "e").bought === "2024-01-01");
+  ok("a day bought and a price paid of the file come before those of the name", same(shown(points(held([bond("e", { name: "EDO0134", opening_quantity: 3,
+    bought: "2025-03-01", paid: 90 })], [], { 2025: 6 }), "2026-01-10")), [["2025-12-31", 270, 276], ["2026-01-10", 270, 300]]));
+  const first = held([a], [], {}, {});
+  ok("a missing entry leaves the worth of its year null, and of each year after it", same(shown(points(first)).map(p => p[2]), [null, null, null, 1100])
+    && same(shown(points(held([a], [], { 2023: 1, 2025: 3 }))).map(p => p[2]), [1001, null, null, 1100]));
+  ok("an entry of 0 is an entry", same(shown(points(held([a], [], { 2023: 0, 2024: 0, 2025: 0 }))).map(p => p[2]), [1000, 1000, 1000, 1100]));
+  const year = Bonds.years(held([a], [], { 2023: 12 }), "2023-06-01")[0];
+  ok("with the first purchase in the year it is of, there is one point: that of the day given", same(shown(year.points), [["2023-06-01", 1000, 1100]]));
+  ok("the day given is the last point, the last day of the year too", same(shown(points(d, "2026-12-31")).at(-1), ["2026-12-31", 1525, 1625])
+    && points(d, "2026-12-31").length === 4);
+  ok("a bond bought after the day of a point is not in it", same(shown(points(held([a, bond("g", { opening_quantity: 1, bought: "2025-02-01", paid: 100, price: 100 })],
+    [], { 2023: 0, 2024: 0 }))).map(p => p[1]), [1000, 1000, 1100, 1100]));
+  const none = Bonds.years(held([bond("h", { opening_quantity: 2, paid: 50 })], [], { 2024: 1 }), AT);
+  ok("there are no points while no year of purchase is known, nor for a currency of entries alone",
+    same(none.map(y => [y.currency, y.points]), [["PLN", []]]) && same(Bonds.years(wallet([], { bond_years: { EUR: { 2024: 3 } } }), AT).map(y => y.points), [[]]));
+  const dollars = wallet([a, bond("u", { currency: "USD", opening_quantity: 4, bought: "2024-01-05", paid: 20, price: 22 })],
+    { bond_years: { PLN: { 2023: 0, 2024: 0, 2025: 0 }, USD: { 2024: 1, 2025: 2 } } });
+  ok("each currency has its own, in its own currency, the rates of none used", same(shown(points(dollars, AT, "USD")), [["2024-12-31", 80, 81], ["2025-12-31", 80, 83], [AT, 80, 88]])
+    && same(shown(points(dollars)).map(p => p[1]), [1000, 1000, 1000, 1000]));
+  const own = Bonds.years(d, AT);
+  ok("the points are the only new field of a currency's years: the rest is what it was", same(Object.keys(own[0]),
+    ["currency", "first", "rows", "missing", "entered", "gain", "unentered", "unknown", "points"]));
+}
+
+done();

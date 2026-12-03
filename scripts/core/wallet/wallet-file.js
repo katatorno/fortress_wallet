@@ -253,16 +253,10 @@ const WalletFile = (() => {
     return out;
   }
 
-  /**
-   * What is wrong with the values of a wallet after `normalize`, as "where: what was
-   * expected". Nothing is repaired: a file with a wrong value is refused, so nothing
-   * in it changes without you.
-   * @returns {string[]}
-   */
-  function problems(data) {
-    const out = [];
-    const c = _checker(data, out);
-    const each = (list, name, fn) => list.forEach((item, i) => fn(`${name}[${i}]`, item));
+  const _each = (list, name, fn) => list.forEach((item, i) => fn(`${name}[${i}]`, item));
+
+  /** The values of the settings, the strategy notes, the categories and the buckets. */
+  function _settingsProblems(data, c) {
     const s = data.settings;
     c.text("settings.language", s.language);
     c.text("settings.theme", s.theme);
@@ -282,9 +276,12 @@ const WalletFile = (() => {
       c.maybe(c.positive)(`buckets.${k}.target_pct_in_category`, b.target_pct_in_category);
       c.maybe(c.positive)(`buckets.${k}.max_pct_in_category`, b.max_pct_in_category);
     }
+  }
 
+  /** The values of the instruments, each id once, and of what was asked about each. */
+  function _assetProblems(data, c, out) {
     const ids = new Set();
-    each(data.assets, "assets", (w, a) => {
+    _each(data.assets, "assets", (w, a) => {
       if(c.name(`${w}.id`, a.id) && ids.has(a.id)) out.push(`${w}.id: ${Texts.tr(data, "val_unique")}`);
       ids.add(a.id);
       c.label(`${w}.name`, a.name ?? "");
@@ -305,7 +302,11 @@ const WalletFile = (() => {
         }
       }
     });
-    each(data.transactions, "transactions", (w, t) => {
+  }
+
+  /** The values of the transactions, the cash accounts and their movements. */
+  function _moneyProblems(data, c) {
+    _each(data.transactions, "transactions", (w, t) => {
       c.label(`${w}.id`, t.id);
       c.label(`${w}.asset_id`, t.asset_id);
       c.date(`${w}.date`, t.date);
@@ -314,19 +315,22 @@ const WalletFile = (() => {
       c.maybe(c.positive)(`${w}.price`, t.price);
       c.maybe(c.number)(`${w}.fee`, t.fee);
     });
-    each(data.cash, "cash", (w, a) => {
+    _each(data.cash, "cash", (w, a) => {
       c.label(`${w}.id`, a.id ?? "");
       c.label(`${w}.name`, a.name ?? "");
       c.choice(Cash.ROLES)(`${w}.role`, a.role);
       c.text(`${w}.currency`, a.currency);
       c.maybe(c.number)(`${w}.amount`, a.amount);
     });
-    each(data.cash_log, "cash_log", (w, l) => {
+    _each(data.cash_log, "cash_log", (w, l) => {
       c.date(`${w}.date`, l.date);
       c.label(`${w}.account_id`, l.account_id ?? "");
       c.number(`${w}.amount`, l.amount);
     });
+  }
 
+  /** The values of the home and the loan with its events. */
+  function _homeProblems(data, c) {
     const h = data.house, m = data.mortgage;
     for(const k of ["purchase_price", "value", "deposit_paid"]) c.maybe(c.positive)(`house.${k}`, h[k]);
     c.maybe(c.date)("house.deed_date", h.deed_date);
@@ -335,15 +339,18 @@ const WalletFile = (() => {
     c.maybe(c.date)("mortgage.first_payment_date", m.first_payment_date);
     c.maybe(c.number)("mortgage.bank_payment", m.bank_payment);
     c.maybe(c.choice(Mortgage.MODES))("mortgage.default_mode", m.default_mode);
-    each(m.events, "mortgage.events", (w, e) => {
+    _each(m.events, "mortgage.events", (w, e) => {
       c.date(`${w}.date`, e.date);
       c.choice(["payment", "prepayment"])(`${w}.type`, e.type);
       c.number(`${w}.amount`, e.amount);
       for(const k of ["interest", "principal", "fee_pct"]) c.maybe(c.number)(`${w}.${k}`, e[k]);
       c.maybe(c.choice(Mortgage.MODES))(`${w}.mode`, e.mode);
     });
+  }
 
-    each(data.history, "history", (w, snap) => {
+  /** The values of the history, the stored prices and rates, the bonds' years and what was asked of the rate service. */
+  function _recordProblems(data, c, out) {
+    _each(data.history, "history", (w, snap) => {
       c.date(`${w}.date`, snap.date);
       for(const [k, v] of Object.entries(snap)) if(k !== "date") c.maybe(c.number)(`${w}.${k}`, v);
     });
@@ -377,6 +384,18 @@ const WalletFile = (() => {
         for(const [i, code] of asked.currencies.entries()) c.code(`fx_asked.currencies[${i}]`, code);
       }
     }
+  }
+
+  /**
+   * What is wrong with the values of a wallet after `normalize`, as "where: what was
+   * expected". Nothing is repaired: a file with a wrong value is refused, so nothing
+   * in it changes without you. The parts of the file are held to their kind one after the other.
+   * @returns {string[]}
+   */
+  function problems(data) {
+    const out = [];
+    const c = _checker(data, out);
+    for(const part of [_settingsProblems, _assetProblems, _moneyProblems, _homeProblems, _recordProblems]) part(data, c, out);
     return out;
   }
 

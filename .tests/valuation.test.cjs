@@ -1,0 +1,173 @@
+// .tests/valuation.test.cjs
+//
+// Valuation in EUR: the net worth, and the sums of an instrument whose category or bucket is called like
+// something every object has, or of a category or bucket with nothing in it.
+// Run: tonka test fortress_wallet   (or: node .tests/valuation.test.cjs)
+
+const { loadCore } = require("../tools/wallet.cjs");
+const { ok, done, near, helpers } = require("./check.cjs");
+
+const core = loadCore();
+const { Advice, Valuation, WalletFile, WalletHistory } = core;
+const { example } = helpers(core);
+
+// ---------------------------------------------------------------- valuation
+{
+  const d = example();
+  const s = Valuation.summary(d);
+  const edo = d.assets.find(a => a.category === "bonds");
+  ok("bonds valued in EUR through the PLN rate", near(s.categories.bonds, edo.opening_quantity * edo.price / d.settings.fx.PLN));
+  const cash = d.cash.reduce((a, c) => a + c.amount, 0);
+  ok("net worth = investments + cash + deposit before the deed", near(s.net_worth, s.investments + cash + d.house.deposit_paid));
+  d.house.deed_date = "2026-12-20";
+  const owned = Valuation.summary(d);
+  ok("after the deed: home value minus mortgage", near(owned.house.equity, d.house.value - d.mortgage.amount));
+}
+
+{
+  // a category or a bucket an instrument names may be called like something every object has
+  const NAMES = ["toString", "valueOf", "hasOwnProperty", "constructor", "__proto__", "prototype"];
+  const wrong = [];
+  for(const name of NAMES) {
+    const d = WalletFile.normalize({ version: WalletFile.FORMAT, settings: { emergency_target: 0 },
+      categories: { equities: { target_pct: 100, buy: true } }, buckets: { b: { category: "equities", target_pct_in_category: 100 } },
+      assets: [{ id: "e", name: "E", category: "equities", bucket: "b", opening_quantity: 2, price: 10 },
+        { id: "c", name: "C", category: name, bucket: "b", opening_quantity: 3, price: 10 },
+        { id: "k", name: "K", category: "equities", bucket: name, opening_quantity: 4, price: 10 },
+        { id: "o", name: "O", category: name, bucket: name, opening_quantity: 5, price: 10 }] });
+    const pos = Valuation.positions(d);
+    const worth = pos.reduce((a, p) => a + p.value_eur, 0);
+    const s = Valuation.summary(d);
+    WalletHistory.upsertSnapshot(d, "2026-11-25");
+    const shot = d.history.at(-1);
+    const sums = [Object.values(s.categories), Object.values(Valuation.bucketValues(d, pos))];
+    if(!(s.investments === worth && worth === 140) || sums.some(v => !v.every(Number.isFinite) || v.reduce((a, b) => a + b, 0) !== worth)
+      || !Object.values(shot).every(v => typeof v === "string" || Number.isFinite(v)) || WalletFile.check(d).length) {
+      wrong.push(`${name}: ${s.investments} ${JSON.stringify(shot)} ${WalletFile.check(d).join("; ")}`);
+    }
+  }
+  ok("an instrument whose category or bucket is called like something every object has counts like any other", !wrong.length, wrong.join("\n       "));
+
+  // a bucket which an instrument names and the wallet has none of may be called so too
+  const hinted = [];
+  for(const name of NAMES) {
+    const d = WalletFile.normalize({ version: WalletFile.FORMAT, settings: { emergency_target: 0 },
+      categories: { equities: { target_pct: 50, buy: true }, metals: { target_pct: 50, buy: false } },
+      buckets: { b: { category: "equities", target_pct_in_category: 100 } },
+      assets: [{ id: "e", name: "E", category: "equities", bucket: "b", opening_quantity: 2, price: 10 },
+        { id: "k", name: "K", category: "equities", bucket: name, opening_quantity: 4, price: 10 },
+        { id: "x", name: "X", category: "metals", bucket: "b", opening_quantity: 1, price: 10 }] });
+    const titles = Advice.recommendations(d, "2026-11-25").map(h => h.title).filter(title => /another category/.test(title));
+    if(titles.join() !== "X is in a bucket of another category") hinted.push(`${name}: ${titles.join(" | ") || "no hint at all"}`);
+  }
+  ok("an instrument in a bucket called like something every object has, which is no bucket of the wallet, gets no hint of another category's"
+    + ", one in a bucket of another category does", !hinted.length, hinted.join("\n       "));
+
+  // a category and a bucket with no instrument in them are in the sums, at 0
+  const empty = [];
+  for(const name of [...NAMES, "metals"]) {
+    const d = WalletFile.normalize({ version: WalletFile.FORMAT, settings: { emergency_target: 0 },
+      categories: { equities: { target_pct: 50, buy: true }, [name]: { target_pct: 50, buy: false } },
+      buckets: { b: { category: "equities", target_pct_in_category: 100 }, [name]: { category: name } },
+      assets: [{ id: "e", name: "E", category: "equities", bucket: "b", opening_quantity: 2, price: 10 }] });
+    const categories = Valuation.categoryValues(d), buckets = Valuation.bucketValues(d);
+    const at = (sums, key) => Object.hasOwn(sums, key) ? sums[key] : "missing";
+    if(at(categories, "equities") !== 20 || at(categories, name) !== 0 || at(buckets, "b") !== 20 || at(buckets, name) !== 0
+      || Object.keys(categories).length !== 2 || Object.keys(buckets).length !== 2) {
+      empty.push(`${name}: ${JSON.stringify(Object.entries(categories))} ${JSON.stringify(Object.entries(buckets))}`);
+    }
+  }
+  ok("a category and a bucket with no instrument in them stand in the sums of the categories and of the buckets, with a value of 0",
+    !empty.length, empty.join("\n       "));
+}
+
+// ---------------------------------------------------------------- how the investments divide
+{
+  /** A wallet of hand-made numbers: equities worth 50 (core 40 + 10), metals 40 (one worth 20 sits in core), bonds none. */
+  const wallet = (more = {}) => WalletFile.normalize({ version: WalletFile.FORMAT, settings: { emergency_target: 0 },
+    categories: { equities: { target_pct: 60, buy: true }, metals: { target_pct: 40, buy: false }, bonds: { target_pct: 0, buy: false } },
+    buckets: { core: { category: "equities", target_pct_in_category: 75 }, side: { category: "equities", target_pct_in_category: 25 },
+      gold: { category: "metals" }, none: { category: "bonds" } },
+    assets: [
+      { id: "a", name: "A", category: "equities", bucket: "core", opening_quantity: 3, price: 10, target_in_bucket: 60 },
+      { id: "b", name: "B", category: "equities", bucket: "core", opening_quantity: 1, price: 10, target_in_bucket: 40 },
+      { id: "c", name: "C", category: "equities", bucket: "side", opening_quantity: 2, price: 5 },
+      { id: "g", name: "G", category: "metals", bucket: "core", opening_quantity: 1, price: 20 },
+      { id: "m", name: "M", category: "metals", bucket: "gold", opening_quantity: 4, price: 5 },
+    ], ...more });
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const untargeted = (d) => d.assets.map(a => ({ ...a, target_in_bucket: 0 }));
+  const d = wallet();
+  const all = Valuation.allocation(d);
+  ok("the allocation lists the wallet's categories in its order, with value, share of the investments, target and whether bought",
+    same(all.map(a => a.category), ["equities", "metals", "bonds"]) && same(all.map(a => a.buy), [true, false, false])
+    && same(all.map(a => a.value), [50, 40, 0]) && near(all[0].share, 50 / 90 * 100, 1e-9) && near(all[1].share, 40 / 90 * 100, 1e-9)
+    && all[2].share === 0 && same(all.map(a => a.target), [60, 40, 0]));
+  const odd = wallet({ categories: { equities: { target_pct: 3, buy: true }, metals: { target_pct: 1, buy: true } } });
+  ok("the targets of the allocation are brought to 100 over their sum",
+    same(Valuation.allocation(odd).map(a => a.target), [75, 25]) && Valuation.allocation(odd).every(a => a.buy));
+  const flat = wallet({ categories: { equities: { target_pct: 0, buy: true }, metals: { target_pct: 0, buy: false } } });
+  ok("and are 0 where they add up to 0, while the shares stay what they are",
+    same(Valuation.allocation(flat).map(a => a.target), [0, 0]) && near(Valuation.allocation(flat)[0].share, 50 / 90 * 100, 1e-9));
+  const bare = wallet({ categories: { equities: { target_pct: 100, buy: true } }, assets: [] });
+  ok("a wallet with no instruments divides nothing: every value and share is 0, and one with no categories lists none",
+    same(Valuation.allocation(bare), [{ category: "equities", value: 0, share: 0, target: 100, buy: true }])
+    && !Valuation.allocation(wallet({ categories: {} })).length);
+  const given = { equities: 10, metals: 30, bonds: 0 };
+  ok("sums given as the last argument stand in for the wallet's own",
+    same(Valuation.allocation(d, given).map(a => [a.value, a.share]), [[10, 25], [30, 75], [0, 0]]));
+
+  const shares = Valuation.bucketShares(d, "equities");
+  ok("the buckets of a category come in the wallet's order, each with its value, its part of their total and its planned share",
+    same(shares.rows.map(r => r.bucket), ["core", "side"]) && shares.total === 70 && same(shares.rows.map(r => r.value), [60, 10])
+    && near(shares.rows[0].share, 60 / 70 * 100, 1e-9) && near(shares.rows[1].share, 10 / 70 * 100, 1e-9)
+    && same(shares.rows.map(r => r.target), [75, 25]));
+  ok("an instrument counts to the bucket it is in, whatever its category: a metal in a bucket of equities is in its value",
+    shares.rows[0].value === 60 && Valuation.bucketShares(d, "metals").rows[0].value === 20 && Valuation.bucketValues(d).core === 60);
+  const planned = wallet({ buckets: { core: { category: "equities", target_pct_in_category: 1 },
+    side: { category: "equities", target_pct_in_category: 3 }, gold: { category: "metals" }, none: { category: "bonds" } } });
+  ok("the planned shares are brought to 100 over their sum", same(Valuation.bucketShares(planned, "equities").rows.map(r => r.target), [25, 75]));
+  ok("a bucket with nothing in it has a value, share and target of 0; a category with no bucket has no rows and a total of 0",
+    same(Valuation.bucketShares(d, "bonds"), { total: 0, rows: [{ bucket: "none", value: 0, share: 0, target: 0 }] })
+    && same(Valuation.bucketShares(d, "gems"), { total: 0, rows: [] }) && same(Valuation.bucketShares(d, "toString"), { total: 0, rows: [] }));
+  ok("the sums of the buckets given as the last argument stand in for the wallet's own",
+    same(Valuation.bucketShares(d, "equities", { core: 10, side: 30 }).rows.map(r => [r.value, r.share]), [[10, 25], [30, 75]])
+    && same(Valuation.bucketShares(d, "equities", {}).rows.map(r => [r.value, r.share]), [[0, 0], [0, 0]]));
+
+  const core = Valuation.bucketMembers(d, "core");
+  ok("a bucket where some instrument has a target lists those which have, with their parts of their sum and their targets brought to 100",
+    core.targeted && same(core.rows.map(r => r.id), ["a", "b"]) && core.total === 40 && same(core.rows.map(r => r.name), ["A", "B"])
+    && same(core.rows.map(r => r.value), [30, 10]) && same(core.rows.map(r => r.share), [75, 25]) && same(core.rows.map(r => r.target), [60, 40]));
+  const thirds = wallet({ assets: d.assets.map(a => a.id === "a" ? { ...a, target_in_bucket: 3 } : a.id === "b" ? { ...a, target_in_bucket: 1 } : a) });
+  ok("the targets of the instruments are brought to 100 over their sum too",
+    same(Valuation.bucketMembers(thirds, "core").rows.map(r => r.target), [75, 25]));
+  const mixed = Valuation.bucketMembers(wallet({ assets: untargeted(d) }), "core");
+  ok("a bucket where none has a target lists the instruments worth more than 0, of whatever category, with no target",
+    !mixed.targeted && same(mixed.rows.map(r => r.id), ["a", "b", "g"]) && mixed.total === 60 && same(mixed.rows.map(r => r.target), [null, null, null])
+    && mixed.rows.every((r, i) => near(r.share, [50, 100 / 6, 100 / 3][i], 1e-9)));
+  const free = wallet({ assets: untargeted(d).map(a => a.id === "b" ? { ...a, price: 0 } : a) });
+  ok("one worth nothing is not listed there", same(Valuation.bucketMembers(free, "core").rows.map(r => r.id), ["a", "g"]));
+  ok("a bucket which holds nothing, or is none, lists nothing, and has a total of 0",
+    same(Valuation.bucketMembers(d, "none"), { targeted: false, total: 0, rows: [] })
+    && same(Valuation.bucketMembers(d, "nowhere"), { targeted: false, total: 0, rows: [] }));
+  ok("the positions given as the last argument stand in for the wallet's own",
+    same(Valuation.bucketMembers(d, "core", Valuation.positions(d).map(p => ({ ...p, value_eur: 1 }))).rows.map(r => r.share), [50, 50]));
+
+  for(const name of ["toString", "__proto__", "constructor"]) {
+    const strange = WalletFile.normalize({ version: WalletFile.FORMAT, settings: { emergency_target: 0 },
+      categories: { equities: { target_pct: 50, buy: true }, [name]: { target_pct: 50, buy: false } },
+      buckets: { b: { category: "equities", target_pct_in_category: 100 }, [name]: { category: name, target_pct_in_category: 100 } },
+      assets: [{ id: "e", name: "E", category: "equities", bucket: "b", opening_quantity: 2, price: 10, target_in_bucket: 100 },
+        { id: "x", name: "X", category: name, bucket: name, opening_quantity: 3, price: 10, target_in_bucket: 100 }] });
+    const rows = Valuation.allocation(strange), byName = Valuation.bucketShares(strange, name), members = Valuation.bucketMembers(strange, name);
+    // sums of an object with a prototype which lack the name: it is no value there, as it is none in the wallet's own
+    const lacking = [Valuation.allocation(strange, {}).map(r => r.value), Valuation.bucketShares(strange, name, {}).rows.map(r => r.value)];
+    ok(`a category and a bucket called ${name} are divided like any other`,
+      same(rows.map(r => [r.category, r.value, r.target]), [["equities", 20, 50], [name, 30, 50]]) && near(rows[1].share, 60, 1e-9)
+      && same(lacking, [[0, 0], [0]])
+      && same(byName, { total: 30, rows: [{ bucket: name, value: 30, share: 100, target: 100 }] })
+      && same(members, { targeted: true, total: 30, rows: [{ id: "x", name: "X", value: 30, share: 100, target: 100 }] }));
+  }
+}
+
+done();

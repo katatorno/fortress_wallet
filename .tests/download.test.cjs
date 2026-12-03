@@ -13,20 +13,10 @@ const { readFileSync } = require("node:fs");
 const path = require("node:path");
 const { APP, loadCore } = require("../tools/wallet.cjs");
 
-let pass = 0, fail = 0;
-function ok(name, cond, detail = "") {
-  if(cond) pass++; else fail++;
-  console.log(`  ${cond ? "ok  " : "FAIL"} ${name}${cond ? "" : "\n       " + detail}`);
-}
+const { ok, done } = require("./check.cjs");
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 // a run which waits for what never comes leaves Node nothing to do, and it would end well
-let finished = false;
-process.on("exit", () => {
-  if(finished) return;
-  console.log("  FAIL the suite ran to its end");
-  process.exitCode = 1;
-});
 
 const KEY = 'se"cr et&1';
 const TODAY = "2026-03-11"; // a Wednesday: the last session is Tuesday the 10th
@@ -825,7 +815,5 @@ const never = (then) => () => { then(); return new Promise(() => {}); };
       && run.steps.map(x => x.outcome).join() === "skipped,unsent,unsent", run.result.answers.map(a => a.reason).join());
   }
 
-  finished = true;
-  console.log(`\n${pass} passed, ${fail} failed`);
-  process.exit(fail ? 1 : 0);
+  done();
 })().catch((e) => { console.log(e); process.exit(1); });

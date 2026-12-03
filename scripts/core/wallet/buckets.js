@@ -8,6 +8,7 @@ const Buckets = (() => {
   /** The names of a category's buckets, in their order. */
   const of = (data, category) => Object.keys(data.buckets).filter(b => data.buckets[b].category === category);
 
+  /** Whether a sum of percentages is 100. */
   const isWhole = (sum) => Math.abs(sum - 100) < 0.001;
   const percentText = (data, x) => Texts.num(data, x, Math.abs(x - Math.round(x)) < 0.001 ? 0 : 2) + "%";
 
@@ -137,6 +138,7 @@ const Buckets = (() => {
     return { buckets, renamed: new Map(keep.filter(r => r.old && r.old !== r.name).map(r => [r.old, r.name])) };
   }
 
+  /** Puts what `plan` made of the buckets into the wallet, the instruments of a renamed bucket following it. */
   function apply(data, plan) {
     for(const a of data.assets) if(plan.renamed.has(a.bucket)) a.bucket = plan.renamed.get(a.bucket);
     data.buckets = plan.buckets;

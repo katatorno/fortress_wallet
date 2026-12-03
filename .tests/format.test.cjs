@@ -14,11 +14,7 @@ const { Buckets, Cash, Instruments, Mortgage, Plan, Transactions, Valuation, Wal
 const text = readFileSync(path.join(APP, "data", "wallet.example.json"), "utf8");
 const example = () => WalletFile.parse(text);
 
-let pass = 0, fail = 0;
-function ok(name, cond, detail = "") {
-  if(cond) pass++; else fail++;
-  console.log(`  ${cond ? "ok  " : "FAIL"} ${name}${cond || !detail ? "" : "\n       " + detail}`);
-}
+const { ok, done, near } = require("./check.cjs");
 
 // ---------------------------------------------------------------- the current format
 const VERSION = 8;
@@ -58,6 +54,12 @@ function unknown(d) {
 const HOW = "the format changed: raise WalletFile.FORMAT, add a migration, update SHAPE";
 ok("this test describes the current version", WalletFile.FORMAT === VERSION, HOW);
 ok("the example declares the current version", JSON.parse(text).version === VERSION);
+/** The version of the format a README says is the current one: the number after "now" in the row of `version`. */
+const readmeVersion = (readme) => Number(/\| `version` \|[^|\n]*\(now (\d+)[;)]/.exec(readme)?.[1]);
+ok("the README names the current version", readmeVersion(readFileSync(path.join(APP, "README.md"), "utf8")) === WalletFile.FORMAT, HOW);
+ok("the search for the README's version reads the number of the row of `version`, and finds a stale one",
+  readmeVersion("| `version` | the version of this format (now 7; a file without it is 1) |\n| `settings` | (now 9) |") === 7
+  && readmeVersion("| `version` | no number |") !== 8);
 // the example is public: a real key must never reach it
 ok("the example carries no price service key", JSON.parse(text).settings.price_api_key === "");
 {
@@ -366,5 +368,23 @@ ok("the example carries no price service key", JSON.parse(text).settings.price_a
   ok("no price is kept under a reserved name", threw && !("2026-01-02" in {}));
 }
 
-console.log(`\n${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);
+// ---------------------------------------------------------------- file
+{
+  const d = example();
+  d.strategy_notes = "line 1\nline \"2\"";
+  const back = WalletFile.parse(WalletFile.serialize(d));
+  ok("JSON round trip keeps the numbers", near(Valuation.summary(back).net_worth, Valuation.summary(d).net_worth, 1e-9));
+  ok("JSON round trip keeps text", back.strategy_notes === d.strategy_notes);
+  let bad = false;
+  try { WalletFile.parse("{ not json"); } catch(e) { bad = true; }
+  ok("a broken file is refused", bad);
+  const old = WalletFile.normalize({
+    categories: { akcje: { target_pct: 75, buy: true }, kruszce: { target_pct: 25, buy: false } },
+    buckets: { forteca: { category: "akcje", auto: true, target_pct_in_category: 100 } },
+    assets: [{ id: "x", name: "X", category: "akcje", bucket: "forteca", currency: "EUR", opening_quantity: 1, price: 10 }],
+  });
+  ok("old category ids are migrated", "equities" in old.categories && old.assets[0].category === "equities"
+    && old.buckets.forteca.category === "equities");
+}
+
+done();

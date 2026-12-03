@@ -1,0 +1,160 @@
+// .tests/advice.test.cjs
+//
+// The hints (Advice.recommendations): their texts in every language, the rules one by one, the order of the
+// hints against advice.golden.json, no sell alerts for equities, and a hint of an instrument in a bucket of
+// another category.
+// Run: tonka test fortress_wallet   (or: node .tests/advice.test.cjs)
+
+const { readFileSync } = require("node:fs");
+const path = require("node:path");
+const { APP, loadCore } = require("../tools/wallet.cjs");
+const { ok, done, helpers } = require("./check.cjs");
+
+const core = loadCore();
+const { Advice, Bonds, I18N, Texts, Valuation, WalletFile } = core;
+const { example, asset } = helpers(core);
+
+const sum = (d, bucket) => Buckets.targetSum(d.assets, bucket);
+
+// ---------------------------------------------------------------- recommendations
+{
+  const d = example();
+  d.house.deed_date = "2026-12-20";
+  const titles = () => Advice.recommendations(d, "2026-11-25").map(r => r.title).join(" | ");
+  ok("English recommendations", /Emergency fund/.test(titles()) && /Precious metals/.test(titles()) && /net income/.test(titles()));
+  d.settings.language = "pl";
+  ok("Polish recommendations", /Poduszka/.test(titles()) && /Kruszce/.test(titles()));
+  d.settings.language = "pt";
+  ok("Portuguese recommendations", /Fundo de emergência/.test(titles()) && /Metais preciosos/.test(titles()));
+  d.settings.language = "en";
+  d.assets.find(a => a.id === "gold").alert_price = 1;
+  ok("sell alert fires at the threshold", /threshold/.test(titles()));
+  ok("EDO maturity from the series name", Bonds.maturity({ name: "EDO1033" }) === "2033-10-01");
+}
+
+{
+  // one wallet per hint, every other hint kept quiet
+  const wallet = (assets, categories) => WalletFile.normalize({
+    version: WalletFile.FORMAT,
+    settings: { emergency_target: 0, drift_alert_pp: 2, stale_days: 14 },
+    categories, buckets: { b: { category: "equities", target_pct_in_category: 100 }, o: { category: "bonds" } },
+    assets: assets.map(a => ({ currency: "EUR", unit: "pcs", price_updated: "2026-11-20", ...a })),
+  });
+  const titles = (d, on = "2026-11-25") => Advice.recommendations(d, on).map(r => r.title);
+  const t = (key, vars) => I18N.t("en", key, vars);
+  /** Whether a title is the text of `key`, the placeholders not given standing for anything. */
+  const has = (list, key, vars) => {
+    const re = new RegExp("^" + t(key, vars).replace(/[.*+?^$()|[\]\\]/g, "\\$&").replace(/\{\w+\}/g, ".*") + "$");
+    return list.some(x => re.test(x));
+  };
+  const both = { equities: { target_pct: 50, buy: true }, bonds: { target_pct: 50, buy: true } };
+  const d = wallet([{ id: "e", name: "E", category: "equities", bucket: "b", opening_quantity: 1, price: 100 }], both);
+  ok("a category above its target is said to be above", has(titles(d), "rec_drift_above_t", { name: Texts.categoryLabel(d, "equities") })
+    && !has(titles(d), "rec_drift_below_t", { name: Texts.categoryLabel(d, "equities") }));
+  ok("one below its target is said to be below", has(titles(d), "rec_drift_below_t", { name: Texts.categoryLabel(d, "bonds") }));
+
+  const old = wallet([{ id: "e", name: "E", category: "equities", bucket: "b", opening_quantity: 1, price: 1, price_updated: "2026-10-01" }], both);
+  ok("a price older than the limit is named", titles(old).includes(t("rec_stale_t", { count: 1 })));
+  ok("a fresh price is not", !titles(d).includes(t("rec_stale_t", { count: 1 })));
+
+  const bond = wallet([{ id: "x", name: "EDO0127", category: "bonds", bucket: "o", opening_quantity: 1, price: 100 }], both);
+  ok("a bond due within a year is announced", has(titles(bond), "rec_bond_t", { name: "EDO0127", date: "01.2027" }));
+  ok("not earlier than a year before", !has(titles(bond, "2025-06-01"), "rec_bond_t", { name: "EDO0127" }));
+
+  /** Gives a wallet the purchases (above 0) and sales (below 0) of the instruments named, a day each. */
+  const traded = (d, moves) => {
+    d.transactions = Object.entries(moves).flatMap(([id, quantities]) => quantities.map((q, i) => ({ id: `${id}${i}`,
+      date: `2026-11-0${i + 1}`, asset_id: id, type: q > 0 ? "buy" : "sell", quantity: Math.abs(q), price: 1, fee: 0, note: "" })));
+    return d;
+  };
+  const SOLD = [0.1, 0.2, -0.3]; // all of it sold: the sum of the three is 5.6e-17, not 0
+
+  const aged = { category: "equities", bucket: "b", price: 1, price_updated: "2026-10-01" };
+  const sold = traded(wallet([{ id: "e", name: "Held", ...aged, opening_quantity: 1 }, { id: "f", name: "Sold", ...aged }], both),
+    { f: SOLD });
+  const stale = Advice.recommendations(sold, "2026-11-25").find(r => r.title === t("rec_stale_t", { count: 1 }));
+  ok("an instrument sold in full is not named among the prices to update", stale?.text === "Held");
+
+  const matured = traded(wallet([{ id: "x", name: "EDO0127", category: "bonds", bucket: "o", price: 100 }], both), { x: SOLD });
+  ok("a bond sold in full is not announced as falling due", !has(titles(matured), "rec_bond_t", { name: "EDO0127" }));
+
+  const metal = { category: "metals", bucket: "m", price: 100, alert_price: 50 };
+  const metals = traded(wallet([{ id: "g", name: "Gold", ...metal }, { id: "s", name: "Silver", ...metal, opening_quantity: 1 }],
+    { ...both, metals: { target_pct: 0, buy: false } }), { g: SOLD });
+  ok("a metal sold in full has no sell alert", !has(titles(metals), "rec_alert_t", { name: "Gold" }));
+  ok("one held at its threshold has", has(titles(metals), "rec_alert_t", { name: "Silver" }));
+
+  const three = { equities: { target_pct: 75, buy: true }, metals: { target_pct: 15, buy: false },
+    bonds: { target_pct: 10, buy: false } };
+  const lot = (id, category, bucket, price, more = {}) => ({ id, name: id, category, bucket, price, ...more });
+  // each sold in full; what the sums leave is above 0, or below it
+  for(const [what, moves] of [
+    ["above 0", { e: SOLD, g: [1.2345684, -1.234568] }],
+    ["on both sides of 0", { e: [0.3, -0.1, -0.2], f: SOLD, g: [1.2345684, -1.234568], x: [1.2345676, -1.234568] }]]) {
+    const empty = traded(wallet([lot("e", "equities", "b", 100, { target_in_bucket: 60 }),
+      lot("f", "equities", "b", 40, { target_in_bucket: 40 }), lot("g", "metals", "m", 3000, { alert_price: 1 }),
+      lot("x", "bonds", "o", 100)], three), moves);
+    empty.buckets.m = { category: "metals", max_pct_in_category: 50 };
+    const shares = Object.values(Valuation.allocationPct(Valuation.summary(empty).categories));
+    ok(`everything sold, the remainders ${what}: every category's share is 0%`, shares.length === 3 && shares.every(s => s === 0));
+    const said = Advice.recommendations(empty, "2026-11-25").map(r => `${r.title} ${r.text}`);
+    ok(`everything sold, the remainders ${what}: no hint speaks of 100% or of a share below 0`,
+      said.length > 0 && !said.some(s => /(?<![\d.])100(\.0)?%|-[\d.]+%/.test(s)));
+  }
+}
+
+{
+  // the hints, their texts and their order as the app showed them before the rules were split
+  const golden = JSON.parse(readFileSync(path.join(APP, ".tests", "advice.golden.json"), "utf8"));
+  /** The example where every rule has something to say. */
+  const hinted = (d) => {
+    d.house.deed_date = "2026-03-15";
+    d.cash.find(c => c.id === "prepay").amount = 5000;
+    d.buckets.sandbox.max_pct_in_category = 3;
+    d.buckets.fortress.max_pct_in_category = 100;
+    const of = (id) => d.assets.find(a => a.id === id);
+    of("gold").alert_price = 10;
+    of("edo0134").maturity = "2027-05-01";
+    of("gpc").category = "bonds";
+    of("webg").price_updated = "2026-01-02";
+    of("emxc").opening_quantity = 100;
+    return d;
+  };
+  /** Little to say: a full emergency fund, a payment of a third of the income, safe yields above the loan's rate. */
+  const calm = (d) => {
+    d.cash.find(c => c.id === "emergency").amount = 50000;
+    Object.assign(d.settings, { net_income: 3381, alt_safe_yield_pct: 9, stale_days: 4000 });
+    return d;
+  };
+  /** Much wrong: no emergency fund, a payment of half the income, a frozen category without a target, old prices. */
+  const strained = (d) => {
+    d.cash.find(c => c.id === "emergency").amount = 0;
+    d.settings.net_income = 2480;
+    d.categories.metals.target_pct = 0;
+    d.assets.push(...["a", "b"].map(id => ({ ...d.assets[0], id, name: `Copy ${id}` })));
+    for(const a of d.assets) a.price_updated = null;
+    d.assets.find(a => a.id === "edo0134").name = "EDO0127";
+    return d;
+  };
+  for(const [name, make] of [["example", (d) => d], ["hinted", hinted], ["calm", calm], ["strained", strained]]) {
+    for(const language of ["en", "pl", "pt"]) {
+      const d = make(example());
+      d.settings.language = language;
+      const hints = Advice.recommendations(d, "2026-11-27").map(h => [h.level, h.title, h.text]);
+      ok(`the hints of the ${name} wallet in ${language}: the same texts, warnings first`,
+        JSON.stringify(hints) === JSON.stringify(golden[`${name} ${language}`]));
+    }
+  }
+}
+
+// ---------------------------------------------------------------- sell alerts
+{
+  const d = example();
+  const alerts = () => Advice.recommendations(d, "2026-11-27").filter(r => /threshold/.test(r.title));
+  asset(d, "nke").alert_price = 1;
+  ok("equities never raise a sell alert", !alerts().length);
+  asset(d, "gold").alert_price = 1;
+  ok("metals still do", alerts().length === 1 && /Gold/.test(alerts()[0].title + alerts()[0].text));
+}
+
+done();

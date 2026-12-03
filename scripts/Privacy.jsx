@@ -30,122 +30,125 @@ const _raw = (T, value) => (
 const _contacted = () => [...new Set([location.host,
   ...performance.getEntriesByType("resource").map(e => new URL(e.name).host)])].filter(Boolean);
 
-const PrivacyView = (app) => {
+/** Runs a change of what is stored, says how it went and shows the new state. */
+async function _storageChange(app, fn, message) {
+  try {
+    await fn();
+    Alert.ok(message);
+  }
+  catch(e) { Alert.err(app.T("err_storage", { error: e.message })); }
+  app.refresh();
+}
+
+/** The remembered file: what is known of it, and the buttons which keep and forget it. */
+async function _filePanel(app, known) {
   const { T } = app;
-  const live = <stack gap="md"><Spinner /></stack>;
-
-  /** Runs a change of what is stored, says how it went and shows the new state. */
-  async function change(fn, message) {
-    try {
-      await fn();
-      Alert.ok(message);
-    }
-    catch(e) { Alert.err(T("err_storage", { error: e.message })); }
-    app.refresh();
+  const change = (fn, message) => _storageChange(app, fn, message);
+  const open = Store.fileHandle();
+  const same = !!(known && open && await known.isSameEntry(open));
+  let state = T("privacy_file_none");
+  if(known) {
+    state = (await LocalFile.permission(known)) === "granted"
+      ? T("privacy_file_granted", { name: known.name }) : T("privacy_file_asks", { name: known.name });
   }
-
-  // ---------------------------------------------------------- the remembered file
-  async function filePanel(known) {
-    const open = Store.fileHandle();
-    const same = !!(known && open && await known.isSameEntry(open));
-    let state = T("privacy_file_none");
-    if(known) {
-      state = (await LocalFile.permission(known)) === "granted"
-        ? T("privacy_file_granted", { name: known.name }) : T("privacy_file_asks", { name: known.name });
-    }
-    const keep = (
-      <Button variant="primary" icon="bookmark_add" disabled={!open || same}
-        onClick={() => change(() => Remember.keepFile(open), T("flash_file_kept", { name: open.name }))}>
-        {open && !same ? T("privacy_file_keep_named", { name: open.name }) : T("privacy_file_keep")}
-      </Button>
-    );
-    return (
-      <Panel title={T("privacy_file_title")} icon="draft">
-        <stack gap="sm">
-          <small tone="note">{T("privacy_file_path")}</small>
-          {LocalFile.canWrite()
-            ? [
-              <strong>{state}</strong>,
-              <row gap="sm">
-                {keep}
-                {known ? <Button icon="bookmark_remove"
-                  onClick={() => change(() => Remember.forgetFile(), T("flash_file_forgotten"))}>{T("privacy_file_forget")}</Button> : null}
-              </row>,
-              !open ? <small tone="note">{T("privacy_file_open_first")}</small> : null,
-              <sep />,
-              _list([T("privacy_file_step_1"), T("privacy_file_step_2"), T("privacy_file_step_3"), T("privacy_file_step_4")], true),
-              <small tone="note">{T("privacy_file_revoke")}</small>,
-            ]
-            : <Note level="info">{T("privacy_file_unsupported")}</Note>}
-        </stack>
-      </Panel>
-    );
-  }
-
-  // ---------------------------------------------------------- what is there now
-  function storedPanel(inv) {
-    const about = (key) => key === Remember.names.oldCopy ? T("privacy_what_old_copy") : T("privacy_what_old");
-    const rows = [
-      ...[...inv.local, ...inv.session].map(e => [e.where, e.key, about(e.key), _raw(T, e.value)]),
-      ...(inv.file ? [["IndexedDB", Remember.names.database, T("privacy_what_file"),
-        _raw(T, T("privacy_file_value", { name: inv.file.name }))]] : []),
-      ...(inv.oldDb ? [["IndexedDB", Remember.names.oldDatabase, T("privacy_what_old_db"), "–"]] : []),
-    ];
-    return (
-      <Panel title={T("privacy_stored_title")} icon="database">
-        <stack gap="sm">
-          <small tone="note">{T("privacy_stored_address", { address: location.origin })}</small>
-          {rows.length
-            ? _factTable([T("privacy_col_where"), T("privacy_col_name"), T("privacy_col_what"), T("privacy_col_value")], rows)
-            : <Note level="ok">{T("privacy_stored_nothing")}</Note>}
-          {inv.others.length
-            ? <small tone="note">{T("privacy_stored_others", { names: inv.others.join(", ") })}</small> : null}
-          <row><Button variant="danger" icon="delete_forever" disabled={!rows.length} onClick={async () => {
-            if(!(await Alert.ask("wrn", T("ask_clear_browser")))) return;
-            change(() => Remember.clearAll(), T("flash_browser_cleared"));
-          }}>{T("privacy_clear")}</Button></row>
-          <small tone="note">{T("privacy_clear_help")}</small>
-        </stack>
-      </Panel>
-    );
-  }
-
-  (async () => {
-    const inv = await Remember.inventory();
-    live.replaceChildren(await filePanel(inv.file), storedPanel(inv));
-  })().catch(e => live.replaceChildren(<Note level="err">{T("err_storage", { error: e.message })}</Note>));
-
-  // ---------------------------------------------------------- facts
-  const how = (
-    <Panel title={T("privacy_how_title")} icon="lightbulb">
-      {_list([T("privacy_how_1"), T("privacy_how_2"), T("privacy_how_3"), T("privacy_how_4"), T("privacy_how_5")], true)}
-    </Panel>
+  const keep = (
+    <Button variant="primary" icon="bookmark_add" disabled={!open || same}
+      onClick={() => change(() => Remember.keepFile(open), T("flash_file_kept", { name: open.name }))}>
+      {open && !same ? T("privacy_file_keep_named", { name: open.name }) : T("privacy_file_keep")}
+    </Button>
   );
-
-  const beware = (
-    <Panel title={T("privacy_beware_title")} icon="warning">
-      {_list([T("privacy_beware_plain"), T("privacy_beware_server"), T("privacy_beware_permission"),
-        T("privacy_beware_origin", { address: location.origin }),
-        T("privacy_beware_policy", { rates: Online.services.rates.host, prices: Online.services.prices.host }),
-        T("privacy_beware_links"), T("privacy_beware_cookies"), T("privacy_beware_lost")])}
-    </Panel>
-  );
-
-  const talks = (
-    <Panel title={T("privacy_net_title")} icon="public">
+  return (
+    <Panel title={T("privacy_file_title")} icon="draft">
       <stack gap="sm">
-        {_factTable([T("privacy_col_who"), T("privacy_col_when"), T("privacy_col_gets")], [
-          [location.host, T("privacy_net_when_open"), T("privacy_net_server")],
-          [Online.services.rates.host, T("privacy_net_when_fx"), T("privacy_net_fx")],
-          [Online.services.prices.host, T("privacy_net_when_prices"), T("privacy_net_prices")],
-        ])}
-        <strong>{T("privacy_net_now", { hosts: _contacted().join(", ") })}</strong>
-        <small tone="note">{T("privacy_net_note")}</small>
-        <small tone="note">{T("privacy_net_uncached")}</small>
-        <small tone="note">{T("privacy_net_dev")}</small>
+        <small tone="note">{T("privacy_file_path")}</small>
+        {LocalFile.canWrite()
+          ? [
+            <strong>{state}</strong>,
+            <row gap="sm">
+              {keep}
+              {known ? <Button icon="bookmark_remove"
+                onClick={() => change(() => Remember.forgetFile(), T("flash_file_forgotten"))}>{T("privacy_file_forget")}</Button> : null}
+            </row>,
+            !open ? <small tone="note">{T("privacy_file_open_first")}</small> : null,
+            <sep />,
+            _list([T("privacy_file_step_1"), T("privacy_file_step_2"), T("privacy_file_step_3"), T("privacy_file_step_4")], true),
+            <small tone="note">{T("privacy_file_revoke")}</small>,
+          ]
+          : <Note level="info">{T("privacy_file_unsupported")}</Note>}
       </stack>
     </Panel>
   );
+}
 
-  return <stack gap="md">{how}{live}{beware}{talks}</stack>;
+/** Everything the browser holds now (`Remember.inventory`), with the button which removes it. */
+function _storedPanel(app, inv) {
+  const { T } = app;
+  const about = (key) => key === Remember.names.oldCopy ? T("privacy_what_old_copy") : T("privacy_what_old");
+  const rows = [
+    ...[...inv.local, ...inv.session].map(e => [e.where, e.key, about(e.key), _raw(T, e.value)]),
+    ...(inv.file ? [["IndexedDB", Remember.names.database, T("privacy_what_file"),
+      _raw(T, T("privacy_file_value", { name: inv.file.name }))]] : []),
+    ...(inv.oldDb ? [["IndexedDB", Remember.names.oldDatabase, T("privacy_what_old_db"), "–"]] : []),
+  ];
+  return (
+    <Panel title={T("privacy_stored_title")} icon="database">
+      <stack gap="sm">
+        <small tone="note">{T("privacy_stored_address", { address: location.origin })}</small>
+        {rows.length
+          ? _factTable([T("privacy_col_where"), T("privacy_col_name"), T("privacy_col_what"), T("privacy_col_value")], rows)
+          : <Note level="ok">{T("privacy_stored_nothing")}</Note>}
+        {inv.others.length
+          ? <small tone="note">{T("privacy_stored_others", { names: inv.others.join(", ") })}</small> : null}
+        <row><Button variant="danger" icon="delete_forever" disabled={!rows.length} onClick={async () => {
+          if(!(await Alert.ask("wrn", T("ask_clear_browser")))) return;
+          _storageChange(app, () => Remember.clearAll(), T("flash_browser_cleared"));
+        }}>{T("privacy_clear")}</Button></row>
+        <small tone="note">{T("privacy_clear_help")}</small>
+      </stack>
+    </Panel>
+  );
+}
+
+/** How the app works, in a few steps. */
+const _howPanel = (T) => (
+  <Panel title={T("privacy_how_title")} icon="lightbulb">
+    {_list([T("privacy_how_1"), T("privacy_how_2"), T("privacy_how_3"), T("privacy_how_4"), T("privacy_how_5")], true)}
+  </Panel>
+);
+
+/** What to be aware of. */
+const _bewarePanel = (T) => (
+  <Panel title={T("privacy_beware_title")} icon="warning">
+    {_list([T("privacy_beware_plain"), T("privacy_beware_server"), T("privacy_beware_permission"),
+      T("privacy_beware_origin", { address: location.origin }),
+      T("privacy_beware_policy", { rates: Online.services.rates.host, prices: Online.services.prices.host }),
+      T("privacy_beware_links"), T("privacy_beware_cookies"), T("privacy_beware_lost")])}
+  </Panel>
+);
+
+/** Whom the page talks to, when and what they get, and whom it has talked to now. */
+const _talksPanel = (T) => (
+  <Panel title={T("privacy_net_title")} icon="public">
+    <stack gap="sm">
+      {_factTable([T("privacy_col_who"), T("privacy_col_when"), T("privacy_col_gets")], [
+        [location.host, T("privacy_net_when_open"), T("privacy_net_server")],
+        [Online.services.rates.host, T("privacy_net_when_fx"), T("privacy_net_fx")],
+        [Online.services.prices.host, T("privacy_net_when_prices"), T("privacy_net_prices")],
+      ])}
+      <strong>{T("privacy_net_now", { hosts: _contacted().join(", ") })}</strong>
+      <small tone="note">{T("privacy_net_note")}</small>
+      <small tone="note">{T("privacy_net_uncached")}</small>
+      <small tone="note">{T("privacy_net_dev")}</small>
+    </stack>
+  </Panel>
+);
+
+const PrivacyView = (app) => {
+  const { T } = app;
+  const live = <stack gap="md"><Spinner /></stack>;
+  (async () => {
+    const inv = await Remember.inventory();
+    live.replaceChildren(await _filePanel(app, inv.file), _storedPanel(app, inv));
+  })().catch(e => live.replaceChildren(<Note level="err">{T("err_storage", { error: e.message })}</Note>));
+  return <stack gap="md">{_howPanel(T)}{live}{_bewarePanel(T)}{_talksPanel(T)}</stack>;
 };

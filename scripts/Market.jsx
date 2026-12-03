@@ -1,48 +1,19 @@
 // scripts/Market.jsx
 //
-// Equities only: what was put in vs what it is worth over time, the buckets' shares
-// vs the plan (edited there), each bucket with its targets, what to buy for an
-// amount, and the instruments (Instruments.jsx), between the way to the price window
-// (PriceDialog.jsx) and the exchange rates (Rates.jsx), as in every category's view.
-
-/** Invested vs worth: the three numbers of today and both lines over time. */
-function _portfolioPanel(app) {
-  const { data, T, money } = app;
-  const days = WalletHistory.portfolio(data, "equities");
-  const last = days[days.length - 1];
-  const gain = last ? last.value - last.invested : 0;
-  const percent = last?.invested ? ` (${gain >= 0 ? "+" : ""}${I18N.percent(app.L, gain / last.invested * 100)})` : "";
-  return (
-    <Panel title={T("market_history_title")} icon="show_chart">
-      {days.length >= 2
-        ? <stack gap="sm">
-          <div class="metrics">
-            <Metric label={T("legend_invested")} value={money(last.invested)} help={T("market_history_help")} />
-            <Metric label={T("legend_value")} value={money(last.value)} />
-            <Metric label={T("market_gain")} value={`${gain >= 0 ? "+" : ""}${money(gain)}${percent}`} />
-          </div>
-          <RangeChart app={app} id="portfolio" series={[
-            { name: T("legend_value"), cls: "c1", points: days.map(d => [d.date, d.value]) },
-            { name: T("legend_invested"), cls: "cn", dash: true, points: days.map(d => [d.date, d.invested]) },
-          ]} />
-          <small tone="note">{T("market_history_help")}</small>
-        </stack>
-        : <Empty icon="show_chart" description={T("market_history_empty")} />}
-    </Panel>
-  );
-}
+// Equities only: what was put in vs what it is worth over time (Portfolio.jsx), the buckets'
+// shares vs the plan (edited there), each bucket with its targets, what to buy for an amount,
+// and the opening stock and the instruments (Instruments.jsx), between the way to the price
+// window (PriceDialog.jsx) and the exchange rates (Rates.jsx), as in every category's view.
 
 const MarketView = (app) => {
   const { data, T, money } = app;
-  const pos = Valuation.positions(data).filter(p => p.category === "equities");
-  // the same wallet as the calculator sees it, with equities as the only thing to buy
-  const equitiesOnly = () => ({ ...data, categories: { equities: data.categories.equities || { buy: false } } });
+  const pos = Valuation.positions(data);
 
   // ---------------------------------------------------------- shares vs targets
   const buckets = Buckets.of(data, "equities");
   const shares = [
-    _portfolioPanel(app),
-    <BucketShares app={app} positions={pos} category="equities" title={T("bucket_shares_title")}
+    portfolioPanel(app, "equities"),
+    <BucketShares app={app} category="equities" title={T("bucket_shares_title")}
       footer={bucketEditor(app, "equities")} />,
     ...buckets.map(b => <BucketPanel app={app} positions={pos} bucket={b} footer={targetEditor(app, b)} />),
   ];
@@ -55,14 +26,13 @@ const MarketView = (app) => {
   const date = <DatePicker format="%Y-%m-%d" value={Dates.today()} />;
   const record = (
     <Button variant="primary" icon="check" onClick={() => {
-      const spent = plan.lines.filter(l => l.kind === "buy").reduce((a, l) => a + l.eur, 0);
       if(!app.attempt(() => Plan.apply(data, plan, date.value))) return;
-      app.commit(T("flash_purchases_recorded", { amount: money(spent, 2) }));
+      app.commit(T("flash_purchases_recorded", { amount: money(Plan.spent(plan), 2) }));
     }}>{T("btn_record_purchases")}</Button>
   );
 
   function update() {
-    plan = Plan.contribution(equitiesOnly(), amount.value || 0, false, 0);
+    plan = Plan.purchases(data, "equities", amount.value || 0);
     record.disabled = !plan.lines.some(l => l.kind === "buy");
     result.replaceChildren(
       planTable(app, plan),
@@ -84,5 +54,5 @@ const MarketView = (app) => {
     </Panel>
   );
 
-  return <stack gap="md">{pricesButton(app)}{shares}{buy}{instrumentPanels(app, ["equities"])}{ratesPanel(app)}</stack>;
+  return <stack gap="md">{pricesButton(app)}{shares}{buy}{openingPanel(app, "equities")}{instrumentPanels(app, ["equities"])}{ratesPanel(app)}</stack>;
 };

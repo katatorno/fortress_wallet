@@ -15,15 +15,15 @@ const CalculatorView = (app) => {
 
   function update() {
     plan = Plan.contribution(data, amount.value || 0, fill.checked, share.value);
-    const cats = Object.keys(data.categories);
-    const tsum = cats.reduce((a, c) => a + Number(data.categories[c].target_pct || 0), 0) || 1;
+    const alloc = Valuation.allocation(data);
+    const cats = alloc.map(a => a.category);
     result.replaceChildren(
       planTable(app, plan),
       ...plan.notes.map(n => <Note level="info">{n}</Note>),
       <Panel title={T("chart_before_after")} icon="bar_chart">
         {cats.length
           ? <GroupedBars lang={app.L} cats={cats.map(c => Texts.categoryLabel(data, c))} targetName={T("legend_target")}
-            targets={cats.map(c => Number(data.categories[c].target_pct || 0) / tsum * 100)}
+            targets={alloc.map(a => a.target)}
             series={[
               { name: T("legend_before"), cls: "c1", values: cats.map(c => plan.before_pct[c] || 0) },
               { name: T("legend_after"), cls: "c2", values: cats.map(c => plan.after_pct[c] || 0) },

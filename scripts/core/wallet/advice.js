@@ -28,15 +28,11 @@ const Advice = (() => {
   /** Each category's share against its target. */
   function _categoryTargets({ data, summary }) {
     const s = data.settings;
-    const cats = summary.categories;
-    const pct = Valuation.allocationPct(cats);
-    const tsum = Object.values(data.categories).reduce((a, c) => a + Number(c.target_pct || 0), 0) || 1;
-    return Object.entries(data.categories).flatMap(([c, cfg]) => {
-      const tgt = Number(cfg.target_pct || 0) / tsum * 100;
-      const diff = (pct[c] || 0) - tgt;
-      const vars = { name: Texts.categoryLabel(data, c), current: Texts.num(data, pct[c] || 0, 1), target: Texts.num(data, tgt) };
-      if(!cfg.buy && diff > Number(s.drift_alert_pp)) {
-        const needed = tgt > 0 ? (cats[c] || 0) / (tgt / 100) : null;
+    return Valuation.allocation(data, summary.categories).flatMap(({ category: c, value, share, target: tgt, buy }) => {
+      const diff = share - tgt;
+      const vars = { name: Texts.categoryLabel(data, c), current: Texts.num(data, share, 1), target: Texts.num(data, tgt) };
+      if(!buy && diff > Number(s.drift_alert_pp)) {
+        const needed = tgt > 0 ? value / (tgt / 100) : null;
         const extra = needed ? Texts.tr(data, "rec_frozen_extra", { needed: Texts.money(data, needed) }) : "";
         return [_hint(data, "info", "rec_frozen_t", "rec_frozen_x", { ...vars, extra })];
       }
@@ -62,15 +58,11 @@ const Advice = (() => {
   /** Drift inside the buckets that are being bought. */
   function _bucketDrift({ data, summary }) {
     return Object.entries(data.buckets).filter(([, cfg]) => data.categories[cfg.category]?.buy).flatMap(([b]) => {
-      const members = summary.positions.filter(p => p.bucket === b && Number(p.target_in_bucket || 0) > 0);
-      const total = members.reduce((a, p) => a + p.value_eur, 0);
-      const tsum = members.reduce((a, p) => a + Number(p.target_in_bucket), 0);
-      return members.flatMap(p => {
-        const cur = total ? p.value_eur / total * 100 : 0;
-        const tgt = Number(p.target_in_bucket) / tsum * 100;
+      const { targeted, rows } = Valuation.bucketMembers(data, b, summary.positions);
+      return !targeted ? [] : rows.flatMap(({ name, share: cur, target: tgt }) => {
         if(!(Math.abs(cur - tgt) > Number(data.settings.drift_alert_pp))) return [];
         return [_hint(data, "info", "rec_bucket_drift_t", "rec_bucket_drift_x",
-          { name: p.name, bucket: b, current: Texts.num(data, cur, 1), target: Texts.num(data, tgt) })];
+          { name, bucket: b, current: Texts.num(data, cur, 1), target: Texts.num(data, tgt) })];
       });
     });
   }
