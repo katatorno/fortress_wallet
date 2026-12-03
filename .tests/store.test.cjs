@@ -293,7 +293,8 @@ function places(value, at = []) {
     w.WalletHistory.addPrice(live, asset.id, "2026-01-02", null, 10);
     live.fx_history["2026-01-02"] = { USD: 1.1 };
     asset.price_asked = { daily: ["2026-01-02", "2026-01-02"] };
-    live.bond_years = { PLN: { 2025: 10 } };
+    asset.bond_kind = "EDO";
+    asset.bond_rates = [7];
     live.fx_asked = { from: "2026-01-02", to: "2026-01-02", currencies: ["USD"] };
     w.Store.changed();
     await w.tick();
@@ -397,8 +398,45 @@ function places(value, at = []) {
     const w = world();
     w.picker = "download";
     w.Store.openNew(w.Start.fresh("en", ["metals"]));
-    ok("where the picker is a download the project stays new, and counts as saved", await w.Store.saveAsLocal() === true && w.Store.state().source.kind === "new"
-      && !w.Store.unsaved() && w.Store.state().status === "saved" && !w.Store.state().canSaveInPlace);
+    change(w, "one");
+    const text = w.WalletFile.serialize(w.Store.get());
+    ok("where the picker is a download, a project saved as a file is a local file all the same: named as the file downloaded, saved, with no handle, and nothing saves itself",
+      await w.Store.saveAsLocal() === true && JSON.stringify(w.Store.state().source) === '{"kind":"local","name":"fortress-wallet.json"}'
+      && !w.Store.unsaved() && w.Store.state().status === "saved" && !w.Store.state().canSaveInPlace && w.Store.fileHandle() === null
+      && w.saved.length === 1 && w.saved[0].text === text && !w.timers.size && !w.writes.length);
+    change(w, "two");
+    ok("a change after it is unsaved, with no save due: it is a file the page cannot write, which the banner asks to download", w.Store.unsaved() && w.Store.state().status === "dirty"
+      && !w.Store.state().canSaveInPlace && !w.timers.size);
+    await w.tick();
+    ok("and no tick writes it, while a download counts it as saved again, under the name it has", !w.writes.length && w.Store.unsaved()
+      && (w.Store.download(), !w.Store.unsaved() && w.Store.state().status === "saved" && w.Store.state().source.name === "fortress-wallet.json" && w.downloads.length === 1));
+  }
+  {
+    const w = world();
+    w.picker = "download";
+    w.Store.openNew(w.Start.fresh("en", ["metals"]));
+    w.Store.download();
+    ok("a download alone (the button of a copy) keeps it a new project, as it was: saved, but in no file", w.Store.state().source.kind === "new" && !w.Store.unsaved()
+      && w.Store.state().status === "saved");
+    await w.Store.saveAsLocal();
+    ok("and a Save as after it makes it the local file", w.Store.state().source.kind === "local" && !w.Store.unsaved());
+  }
+  {
+    const w = world();
+    w.picker = "download";
+    await w.Store.openExample("en");
+    const was = w.Store.state().source;
+    change(w, "one");
+    ok("the example saved by a download is the example still: only a project in no file becomes a file by it", await w.Store.saveAsLocal() === true
+      && w.Store.state().source === was && w.Store.state().source.kind === "example");
+  }
+  {
+    const w = world({ withHandle: false });
+    w.picker = "download";
+    await w.Store.openLocal();
+    change(w, "one");
+    ok("a file opened where the browser gives no handle stays the file it is, under its own name, when it is saved by a download", await w.Store.saveAsLocal() === true
+      && JSON.stringify(w.Store.state().source) === '{"kind":"local","name":"w.json"}' && !w.Store.unsaved());
   }
   {
     const w = world();

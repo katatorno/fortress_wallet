@@ -376,16 +376,16 @@ const _RANGE_KEYS = { all: "range_all", year: "range_year", quarter: "range_quar
 
 /**
  * A history chart with the choice of how far back it looks: the whole history to
- * start with, or the last year, three months, month or week.
+ * start with, or the last year, three months, month or week. Its amounts are in euros, or written as `money` says.
  * @param {{app:object, id:string, series:Array<{name:string, cls:string, dash?:boolean,
- *   points:Array<[string, number]>}>}} props
+ *   points:Array<[string, number]>}>, money?:(v:number) => string}} props
  */
-const RangeChart = ({ app, id, series }) => {
+const RangeChart = ({ app, id, series, money }) => {
   const slot = <div></div>;
   function draw(range) {
     const from = ChartMath.rangeStart(range);
     const shown = series.map(s => ({ ...s, points: ChartMath.clipPoints(s.points, from) }));
-    slot.replaceChildren(<LineChart lang={app.L} series={shown} zoom={range !== "all"}
+    slot.replaceChildren(<LineChart lang={app.L} series={shown} zoom={range !== "all"} money={money}
       markers={shown.every(s => s.points.length < 40)} />);
   }
   const chosen = _chartRanges[id] || "all";

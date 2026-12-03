@@ -5,15 +5,17 @@
 // an XTB export, the metals, the bonds), where what is held is entered; the accounts and the budget; and the end, where
 // the project is saved as a file. A step is put together of the panels the tabs use, none is a copy, and it changes the
 // wallet only through the functions of the logic. After every change the step is drawn again, with the wallet as it is.
+// What is kept is changed in place (`Start.keep`): what was entered stays.
 
 let _newSource = null;   // the source of the project the steps are for: another one starts at the first step
 let _newStep = "hello";  // the step open: "hello", a category's id, "accounts" or "done"
-let _newKept = null;     // the categories ticked at the first step, until "Next" makes a wallet of them
+let _newKept = null;     // the categories ticked at the first step, until "Next" brings the wallet to them
 
-// What the step of a known category shows besides the form which adds an instrument and the table of what is held
-// (the opening stock): `before` the panels which come first (the import of the broker's export, for the equities) and
-// `stock` the table of what is held where it is not the opening stock (the bonds' own table). A category with no entry
-// shows the common ones alone.
+// What the step of a known category shows besides the common panels (the form which adds an instrument, the table of
+// what the category holds and the table of its opening stock): `before` the panels which come first (the import of the
+// broker's export, for the equities); `panels` the panels which take the place of the common ones (the bonds' own: the form
+// of a new bond, the table of the bonds and their periods); `help` the key of a sentence under the first one. A category
+// with no entry shows the common panels alone.
 const _STEP_EXTRAS = {
   equities: {
     before: (app) => [
@@ -22,7 +24,7 @@ const _STEP_EXTRAS = {
       <strong>{app.T("new_by_hand")}</strong>,
     ],
   },
-  bonds: { stock: (app) => bondsPanel(app), help: "new_bonds_help" },
+  bonds: { panels: (app, category) => [addBondPanel(app, category, true), bondsPanel(app), bondDetailsPanel(app)], help: "new_bonds_help" },
 };
 
 /** The steps of a project in order: the greeting, a step for each known category the wallet has, the accounts and the budget, the end. */
@@ -55,7 +57,10 @@ function _helloStep(app) {
   );
 }
 
-/** The step of a category: its help, what the category has besides (see `_STEP_EXTRAS`), the form which adds an instrument and what is held. */
+/**
+ * The step of a category: its help, what the category has besides (see `_STEP_EXTRAS`), the form which adds an instrument, the
+ * table of the instruments it holds (the one of the tab) and the table of its opening stock; the bonds have their own panels.
+ */
 function _categoryStep(app, category) {
   const { data, T } = app;
   const extra = Object.hasOwn(_STEP_EXTRAS, category) ? _STEP_EXTRAS[category] : {};
@@ -65,8 +70,8 @@ function _categoryStep(app, category) {
       <small tone="note">{T("new_category_help", { category: label })}</small>
       {extra.help ? <small tone="note">{T(extra.help)}</small> : null}
       {extra.before ? extra.before(app) : null}
-      {addInstrumentPanel(app, [category], true)}
-      {extra.stock ? extra.stock(app) : openingPanel(app, category)}
+      {extra.panels ? extra.panels(app, category)
+        : [addInstrumentPanel(app, [category], true), instrumentTable(app, [category]), openingPanel(app, category)]}
     </stack>
   );
 }
@@ -117,32 +122,28 @@ function _doneStep(app) {
   );
 }
 
-/** Draws the step `step` of the project, scrolled to its top. */
-function _newGo(app, step) {
+/**
+ * Draws the step `step` of the project, scrolled to its top. After a change of the categories (`changed`) the whole app is built
+ * again through `app.commit`, as the rail has a tab for each category the wallet has.
+ */
+function _newGo(app, step, changed = false) {
   _newStep = step;
-  app.refresh();
+  if(changed) app.commit(null, { rebuild: true });
+  else app.refresh();
   document.querySelector(".view-title")?.scrollIntoView();
 }
 
 /**
- * "Next" of the first step. The same choice of what is kept as the wallet holds changes nothing; another one makes the
- * project again from nothing with the categories chosen (`Start.fresh`), after asking when the wallet holds an instrument,
- * an account or a transaction already.
+ * "Next" of the first step: the categories kept become those ticked, in place (`Start.keep`), by `app.attempt`: what was
+ * entered stays, and a refusal (a category which holds an instrument cannot be taken out) is shown, and the step stays.
  */
-async function _helloNext(app) {
+function _helloNext(app) {
   const { data } = app;
   const kept = Categories.ids.filter(c => (_newKept ?? Object.keys(data.categories)).includes(c));
-  if(JSON.stringify(kept) === JSON.stringify(Object.keys(data.categories))) { _newGo(app, _newSteps(data)[1]); return; }
-  if(!Start.contents(data).empty && !(await Alert.ask("wrn", app.T("ask_new_restart")))) return;
-  let fresh = null;
-  if(!app.attempt(() => { fresh = Start.fresh(app.L, kept); })) return;
-  fresh.settings.theme = Theme.choice();
-  try { Store.openNew(fresh); }
-  catch(e) { Alert.err(e.message); return; }
-  _newSource = Store.state().source;
+  let changed = false;
+  if(!app.attempt(() => { changed = Start.keep(data, kept); })) return;
   _newKept = null;
-  _newStep = _newSteps(fresh)[1];
-  app.reload();
+  _newGo(app, _newSteps(data)[1], changed);
 }
 
 const NewProjectView = (app) => {

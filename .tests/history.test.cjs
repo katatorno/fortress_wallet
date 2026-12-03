@@ -4,7 +4,7 @@
 // the ranges and axes of the charts.
 // Run: tonka test fortress_wallet   (or: node .tests/history.test.cjs)
 
-const { ChartMath, WalletFile, WalletHistory } = require("../tools/wallet.cjs");
+const { ChartMath, Dates, Series, WalletFile, WalletHistory } = require("../tools/wallet.cjs");
 
 const { ok, done } = require("./check.cjs");
 const near = (a, b, tol = 0.01) => Math.abs(a - b) <= tol;
@@ -216,6 +216,76 @@ const wallet = () => WalletFile.normalize({
   ok("an opening quantity counts from the day it was bought", same(WalletHistory.invested(opened).map(x => x.invested), [0, 30]));
   ok("with no history there are no days, and with nothing invested every day has 0", !WalletHistory.invested(make([stock()])).length
     && WalletHistory.invested(make([], { history: [{ date: "2026-01-05", investments: 0, cash: 0, house_equity: 0, mortgage: 0, net_worth: 0 }] }))[0].invested === 0);
+}
+
+// ---------------------------------------------------------------- bonds counted from the rates entered
+{
+  const ON = "2025-07-11";
+  /** A wallet of a share and an EDO bought on 2024-01-10 (ten units, rates of 7 and 5, a price entered of 90), at 4 zlotys to the euro. */
+  const held = (rates = [7, 5]) => WalletFile.normalize({ version: WalletFile.FORMAT, settings: { emergency_target: 0, fx: { PLN: 4 } },
+    categories: { equities: { target_pct: 60, buy: true }, bonds: { target_pct: 40, buy: false } },
+    buckets: { b: { category: "equities", target_pct_in_category: 100 }, o: { category: "bonds" } },
+    assets: [{ id: "e", name: "E", category: "equities", bucket: "b", opening_quantity: 1, price: 10 },
+      { id: "x", name: "X", category: "bonds", bucket: "o", currency: "PLN", opening_quantity: 10, price: 90, bond_kind: "EDO", bought: "2024-01-10", paid: 100, bond_rates: rates }] });
+
+  const d = held();
+  WalletHistory.upsertSnapshot(d, ON);
+  ok("the snapshot of a day counts a bond at the price of that day: 1096.70 zlotys, 274.18 euros at 4 to the euro, and the category and the investments with it",
+    d.history.length === 1 && d.history[0].date === ON && d.history[0].cat_bonds === 274.18 && d.history[0].investments === 284.18 && d.history[0].net_worth === 284.18, JSON.stringify(d.history));
+  WalletHistory.upsertSnapshot(d, "2025-01-10");
+  ok("another day another price: 107 a unit on 2025-01-10, and the history stays by date", d.history.map(h => h.date).join() === "2025-01-10," + ON && d.history[0].cat_bonds === 267.5);
+  const today = held();
+  WalletHistory.upsertSnapshot(today);
+  ok("with no day it is today's", today.history[0].date === Dates.today() && today.history[0].cat_bonds === Math.round(Series.price(today.assets[1], Dates.today()) * 10 / 4 * 100) / 100);
+
+  // a rebuilt history: the days are those of the stored prices, a bond is counted at the prices of its day
+  const r = held();
+  for(const [day, close] of [["2024-07-10", 11], ["2025-01-10", 12], [ON, 13]]) WalletHistory.addPrice(r, "e", day, null, close);
+  ok("a history rebuilt counts a bond at the price of each day: 103.48 a unit on 2024-07-10, 107 on 2025-01-10, 109.67 on 2025-07-11, whatever price is stored or entered for it", WalletHistory.rebuild(r, "2024-01-01", "2026-01-01") === 3
+    && r.history.map(h => h.cat_bonds).join() === [1034.8 / 4, 267.5, 1096.7 / 4].map(x => Math.round(x * 100) / 100).join()
+    && r.history.map(h => h.investments).join() === [11 + 258.7, 12 + 267.5, 13 + 274.18].join(), JSON.stringify(r.history));
+  const stored = held();
+  stored.prices.x = { "2024-07-10": [null, 50], "2025-01-10": [null, 51] };
+  WalletHistory.addPrice(stored, "e", "2024-07-10", null, 11);
+  WalletHistory.rebuild(stored, "2024-01-01", "2026-01-01");
+  ok("a price stored for a bond counted from rates is not used", stored.history.map(h => h.cat_bonds).join() === "258.7,267.5");
+  const bare = held([]);
+  bare.prices.x = { "2024-07-10": [null, 50] };
+  WalletHistory.rebuild(bare, "2024-01-01", "2026-01-01");
+  ok("one with no rate has the price stored for the day, as before", bare.history.map(h => h.cat_bonds).join() === "125");
+
+  // what was put in against what it is worth: a bond counted from rates is worth what they give, day by day, in euros
+  const p = held();
+  p.assets[1].bought = "2024-01-10";
+  const days = WalletHistory.portfolio(p, "bonds", ON);
+  const last = days.at(-1);
+  ok("the portfolio of the bonds is counted from the rates: the day of purchase costs 250 euros (10 units at 100, 4 zlotys to the euro) and is worth that, and the last day is worth what the day's price gives",
+    days[0].date === "2024-01-10" && days[0].invested === 250 && days[0].value === 250 && last.date === ON && last.invested === 250 && last.value === 274.18, JSON.stringify([days[0], last]));
+  const pt = held();
+  pt.prices.x = { "2024-07-10": [null, 50], "2025-01-10": [null, 60] };
+  const stays = WalletHistory.portfolio(pt, "bonds", ON);
+  ok("a price stored or entered for such a bond is not its worth: the days of the stored prices are days of the chart, the worth on them is the rates'", stays.some(x => x.date === "2024-07-10")
+    && stays.find(x => x.date === "2024-07-10").value === 258.7 && stays.find(x => x.date === "2025-01-10").value === 267.5 && stays.at(-1).value === 274.18);
+  const free = held([]);
+  free.prices.x = { "2024-07-10": [null, 50] };
+  const unrated = WalletHistory.portfolio(free, "bonds", ON);
+  ok("one with no rate is as it was: the price stored for the day, the price entered on the last", unrated.find(x => x.date === "2024-07-10").value === 125 && unrated.at(-1).value === 225);
+  ok("all the instruments together count the bond from its rates too", WalletHistory.portfolio(held(), null, ON).at(-1).value === 284.18);
+
+  // the prices stored, by day
+  const c = held();
+  for(const [day, open, close] of [["2025-01-06", null, 20], ["2025-01-10", 21, null], ["2025-01-14", 22, 23]]) WalletHistory.addPrice(c, "e", day, open, close ?? 99);
+  c.prices.e["2025-01-10"] = [21, null];
+  const closes = WalletHistory.closes(c);
+  ok("the stored price of a day is the close of that day, the last before it where there is none, the first after it where none comes before", closes("e", "2025-01-06") === 20
+    && closes("e", "2025-01-08") === 20 && closes("e", "2025-01-12") === 21 && closes("e", "2025-01-14") === 23 && closes("e", "2025-12-31") === 23 && closes("e", "2024-01-01") === 20);
+  ok("the opening is the price of a day with no close", closes("e", "2025-01-10") === 21);
+  c.prices.nothing = {};
+  ok("an instrument with an empty record of prices has none", closes("nothing", "2025-01-10") === null);
+  ok("an instrument with no price stored has none, and so has one there is none of; a name every object has is not an instrument", closes("x", "2025-01-10") === null
+    && closes("nope", "2025-01-10") === null && closes("toString", "2025-01-10") === null && closes("__proto__", "2025-01-10") === null && closes("constructor", "2025-01-10") === null);
+  ok("a day with a time is read as the day, and the function is for the wallet it was made of: prices stored afterwards are read", closes("e", "2025-01-08T10:00") === 20
+    && (() => { const f = WalletHistory.closes(c); WalletHistory.addPrice(c, "x", "2025-01-01", null, 77); return f("x", "2025-02-01") === 77; })());
 }
 
 done();

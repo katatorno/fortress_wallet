@@ -17,17 +17,17 @@ const example = () => WalletFile.parse(text);
 const { ok, done, near } = require("./check.cjs");
 
 // ---------------------------------------------------------------- the current format
-const VERSION = 8;
+const VERSION = 9;
 const words = (s) => s.split(" ");
 const SHAPE = {
   file: words("version settings categories buckets assets transactions cash cash_log house mortgage history strategy_notes "
-    + "prices fx_history fx_asked bond_years"),
+    + "prices fx_history fx_asked"),
   settings: words("language theme price_api_key fx emergency_target monthly_expenses net_income "
     + "prepay_share_pct min_prepayment alt_safe_yield_pct drift_alert_pp stale_days"),
   category: words("target_pct buy"),
   bucket: words("category target_pct_in_category max_pct_in_category"),
   asset: words("id name ticker price_symbol price_asked category bucket currency opening_quantity bought paid price "
-    + "target_in_bucket price_updated unit alert_price maturity"),
+    + "target_in_bucket price_updated unit alert_price maturity bond_kind bond_rates"),
   price_asked: words("weekly daily metal"),
   fx_asked: words("from to currencies"),
   transaction: words("id date asset_id type quantity price fee note"),
@@ -91,8 +91,9 @@ ok("the example carries no price service key", JSON.parse(text).settings.price_a
   ok("a new instrument is made with every key of the format and no other",
     Object.keys(made).sort().join() === keys.sort().join(), Object.keys(made).join(", "));
   const another = WalletFile.instrument({ name: "Other", category: "equities", bucket: "fortress" });
-  ok("a new instrument has the day and the price of its purchase, neither known", made.bought === null && made.paid === null
-    && fresh.bond_years && JSON.stringify(fresh.bond_years) === "{}", JSON.stringify([made.bought, made.paid, fresh.bond_years]));
+  ok("a new instrument has the day and the price of its purchase, neither known, no kind of series and no rates, and a new wallet no years of bonds",
+    made.bought === null && made.paid === null && made.bond_kind === null && JSON.stringify(made.bond_rates) === "[]"
+    && made.bond_rates !== another.bond_rates && !("bond_years" in fresh), JSON.stringify([made.bought, made.paid, made.bond_kind, made.bond_rates, fresh.bond_years]));
   ok("with nothing remembered as asked about, each in a place of its own", JSON.stringify(made.price_asked) === "{}"
     && JSON.stringify(another.price_asked) === "{}" && made.price_asked !== another.price_asked,
     JSON.stringify([made.price_asked, another.price_asked]));
@@ -183,34 +184,59 @@ ok("the example carries no price service key", JSON.parse(text).settings.price_a
   const before = JSON.parse(text);
   before.version = 6;
   delete before.fx_asked;
-  delete before.bond_years;
-  for(const a of before.assets) { delete a.price_asked; delete a.bought; delete a.paid; }
+  before.bond_years = { PLN: { 2025: 3 } };
+  for(const a of before.assets) { delete a.price_asked; delete a.bought; delete a.paid; delete a.bond_kind; delete a.bond_rates; }
   before.prices = { webg: { "2026-01-02": [null, 13] } };
   before.fx_history = { "2026-01-02": { USD: 1.1 } };
   const opened = WalletFile.parse(JSON.stringify(before));
   const { version, fx_asked, assets, ...rest } = opened;
   const { version: was, assets: instruments, ...others } = before;
-  ok("a file of version 6 opens with them, and with those of version 8, and is otherwise what it was",
+  ok("a file of version 6 opens with them, and with those of version 8 and 9, and is otherwise what it was, but for the years of bonds, which go",
     version === VERSION && was === 6 && fx_asked === null && assets.every(a => JSON.stringify(a.price_asked) === "{}")
-    && assets.every(a => a.bought === null && a.paid === null) && JSON.stringify(rest.bond_years) === "{}"
-    && JSON.stringify(assets.map(({ price_asked, bought, paid, ...a }) => a)) === JSON.stringify(instruments)
-    && Object.keys(others).every(k => JSON.stringify(rest[k]) === JSON.stringify(others[k])),
+    && assets.every(a => a.bought === null && a.paid === null && a.bond_kind === null && JSON.stringify(a.bond_rates) === "[]") && !("bond_years" in rest)
+    && JSON.stringify(assets.map(({ price_asked, bought, paid, bond_kind, bond_rates, ...a }) => a)) === JSON.stringify(instruments)
+    && Object.keys(others).filter(k => k !== "bond_years").every(k => JSON.stringify(rest[k]) === JSON.stringify(others[k])),
     JSON.stringify([fx_asked, assets[0]]));
   // version 8 gives the bonds' keys, empty, and changes nothing else
   const seven = JSON.parse(text);
   seven.version = 7;
   delete seven.bond_years;
-  for(const a of seven.assets) { delete a.bought; delete a.paid; }
+  for(const a of seven.assets) { delete a.bought; delete a.paid; delete a.bond_kind; delete a.bond_rates; }
   const eight = WalletFile.parse(JSON.stringify(seven));
-  const { version: now, bond_years, assets: grown, ...kept } = eight;
+  const { version: now, assets: grown, ...kept } = eight;
   const { version: then, assets: plain, ...same } = seven;
-  ok("a file of version 7 opens in version 8 with no year of bonds and a purchase unknown for every instrument, and is otherwise "
-    + "what it was", now === VERSION && then === 7 && JSON.stringify(bond_years) === "{}"
-    && grown.every(a => a.bought === null && a.paid === null)
-    && JSON.stringify(grown.map(({ bought, paid, ...a }) => a)) === JSON.stringify(plain)
-    && JSON.stringify(kept) === JSON.stringify(same), JSON.stringify([now, bond_years, grown[0]]));
+  ok("a file of version 7 opens in version 9 with no year of bonds, a purchase unknown for every instrument and no kind of series nor rates, and is otherwise "
+    + "what it was", now === VERSION && then === 7 && !("bond_years" in kept)
+    && grown.every(a => a.bought === null && a.paid === null && a.bond_kind === null && JSON.stringify(a.bond_rates) === "[]")
+    && JSON.stringify(grown.map(({ bought, paid, bond_kind, bond_rates, ...a }) => a)) === JSON.stringify(plain)
+    && JSON.stringify(kept) === JSON.stringify(same), JSON.stringify([now, grown[0]]));
+  // a file of version 8: the years of bonds go, the kind of series and the rates are there, empty; it is worth what it was
+  const eightFile = JSON.parse(text);
+  eightFile.version = 8;
+  eightFile.bond_years = { PLN: { 2024: 5, 2025: -2 }, EUR: {} };
+  for(const a of eightFile.assets) { delete a.bond_kind; delete a.bond_rates; }
+  eightFile.assets.push({ id: "edo", name: "EDO0134", ticker: "", price_symbol: "", price_asked: {}, category: "bonds", bucket: "bonds", currency: "PLN",
+    opening_quantity: 10, bought: "2024-01-01", paid: 100, price: 108, target_in_bucket: 0, price_updated: "2026-11-25", unit: "pcs", alert_price: null });
+  const nine = WalletFile.parse(JSON.stringify(eightFile));
+  const { version: v9, assets: grown9, ...kept9 } = nine;
+  const { version: v8, assets: plain9, bond_years: gone8, ...same9 } = eightFile;
+  ok("a file of version 8 opens in version 9 without its years of bonds, with a kind of series and rates for every instrument, empty, and is otherwise what it was",
+    v9 === VERSION && v8 === 8 && !("bond_years" in nine) && grown9.length === plain9.length && grown9.every(a => a.bond_kind === null && JSON.stringify(a.bond_rates) === "[]")
+    && JSON.stringify(grown9.map(({ bond_kind, bond_rates, ...a }) => a)) === JSON.stringify(plain9) && JSON.stringify(kept9) === JSON.stringify(same9),
+    JSON.stringify([v9, grown9.at(-1)]));
+  const worth8 = Valuation.summary(WalletFile.parse(JSON.stringify({ ...eightFile, bond_years: {} })));
+  ok("and is worth what it was: no rate, so the price entered holds for every bond, the one with a series in its name too, and no hint about it is new",
+    JSON.stringify(Valuation.summary(nine)) === JSON.stringify(worth8) && Valuation.summary(nine).positions.every(p => p.counted === false && p.price === Number(nine.assets.find(a => a.id === p.id).price))
+    && nine.assets.find(a => a.id === "edo").bond_kind === null);
+  ok("a file of version 9 which still holds the years of bonds is not migrated again, and the years are not read", (() => {
+    const kept = JSON.parse(text);
+    kept.bond_years = { PLN: { 2025: 1 } };
+    const opened = WalletFile.parse(JSON.stringify(kept));
+    return opened.version === VERSION && JSON.stringify(Valuation.summary(opened)) === JSON.stringify(Valuation.summary(example()));
+  })());
   const again8 = WalletFile.parse(WalletFile.serialize(eight));
-  ok("and writing it and reading it again changes nothing", WalletFile.serialize(again8) === WalletFile.serialize(eight));
+  ok("and writing it and reading it again changes nothing", WalletFile.serialize(again8) === WalletFile.serialize(eight)
+    && WalletFile.serialize(WalletFile.parse(WalletFile.serialize(nine))) === WalletFile.serialize(nine));
   const asking = JSON.parse(text);
   asking.assets[0].price_asked = { weekly: ["2025-01-06", "2026-03-10"], daily: ["2026-03-10", "2026-03-10"] };
   asking.assets[1].price_asked = { metal: ["0001-01-01", "2028-02-29"] };
@@ -279,16 +305,21 @@ ok("the example carries no price service key", JSON.parse(text).settings.price_a
     ["a price paid that is no number", (r) => { r.assets[0].paid = "abc"; }, "assets[0].paid"],
     ["a negative price paid", (r) => { r.assets[0].paid = -1; }, "assets[0].paid"],
     ["a price paid that is a list", (r) => { r.assets[0].paid = []; }, "assets[0].paid"],
-    ["years of bonds that are a list", (r) => { r.bond_years = []; }, "bond_years"],
-    ["years of bonds that are null", (r) => { r.bond_years = null; }, "bond_years"],
-    ["the years of a currency that are a list", (r) => { r.bond_years = { PLN: [] }; }, "bond_years.PLN"],
-    ["years of a currency in small letters", (r) => { r.bond_years = { pln: { 2025: 1 } }; }, "bond_years.pln"],
-    ["years of a currency without a code", (r) => { r.bond_years = { "my bonds": { 2025: 1 } }; }, "bond_years.my bonds"],
-    ["a year of two digits", (r) => { r.bond_years = { PLN: { 25: 1 } }; }, "bond_years.PLN.25"],
-    ["a year of five digits", (r) => { r.bond_years = { PLN: { 20250: 1 } }; }, "bond_years.PLN.20250"],
-    ["a year with a month", (r) => { r.bond_years = { PLN: { "2025-01": 1 } }; }, "bond_years.PLN.2025-01"],
-    ["what a year earned that is no number", (r) => { r.bond_years = { PLN: { 2025: "x" } }; }, "bond_years.PLN.2025"],
-    ["what a year earned that is null", (r) => { r.bond_years = { PLN: { 2025: null } }; }, "bond_years.PLN.2025"],
+    // what a bond is: the kind of its series and the rates of its periods
+    ["a kind of series which is none", (r) => { r.assets[0].bond_kind = "XYZ"; }, "assets[0].bond_kind"],
+    ["a kind in small letters", (r) => { r.assets[0].bond_kind = "edo"; }, "assets[0].bond_kind"],
+    ["a kind which is an empty text", (r) => { r.assets[0].bond_kind = ""; }, "assets[0].bond_kind"],
+    ["a kind that is a number", (r) => { r.assets[0].bond_kind = 5; }, "assets[0].bond_kind"],
+    ["a kind that is a list", (r) => { r.assets[0].bond_kind = ["EDO"]; }, "assets[0].bond_kind"],
+    ["a kind named after a property of every object", (r) => { r.assets[0].bond_kind = "constructor"; }, "assets[0].bond_kind"],
+    ["rates that are no list", (r) => { r.assets[0].bond_rates = "7"; }, "assets[0].bond_rates"],
+    ["rates that are null", (r) => { r.assets[0].bond_rates = null; }, "assets[0].bond_rates"],
+    ["rates that are an object", (r) => { r.assets[0].bond_rates = { 0: 7 }; }, "assets[0].bond_rates"],
+    ["a rate that is no number", (r) => { r.assets[0].bond_rates = [7, "x"]; }, "assets[0].bond_rates[1]"],
+    ["a rate below 0", (r) => { r.assets[0].bond_rates = [-0.5]; }, "assets[0].bond_rates[0]"],
+    ["a rate above 100", (r) => { r.assets[0].bond_rates = [7, 100.01]; }, "assets[0].bond_rates[1]"],
+    ["a rate that is null", (r) => { r.assets[0].bond_rates = [7, null]; }, "assets[0].bond_rates[1]"],
+    ["a rate that is a list", (r) => { r.assets[0].bond_rates = [[7]]; }, "assets[0].bond_rates[0]"],
     ["a day of history that is none", (r) => { r.history = [{ date: "2026-06-31" }]; }, "history[0].date"],
     ["a stored price on 30 February", (r) => { r.prices = { webg: { "2026-02-30": [null, 1] } }; }, "prices.webg.2026-02-30"],
     ["rates of a day that is none", (r) => { r.fx_history = { "2026-13-01": { USD: 1 } }; }, "fx_history.2026-13-01"],
@@ -329,12 +360,12 @@ ok("the example carries no price service key", JSON.parse(text).settings.price_a
     const message = refusal(change);
     ok(`${name} is refused, naming where`, !!message && message.includes(where), message || "opened");
   }
-  // a year which is none is refused in the words of a year, in each language of the file
-  for(const [language, said] of [["en", "a year of four digits expected"], ["pl", "oczekiwano roku z czterech cyfr"],
-    ["pt", "esperado um ano de quatro dígitos"]]) {
-    const message = refusal((r) => { r.settings.language = language; r.bond_years = { PLN: { 25: 1 } }; });
-    ok(`a year which is no year is refused in the words of a year, in ${language}`,
-      !!message && message.includes(`bond_years.PLN.25: ${said}`), message || "opened");
+  // a rate which is none is refused in the words of a share, in each language of the file
+  for(const [language, said] of [["en", "a number from 0 to 100 expected"], ["pl", "oczekiwano liczby od 0 do 100"],
+    ["pt", "esperado um número de 0 a 100"]]) {
+    const message = refusal((r) => { r.settings.language = language; r.assets[0].bond_rates = [101]; });
+    ok(`a rate which is no share is refused in the words of one, in ${language}`,
+      !!message && message.includes(`assets[0].bond_rates[0]: ${said}`), message || "opened");
   }
   // JSON.stringify writes a number beyond any as null, so it is put into the text
   for(const key of ["id", "asset_id"]) {
@@ -350,10 +381,10 @@ ok("the example carries no price service key", JSON.parse(text).settings.price_a
   refusal((r) => { r.assets[0].price = "abc"; });
   ok("a refusal changes nothing it was given", JSON.stringify(kept) === original);
   ok("numbers written as text still open", refusal((r) => { r.assets[0].price = "13.5"; r.settings.fx.USD = "1.1"; }) === null);
-  ok("so do a price paid of 0 or as text, a purchase with a time, and years of bonds earning less than nothing too",
+  ok("so do a price paid of 0 or as text, a purchase with a time, and the rates of a bond of 0, 100 and as text, a kind of series and no rates at all",
     refusal((r) => {
       r.assets[0].paid = 0; r.assets[1].paid = "99.5"; r.assets[2].bought = "2024-01-02T10:00";
-      r.bond_years = { PLN: { 2024: -3, 2025: "12.5" }, EUR: {} };
+      r.assets[0].bond_kind = "EDO"; r.assets[0].bond_rates = [0, "7.5", 100]; r.assets[1].bond_kind = "COI"; r.assets[1].bond_rates = [];
     }) === null);
   ok("a date with a time still opens, and so does 29 February of a leap year", refusal((r) => {
     r.transactions = [{ id: "t", asset_id: "webg", type: "buy", quantity: 1, date: "2026-01-02T10:00" }];

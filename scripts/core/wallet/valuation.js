@@ -6,24 +6,31 @@
 
 const Valuation = (() => {
   /**
-   * An instrument as the wallet holds it (`id`, `name`, `category`, `bucket`, `currency`, `price`, …) with what
-   * it is worth.
+   * An instrument as the wallet holds it (`id`, `name`, `category`, `bucket`, `currency`, …) with what it is worth.
+   * Its `price` is the one which holds on the day: counted from the rates entered for a bond which has a kind, a day of
+   * purchase and a rate (`Series.price`), else the price entered.
    * @typedef {object} Position
+   * @property {number} price  the price of one unit in its own currency which holds on the day
+   * @property {boolean} counted  whether `price` is counted from the bond's rates
    * @property {number} quantity  the opening quantity and the transactions, as `Transactions.quantities` gives it
-   * @property {number} unit_eur  the price of one unit in EUR
+   * @property {number} unit_eur  `price` in EUR
    * @property {number} value_eur  `quantity` times `unit_eur`
    */
 
   /**
-   * The wallet's instruments, in its order, with what each is worth.
+   * The wallet's instruments, in its order, with what each is worth on `on` (today by default).
+   * @param {?string} [on]
    * @returns {Position[]}
    */
-  function positions(data) {
+  function positions(data, on = null) {
+    const day = Dates.parse(on) || Dates.today();
     const q = Transactions.quantities(data);
     return data.assets.map(a => {
       const qty = q[a.id];
-      const unitEur = Rates.toEur(data, Number(a.price || 0), a.currency);
-      return { ...a, quantity: qty, unit_eur: unitEur, value_eur: qty * unitEur };
+      const counted = Series.price(a, day);
+      const price = counted ?? Number(a.price || 0);
+      const unitEur = Rates.toEur(data, price, a.currency);
+      return { ...a, price, counted: counted !== null, quantity: qty, unit_eur: unitEur, value_eur: qty * unitEur };
     });
   }
 
@@ -97,9 +104,13 @@ const Valuation = (() => {
    * @property {number} net_worth  investments, cash and what the home is worth to its owner
    */
 
-  /** @returns {Summary} */
-  function summary(data) {
-    const pos = positions(data);
+  /**
+   * What the wallet is worth on `on` (today by default).
+   * @param {?string} [on]
+   * @returns {Summary}
+   */
+  function summary(data, on = null) {
+    const pos = positions(data, on);
     const cats = categoryValues(data, pos);
     const investments = Object.values(cats).reduce((a, b) => a + b, 0);
     const cash = cashByRole(data);

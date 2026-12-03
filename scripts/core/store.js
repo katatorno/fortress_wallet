@@ -2,7 +2,7 @@
 //
 // The open wallet: its data, where it came from and whether it is saved.
 // Sources: "example" (built-in demo data), "local" (a file on this device) and "new" (a wallet
-// made in the page which is in no file yet: unsaved from the start).
+// made in the page which is in no file yet: unsaved from the start, until it is saved as a file).
 // Every change is saved back automatically where the browser lets a page write
 // into the file (Chrome / Edge on a computer); otherwise the app asks you to
 // download the updated file.
@@ -223,7 +223,14 @@ const Store = (() => {
     }
   }
 
-  /** "Save as" a new local file. */
+  /**
+   * "Save as" a new local file: the browser's file picker writes it and the file is the open one from then on, which saves
+   * itself; where the browser has no such picker the file is downloaded (see `LocalFile.saveAs`), which counts as saved. A
+   * project which is in no file yet (source "new") is a local file after either, named as the file is, and one saved by a
+   * download has no handle to write into: it is unsaved again at the next change, as a file the page cannot write is. A
+   * "Save as" which is given up changes nothing.
+   * @returns {Promise<boolean>} saved
+   */
   async function saveAsLocal() {
     clearTimeout(timer);
     const at = rev;
@@ -234,6 +241,7 @@ const Store = (() => {
       handle = res.handle;
       stamp = res.stamp || null;
     }
+    else if(source.kind === "new") source = { kind: "local", name: res.name };
     if(res.handle || !canSaveInPlace()) savedRev = at;
     _setStatus(rev === savedRev ? "saved" : "dirty");
     if(rev !== savedRev) _schedule();

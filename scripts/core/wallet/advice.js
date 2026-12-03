@@ -75,11 +75,11 @@ const Advice = (() => {
         { name: p.name, price: Texts.num(data, p.price, 2), currency: p.currency, alert: Texts.num(data, p.alert_price, 2) }));
   }
 
-  /** Held instruments whose price is old, named together. */
+  /** Held instruments whose price is old, named together; a bond counted from its rates has no price which gets old. */
   function _stalePrices({ data, summary, now }) {
     const stale = summary.positions.filter(p => {
       const d = Dates.parse(p.price_updated);
-      return p.quantity > 0 && (!d || Dates.daysBetween(d, now) > Number(data.settings.stale_days));
+      return p.quantity > 0 && !p.counted && (!d || Dates.daysBetween(d, now) > Number(data.settings.stale_days));
     }).map(p => p.name);
     if(!stale.length) return [];
     return [{ level: "info", title: Texts.tr(data, "rec_stale_t", { count: stale.length }),
@@ -139,7 +139,7 @@ const Advice = (() => {
    */
   function recommendations(data, on = null) {
     const now = Dates.parse(on) || Dates.today();
-    const summary = Valuation.summary(data);
+    const summary = Valuation.summary(data, now);
     return RULES.flatMap(rule => rule({ data, summary, now })).sort((a, b) => ORDER[a.level] - ORDER[b.level]);
   }
 

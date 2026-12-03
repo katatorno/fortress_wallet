@@ -28,7 +28,7 @@ const { example } = helpers(loaded);
     "links.js": [],
     "xlsx.js": [],
     "wallet/advice.js": ["Base", "Bonds", "Categories", "Dates", "Texts", "Mortgage", "Valuation"],
-    "wallet/bonds.js": ["Base", "Dates", "Instruments", "Rates", "Rules", "Texts", "Transactions", "Valuation"],
+    "wallet/bonds.js": ["Base", "Buckets", "Dates", "Instruments", "Rates", "Rules", "Series", "Texts", "Transactions", "Valuation", "WalletHistory"],
     "wallet/buckets.js": ["Base", "Texts", "Rules"],
     "wallet/cash.js": ["Base", "Dates", "Rates", "Rules", "Texts"],
     "wallet/categories.js": [],
@@ -38,15 +38,16 @@ const { example } = helpers(loaded);
     "wallet/price-history.js": ["Base", "Dates", "Rates", "Valuation", "WalletHistory", "Xtb"],
     "wallet/rates.js": ["Base", "Rules", "Texts"],
     "wallet/rules.js": ["Base", "Dates", "Texts"],
+    "wallet/series.js": ["Base", "Dates"],
     "wallet/settings.js": ["Buckets", "Categories", "Rules", "Texts"],
     // I18N: the languages the app has, for the language of a new wallet
     "wallet/start.js": ["Categories", "I18N", "Rules", "Settings", "Texts", "Valuation", "WalletFile"],
     "wallet/texts.js": ["Categories", "I18N"],
     "wallet/transactions.js": ["Base", "Dates", "Rules", "Texts"],
-    "wallet/valuation.js": ["Dates", "Rates", "Cash", "Transactions", "Mortgage", "Buckets"],
+    "wallet/valuation.js": ["Dates", "Rates", "Cash", "Series", "Transactions", "Mortgage", "Buckets"],
     // I18N: the language of a wallet that names none
-    "wallet/wallet-file.js": ["Base", "Categories", "Dates", "Texts", "Cash", "Mortgage", "Rates", "Transactions", "Valuation", "I18N"],
-    "wallet/wallet-history.js": ["Base", "Dates", "Rates", "Transactions", "Valuation"],
+    "wallet/wallet-file.js": ["Base", "Categories", "Dates", "Texts", "Cash", "Mortgage", "Rates", "Series", "Transactions", "Valuation", "I18N"],
+    "wallet/wallet-history.js": ["Base", "Dates", "Rates", "Series", "Transactions", "Valuation"],
     "wallet/xtb.js": ["Base", "Buckets", "Rules", "Texts", "Transactions", "WalletFile", "WalletHistory"],
     "local-file.js": [],
     "online.js": ["Dates", "PriceHistory", "Rates"],
@@ -259,6 +260,7 @@ const { example } = helpers(loaded);
     "scripts/core/wallet/bonds.js",         // bonds are the instruments of one category
     "scripts/core/wallet/categories.js",    // the one table of the categories the app knows
     "scripts/core/wallet/price-history.js", // the price series of a metal, which the service has by its name
+    "scripts/core/wallet/series.js",        // the retail treasury series are those of the bonds' category alone
     "scripts/core/wallet/wallet-file.js",   // the old Polish names of the three, which a migration renames
     "scripts/core/wallet/xtb.js",           // an import puts a bond fund among the bonds and the rest among the equities
   ];

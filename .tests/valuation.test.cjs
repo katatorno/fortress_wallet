@@ -8,7 +8,7 @@ const { loadCore } = require("../tools/wallet.cjs");
 const { ok, done, near, helpers } = require("./check.cjs");
 
 const core = loadCore();
-const { Advice, Valuation, WalletFile, WalletHistory } = core;
+const { Advice, Dates, Valuation, WalletFile, WalletHistory } = core;
 const { example } = helpers(core);
 
 // ---------------------------------------------------------------- valuation
@@ -168,6 +168,39 @@ const { example } = helpers(core);
       && same(byName, { total: 30, rows: [{ bucket: name, value: 30, share: 100, target: 100 }] })
       && same(members, { targeted: true, total: 30, rows: [{ id: "x", name: "X", value: 30, share: 100, target: 100 }] }));
   }
+}
+
+// ---------------------------------------------------------------- a bond counted from the rates entered
+{
+  /** A wallet of a bond in zlotys, ten units of an EDO bought on 2024-01-10 with rates of 7 and 5, and one share, at 4.5 zlotys to the euro. */
+  const held = (rates = [7, 5]) => WalletFile.normalize({ version: WalletFile.FORMAT, settings: { emergency_target: 0, fx: { PLN: 4.5 } },
+    categories: { equities: { target_pct: 60, buy: true }, bonds: { target_pct: 40, buy: false } },
+    buckets: { b: { category: "equities", target_pct_in_category: 100 }, o: { category: "bonds" } },
+    assets: [{ id: "e", name: "E", category: "equities", bucket: "b", opening_quantity: 2, price: 10 },
+      { id: "x", name: "X", category: "bonds", bucket: "o", currency: "PLN", opening_quantity: 10, price: 90, bond_kind: "EDO", bought: "2024-01-10", paid: 100, bond_rates: rates }] });
+  const AT = "2025-07-11";
+  const at = (d, on) => Valuation.positions(d, on).find(p => p.id === "x");
+  ok("a position has the price which holds on the day, counted from the rates of a bond which has them, and says it is counted: 109.67 on 2025-07-11, and the euros go with it",
+    at(held(), AT).price === 109.67 && at(held(), AT).counted === true && near(at(held(), AT).unit_eur, 109.67 / 4.5) && near(at(held(), AT).value_eur, 1096.7 / 4.5) && at(held(), AT).quantity === 10);
+  ok("on another day another price: 107 on 2025-01-10, 100 before the day of purchase", at(held(), "2025-01-10").price === 107 && at(held(), "2023-01-01").price === 100
+    && at(held(), "2023-01-01").counted === true);
+  ok("without rates the price entered holds, and it is not counted; so it does for any other instrument", at(held([]), AT).price === 90 && at(held([]), AT).counted === false
+    && Valuation.positions(held(), AT).find(p => p.id === "e").price === 10 && Valuation.positions(held(), AT).find(p => p.id === "e").counted === false);
+  ok("without a day the day is today", at(held()).price === Number(at(held(), Dates.today()).price) && Valuation.summary(held()).net_worth === Valuation.summary(held(), Dates.today()).net_worth);
+  ok("the summary of a day counts the bonds at the prices of that day: the category, the investments and the net worth", (() => {
+    const s = Valuation.summary(held(), AT);
+    return near(s.categories.bonds, 1096.7 / 4.5) && near(s.investments, 20 + 1096.7 / 4.5) && near(s.net_worth, 20 + 1096.7 / 4.5) && s.positions.find(p => p.id === "x").counted;
+  })());
+  ok("the price entered is neither changed nor read where the rates count: the wallet is as it was", (() => {
+    const d = held();
+    const before = JSON.stringify(d);
+    Valuation.summary(d, AT);
+    return JSON.stringify(d) === before && d.assets[1].price === 90;
+  })());
+  ok("a wallet in which no bond has a rate is worth what it was worth: the price entered, every position", (() => {
+    const d = held([]);
+    return Valuation.positions(d, AT).every((p, i) => p.price === Number(d.assets[i].price)) && near(Valuation.summary(d, AT).net_worth, 20 + 900 / 4.5);
+  })());
 }
 
 done();
