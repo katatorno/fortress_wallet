@@ -7,6 +7,7 @@
 const Cash = (() => {
   const ROLES = ["emergency", "prepay", "home", "other"];
 
+  /** The first account of a role, or null. */
   const account = (data, role) => data.cash.find(c => c.role === role) || null;
 
   /** The account of an id; a refusal when there is none. */

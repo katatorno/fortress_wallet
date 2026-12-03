@@ -6,8 +6,10 @@
 
 const Dates = (() => {
   const pad = (n) => String(n).padStart(2, "0");
+  /** A date from its year, month and day, written "YYYY-MM-DD". */
   const iso = (y, m, d) => `${y}-${pad(m)}-${pad(d)}`;
 
+  /** Today's date by the clock of this device. */
   function today() {
     const now = new Date();
     return iso(now.getFullYear(), now.getMonth() + 1, now.getDate());
@@ -27,6 +29,7 @@ const Dates = (() => {
   /** Whether a value is a date of the calendar written alone: a text "YYYY-MM-DD", nothing after it. */
   const isDay = (v) => typeof v === "string" && v.length === 10 && isDate(v);
 
+  /** A value as a day "YYYY-MM-DD": a Date's day, or the first ten characters of a text, which must be a date of the calendar; null for a blank one. */
   function parse(v) {
     if(Base.isBlank(v)) return null;
     const s = v instanceof Date ? iso(v.getFullYear(), v.getMonth() + 1, v.getDate()) : String(v).slice(0, 10);
@@ -71,12 +74,15 @@ const Dates = (() => {
     return iso(y, m, Math.min(d, daysInMonth(y, m)));
   }
 
+  /** The days from `a` to `b`, both "YYYY-MM-DD"; below 0 when `b` is the earlier. */
   function daysBetween(a, b) {
     const ms = (s) => { const [y, m, d] = s.split("-").map(Number); return Date.UTC(y, m - 1, d); };
     return Math.round((ms(b) - ms(a)) / 86400000);
   }
 
+  /** A date as "MM.YYYY", a dash for none. */
   const monthYear = (date) => date ? `${date.slice(5, 7)}.${date.slice(0, 4)}` : "–";
+  /** A date as "DD.MM.YYYY", a dash for none. */
   const dayMonthYear = (date) => date ? `${date.slice(8, 10)}.${date.slice(5, 7)}.${date.slice(0, 4)}` : "–";
 
   return { iso, today, isDate, isDay, parse, addDays, countDays, addMonths, daysBetween, monthYear, dayMonthYear };

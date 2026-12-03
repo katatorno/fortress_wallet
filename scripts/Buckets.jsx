@@ -9,24 +9,18 @@ const _totalText = (data, sum) => Buckets.sumList(data, [{ name: "", sum }]).tri
 
 /**
  * Each bucket's share of the category vs its planned share.
- * @param {{app:object, positions:object[], category:string, title:string, footer?:Element}} props
+ * @param {{app:object, category:string, title:string, footer?:Element}} props
  *   `footer` goes under the chart, inside the panel
  */
-const BucketShares = ({ app, positions, category, title, footer }) => {
+const BucketShares = ({ app, category, title, footer }) => {
   const { data, T } = app;
-  const names = Buckets.of(data, category);
-  const values = names.map(b => positions.filter(p => p.bucket === b).reduce((a, p) => a + p.value_eur, 0));
-  const total = values.reduce((a, b) => a + b, 0);
-  const planned = names.map(b => Number(data.buckets[b].target_pct_in_category || 0));
-  const sum = planned.reduce((a, b) => a + b, 0) || 1;
+  const { total, rows } = Valuation.bucketShares(data, category);
   return (
     <Panel title={title} icon="pie_chart">
       <stack gap="md">
-        {names.length
+        {rows.length
           ? <TargetBars lang={app.L} currentName={T("legend_current")} targetName={T("legend_target")}
-            total={total} rows={names.map((b, i) => ({
-              label: b, value: total ? values[i] / total * 100 : 0, target: planned[i] / sum * 100, cls: catCls(category),
-            }))} />
+            total={total} rows={rows.map(r => ({ label: r.bucket, value: r.share, target: r.target, cls: catCls(category) }))} />
           : <Empty icon="shopping_basket" description={T("bucket_empty")} />}
         {footer || null}
       </stack>
@@ -42,22 +36,15 @@ const BucketShares = ({ app, positions, category, title, footer }) => {
  */
 const BucketPanel = ({ app, positions, bucket, footer }) => {
   const { data, T } = app;
-  const all = positions.filter(p => p.bucket === bucket);
-  const targeted = all.filter(p => Number(p.target_in_bucket || 0) > 0);
-  const members = targeted.length ? targeted : all.filter(p => p.value_eur > 0);
-  const total = members.reduce((a, p) => a + p.value_eur, 0);
-  const tsum = targeted.reduce((a, p) => a + Number(p.target_in_bucket), 0);
+  const { targeted, total, rows } = Valuation.bucketMembers(data, bucket, positions);
   const cls = catCls(data.buckets[bucket].category);
   return (
-    <Panel title={targeted.length ? T("chart_bucket", { bucket }) : T("chart_bucket_composition", { bucket })}
+    <Panel title={targeted ? T("chart_bucket", { bucket }) : T("chart_bucket_composition", { bucket })}
       icon="balance">
       <stack gap="md">
-        {members.length
+        {rows.length
           ? <TargetBars lang={app.L} currentName={T("legend_current")} targetName={T("legend_target")}
-            total={total} rows={members.map(p => ({
-              label: p.name, value: total ? p.value_eur / total * 100 : 0,
-              target: targeted.length ? Number(p.target_in_bucket) / tsum * 100 : null, cls,
-            }))} />
+            total={total} rows={rows.map(r => ({ label: r.name, value: r.share, target: r.target, cls }))} />
           : <Empty icon="shopping_basket" description={T("bucket_empty")} />}
         {footer || null}
       </stack>
@@ -121,14 +108,11 @@ function targetEditor(app, bucket) {
 function bucketEditor(app, category) {
   const { data, T, money } = app;
   const pos = Valuation.positions(data);
-  const rows = () => Buckets.of(data, category).map(b => {
-    const members = pos.filter(p => p.bucket === b && !Instruments.soldOut(data, p));
-    return {
-      old: b, name: b, share: Number(data.buckets[b].target_pct_in_category || 0),
-      count: members.length,
-      value: members.reduce((a, p) => a + p.value_eur, 0), delete: false,
-    };
-  });
+  const values = Valuation.bucketValues(data, pos);
+  const rows = () => Buckets.of(data, category).map(b => ({
+    old: b, name: b, share: Number(data.buckets[b].target_pct_in_category || 0),
+    count: pos.filter(p => p.bucket === b && !Instruments.soldOut(data, p)).length, value: values[b], delete: false,
+  }));
   function save(list, message) {
     if(app.attempt(() => Buckets.save(data, category, list))) app.commit(message);
   }

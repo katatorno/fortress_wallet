@@ -10,11 +10,7 @@ const { readFileSync, existsSync } = require("node:fs");
 const path = require("node:path");
 
 const FILE = path.join(__dirname, "..", "index.html");
-let pass = 0, fail = 0;
-function ok(name, cond, detail = "") {
-  if(cond) pass++; else fail++;
-  console.log(`  ${cond ? "ok  " : "FAIL"} ${name}${cond ? "" : "\n       " + detail}`);
-}
+const { ok, done } = require("./check.cjs");
 
 if(!existsSync(FILE)) console.log("  (skipped) no built index.html: run `tonka build fortress_wallet -i -f` to check it");
 else {
@@ -36,5 +32,4 @@ else {
   if(spare.length) console.log(`  (info) the policy also names ${spare.join(", ")} for \`tonka serve\`; this page fetches nothing from them (above)`);
 }
 
-console.log(`\n${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);
+done();

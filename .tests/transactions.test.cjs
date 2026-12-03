@@ -1,0 +1,194 @@
+// .tests/transactions.test.cjs
+//
+// Transactions: recording one (Transactions.record), what a transaction does to a quantity, what is left of a
+// quantity below a millionth of a unit, and removing transactions.
+// Run: tonka test fortress_wallet   (or: node .tests/transactions.test.cjs)
+
+const { loadCore } = require("../tools/wallet.cjs");
+const { ok, done, helpers } = require("./check.cjs");
+
+const core = loadCore();
+const { Dates, Instruments, PriceHistory, Transactions, Valuation } = core;
+const { example, asset, opens, refusal } = helpers(core);
+
+const sum = (d, bucket) => Buckets.targetSum(d.assets, bucket);
+const total = (lines) => lines.reduce((s, l) => s + l.eur, 0);
+
+// ---------------------------------------------------------------- transactions
+{
+  const tx = (d, t) => Transactions.record(d, { assetId: "webg", type: "buy", quantity: 1, price: 13, date: "2026-11-20", ...t });
+  const d = example();
+  const held = Transactions.heldOn(d, "webg");
+  tx(d, { quantity: 2, date: "2026-11-27" });
+  ok("a purchase is recorded, its price the newest", Transactions.heldOn(d, "webg") === held + 2 && asset(d, "webg").price === 13);
+  tx(d, { type: "sell", quantity: 1, date: "2026-11-21" });
+  ok("a sale of what is held is recorded", Transactions.heldOn(d, "webg") === held + 1);
+  ok("an unknown instrument is refused", refusal(d => tx(d, { assetId: "nope" })) === "warn_add_instrument_first");
+  ok("a quantity of 0 is refused", refusal(d => tx(d, { quantity: 0 })) === "warn_quantity_zero");
+  ok("a negative purchase is refused", refusal(d => tx(d, { quantity: -1 })) === "warn_quantity_positive");
+  ok("an adjustment may be negative", refusal(d => tx(d, { type: "adjust", quantity: -1 })) === null);
+  ok("a negative price is refused", refusal(d => tx(d, { price: -1 })) === "err_value_min");
+  ok("selling more than held is refused", refusal(d => tx(d, { type: "sell", quantity: held + 1 })) === "warn_sell_more");
+  ok("so is selling, the day before a purchase, what that purchase brings", refusal(
+    d => tx(d, { type: "sell", quantity: held + 1, date: "2026-11-19" }),
+    () => { const e = example(); tx(e, { quantity: 5, date: "2026-11-20" }); return e; }) === "warn_sell_more");
+  ok("or a sale that a later sale would overdraw", refusal(d => {
+    tx(d, { type: "sell", quantity: held, date: "2026-11-25" });
+  }, () => { const e = example(); tx(e, { type: "sell", quantity: 1, date: "2026-11-26" }); return e; }) === "warn_sell_more");
+  ok("a date that is none is refused", refusal(d => tx(d, { date: "soon" })) === "err_date");
+  ok("a transaction without a date is today's", (() => {
+    const e = example();
+    tx(e, { date: null });
+    return e.transactions.at(-1).date === Dates.today();
+  })());
+  ok("added as it comes, one of an unknown instrument is refused",
+    refusal(d => Transactions.add(d, "nope", "buy", 1, 1)) === "warn_add_instrument_first");
+  ok("and so is one with a date that is none",
+    refusal(d => Transactions.add(d, "webg", "buy", 1, 1, 0, "soon")) === "err_date");
+}
+
+// ---------------------------------------------------------------- what a transaction does to the quantity
+{
+  const change = (type, quantity) => Transactions.change({ type, quantity });
+  ok("a purchase adds", change("buy", 2) === 2 && change("buy", "2.5") === 2.5);
+  ok("a sale takes away", change("sell", 2) === -2);
+  ok("an adjustment adds its quantity, which may be below 0", change("adjust", 3) === 3 && change("adjust", -3) === -3);
+}
+
+// ---------------------------------------------------------------- what is left of a quantity
+{
+  /** Transactions of an instrument: quantities above 0 bought, below 0 sold, a day each from 05.01.2026. */
+  const moves = (id, quantities) => quantities.map((q, i) => ({ id: `${id}${i}`, date: Dates.addDays("2026-01-05", i),
+    asset_id: id, type: q > 0 ? "buy" : "sell", quantity: Math.abs(q), price: 1, fee: 0, note: "" }));
+  /** The example with "webg" held in what those leave of nothing. */
+  const traded = (...quantities) => {
+    const d = example();
+    Object.assign(asset(d, "webg"), { opening_quantity: 0, target_in_bucket: 0, price_symbol: "WEBG" });
+    d.transactions = moves("webg", quantities);
+    return d;
+  };
+  /** The quantity of "webg" by both functions which count it. */
+  const both = (d) => [Transactions.quantities(d).webg, Transactions.heldOn(d, "webg")];
+  const none = (d) => both(d).every(q => q === 0);
+
+  ok("a sale of all that was bought in fractions leaves nothing", none(traded(0.1, 0.2, -0.3)), JSON.stringify(both(traded(0.1, 0.2, -0.3))));
+  ok("so does one whose remainder is below 0", none(traded(0.3, -0.1, -0.2)), JSON.stringify(both(traded(0.3, -0.1, -0.2))));
+  ok("and one rounded to 6 decimals, 0.0000004 units to either side", none(traded(1.2345684, -1.234568))
+    && none(traded(1.2345676, -1.234568)), JSON.stringify([both(traded(1.2345684, -1.234568)), both(traded(1.2345676, -1.234568))]));
+  ok("0.0001 units stays a quantity", both(traded(1, -0.9999)).every(q => Math.abs(q - 0.0001) < 1e-12),
+    JSON.stringify(both(traded(1, -0.9999))));
+  /** Whether each list of price questions asks about "webg". */
+  const asked = (d) => [PriceHistory.questions(d, "2026-01-05"), PriceHistory.gaps(d, "2026-03-11").list]
+    .map(list => list.some(q => q.asset_id === "webg" && !q.skip));
+  // the threshold itself, by one purchase: a difference of two quantities would miss it
+  const least = traded(0.000001), under = traded(0.0000009);
+  ok("one purchase of exactly a millionth of a unit is that quantity: not sold out, and asked about its prices",
+    both(least).every(q => q === 0.000001) && !Instruments.soldOut(least, asset(least, "webg")) && asked(least).every(Boolean),
+    JSON.stringify([both(least), asked(least)]));
+  ok("one purchase of 0.0000009 units is nothing: sold out, and nobody asks about its prices", none(under)
+    && Instruments.soldOut(under, asset(under, "webg")) && !asked(under).some(Boolean), JSON.stringify([both(under), asked(under)]));
+  // a file may hold less than nothing on a day: that is a quantity like any other
+  const through = traded(2, -3, 1.5);
+  ok("the quantity of a day in the middle is the sum up to it, one below 0 too",
+    ["2026-01-04", "2026-01-05", "2026-01-06", "2026-01-07"].map(day => Transactions.heldOn(through, "webg", day)).join()
+    === "0,2,-1,0.5");
+
+  for(const [what, d] of [["above 0", traded(0.1, 0.2, -0.3)], ["below 0", traded(1.2345676, -1.234568)]]) {
+    const webg = Valuation.positions(d).find(p => p.id === "webg");
+    ok(`sold in full, the remainder ${what}: it is worth 0 and counts as sold out`, webg.value_eur === 0
+      && Instruments.soldOut(d, asset(d, "webg")), String(webg.value_eur));
+    ok(`sold in full, the remainder ${what}: nobody asks about its prices`, [PriceHistory.questions(d, "2026-01-05"),
+      PriceHistory.gaps(d, "2026-03-11").list].every(list => !list.some(q => q.asset_id === "webg")));
+  }
+
+  let n = 20261201;
+  const rnd = () => (n = n * 48271 % 2147483647) / 2147483647;
+  const upTo = (k) => Math.floor(rnd() * k);
+  const wrong = [];
+  let gone = 0, left = 0, held = 0;
+  for(let i = 0; i < 300; i++) {
+    const d = example();
+    d.transactions = [];
+    const full = new Set();
+    for(const a of d.assets) {
+      Object.assign(a, { opening_quantity: 0, target_in_bucket: rnd() < 0.2 ? 50 : 0 });
+      // bought in up to four lots of up to 8 decimals, sold in up to three, the last of them written with 6
+      const bought = Array.from({ length: 1 + upTo(4) }, () => (1 + upTo(2e8)) / 10 ** (6 + upTo(3)));
+      const total = bought.reduce((s, q) => s + q, 0);
+      const part = Number((total * rnd() * 0.5).toFixed(6)), other = Number((total * rnd() * 0.4).toFixed(6));
+      const kept = rnd() < 0.25 ? 0.0001 + upTo(1000) / 1000 : 0;
+      const rest = Number((total - part - other - kept).toFixed(6));
+      const sold = [part, other, rest].filter(q => q > 0);
+      d.transactions.push(...moves(a.id, [...bought, ...sold.map(q => -q)]));
+      if(!kept) full.add(a.id);
+    }
+    for(const p of Valuation.positions(d)) {
+      const out = Instruments.soldOut(d, asset(d, p.id));
+      const raw = d.transactions.filter(t => t.asset_id === p.id).reduce((q, t) => q + Transactions.change(t), 0);
+      if(full.has(p.id)) {
+        gone++;
+        if(raw !== 0) left++;
+        if(p.value_eur !== 0 || out !== !Number(p.target_in_bucket)) wrong.push(`${i} ${p.id}: sold, ${p.quantity} ${out}`);
+      }
+      else {
+        held++;
+        if(!(p.value_eur > 0) || out) wrong.push(`${i} ${p.id}: held, ${p.quantity} ${out}`);
+      }
+      if(out && p.value_eur > 0) wrong.push(`${i} ${p.id}: sold out, worth ${p.value_eur}`);
+    }
+  }
+  ok("random wallets with sales of everything: no instrument sold out is worth anything, one held is",
+    !wrong.length && gone > 2000 && left > 1000 && held > 500, wrong.slice(0, 5).join(" | ") || `${gone} ${left} ${held}`);
+}
+
+// ---------------------------------------------------------------- removing transactions
+{
+  /** The example with the transactions given as [id, day of November, type, quantity, instrument] and 0 of it before. */
+  const traded = (...list) => () => {
+    const d = example();
+    asset(d, "galp").opening_quantity = 0;
+    for(const [id, day, type, quantity, assetId = "galp"] of list) {
+      d.transactions.push({ id, date: `2026-11-${day}`, asset_id: assetId, type, quantity, price: 20, fee: 0 });
+    }
+    return d;
+  };
+  const why = (ids, start) => refusal(d => Transactions.remove(d, ids), start);
+  const sold = traded(["buy", "01", "buy", 5], ["sell", "10", "sell", 4], ["more", "20", "buy", 9], ["other", "05", "buy", 1, "webg"]);
+  ok("a purchase a later sale needs is not removed, though more is bought after it",
+    why(["buy"], sold) === "warn_delete_oversells");
+  let named = null;
+  try { Transactions.remove(sold(), ["buy"]); } catch(e) { named = e.vars.name; }
+  ok("and the refusal names the instrument", named === asset(example(), "galp").name, named);
+  ok("one instrument refused holds the whole removal back", why(["other", "buy"], sold) === "warn_delete_oversells");
+  {
+    const d = sold();
+    Transactions.remove(d, new Set(["buy", "sell"]));
+    ok("the purchase goes together with that sale", d.transactions.map(t => t.id).join() === "more,other"
+      && Transactions.heldOn(d, "galp") === 9 && opens(d));
+  }
+  ok("the sale alone goes", why(["sell"], sold) === null);
+  ok("so does a purchase nothing draws on", why(["other", "more"], sold) === null);
+  ok("a positive adjustment a sale needs is not removed",
+    why(["adj"], traded(["adj", "01", "adjust", 2], ["sell", "10", "sell", 2])) === "warn_delete_oversells");
+  ok("a negative one is", why(["adj"], traded(["buy", "01", "buy", 2], ["adj", "10", "adjust", -2])) === null);
+  ok("only the end of a day counts", why(["early"],
+    traded(["early", "01", "buy", 1], ["sell", "20", "sell", 2], ["buy", "20", "buy", 2])) === null);
+  ok("fractions which add up to 0 are not below it", why(["early"],
+    traded(["early", "01", "buy", 1], ["a", "02", "buy", 0.3], ["b", "03", "sell", 0.1], ["c", "04", "sell", 0.2])) === null);
+  ok("a removal which corrects a quantity below 0 passes", why(["sell"], traded(["sell", "10", "sell", 6])) === null);
+  const short = traded(["sell", "01", "sell", 1], ["buy", "05", "buy", 5], ["last", "10", "buy", 1]);
+  ok("a day already below 0 which the removal does not lower does not stop it", why(["last"], short) === null);
+  ok("a quantity already below 0 is not taken lower",
+    why(["buy"], traded(["buy", "01", "buy", 1], ["sell", "05", "sell", 3])) === "warn_delete_oversells");
+  {
+    const d = traded(["lost", "01", "sell", 3, "gone"], ["buy", "02", "buy", 1])();
+    const price = asset(d, "galp").price;
+    Transactions.remove(d, ["nope"]);
+    ok("an id that is none removes nothing", d.transactions.length === 2);
+    Transactions.remove(d, ["lost", "buy"]);
+    ok("a transaction of an instrument that is gone goes too, and no price changes",
+      !d.transactions.length && asset(d, "galp").price === price && opens(d));
+  }
+}
+
+done();

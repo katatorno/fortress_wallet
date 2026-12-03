@@ -54,6 +54,7 @@ const Remember = (() => {
     try { return (await _has(DB)) ? (await _run("readonly", s => s.get(KEY))) || null : null; }
     catch { return null; }
   }
+  /** Keeps the handle of the file the user opened, to be offered on the next visit. */
   const keepFile = (handle) => _run("readwrite", s => s.put(handle, KEY));
   /** Removes the whole database, so that nothing of it is left. */
   const forgetFile = () => _drop(DB);

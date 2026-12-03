@@ -176,6 +176,60 @@ const Bonds = (() => {
   const _year = (day) => Number(day.slice(0, 4));
 
   /**
+   * Replays a bond's opening quantity and transactions to the end of `day`, as `_cost` does: the units held, what
+   * they cost, and the profit its sales took out, what they brought in less the cost of the units sold. The opening
+   * quantity enters on the day it was bought, or on that of the bond's first transaction where that is earlier;
+   * one with no known day is there from the start.
+   * @param {?string} bought  the day it was bought, as `_known` tells it
+   * @param {?number} paid  the price paid, as `_known` tells it: null only for a bond which is not counted
+   * @returns {{units:number, cost:number, profit:number}}
+   */
+  function _held(data, asset, bought, paid, day) {
+    const moves = data.transactions.filter(t => t.asset_id === asset.id)
+      .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0) || (a.type === "sell" ? 1 : 0) - (b.type === "sell" ? 1 : 0));
+    const enters = bought && moves.length && moves[0].date.slice(0, 10) < bought ? moves[0].date.slice(0, 10) : bought;
+    if(enters && enters > day) return { units: 0, cost: 0, profit: 0 };
+    let units = Number(asset.opening_quantity || 0), cost = units * (paid ?? 0), profit = 0;
+    for(const t of moves) {
+      if(t.date.slice(0, 10) > day) break;
+      const q = Transactions.change(t);
+      if(q < 0) {
+        const taken = cost * (units > 0 ? Math.min(-q / units, 1) : 1);
+        cost -= taken;
+        if(t.type === "sell") profit += -q * Number(t.price || 0) - taken;
+      }
+      else if(t.type === "buy") cost += q * Number(t.price || 0);
+      units = Transactions.settled(units + q);
+      if(units === 0) cost = 0;
+    }
+    return { units, cost, profit };
+  }
+
+  /**
+   * The points of the chart of what the bonds of a currency cost and are worth, in it: the end of each year from
+   * `first` to last year and `on`. A bond whose cost is not known, one with an opening quantity and no price
+   * paid, is left out of all of them. `value` of a year over is what is invested plus the entries of the years
+   * from `first` to it, less the profit the sales took out; null where one of those years has no entry. That
+   * of `on` is the worth of the bonds at today's prices.
+   * @param {Map<number, number>} entries  what the bonds earned, by year
+   * @returns {Array<{date:string, invested:number, value:?number}>}
+   */
+  function _points(data, currency, first, now, on, entries) {
+    if(first === null) return [];
+    const counted = data.assets.filter(a => a.category === "bonds" && a.currency === currency).map(a => ({ a, ..._known(a) }))
+      .filter(b => !(Number(b.a.opening_quantity || 0) > 0 && b.paid === null));
+    let earned = 0, complete = true;
+    return Array.from({ length: Math.max(now - first + 1, 0) }, (_, i) => {
+      const year = first + i, date = year === now ? on : `${year}-12-31`;
+      const held = counted.map(b => ({ price: Number(b.a.price || 0), ..._held(data, b.a, b.bought, b.paid, date) }));
+      const invested = held.reduce((sum, h) => sum + h.cost, 0);
+      if(year === now) return { date, invested, value: held.reduce((sum, h) => sum + h.units * h.price, 0) };
+      if(entries.has(year)) earned += entries.get(year); else complete = false;
+      return { date, invested, value: complete ? invested + earned - held.reduce((sum, h) => sum + h.profit, 0) : null };
+    });
+  }
+
+  /**
    * What the bonds earned, year by year, in each currency in which a bond is held or a year is
    * entered. `first` is the earliest year of purchase of the bonds held, by the day they were
    * bought (see `rows`) or, where that is not known, by their first purchase among the
@@ -183,13 +237,16 @@ const Bonds = (() => {
    * those with an entry and this one, in order, `earned` the entry or null; `missing` the years
    * which are over, from `first`, without an entry; `entered` the sum of the entries; `gain` that of
    * the bonds' prices (see `totals`), `unentered` what it is above `entered`, `unknown` the
-   * number of bonds whose cost is not known.
+   * number of bonds whose cost is not known; `points` what the bonds cost and were worth at the end
+   * of each year from `first` and on the day `on` (see `_points`), none while `first` is null.
    * @param {?string} [on]  the day which says what year it is, today by default
    * @returns {Array<{currency:string, first:?number, rows:Array<{year:number, earned:?number}>, missing:number[],
-   *   entered:number, gain:number, unentered:number, unknown:number}>}
+   *   entered:number, gain:number, unentered:number, unknown:number,
+   *   points:Array<{date:string, invested:number, value:?number}>}>}
    */
   function years(data, on = null) {
-    const now = _year(Dates.parse(on) || Dates.today());
+    const today = Dates.parse(on) || Dates.today();
+    const now = _year(today);
     const list = rows(data);
     const sums = _totals(list);
     const bought = (r) => {
@@ -208,7 +265,8 @@ const Bonds = (() => {
       const entered = [...entries.values()].reduce((a, b) => a + b, 0);
       const gain = sum ? sum.gain : 0;
       return { currency, first, rows: all.map(year => ({ year, earned: entries.has(year) ? entries.get(year) : null })),
-        missing: over.filter(year => !entries.has(year)), entered, gain, unentered: gain - entered, unknown: sum ? sum.unknown : 0 };
+        missing: over.filter(year => !entries.has(year)), entered, gain, unentered: gain - entered, unknown: sum ? sum.unknown : 0,
+        points: _points(data, currency, first, now, today, entries) };
     });
   }
 

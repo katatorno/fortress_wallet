@@ -7,11 +7,7 @@
 const { loadScripts } = require("../tools/wallet.cjs");
 const Links = loadScripts(["links.js"]).run("Links");
 
-let pass = 0, fail = 0;
-function ok(name, cond, detail = "") {
-  if(cond) pass++; else fail++;
-  console.log(`  ${cond ? "ok  " : "FAIL"} ${name}${cond ? "" : "\n       " + detail}`);
-}
+const { ok, done } = require("./check.cjs");
 
 const kept = ["https://example.com/a?b=c", "http://example.com", "mailto:me@example.com", "notes.md", "#top",
   "/data/x.json", "//example.com/x", "java%73cript:alert(1)"];
@@ -31,5 +27,4 @@ const links = [link("https://example.com"), link("javascript:alert(1)")];
 Links.defuse({ querySelectorAll: () => links });
 ok("a rendered note keeps its web link and loses the script", links[0].href === "https://example.com" && links[1].href === null);
 
-console.log(`\n${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);
+done();

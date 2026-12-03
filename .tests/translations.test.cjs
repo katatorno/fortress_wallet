@@ -15,11 +15,7 @@ const strings = I18N.parseToml(readFileSync(path.join(APP, "locales", "translati
 I18N.use(strings);
 const langs = Object.keys(strings[I18N.META] || {});
 
-let pass = 0, fail = 0;
-function ok(name, cond, detail = "") {
-  if(cond) pass++; else fail++;
-  console.log(`  ${cond ? "ok  " : "FAIL"} ${name}${cond ? "" : "\n       " + detail}`);
-}
+const { ok, done } = require("./check.cjs");
 
 ok("languages are listed", langs.length >= 3, JSON.stringify(langs));
 
@@ -115,5 +111,4 @@ ok("nothing given counts as 0, a value that is no number shows as –", I18N.num
   && I18N.money("pl", null).replace(/\s/g, " ") === "0 €" && I18N.money("en", NaN) === "–" && I18N.number("pl", "abc", 2) === "–"
   && I18N.money("en", Infinity) === "–");
 
-console.log(`\n${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);
+done();

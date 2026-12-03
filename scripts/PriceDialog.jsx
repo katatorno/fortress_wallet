@@ -203,147 +203,153 @@ function _priceProgress(app, list) {
   return { element, heard, halt };
 }
 
+// The price window being used is an object `w`: `app`, its `data`, the `modal` with its `body` and `foot`, `stop` (the
+// controller of the download it runs, null when none), `result` (that of the last download of this window),
+// `changingKey` (whether the field for a new key shows) and `render`, which draws it again.
+
+/** The button which closes the window. */
+const _priceClose = (w) => <Button onClick={() => w.modal.close()}>{w.app.T("btn_close")}</Button>;
+
+/** Saves a change of the wallet the usual way. A refused one built the app anew: this window goes. */
+function _priceCommit(w, message) {
+  w.app.commit(message);
+  if(Store.get() === w.data) return true;
+  w.modal.close();
+  return false;
+}
+
+/** Saves the key (an empty text removes it) and draws the window again. */
+function _priceSaveKey(w, text, message) {
+  if(!w.app.attempt(() => Settings.saveKey(w.data, text))) return;
+  w.changingKey = false;
+  if(_priceCommit(w, message)) w.render();
+}
+
+/** The field for a new key, which never shows the one saved. */
+function _priceKeyForm(w, keyed) {
+  const { T } = w.app;
+  const { host, keyPage, perDay } = Online.services.prices;
+  const save = (
+    <Button variant="primary" icon="save" disabled
+      onClick={() => _priceSaveKey(w, field.value, T("flash_price_key_saved"))}>{T("btn_save_key")}</Button>
+  );
+  const field = (
+    <Input placeholder={T("prices_key_field")} onChange={(v) => { save.disabled = !v.trim(); }}
+      onEnter={() => { if(!save.disabled) save.click(); }} />
+  );
+  // a text field, not a password's, which the browser neither suggests, keeps nor sends to be spelled
+  for(const [name, value] of Object.entries({ autocomplete: "off", spellcheck: "false", autocapitalize: "off",
+    autocorrect: "off", "aria-label": T("prices_key_field") })) field.input.setAttribute(name, value);
+  return (
+    <Panel title={T("prices_key_title")} icon="key">
+      <stack gap="sm">
+        <span>{T("prices_key_why", { perDay })}</span>
+        <span>
+          <a link href={keyPage} target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">
+            {T("prices_key_get", { host })}</a>
+          {" " + T("prices_key_email")}
+        </span>
+        <span>{T("prices_key_where", { host })}</span>
+        <row gap="sm" align="center">
+          {field}
+          {save}
+          {keyed ? <Button onClick={() => { w.changingKey = false; w.render(); }}>{T("btn_cancel")}</Button> : null}
+        </row>
+      </stack>
+    </Panel>
+  );
+}
+
+/** The saved key, covered, with what changes or removes it. */
+const _priceKeyPanel = (w) => (
+  <Panel title={w.app.T("prices_key_title")} icon="key">
+    <row gap="sm" align="center">
+      <strong>{w.app.T("prices_key_shown", { key: Settings.shownKey(w.data) })}</strong>
+      <Button size="sm" icon="edit" onClick={() => { w.changingKey = true; w.render(); }}>{w.app.T("btn_change_key")}</Button>
+      <Button size="sm" icon="delete" onClick={async () => {
+        if(!(await Alert.ask("wrn", w.app.T("ask_remove_price_key")))) return;
+        if(w.modal.opened && !w.stop) _priceSaveKey(w, "", w.app.T("flash_price_key_removed"));
+      }}>{w.app.T("btn_remove_key")}</Button>
+    </row>
+  </Panel>
+);
+
+/** Runs the download of `list` (`PriceHistory.gaps`), showing its progress in the window, and its result after. */
+async function _priceDownload(w, list) {
+  const { app, data } = w;
+  const { T } = app;
+  if(_pricesRunning) { app.say("warn_prices_running"); return; }
+  _pricesRunning = true;
+  const run = w.stop = new AbortController();
+  const progress = _priceProgress(app, list);
+  const stopButton = (
+    <Button variant="danger" icon="stop" onClick={() => { stopButton.disabled = true; run.abort(); }}>
+      {T("btn_prices_stop")}</Button>
+  );
+  w.body.replaceChildren(progress.element);
+  w.foot.replaceChildren(stopButton, _priceClose(w));
+  let done = null;
+  try {
+    done = await Online.fetchPrices(data, list, { current: Store.get, signal: run.signal, onStep: progress.heard });
+  }
+  catch(e) { Alert.err(e.message); }
+  progress.halt();
+  _pricesRunning = false;
+  w.stop = null;
+  // a wallet which got something is saved, with the window closed meanwhile too
+  if(done?.changed && !_priceCommit(w, T("flash_prices_downloaded"))) return;
+  w.result = done;
+  if(w.modal.opened) w.render();
+}
+
+/** Draws the window: the key form or what would be sent, the result, what is missing, and the buttons. */
+function _priceRender(w) {
+  const { app, data } = w;
+  // after a download another wallet replaced, its result is all there is to show
+  if(Store.get() !== data) {
+    w.body.replaceChildren(...(w.result ? [_priceResult(app, w.result)] : []));
+    w.foot.replaceChildren(_priceClose(w));
+    return;
+  }
+  const found = PriceHistory.gaps(data);
+  const sent = Online.outline(found.list);
+  const keyed = !!Settings.shownKey(data);
+  const ready = keyed && !w.changingKey;
+  w.body.replaceChildren(...[
+    ready ? _priceSent(app, sent) : _priceKeyForm(w, keyed),
+    w.result ? _priceResult(app, w.result) : null,
+    _priceMissing(app, found),
+    ready ? _priceKeyPanel(w) : null,
+  ].filter(Boolean));
+  w.foot.replaceChildren(...[
+    ready ? <Button variant="primary" icon="cloud_download" disabled={!sent.prices && !sent.rates}
+      onClick={() => _priceDownload(w, found.list)}>{app.T("btn_prices_download")}</Button> : null,
+    _priceClose(w),
+  ].filter(Boolean));
+  if(w.body.parentElement) w.body.parentElement.scrollTop = 0;
+}
+
 function _openPriceDialog(app) {
   const { T, data } = app;
-  const body = <stack gap="md"></stack>;
-  const foot = <row gap="sm"></row>;
-  let stop = null;          // stops the download this window runs
-  let result = null;        // of the last download of this window
-  let changingKey = false;
-  const modal = (
-    <Modal title={T("prices_title")} size="lg" once noClickAway footer={foot}
-      onChange={(opened) => { if(!opened) leave(); }}>{body}</Modal>
+  const w = { app, data, body: <stack gap="md"></stack>, foot: <row gap="sm"></row>, stop: null, result: null, changingKey: false,
+    modal: null, render: () => _priceRender(w) };
+  w.modal = (
+    <Modal title={T("prices_title")} size="lg" once noClickAway footer={w.foot}
+      onChange={(opened) => { if(!opened) leave(); }}>{w.body}</Modal>
   );
   // another wallet opened: a download here ends and says so; else nothing here is its
   const unsubscribe = Store.onChange(() => {
     if(Store.get() === data) return;
     unsubscribe();
-    if(stop) stop.abort();
-    else modal.close();
+    if(w.stop) w.stop.abort();
+    else w.modal.close();
   });
   function leave() {
     unsubscribe();
-    stop?.abort();
+    w.stop?.abort();
   }
-  const closeButton = () => <Button onClick={() => modal.close()}>{T("btn_close")}</Button>;
-
-  /** Saves a change of the wallet the usual way. A refused one built the app anew: this window goes. */
-  function commit(message) {
-    app.commit(message);
-    if(Store.get() === data) return true;
-    modal.close();
-    return false;
-  }
-
-  // ---------------------------------------------------------- the key
-  function saveKey(text, message) {
-    if(!app.attempt(() => Settings.saveKey(data, text))) return;
-    changingKey = false;
-    if(commit(message)) render();
-  }
-
-  /** The field for a new key, which never shows the one saved. */
-  function keyForm(keyed) {
-    const { host, keyPage, perDay } = Online.services.prices;
-    const save = (
-      <Button variant="primary" icon="save" disabled
-        onClick={() => saveKey(field.value, T("flash_price_key_saved"))}>{T("btn_save_key")}</Button>
-    );
-    const field = (
-      <Input placeholder={T("prices_key_field")} onChange={(v) => { save.disabled = !v.trim(); }}
-        onEnter={() => { if(!save.disabled) save.click(); }} />
-    );
-    // a text field, not a password's, which the browser neither suggests, keeps nor sends to be spelled
-    for(const [name, value] of Object.entries({ autocomplete: "off", spellcheck: "false", autocapitalize: "off",
-      autocorrect: "off", "aria-label": T("prices_key_field") })) field.input.setAttribute(name, value);
-    return (
-      <Panel title={T("prices_key_title")} icon="key">
-        <stack gap="sm">
-          <span>{T("prices_key_why", { perDay })}</span>
-          <span>
-            <a link href={keyPage} target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">
-              {T("prices_key_get", { host })}</a>
-            {" " + T("prices_key_email")}
-          </span>
-          <span>{T("prices_key_where", { host })}</span>
-          <row gap="sm" align="center">
-            {field}
-            {save}
-            {keyed ? <Button onClick={() => { changingKey = false; render(); }}>{T("btn_cancel")}</Button> : null}
-          </row>
-        </stack>
-      </Panel>
-    );
-  }
-
-  /** The saved key, covered, with what changes or removes it. */
-  const keyPanel = () => (
-    <Panel title={T("prices_key_title")} icon="key">
-      <row gap="sm" align="center">
-        <strong>{T("prices_key_shown", { key: Settings.shownKey(data) })}</strong>
-        <Button size="sm" icon="edit" onClick={() => { changingKey = true; render(); }}>{T("btn_change_key")}</Button>
-        <Button size="sm" icon="delete" onClick={async () => {
-          if(!(await Alert.ask("wrn", T("ask_remove_price_key")))) return;
-          if(modal.opened && !stop) saveKey("", T("flash_price_key_removed"));
-        }}>{T("btn_remove_key")}</Button>
-      </row>
-    </Panel>
-  );
-
-  // ---------------------------------------------------------- the download
-  async function download(list) {
-    if(_pricesRunning) { app.say("warn_prices_running"); return; }
-    _pricesRunning = true;
-    const run = stop = new AbortController();
-    const progress = _priceProgress(app, list);
-    const stopButton = (
-      <Button variant="danger" icon="stop" onClick={() => { stopButton.disabled = true; run.abort(); }}>
-        {T("btn_prices_stop")}</Button>
-    );
-    body.replaceChildren(progress.element);
-    foot.replaceChildren(stopButton, closeButton());
-    let done = null;
-    try {
-      done = await Online.fetchPrices(data, list, { current: Store.get, signal: run.signal, onStep: progress.heard });
-    }
-    catch(e) { Alert.err(e.message); }
-    progress.halt();
-    _pricesRunning = false;
-    stop = null;
-    // a wallet which got something is saved, with the window closed meanwhile too
-    if(done?.changed && !commit(T("flash_prices_downloaded"))) return;
-    result = done;
-    if(modal.opened) render();
-  }
-
-  // ---------------------------------------------------------- what is shown
-  function render() {
-    // after a download another wallet replaced, its result is all there is to show
-    if(Store.get() !== data) {
-      body.replaceChildren(...(result ? [_priceResult(app, result)] : []));
-      foot.replaceChildren(closeButton());
-      return;
-    }
-    const found = PriceHistory.gaps(data);
-    const sent = Online.outline(found.list);
-    const keyed = !!Settings.shownKey(data);
-    const ready = keyed && !changingKey;
-    body.replaceChildren(...[
-      ready ? _priceSent(app, sent) : keyForm(keyed),
-      result ? _priceResult(app, result) : null,
-      _priceMissing(app, found),
-      ready ? keyPanel() : null,
-    ].filter(Boolean));
-    foot.replaceChildren(...[
-      ready ? <Button variant="primary" icon="cloud_download" disabled={!sent.prices && !sent.rates}
-        onClick={() => download(found.list)}>{T("btn_prices_download")}</Button> : null,
-      closeButton(),
-    ].filter(Boolean));
-    if(body.parentElement) body.parentElement.scrollTop = 0;
-  }
-
-  render();
-  modal.open();
+  w.render();
+  w.modal.open();
 }
 
 /** The way to the price window, at the top of every category's view. */

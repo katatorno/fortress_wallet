@@ -2,17 +2,18 @@
 //
 // Small building blocks shared by the views: a headline number, an editable table,
 // a collapsible section, a coloured note and a slider, and what several views look up:
-// how the known categories look and the key of the text of each state of the file.
+// how the known categories look, how each level of a message looks and the key of the
+// text of each state of the file.
 
 /**
  * How the known categories look: the icon of their tab, their colour class in the charts
  * (blue, orange, aqua) and, for those with one, the colour of their line in the history
- * of the net worth. Any other category has the general icon, the grey class and no line.
+ * of the net worth (gold, purple). Any other category has the general icon, the grey class and no line.
  */
 const CATEGORY_LOOKS = {
   equities: { icon: "candlestick_chart", cls: "c1" },
   metals: { icon: "diamond", cls: "c2", line: "c4" },
-  bonds: { icon: "request_quote", cls: "c3" },
+  bonds: { icon: "request_quote", cls: "c3", line: "c5" },
 };
 const catCls = (c) => Object.hasOwn(CATEGORY_LOOKS, c) ? CATEGORY_LOOKS[c].cls : "cn";
 
@@ -41,12 +42,23 @@ const Expander = ({ title, icon, open, children }) => {
   return el;
 };
 
+/**
+ * How each level of a message looks: the colour the kit gives it, which is also the name of its toast
+ * (`Alert.wrn`, `Alert.inf`, `Alert.ok`, `Alert.err`), and its icon. `Note` draws a hint in these, and
+ * `say` shows a refusal in the colour of its level (`Rules.level` says `warn` or `err`).
+ */
+const LEVELS = {
+  warn: { color: "wrn", icon: "warning" },
+  info: { color: "inf", icon: "info" },
+  ok: { color: "ok", icon: "check_circle" },
+  err: { color: "err", icon: "error" },
+};
+
 /** A hint in the colour of its level: warn / info / ok / err. */
 const Note = ({ level = "info", title, children }) => {
-  const color = { warn: "wrn", info: "inf", ok: "ok", err: "err" }[level] || "inf";
-  const icon = { warn: "warning", info: "info", ok: "check_circle", err: "error" }[level] || "info";
+  const look = Object.hasOwn(LEVELS, level) ? LEVELS[level] : LEVELS.info;
   return (
-    <Panel inline stripe color={color} icon={icon} class="note">
+    <Panel inline stripe color={look.color} icon={look.icon} class="note">
       <stack gap="xs">
         {title ? <strong>{title}</strong> : null}
         {children ? <span>{children}</span> : null}

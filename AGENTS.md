@@ -7,20 +7,20 @@ Kept short on purpose: what a change has to keep, and what holds it.
 
 **Layers** of `scripts/core`, each reaching only downwards: plain helpers (`base`, `dates`, `chart-math`, `i18n`, `links`, `config`), the wallet logic in `wallet/`, which runs in Node, and what reaches outside the wallet (`store`, `local-file`, `remember`, `online`). The views are `scripts/*.jsx`; `scripts/ui/` is the kit's copy.
 
-**Modules**: a file of `scripts/core` is one `const Name = (() => { … })();` named after it (`i18n.js` makes `I18N`), listed in `.tests/core.test.cjs` with what it reaches, giving only what another file reads.
+**Modules**: a file of `scripts/core` is one `const Name = (() => { … })();` named after it (`i18n.js` makes `I18N`), listed in `.tests/core.test.cjs` with what it reaches, giving only what another file reads. No function in it is over 100 lines, a function it gives has a comment above it, and a shape is described once, where it is made.
 
-**Changes** of the wallet are functions of the logic: each checks first, refuses with `Rules.RuleError(key, vars)` and then has changed nothing. A view collects the fields, calls through `app.attempt` and shows what comes back.
+**Changes** of the wallet are functions of the logic: each checks first, refuses with `Rules.RuleError(key, vars)` and then has changed nothing. A view collects the fields, calls through `app.attempt` and shows what comes back; the numbers it shows come from `Valuation` and `Plan`, not from its own sums.
 
-**Views**: `XView` lives in `X.jsx`, what views share in a file without a view; a top-level name only its file reads starts with `_`. `.tests/views.test.cjs` holds this.
+**Views**: `XView` lives in `X.jsx`, what views share in a file without a view; a top-level name only its file reads starts with `_`. A function at the top of a view's file is no longer than 100 lines: a view is put together from panels. `.tests/views.test.cjs` holds this.
 
-**Categories**: what the app knows of each is in `Categories` and in one table of the views; `.tests/core.test.cjs` lists the files which name one.
+**Categories**: what the app knows of each is in `Categories` and in one table of the views; `.tests/core.test.cjs` lists the files which name one. The README says what a new one takes.
 
-**Texts** are keys of `locales/translations.toml`, in three languages with the same `{placeholders}`, written whole wherever the code names one.
+**Texts** are keys of `locales/translations.toml`, in three languages with the same `{placeholders}`, written whole wherever the code names one. The prefix `warn_` of a key is behaviour: a refusal with such a key is shown as a warning, any other as an error (`Rules.level`).
 
 **Format**: a new key of the wallet file goes by the README's "Changing the format".
 
 **Style**: English; a file opens with its path, an empty comment line and what it holds; a test's name is a sentence.
 
-**Checks** are `tonka test fortress_wallet` from one level up, one suite `node .tests/<name>.test.cjs`. No check is removed or weakened. The views run in no suite, only what can be read off their text is checked: a change of what a view shows needs a look in the browser.
+**Checks** are `tonka test fortress_wallet` from one level up, one suite `node .tests/<name>.test.cjs`. A suite is named after the module it tests (the README's table), takes `ok` from `.tests/check.cjs`, and a rule about the text of the code is a function of sources, shown to find a breach made up for it. Only `prices` and `tools` write temporary files; the rest run in memory. No check is removed or weakened. The views run in no suite, only what can be read off their text is checked: a change of what a view shows needs a look in the browser.
 
 **Private** is everything in `data/` but `wallet.example.json`.

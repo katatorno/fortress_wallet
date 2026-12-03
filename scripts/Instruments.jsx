@@ -1,11 +1,46 @@
 // scripts/Instruments.jsx
 //
 // The instrument table and the add form, used by the market view for equities and by
-// the view of every other category (Category.jsx). Prices and price symbols are
+// the view of every other category (Category.jsx), and the table of the opening stock: the
+// day and the price of the purchase of what each held to begin with. Prices and price symbols are
 // edited here, and an instrument is moved to another bucket here; quantities change
 // through transactions. Targets are set in the bucket itself and recalculated to 100%
 // when its instruments change. An instrument's category is its bucket's: choosing the
 // bucket chooses the category. Every change of an instrument is `Instruments`'.
+
+/**
+ * The day and the price of the purchase of what each instrument of a category held to begin with, and the
+ * quantity of one which has no transactions (`Instruments.opening`), saved by `Instruments.saveOpening`.
+ * @param {object} app
+ * @param {string} category
+ * @returns {Element|null} null where the category has no such instrument
+ */
+function openingPanel(app, category) {
+  const { data, T } = app;
+  const list = Instruments.opening(data, category);
+  if(!list.length) return null;
+  const grid = (
+    <EditGrid rows={list} columns={[
+      { key: "name", label: T("col_name"), type: "readonly" },
+      { key: "currency", label: T("col_currency"), type: "readonly" },
+      { key: "units", label: T("col_quantity"), type: (row) => row.fixed ? "readonly" : "number", min: 0, width: "6rem",
+        align: "right", fmt: (v) => I18N.number(app.L, v, 4) },
+      { key: "bought", label: T("col_bought"), type: "date" },
+      { key: "paid", label: T("col_paid"), type: "number", min: 0, step: "0.0001", width: "6rem" },
+    ]} />
+  );
+  return (
+    <Panel title={T("stock_title")} icon="inventory_2">
+      <stack gap="sm">
+        {grid}
+        <small tone="note">{T("stock_help")}</small>
+        <row><Button variant="primary" icon="save" onClick={() => {
+          if(app.attempt(() => Instruments.saveOpening(data, category, grid.rows))) app.commit(T("flash_stock_saved"));
+        }}>{T("btn_save")}</Button></row>
+      </stack>
+    </Panel>
+  );
+}
 
 /**
  * @param {object} app

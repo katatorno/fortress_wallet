@@ -16,11 +16,7 @@ const { readXlsx, unzip } = require("../tools/xlsx.cjs");
 const { cachePath } = require("../tools/fetch-prices.cjs");
 const { currencyOf, importInto } = require("../tools/import-xtb.cjs");
 
-let pass = 0, fail = 0;
-function ok(name, cond, detail = "") {
-  if(cond) pass++; else fail++;
-  console.log(`  ${cond ? "ok  " : "FAIL"} ${name}${cond ? "" : "\n       " + detail}`);
-}
+const { ok, done } = require("./check.cjs");
 const throws = (fn, pattern) => { try { fn(); return false; } catch(e) { return pattern.test(e.message); } };
 
 /** A zip of the given files, each deflated; `claim` overrides the unpacked size the directory states. */
@@ -147,5 +143,53 @@ finally {
   fs.rmSync(tmp, { recursive: true, force: true });
 }
 
-console.log(`\n${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);
+// ---------------------------------------------------------------- the date a download starts from (--since)
+{
+  const { Dates } = require("../tools/wallet.cjs");
+  const example = () => WalletFile.parse(fs.readFileSync(path.join(APP, "data", "wallet.example.json"), "utf8"));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fortress-since-"));
+    try {
+      // the tool without a network, on a wallet which holds nothing: it gets as far as the rates
+      const offline = path.join(dir, "offline.cjs"), file = path.join(dir, "wallet.json");
+      // what it asks for goes to the error output
+      fs.writeFileSync(offline, 'globalThis.fetch = async (url) => { process.stderr.write(`${url}\\n`); '
+        + 'throw new Error("no network in a test"); };\n');
+      const d = example();
+      d.settings.price_api_key = "stand-in";
+      d.transactions = [];
+      for(const a of d.assets) a.opening_quantity = 0;
+      const text = WalletFile.serialize(d);
+      fs.writeFileSync(file, text);
+      // the tool keeps its answers here, never in the project's data/
+      const env = { ...process.env, FORTRESS_PRICE_CACHE: path.join(dir, "cache") };
+      const fetched = (on, ...args) => spawnSync(process.execPath,
+        ["--require", offline, path.join(APP, "tools", "fetch-prices.cjs"), on, ...args], { encoding: "utf8", env });
+      const since = (date) => fetched(file, `--since=${date}`).stdout.trim();
+      for(const date of ["2026-02-30", "2026-13-45", "2027-02-29", "2026-1-2", "2026-01-02T10:00", ""]) {
+        const said = since(date);
+        ok(`--since=${date} is refused`, said === `--since takes a date YYYY-MM-DD, not ${date}`.trim(), said);
+      }
+      const said = since("2028-02-29");
+      ok("--since with a day of the calendar goes on to the download", said === "ERROR no network in a test", said);
+      ok("and the wallet is left as it was", fs.readFileSync(file, "utf8") === text);
+
+      /** Whether the tool, without --since, asks for the rates from `day` on. */
+      const from = (day, transactions) => {
+        const other = path.join(dir, "traded.json");
+        fs.writeFileSync(other, WalletFile.serialize({ ...d, transactions }));
+        const run = fetched(other);
+        return run.stdout.trim() === "ERROR no network in a test" && run.stderr.includes(`/v1/${day}..?`)
+          ? true : (console.log(`       ${run.stdout.trim()} ${run.stderr.trim()}`), false);
+      };
+      // bought and sold again: nothing is held, so only the rates are asked for
+      const traded = (...dates) => dates.map((date, i) => ({ id: `t${i}`, date, asset_id: "webg",
+        type: date === [...dates].sort()[0] ? "buy" : "sell", quantity: 1 }));
+      ok("without --since the history starts on the day of the first transaction, whatever time follows it",
+        from("2026-01-05", traded("2026-03-02", "2026-01-05T10:00")));
+      ok("a first transaction without a time starts it as before", from("2026-01-05", traded("2026-01-05", "2026-03-02T09:30")));
+      ok("and without transactions it starts a year back", from(Dates.addMonths(Dates.today(), -12), []));
+    }
+    finally { fs.rmSync(dir, { recursive: true, force: true }); }
+}
+
+done();

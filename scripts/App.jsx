@@ -24,6 +24,242 @@ function mountApp() {
   _appRoot = root;
 }
 
+// ---------------------------------------------------------------- the views
+
+/** A category's view: the equities' is the market, any other goes by its name. */
+function _categoryTab(app, c) {
+  const icon = Object.hasOwn(CATEGORY_LOOKS, c) ? CATEGORY_LOOKS[c].icon : "category";
+  return c === "equities"
+    ? { key: "market", icon, title: app.T("tab_market"), render: MarketView }
+    : { key: `category:${c}`, icon, title: Texts.categoryLabel(app.data, c), render: () => CategoryView(app, c) };
+}
+
+/** The views of the rail in order: the dashboard, one for each category the wallet has, and the rest. */
+function _appViews(app, recBadge) {
+  const { T } = app;
+  return [
+    { key: "dashboard", icon: "dashboard", title: T("tab_dashboard"), render: DashboardView },
+    ...Object.keys(app.data.categories).map(c => _categoryTab(app, c)),
+    { key: "cash", icon: "account_balance_wallet", title: T("tab_cash"), render: CashView },
+    { key: "transactions", icon: "receipt_long", title: T("tab_transactions"), render: TransactionsView },
+    { key: "calculator", icon: "calculate", title: T("tab_calculator"), render: CalculatorView },
+    { key: "mortgage", icon: "home", title: T("tab_mortgage"), render: MortgageView },
+    { key: "recommendations", icon: "lightbulb", title: T("tab_recommendations"), render: RecommendationsView, badge: recBadge },
+    { key: "settings", icon: "settings", title: T("tab_settings"), render: SettingsView },
+    { key: "privacy", icon: "shield", title: T("tab_privacy"), render: PrivacyView },
+  ];
+}
+
+// ---------------------------------------------------------------- changes
+
+/**
+ * How a change of the wallet is made and shown. `commit` hands it to `Store.changed` and draws the view
+ * again (`app.refresh`), `say` shows the text of a key as a warning or an error as `Rules.level` says of
+ * the key, `attempt` makes a change which refuses with `Rules.RuleError` and shows the refusal, `accept`
+ * is what `commit` begins with, and a theme click too.
+ */
+function _appChanges(app) {
+  const { T } = app;
+
+  /**
+   * Hands a change to `Store.changed`. A refused one is undone there: here it is
+   * named, and the app built again around the wallet put back.
+   * @returns {boolean} accepted
+   */
+  function accept() {
+    const found = Store.changed();
+    if(!found.length) return true;
+    Store.get().settings.theme = Theme.choice(); // a theme click that asked for no save stays
+    mountApp();
+    Alert.err(T("err_change_refused", { problems: WalletFile.problemList(found) }));
+    return false;
+  }
+
+  /** After a change: snapshot and save (where possible), message, redraw. */
+  function commit(msg, opts = {}) {
+    if(!accept()) return;
+    if(msg) Alert.ok(msg);
+    if(opts.rebuild) mountApp();
+    else app.refresh();
+  }
+
+  /** Shows the text of a key as a warning or an error, whichever `Rules.level` says of the key. */
+  function say(key, vars) {
+    Alert[LEVELS[Rules.level(key)].color](T(key, vars));
+  }
+
+  /**
+   * Makes a change of the wallet, which refuses with `Rules.RuleError` before it changes
+   * anything: the refusal is shown (`say`), any other error goes on.
+   * @param {() => void} change
+   * @returns {boolean} whether it was made
+   */
+  function attempt(change) {
+    try { change(); }
+    catch(e) {
+      if(!(e instanceof Rules.RuleError)) throw e;
+      say(e.key, e.vars);
+      return false;
+    }
+    return true;
+  }
+
+  return { accept, commit, say, attempt };
+}
+
+// ---------------------------------------------------------------- the file
+
+/** Saves the wallet in place, or opens the file window where that is not possible. */
+async function _saveNow(app) {
+  const st = Store.state();
+  if(!st.canSaveInPlace) { openFileDialog(app); return; }
+  if(await Store.save()) Alert.ok(app.T("flash_saved"));
+}
+
+/** Downloads the wallet and says that a cancelled download saved nothing. */
+function _downloadNow(app) {
+  Store.download();
+  Alert.ok(app.T("flash_downloaded"));
+}
+
+/** The file changed on the disk since it was read: reads it again, after asking. */
+async function _reloadFromDisk(app) {
+  const { T } = app;
+  if(!(await Alert.ask("wrn", T("ask_reload_disk")))) return;
+  try {
+    if(await Store.reloadFromDisk()) { Alert.ok(T("flash_reloaded")); mountApp(); }
+    else Alert.err(T("err_remembered_denied", { name: Store.state().source.name }));
+  }
+  catch(e) { Alert.err(e.message); }
+}
+
+/** The file changed on the disk since it was read: writes the wallet over it, after asking. */
+async function _overwrite(app) {
+  if(!(await Alert.ask("wrn", app.T("ask_overwrite")))) return;
+  if(await Store.save({ force: true })) Alert.ok(app.T("flash_saved"));
+}
+
+/** Opens the file the browser remembers; a click is what lets it ask for access. */
+async function _openRemembered(app, handle) {
+  const { T } = app;
+  try {
+    if(await Store.openRemembered(handle, true)) mountApp();
+    else Alert.err(T("err_remembered_denied", { name: handle.name }));
+  }
+  catch(e) { Alert.err(T("err_remembered", { name: handle.name, error: e.message })); }
+}
+
+/** The banner above the view for the state of the file `st`: a conflict, a failure, the example, a download to make; or null. */
+function _fileBanner(app, st) {
+  const { T } = app;
+  const btn = (icon, label, fn, variant) => <Button size="sm" variant={variant} icon={icon} onClick={fn}>{label}</Button>;
+  if(st.status === "conflict") {
+    return <Note level="err" title={T("banner_conflict", { name: st.source.name })}>
+      <row gap="sm">
+        {btn("refresh", T("btn_reload_disk"), () => _reloadFromDisk(app), "primary")}
+        {btn("save", T("btn_overwrite"), () => _overwrite(app))}
+        {btn("save_as", T("btn_save_as"), () => openFileDialog(app))}
+      </row>
+    </Note>;
+  }
+  if(st.status === "error") {
+    return <Note level="err" title={T("banner_error", { error: st.error?.message || "" })}>
+      {btn("refresh", T("btn_retry"), () => _saveNow(app))}
+    </Note>;
+  }
+  if(st.source.kind === "example") {
+    const choose = btn("folder_open", T("btn_file"), () => openFileDialog(app), "primary");
+    const actions = <row gap="sm">{choose}</row>;
+    Remember.file().then((handle) => {
+      if(!handle) return;
+      choose.classList.remove("btn-primary"); // one suggested action at a time
+      actions.prepend(btn("history", T("btn_open_remembered", { name: handle.name }), () => _openRemembered(app, handle), "primary"));
+    });
+    return <Note level="info" title={T("banner_example")}>{actions}</Note>;
+  }
+  if(st.status === "dirty" && !st.canSaveInPlace) {
+    return <Note level="warn" title={T("banner_download_needed")}>
+      <row gap="sm">
+        {btn("download", T("btn_download_copy"), () => _downloadNow(app), "primary")}
+        {btn("folder", T("btn_file"), () => openFileDialog(app))}
+      </row>
+    </Note>;
+  }
+  return null;
+}
+
+/**
+ * The status of the file in the top bar and the footer, and its banner in `banner`.
+ * @returns {{badge:Element, saveBtn:Element, update:(st:object) => void}} `update` shows the state `st`
+ */
+function _fileStatus(app, banner, footerSource) {
+  const { T } = app;
+  const badge = <Badge variant="tint" icon="description" class="status-badge" onClick={() => openFileDialog(app)}></Badge>;
+  const saveBtn = <Button variant="primary" icon="save" hidden onClick={() => _saveNow(app)}>{T("btn_save_now")}</Button>;
+  function update(st) {
+    const color = { saved: "ok", dirty: "wrn", saving: "inf", conflict: "err", error: "err" }[st.status];
+    badge.color = color;
+    badge.text = `${app.sourceText(st)} · ${T(STATUS_KEYS[st.status])}`;
+    badge.title = T("btn_file");
+    saveBtn.hidden = !st.unsaved || st.status === "saving" || st.status === "conflict";
+    footerSource.textContent = app.sourceText(st);
+    const b = _fileBanner(app, st);
+    banner.replaceChildren(...(b ? [b] : []));
+  }
+  return { badge, saveBtn, update };
+}
+
+// ---------------------------------------------------------------- language and theme
+
+/** The choice of the language, kept in the wallet; the app is built again. */
+function _languageSwitch(app) {
+  return (
+    <Select size="sm" value={app.L} title="Language · Język · Idioma" onChange={(v) => {
+      app.data.settings.language = v;
+      app.commit(null, { rebuild: true });
+    }}>{options(Object.entries(I18N.languages()))}</Select>
+  );
+}
+
+/**
+ * The theme button. The choice is kept in the wallet file; a theme click alone never asks for a download.
+ * @returns {{button:Element, show:() => void}} `show` shows the theme as it is now
+ */
+function _themeButton(app, accept) {
+  const { T, data } = app;
+  function choose() {
+    Theme.toggle();
+    data.settings.theme = Theme.choice();
+    if(Store.state().canSaveInPlace) accept();
+  }
+  // the icon names what is showing, the tooltip what a click brings
+  const button = <IconBtn icon="light_mode" title={T("theme_dark")} onClick={() => choose()} />;
+  function show() {
+    const dark = Theme.isDark();
+    button.icon = dark ? "dark_mode" : "light_mode";
+    button.title = dark ? T("theme_light") : T("theme_dark");
+  }
+  return { button, show };
+}
+
+// ---------------------------------------------------------------- the app
+
+/**
+ * What a view is given.
+ * @typedef {object} AppContext
+ * @property {object} data  the open wallet
+ * @property {string} L  its language
+ * @property {(key:string, vars?:object) => string} T  a text in that language
+ * @property {(x:number, decimals?:number) => string} money  an amount in EUR
+ * @property {(message:?string, options?:{rebuild?:boolean}) => void} commit  after a change: has it saved and
+ *   checked, shows `message`, draws the view again (`rebuild`: the whole app)
+ * @property {() => void} refresh  draws the view again
+ * @property {() => void} reload  builds the whole app again
+ * @property {(st:object) => string} sourceText  where the wallet comes from, in words
+ * @property {(key:string, vars?:object) => void} say  shows a text as a warning or an error
+ * @property {(change:() => void) => boolean} attempt  makes a change, showing a refusal; whether it was made
+ */
+
 const App = () => {
   const data = Store.get();
   const L = Texts.lang(data);
@@ -35,28 +271,13 @@ const App = () => {
   const sourceText = (st) => st.source.kind === "example" ? T("source_example")
     : T("source_local", { name: st.source.name });
 
-  const app = { data, L, T, money, commit, refresh, reload: mountApp, sourceText, say, attempt };
+  const app = { data, L, T, money, refresh, reload: mountApp, sourceText };
+  const changes = _appChanges(app);
+  Object.assign(app, { commit: changes.commit, say: changes.say, attempt: changes.attempt });
 
   // ---------------------------------------------------------- views
   const recBadge = <Badge color="wrn" size="sm" pos="top-right" hidden></Badge>;
-  /** A category's view: the equities' is the market, any other goes by its name. */
-  const categoryTab = (c) => {
-    const icon = Object.hasOwn(CATEGORY_LOOKS, c) ? CATEGORY_LOOKS[c].icon : "category";
-    return c === "equities"
-      ? { key: "market", icon, title: T("tab_market"), render: MarketView }
-      : { key: `category:${c}`, icon, title: Texts.categoryLabel(data, c), render: () => CategoryView(app, c) };
-  };
-  const views = [
-    { key: "dashboard", icon: "dashboard", title: T("tab_dashboard"), render: DashboardView },
-    ...Object.keys(data.categories).map(categoryTab),
-    { key: "cash", icon: "account_balance_wallet", title: T("tab_cash"), render: CashView },
-    { key: "transactions", icon: "receipt_long", title: T("tab_transactions"), render: TransactionsView },
-    { key: "calculator", icon: "calculate", title: T("tab_calculator"), render: CalculatorView },
-    { key: "mortgage", icon: "home", title: T("tab_mortgage"), render: MortgageView },
-    { key: "recommendations", icon: "lightbulb", title: T("tab_recommendations"), render: RecommendationsView, badge: recBadge },
-    { key: "settings", icon: "settings", title: T("tab_settings"), render: SettingsView },
-    { key: "privacy", icon: "shield", title: T("tab_privacy"), render: PrivacyView },
-  ];
+  const views = _appViews(app, recBadge);
   // the view open before the rebuild may be gone: a category taken out, another wallet
   let current = views.some(v => v.key === _appView) ? _appView : "dashboard";
   for(const v of views) v.nav = <SidebarBtn icon={v.icon} title={v.title} badge={v.badge} onClick={() => show(v.key)} />;
@@ -65,6 +286,8 @@ const App = () => {
   const banner = <div class="banner-slot"></div>;
   const viewSlot = <div class="view"></div>;
   const content = <Content>{heading}{banner}{viewSlot}</Content>;
+  const footerWorth = <span></span>;
+  const footerSource = <span></span>;
 
   function show(key) {
     current = key;
@@ -88,162 +311,8 @@ const App = () => {
     recBadge.hidden = !warns;
   }
 
-  /**
-   * Hands a change to `Store.changed`. A refused one is undone there: here it is
-   * named, and the app built again around the wallet put back.
-   * @returns {boolean} accepted
-   */
-  function accept() {
-    const found = Store.changed();
-    if(!found.length) return true;
-    Store.get().settings.theme = Theme.choice(); // a theme click that asked for no save stays
-    mountApp();
-    Alert.err(T("err_change_refused", { problems: WalletFile.problemList(found) }));
-    return false;
-  }
-
-  /** After a change: snapshot and save (where possible), message, redraw. */
-  function commit(msg, opts = {}) {
-    if(!accept()) return;
-    if(msg) Alert.ok(msg);
-    if(opts.rebuild) mountApp();
-    else refresh();
-  }
-
-  /** Shows the text of a key as a warning or an error, whichever `Rules.level` says of the key. */
-  function say(key, vars) {
-    (Rules.level(key) === "warn" ? Alert.wrn : Alert.err)(T(key, vars));
-  }
-
-  /**
-   * Makes a change of the wallet, which refuses with `Rules.RuleError` before it changes
-   * anything: the refusal is shown (`say`), any other error goes on.
-   * @param {() => void} change
-   * @returns {boolean} whether it was made
-   */
-  function attempt(change) {
-    try { change(); }
-    catch(e) {
-      if(!(e instanceof Rules.RuleError)) throw e;
-      say(e.key, e.vars);
-      return false;
-    }
-    return true;
-  }
-
-  // ---------------------------------------------------------- file status
-  const statusBadge = <Badge variant="tint" icon="description" class="status-badge" onClick={() => openFileDialog(app)}></Badge>;
-  const saveBtn = <Button variant="primary" icon="save" hidden onClick={() => saveNow()}>{T("btn_save_now")}</Button>;
-
-  async function saveNow() {
-    const st = Store.state();
-    if(!st.canSaveInPlace) { openFileDialog(app); return; }
-    if(await Store.save()) Alert.ok(T("flash_saved"));
-  }
-
-  /** Downloads the wallet and says that a cancelled download saved nothing. */
-  function downloadNow() {
-    Store.download();
-    Alert.ok(T("flash_downloaded"));
-  }
-
-  // the file changed on the disk since it was read: read it again, or write over it
-  async function reloadFromDisk() {
-    if(!(await Alert.ask("wrn", T("ask_reload_disk")))) return;
-    try {
-      if(await Store.reloadFromDisk()) { Alert.ok(T("flash_reloaded")); mountApp(); }
-      else Alert.err(T("err_remembered_denied", { name: Store.state().source.name }));
-    }
-    catch(e) { Alert.err(e.message); }
-  }
-  async function overwrite() {
-    if(!(await Alert.ask("wrn", T("ask_overwrite")))) return;
-    if(await Store.save({ force: true })) Alert.ok(T("flash_saved"));
-  }
-
-  // a click is what lets the browser ask for access to the remembered file
-  async function openRemembered(handle) {
-    try {
-      if(await Store.openRemembered(handle, true)) mountApp();
-      else Alert.err(T("err_remembered_denied", { name: handle.name }));
-    }
-    catch(e) { Alert.err(T("err_remembered", { name: handle.name, error: e.message })); }
-  }
-
-  function bannerFor(st) {
-    const btn = (icon, label, fn, variant) => <Button size="sm" variant={variant} icon={icon} onClick={fn}>{label}</Button>;
-    if(st.status === "conflict") {
-      return <Note level="err" title={T("banner_conflict", { name: st.source.name })}>
-        <row gap="sm">
-          {btn("refresh", T("btn_reload_disk"), () => reloadFromDisk(), "primary")}
-          {btn("save", T("btn_overwrite"), () => overwrite())}
-          {btn("save_as", T("btn_save_as"), () => openFileDialog(app))}
-        </row>
-      </Note>;
-    }
-    if(st.status === "error") {
-      return <Note level="err" title={T("banner_error", { error: st.error?.message || "" })}>
-        {btn("refresh", T("btn_retry"), () => saveNow())}
-      </Note>;
-    }
-    if(st.source.kind === "example") {
-      const choose = btn("folder_open", T("btn_file"), () => openFileDialog(app), "primary");
-      const actions = <row gap="sm">{choose}</row>;
-      Remember.file().then((handle) => {
-        if(!handle) return;
-        choose.classList.remove("btn-primary"); // one suggested action at a time
-        actions.prepend(btn("history", T("btn_open_remembered", { name: handle.name }), () => openRemembered(handle), "primary"));
-      });
-      return <Note level="info" title={T("banner_example")}>{actions}</Note>;
-    }
-    if(st.status === "dirty" && !st.canSaveInPlace) {
-      return <Note level="warn" title={T("banner_download_needed")}>
-        <row gap="sm">
-          {btn("download", T("btn_download_copy"), () => downloadNow(), "primary")}
-          {btn("folder", T("btn_file"), () => openFileDialog(app))}
-        </row>
-      </Note>;
-    }
-    return null;
-  }
-
-  function updateStatus(st) {
-    const color = { saved: "ok", dirty: "wrn", saving: "inf", conflict: "err", error: "err" }[st.status];
-    statusBadge.color = color;
-    statusBadge.text = `${sourceText(st)} · ${T(STATUS_KEYS[st.status])}`;
-    statusBadge.title = T("btn_file");
-    saveBtn.hidden = !st.unsaved || st.status === "saving" || st.status === "conflict";
-    footerSource.textContent = sourceText(st);
-    const b = bannerFor(st);
-    banner.replaceChildren(...(b ? [b] : []));
-  }
-
-  // ---------------------------------------------------------- language
-  const langs = I18N.languages();
-  const langSelect = (
-    <Select size="sm" value={L} title="Language · Język · Idioma" onChange={(v) => {
-      data.settings.language = v;
-      commit(null, { rebuild: true });
-    }}>{options(Object.entries(langs))}</Select>
-  );
-
-  // ---------------------------------------------------------- theme
-  // the choice is kept in the wallet file; a theme click alone never asks for a download
-  function chooseTheme() {
-    Theme.toggle();
-    data.settings.theme = Theme.choice();
-    if(Store.state().canSaveInPlace) accept();
-  }
-  // the icon names what is showing, the tooltip what a click brings
-  const themeBtn = <IconBtn icon="light_mode" title={T("theme_dark")} onClick={() => chooseTheme()} />;
-  function showTheme() {
-    const dark = Theme.isDark();
-    themeBtn.icon = dark ? "dark_mode" : "light_mode";
-    themeBtn.title = dark ? T("theme_light") : T("theme_dark");
-  }
-
-  const footerWorth = <span></span>;
-  const footerSource = <span></span>;
+  const status = _fileStatus(app, banner, footerSource);
+  const theme = _themeButton(app, changes.accept);
   const shell = (
     <Shell
       sidebar={<Sidebar>{views.map(v => v.nav)}</Sidebar>}
@@ -251,10 +320,10 @@ const App = () => {
         <Topbar>
           <TopbarLogo img="fortress.svg" alt="">Fortress Wallet</TopbarLogo>
           <spacer />
-          {statusBadge}
-          {saveBtn}
+          {status.badge}
+          {status.saveBtn}
           <Button icon="folder_open" onClick={() => openFileDialog(app)}>{T("btn_file")}</Button>
-          <inline fold gap="xs">{langSelect}{themeBtn}</inline>
+          <inline fold gap="xs">{_languageSwitch(app)}{theme.button}</inline>
         </Topbar>
       }
       footer={<Footer left={<inline><Icon name="savings" size="sm" />{footerWorth}</inline>}
@@ -267,11 +336,11 @@ const App = () => {
     </Shell>
   );
 
-  const offStore = Store.onChange(updateStatus);
-  const offTheme = Theme.onChange(showTheme);
+  const offStore = Store.onChange(status.update);
+  const offTheme = Theme.onChange(theme.show);
   _appUnsub = () => { offStore(); offTheme(); };
-  showTheme();
+  theme.show();
   show(current);
-  updateStatus(Store.state());
+  status.update(Store.state());
   return shell;
 };

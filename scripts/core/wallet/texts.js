@@ -4,9 +4,13 @@
 // categories, roles, repayment modes and transaction types.
 
 const Texts = (() => {
+  /** The language of a wallet. */
   const lang = (data) => data?.settings?.language || I18N.DEFAULT;
+  /** The text of a key in the wallet's language, its `{placeholders}` filled from `vars`. */
   const tr = (data, key, vars) => I18N.t(lang(data), key, vars);
+  /** An amount in euros as written in the wallet's language. */
   const money = (data, x, dec = 0) => I18N.money(lang(data), x, dec);
+  /** A number as written in the wallet's language. */
   const num = (data, x, dec = 0) => I18N.number(lang(data), x, dec);
 
   /** An amount in a currency, as a cash account holds it: euros as `money`, others with their code. */
@@ -28,8 +32,11 @@ const Texts = (() => {
     const key = Categories.nameKey(cat);
     return key ? tr(data, key) : cat;
   }
+  /** The name of a cash account's role in the wallet's language. */
   const roleLabel = (data, role) => _named(data, ROLES, role);
+  /** The name of a way of prepaying in the wallet's language. */
   const modeLabel = (data, mode) => _named(data, MODES, mode);
+  /** The name of a type of transaction in the wallet's language. */
   const txLabel = (data, tx) => _named(data, TYPES, tx);
 
   return { lang, tr, money, num, amount, categoryLabel, roleLabel, modeLabel, txLabel };

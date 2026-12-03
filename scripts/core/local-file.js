@@ -11,10 +11,12 @@
 const LocalFile = (() => {
   const TYPES = [{ description: "Fortress Wallet", accept: { "application/json": [".json"] } }];
   const DEFAULT_NAME = "fortress-wallet.json"; // what a file is called when the wallet has no name for it
+  /** Whether the browser can write into a file it opened (the File System Access API). */
   const canWrite = () => typeof window !== "undefined" && "showOpenFilePicker" in window;
 
   /** What tells one version of a file from another. */
   const stampOf = (file) => ({ modified: file.lastModified, size: file.size });
+  /** Whether two stamps of a file, its time of modification and its size, are one. */
   const sameStamp = (a, b) => !!a && !!b && a.modified === b.modified && a.size === b.size;
 
   /** A file's name, text and stamp, read through its handle. */

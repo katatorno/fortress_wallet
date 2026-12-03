@@ -42,7 +42,24 @@ const Plan = (() => {
     });
   }
 
-  /** What to do with an amount: emergency fund → prepayment pot → purchases by target. */
+  /**
+   * What to do with an amount: emergency fund → prepayment pot → purchases by target.
+   * @typedef {object} Contribution
+   * @property {number} amount  in EUR
+   * @property {Array<object>} lines  what to do, in order; each has a `kind` and its EUR in `eur`:
+   *   `cash` (`account_id`, `label`: an amount for an account), `buy` (`asset_id`, `label`, `ticker`, `units`,
+   *   `price`, `currency`: a purchase), `skip` (`asset_id`, `ticker`, `label`: an instrument bought nothing of,
+   *   and why) or `unassigned` (`label`, `bucket` if there is one: money left to place by hand)
+   * @property {string[]} notes  what the lines do not say (an emergency fund still short, a bucket which waits, room left)
+   * @property {Object<string, number>} before_pct  each category's share of the investments before, in percent
+   * @property {Object<string, number>} after_pct  and after the purchases
+   */
+
+  /**
+   * The plan of an amount of EUR: `fillEmergency` puts the emergency fund first, `prepaySharePct` (the
+   * settings' by default) is the part of the rest for the prepayment pot.
+   * @returns {Contribution}
+   */
   function contribution(data, amount, fillEmergency = true, prepaySharePct = null) {
     const s = data.settings;
     const lines = [], notes = [];
@@ -137,6 +154,19 @@ const Plan = (() => {
     return { amount: Number(amount), lines, notes, before_pct: Valuation.allocationPct(cats), after_pct: Valuation.allocationPct(catsAfter) };
   }
 
+  /**
+   * The plan of an amount which goes whole into the purchases of one category: no emergency fund, no
+   * prepayment pot, no other category bought, as `contribution` plans it for the wallet with that category alone.
+   * @returns {Contribution}
+   */
+  function purchases(data, category, amount) {
+    const alone = { ...data, categories: { [category]: Object.hasOwn(data.categories, category) ? data.categories[category] : { buy: false } } };
+    return contribution(alone, amount, false, 0);
+  }
+
+  /** What the purchases of a plan cost in all, in EUR. */
+  const spent = (plan) => plan.lines.filter(l => l.kind === "buy").reduce((a, l) => a + l.eur, 0);
+
   /** The quantity a purchase of a plan records. */
   const _quantity = (line) => Math.round(line.units * 1e6) / 1e6;
 
@@ -192,5 +222,5 @@ const Plan = (() => {
     }
   }
 
-  return { waterfill, contribution, apply };
+  return { waterfill, contribution, purchases, spent, apply };
 })();

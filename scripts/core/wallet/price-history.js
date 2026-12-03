@@ -46,11 +46,13 @@ const PriceHistory = (() => {
   const _codes = (data) => Object.keys(data.settings.fx).filter(Rates.isCode);
 
   /**
-   * The first day of a download which names none: that of the first transaction, else a
-   * year back from `today`.
+   * The first day of a download which names none: the earliest of the first transaction and the day an
+   * opening quantity above 0 was bought (`bought`); a year back from `today` when there is neither.
    */
-  const startDay = (data, today = Dates.today()) =>
-    Dates.parse(data.transactions.map(t => t.date).sort()[0]) ?? Dates.addMonths(today, -12);
+  function startDay(data, today = Dates.today()) {
+    const bought = data.assets.filter(a => Number(a.opening_quantity || 0) > 0 && Dates.isDate(a.bought)).map(a => a.bought);
+    return Dates.parse([...data.transactions.map(t => t.date), ...bought].sort()[0]) ?? Dates.addMonths(today, -12);
+  }
 
   /** Every instrument held, in the file's order: the symbol it is asked about under, or why it is not. */
   const _held = (data) => Valuation.positions(data).filter(p => p.quantity > 0).map(p => {

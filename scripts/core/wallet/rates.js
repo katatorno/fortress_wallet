@@ -23,6 +23,7 @@ const Rates = (() => {
    */
   const isQuote = (v) => isRate(v) && Number(v) >= LEAST_QUOTE && Number(v) <= MOST_QUOTE;
 
+  /** How many units of a currency a euro buys; an error for a currency with no rate. */
   function of(data, currency) {
     if(currency === "EUR") return 1;
     const rate = data.settings.fx[currency];
@@ -30,6 +31,7 @@ const Rates = (() => {
     return Number(rate);
   }
 
+  /** An amount in a currency as an amount in EUR. */
   const toEur = (data, amount, currency) => Number(amount) / of(data, currency);
 
   /** An amount in EUR as an amount of a currency. */

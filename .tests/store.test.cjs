@@ -14,19 +14,8 @@ const { APP, loadCore } = require("../tools/wallet.cjs");
 
 const EXAMPLE = readFileSync(path.join(APP, "data", "wallet.example.json"), "utf8");
 
-let pass = 0, fail = 0;
-function ok(name, cond, detail = "") {
-  if(cond) pass++; else fail++;
-  console.log(`  ${cond ? "ok  " : "FAIL"} ${name}${cond ? "" : "\n       " + detail}`);
-}
+const { ok, done } = require("./check.cjs");
 
-// a suite which waits for what never comes leaves Node nothing to do, and it would end well
-let finished = false;
-process.on("exit", () => {
-  if(finished) return;
-  console.log("  FAIL the suite ran to its end");
-  process.exitCode = 1;
-});
 
 /** A disk holding one file, a browser that may refuse, and timers run by hand. */
 function world({ withHandle = true } = {}) {
@@ -355,7 +344,5 @@ function places(value, at = []) {
     ok("a long list of places is cut after ten", w.WalletFile.problemList(many) === `${many.slice(0, 10).join("; ")} … (+2)`);
   }
 
-  finished = true;
-  console.log(`\n${pass} passed, ${fail} failed`);
-  process.exit(fail ? 1 : 0);
+  done();
 })().catch((e) => { console.log(e); process.exit(1); });

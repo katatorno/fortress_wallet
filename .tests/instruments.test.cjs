@@ -1,0 +1,423 @@
+// .tests/instruments.test.cjs
+//
+// Instruments: adding one, the save of their table (a move, a deletion, a price symbol, a changed series
+// removing its prices), and the category an instrument takes from its bucket.
+// Run: tonka test fortress_wallet   (or: node .tests/instruments.test.cjs)
+
+const { loadCore } = require("../tools/wallet.cjs");
+const { ok, done, near, helpers } = require("./check.cjs");
+
+const core = loadCore();
+const { Advice, Buckets, I18N, Instruments, Rates, Rules, Texts, WalletFile } = core;
+const { example, asset, opens, refusal } = helpers(core);
+
+const sum = (d, bucket) => Buckets.targetSum(d.assets, bucket);
+/** Percentages for every instrument of a bucket: the given ones, 0 for the others. */
+const targets = (d, bucket, given) => Object.fromEntries(
+  d.assets.filter(a => a.bucket === bucket).map(a => [a.id, given[a.id] || 0]));
+
+// ---------------------------------------------------------------- a new instrument
+{
+  const fields = { name: " Platinum ", ticker: "XPT", bucket: "metals", currency: "USD", opening_quantity: "2", price: 31.5,
+    unit: "oz" };
+  const add = (d, change) => Instruments.add(d, { ...fields, ...change }, "2026-11-27");
+  const why = (change) => refusal(d => add(d, change));
+  {
+    const d = example();
+    const redone = add(d);
+    const { id, ...rest } = d.assets.at(-1);
+    ok("an instrument is added complete, in its bucket's category, at 0%", !!id && !redone.length
+      && JSON.stringify(rest) === JSON.stringify({ name: "Platinum", ticker: "XPT", category: "metals", bucket: "metals",
+        currency: "USD", opening_quantity: 2, price: 31.5, unit: "oz", price_updated: "2026-11-27", price_symbol: "",
+        price_asked: {}, bought: null, paid: null, target_in_bucket: 0, alert_price: null }), JSON.stringify(rest));
+    ok("the wallet with it opens", opens(d), WalletFile.check(d).join("; "));
+  }
+  {
+    const d = example();
+    add(d, { ticker: undefined, opening_quantity: null, price: null, unit: "", currency: "EUR" });
+    const a = d.assets.at(-1);
+    ok("empty numbers are 0, an empty unit pcs", a.opening_quantity === 0 && a.price === 0 && a.unit === "pcs"
+      && a.ticker === "" && opens(d), JSON.stringify(a));
+  }
+  {
+    const d = example();
+    asset(d, "gold").target_in_bucket = 70;
+    const redone = add(d);
+    ok("a bucket whose targets do not add up is recalculated, and named", redone.join() === "metals"
+      && Buckets.isWhole(Buckets.targetSum(d.assets, "metals")) && opens(d), redone.join());
+  }
+  for(const [what, name] of [["without a name", ""], ["with a name of spaces", "  "], ["with no name given", null]]) {
+    ok(`an instrument ${what} is refused`, why({ name }) === "warn_name_required");
+  }
+  for(const [what, bucket] of [["without a bucket", ""], ["of a bucket that is none", "nope"],
+    ["of a bucket named like an object's own part", "constructor"]]) {
+    ok(`an instrument ${what} is refused`, why({ bucket }) === "warn_bucket_required");
+  }
+  ok("a currency the wallet has no rate for is refused", why({ currency: "GBP" }) === "err_value_choice");
+  ok("a price of -5 is refused by the form", why({ price: -5 }) === "err_value_min");
+  ok("so is an opening quantity below 0", why({ opening_quantity: -1 }) === "err_value_min");
+  ok("a price that is no number is refused", why({ price: "x" }) === "err_value_number");
+  ok("so is an opening quantity that is none", why({ opening_quantity: "x" }) === "err_value_number");
+  ok("a new instrument with a date that is none is refused",
+    refusal(d => Instruments.add(d, fields, "soon")) === "err_date");
+  ok("the wallet's currencies are the euro and those with a rate", Rates.currencies(example()).join() === "EUR,USD,PLN");
+  ok("a category's buckets come in their order", Buckets.of(example(), "equities").join() === "fortress,sandbox"
+    && !Buckets.of(example(), "nope").length);
+}
+
+// ---------------------------------------------------------------- the instrument table
+{
+  const rows = (d, change = {}) => d.assets.map(a => ({ ...a, delete: false, ...(change[a.id] || {}) }));
+  /** The first row's price changes too: a refusal further down must leave it as well. */
+  const why = (change) => refusal(d => Instruments.save(d, rows(d, { webg: { price: 20 }, ...change })));
+  for(const id of ["nope", "__proto__", undefined]) {
+    ok(`a row of an instrument that is none (${id}) refuses the table`, refusal(d => Instruments.save(d,
+      [...rows(d, { webg: { price: 20 } }), { ...rows(d)[1], id }])) === "err_value_choice");
+  }
+  ok("so does such a row marked for deletion", refusal(d => Instruments.save(d,
+    [...rows(d), { id: "nope", delete: true }])) === "err_value_choice");
+  ok("a row without a name is refused", why({ gold: { name: " " } }) === "warn_name_required");
+  ok("so is a row whose name is no text", why({ gold: { name: NaN } }) === "warn_name_required"
+    && why({ gold: { name: {} } }) === "warn_name_required");
+  ok("a row of a bucket that is none is refused", why({ gold: { bucket: "nope" } }) === "warn_bucket_required");
+  ok("a row in a currency without a rate is refused", why({ gold: { currency: "GBP" } }) === "err_value_choice");
+  ok("a negative price in the table is refused", why({ gold: { price: -1 } }) === "err_value_min");
+  ok("so is a price that is no number", why({ gold: { price: "x" } }) === "err_value_number");
+  ok("a negative sell alert is refused", why({ gold: { alert_price: -1 } }) === "err_value_min");
+  ok("so is a sell alert that is no number", why({ gold: { alert_price: "x" } }) === "err_value_number");
+  ok("a table saved with a date that is none is refused",
+    refusal(d => Instruments.save(d, rows(d), "soon")) === "err_date");
+  let field = null;
+  try { Instruments.save(example(), rows(example(), { gold: { price: -1 } })); } catch(e) { field = e.vars.field; }
+  ok("a refused number names its row and column", field === `${asset(example(), "gold").name} · Price`, field);
+  {
+    const d = example();
+    Instruments.save(d, rows(d, { gold: { alert_price: 5000, price: null }, silver: { alert_price: 0 },
+      edo0134: { alert_price: null } }));
+    ok("a sell alert is empty or a price, an empty price 0", asset(d, "gold").alert_price === 5000
+      && asset(d, "gold").price === 0 && asset(d, "silver").alert_price === null && opens(d));
+  }
+  {
+    const d = example();
+    Instruments.save(d, rows(d, { gold: { delete: true, name: "", price: -1, bucket: "nope" } }));
+    ok("what a row marked for deletion holds is not looked at", !asset(d, "gold") && opens(d));
+  }
+  /** The example with the symbol `held` on one instrument. */
+  const symbolled = (held) => () => {
+    const d = example();
+    asset(d, "webg").price_symbol = held;
+    return d;
+  };
+  {
+    const d = symbolled("OLD")();
+    asset(d, "emxc").price_symbol = "EMXC.DEX";
+    Instruments.save(d, rows(d, { webg: { price_symbol: "  WEBG.DEX " }, emxc: { price_symbol: "  " },
+      nke: { price_symbol: "brk-b" }, galp: { price_symbol: null } }));
+    ok("a price symbol is saved trimmed, an empty one clears it", asset(d, "webg").price_symbol === "WEBG.DEX"
+      && asset(d, "emxc").price_symbol === "" && asset(d, "nke").price_symbol === "brk-b" && asset(d, "galp").price_symbol === ""
+      && opens(d));
+  }
+  ok("a text that is no symbol refuses the table", ["SWX:WEBG", "A B", "A".repeat(21), "A&apikey=x", "ĄB", 12, {}]
+    .every(price_symbol => why({ webg: { price_symbol } }) === "err_price_symbol"));
+  let named = null;
+  try { Instruments.save(example(), rows(example(), { webg: { name: " First ", price_symbol: "A B" } })); }
+  catch(e) { named = e.vars; }
+  ok("and the refusal names the instrument", named?.name === "First", JSON.stringify(named));
+  {
+    const d = symbolled("KEEP.ME")();
+    const without = rows(d).map(({ price_symbol, ...row }) => row);
+    Instruments.save(d, without);
+    ok("a row without the field leaves the symbol as it was", asset(d, "webg").price_symbol === "KEEP.ME" && opens(d));
+  }
+  {
+    // the table's view sends every key of an instrument back, a symbol typed into the file too
+    const d = symbolled("SWX:WEBG")();
+    Instruments.save(d, rows(d, { webg: { price: 20 } }));
+    ok("a text the file holds already, sent back as it is, refuses nothing and stays", asset(d, "webg").price_symbol === "SWX:WEBG"
+      && asset(d, "webg").price === 20 && opens(d));
+  }
+  ok("changed into another which is no symbol, it is refused", refusal(d => Instruments.save(d,
+    rows(d, { webg: { price_symbol: "SWX:WEB" } })), symbolled("SWX:WEBG")) === "err_price_symbol"
+    && refusal(d => Instruments.save(d, rows(d, { emxc: { price_symbol: "SWX:WEBG" } })), symbolled("SWX:WEBG")) === "err_price_symbol");
+
+  /** The example with two stored prices of each instrument named, and the symbols given. */
+  const priced = (symbols) => () => {
+    const d = example();
+    for(const [id, symbol] of Object.entries(symbols)) {
+      asset(d, id).price_symbol = symbol;
+      d.prices[id] = { "2026-11-26": [null, 10], "2026-11-27": [9, 11] };
+    }
+    return d;
+  };
+  const kept = (d, ...ids) => ids.every(id => Object.keys(d.prices[id] || {}).length === 2);
+  /** The day the example's prices are of. */
+  const WAS = "2026-11-25";
+  const untouched = (d, ...ids) => kept(d, ...ids) && ids.every(id => asset(d, id).price_updated === WAS);
+  const namesOf = (d, ...ids) => ids.map(id => asset(d, id).name).join("|");
+  {
+    const d = priced({ webg: "OLD", emxc: "SWX:EMXC", nke: "NKE" })();
+    const { price } = asset(d, "webg");
+    const done = Instruments.save(d, rows(d, { webg: { price_symbol: "NEW" }, emxc: { price_symbol: "EMXC.DEX" },
+      nke: { price: 40 } }), "2026-11-28");
+    ok("another symbol in a symbol's place removes the instrument's stored prices, whose are named", !d.prices.webg
+      && kept(d, "emxc", "nke") && done.cleared.join("|") === namesOf(d, "webg") && opens(d),
+      `${JSON.stringify(done)} ${Object.keys(d.prices)}`);
+    ok("its price stays, and the day of that goes with the prices", asset(d, "webg").price === price
+      && asset(d, "webg").price_updated === null, JSON.stringify(asset(d, "webg")));
+    ok("under a text which was no symbol nothing was asked: a symbol in its place removes nothing", untouched(d, "emxc")
+      && asset(d, "emxc").price_symbol === "EMXC.DEX", JSON.stringify(asset(d, "emxc")));
+    ok("another price alone removes nothing, and gets the day of the save", asset(d, "nke").price_updated === "2026-11-28");
+  }
+  {
+    const d = priced({ webg: "OLD" })();
+    const done = Instruments.save(d, rows(d, { webg: { price_symbol: "NEW", price: 40 } }), "2026-11-28");
+    ok("a price changed in the save which changes the symbol keeps the day of that save", !d.prices.webg
+      && asset(d, "webg").price === 40 && asset(d, "webg").price_updated === "2026-11-28" && done.cleared.length === 1 && opens(d),
+      JSON.stringify(asset(d, "webg")));
+  }
+  {
+    const d = priced({ webg: "WEBG.DEX", emxc: "EMXC" })();
+    const prices = [asset(d, "webg").price, asset(d, "emxc").price];
+    const done = Instruments.save(d, rows(d, { webg: { price_symbol: "" }, emxc: { price_symbol: null } }));
+    ok("a symbol cleared removes the prices and their day, as nothing may go on from them", !d.prices.webg && !d.prices.emxc
+      && done.cleared.join("|") === namesOf(d, "webg", "emxc") && asset(d, "webg").price_updated === null
+      && asset(d, "webg").price === prices[0] && asset(d, "emxc").price === prices[1] && opens(d), JSON.stringify(done));
+    const later = Instruments.save(d, rows(d, { webg: { price_symbol: "OTHER" } }));
+    ok("another one entered by a later save finds nothing to go on from", !later.cleared.length && !d.prices.webg);
+  }
+  {
+    const d = priced({ webg: " SAME ", emxc: "EMXC", nke: "", galp: "GALP", cnya: "CNYA" })();
+    d.prices.vwcg = { "2026-11-26": [null, 10], "2026-11-27": [null, 11] }; // points, as an import brings
+    const unsent = rows(d, { galp: { price_symbol: undefined } });
+    const done = Instruments.save(d, unsent.map(r => ({ ...r,
+      ...({ webg: { price_symbol: "SAME" }, emxc: { price_symbol: "  EMXC " }, nke: { price_symbol: "NKE" },
+        vwcg: { price_symbol: "VWCG.DEX" } }[r.id] || {}) })));
+    ok("a trimmed symbol, a first one and a row without one remove nothing",
+      untouched(d, "webg", "emxc", "nke", "galp", "cnya", "vwcg") && !done.cleared.length && asset(d, "webg").price_symbol === "SAME"
+      && asset(d, "nke").price_symbol === "NKE" && asset(d, "vwcg").price_symbol === "VWCG.DEX" && opens(d), JSON.stringify(done));
+  }
+  {
+    const d = priced({ gold: "GOLD", silver: "SILVER" })();
+    d.prices.webg = {};
+    asset(d, "webg").price_symbol = "OLD";
+    const done = Instruments.save(d, rows(d, { gold: { price_symbol: "XYZ" }, webg: { price_symbol: "NEW" },
+      silver: { price_symbol: "SLV", bucket: "sandbox" } }));
+    ok("a metal is asked by its ticker, so its symbol removes nothing", untouched(d, "gold") && asset(d, "gold").price_symbol === "XYZ");
+    ok("one which leaves the metals with the new symbol is asked by that: its prices go", !d.prices.silver
+      && done.cleared.join() === namesOf(d, "silver") && asset(d, "silver").price_updated === null, JSON.stringify(done));
+    ok("an instrument without stored prices is not named, and keeps the day of its price",
+      !done.cleared.includes(asset(d, "webg").name) && asset(d, "webg").price_updated === WAS);
+  }
+  {
+    // the symbol a download gives a metal is the name it was asked about by
+    const d = priced({ silver: "SILVER", gold: "" })();
+    const done = Instruments.save(d, rows(d, { silver: { bucket: "sandbox" }, gold: { bucket: "sandbox" } }));
+    ok("a metal which stops being one loses its prices, with the metal's name for its symbol too, or with none",
+      !d.prices.silver && !d.prices.gold && done.cleared.length === 2 && asset(d, "silver").price_updated === null
+      && asset(d, "silver").price_symbol === "SILVER" && opens(d), JSON.stringify(done));
+  }
+  {
+    const d = priced({ gold: "GOLD", silver: "SILVER" })();
+    const done = Instruments.save(d, rows(d, { gold: { ticker: "XAG" }, silver: { ticker: "XPT" } }));
+    ok("so does one given another metal's ticker, or a ticker of none", !d.prices.gold && !d.prices.silver
+      && done.cleared.join("|") === namesOf(d, "silver", "gold") && opens(d), JSON.stringify(done));
+  }
+  {
+    const d = priced({ nke: "NKE", emxc: "", galp: "ELI:GALP", cnya: "GOLD" })();
+    const gold = { bucket: "metals", ticker: "XAU" };
+    const done = Instruments.save(d, rows(d, { nke: gold, emxc: gold, galp: gold, cnya: gold }));
+    ok("an instrument asked by a symbol which becomes a metal loses its prices, a symbol named as the metal too",
+      !d.prices.nke && !d.prices.cnya && done.cleared.join("|") === namesOf(d, "cnya", "nke") && asset(d, "nke").price_updated === null
+      && opens(d), `${JSON.stringify(done)} ${Object.keys(d.prices)}`);
+    ok("one asked about as nothing before loses nothing", untouched(d, "emxc", "galp"));
+  }
+  {
+    const d = priced({ gold: "GOLD" })();
+    const done = Instruments.save(d, rows(d, { gold: { name: "Bar", ticker: "XAU", price_symbol: "" } }));
+    ok("a metal which stays the same one loses nothing, whatever else its row says", untouched(d, "gold") && !done.cleared.length);
+  }
+  for(const [what, change] of [["another symbol", { webg: { price_symbol: "NEW" } }], ["a cleared one", { webg: { price_symbol: "" } }],
+    ["a metal moved out", { gold: { bucket: "sandbox" } }]]) {
+    ok(`a refused table removes no price: ${what}`, refusal(d => Instruments.save(d, rows(d, { ...change, nke: { price: -1 } })),
+      priced({ webg: "OLD", gold: "GOLD" })) === "err_value_min");
+  }
+
+  // what is remembered as asked about goes with the series, with stored prices or without
+  const MEMORY = { weekly: ["2025-01-06", "2026-11-27"], daily: ["2026-07-10", "2026-11-27"] };
+  /** The example with the symbols given and something remembered of each of those instruments, and no price. */
+  const asked = (symbols) => () => {
+    const d = example();
+    for(const [id, symbol] of Object.entries(symbols)) {
+      asset(d, id).price_symbol = symbol;
+      asset(d, id).price_asked = structuredClone(MEMORY);
+    }
+    return d;
+  };
+  const remembers = (d, ...ids) => ids.every(id => JSON.stringify(asset(d, id).price_asked) === JSON.stringify(MEMORY));
+  const forgot = (d, ...ids) => ids.every(id => JSON.stringify(asset(d, id).price_asked) === "{}");
+  {
+    const d = asked({ webg: "OLD", emxc: "EMXC", gold: "", silver: "", nke: "NKE", cnya: "CNYA" })();
+    const done = Instruments.save(d, rows(d, { webg: { price_symbol: "NEW" }, emxc: { price_symbol: "" }, gold: { ticker: "XAG" },
+      silver: { bucket: "sandbox" }, nke: { bucket: "metals", ticker: "XAU" } }));
+    ok("an instrument which leaves its series forgets what was asked about it: another symbol or none, another metal, out of "
+      + "the metals or into them", forgot(d, "webg", "emxc", "gold", "silver", "nke") && opens(d),
+      JSON.stringify(d.assets.map(a => a.price_asked)));
+    ok("with no stored price to remove none is named, and the day of its price stays", !done.cleared.length
+      && ["webg", "emxc", "gold", "silver", "nke"].every(id => asset(d, id).price_updated === "2026-11-25"), JSON.stringify(done));
+    ok("another instrument of the same table keeps its own", remembers(d, "cnya"), JSON.stringify(asset(d, "cnya").price_asked));
+    const removed = priced({ webg: "OLD" })();
+    asset(removed, "webg").price_asked = structuredClone(MEMORY);
+    Instruments.save(removed, rows(removed, { webg: { price_symbol: "NEW" } }));
+    ok("so it is when stored prices go too", forgot(removed, "webg") && !removed.prices.webg && opens(removed));
+  }
+  {
+    const d = asked({ webg: " SAME ", emxc: "SWX:EMXC", nke: "", gold: "X", galp: "GALP", cnya: "CNYA" })();
+    Instruments.save(d, rows(d, { webg: { price_symbol: "SAME" }, emxc: { price_symbol: "EMXC.DEX" }, nke: { price_symbol: "NKE" },
+      gold: { name: "Bar", price_symbol: "Y" }, galp: { price: 40, name: "Renamed" }, cnya: { price_symbol: undefined } }));
+    ok("one which stays in its series, or had none, keeps it", remembers(d, "webg", "emxc", "nke", "gold", "galp", "cnya")
+      && opens(d), JSON.stringify(d.assets.map(a => a.price_asked)));
+  }
+  for(const [what, change] of [["another symbol", { webg: { price_symbol: "NEW" } }], ["a cleared one", { webg: { price_symbol: "" } }],
+    ["a metal moved out", { gold: { bucket: "sandbox" } }]]) {
+    ok(`and forgets nothing: ${what}`, refusal(d => Instruments.save(d, rows(d, { ...change, nke: { price: -1 } })),
+      asked({ webg: "OLD", gold: "GOLD" })) === "err_value_min");
+  }
+}
+
+// ---------------------------------------------------------------- category from the bucket
+{
+  const d = example();
+  Instruments.save(d, d.assets.map(a => ({ ...a, delete: false, ...(a.id === "nke" ? { bucket: "metals", category: "equities" } : {}) })));
+  ok("a moved instrument takes its new bucket's category", asset(d, "nke").category === "metals");
+  const e = example();
+  asset(e, "gpc").category = "bonds"; // as a file made before could have it
+  const titles = Advice.recommendations(e, "2026-11-27").map(r => r.title);
+  ok("an instrument in a bucket of another category is pointed out", titles.some(t => t.includes(asset(e, "gpc").name)
+    && /another category/.test(t)));
+}
+
+// ---------------------------------------------------------------- the instrument table
+{
+  const rows = (d, change) => d.assets.map(a => ({ ...a, delete: false, ...(change[a.id] || {}) }));
+
+  let d = example();
+  let redone = Instruments.save(d, rows(d, { webg: { price: 14 } }), "2026-11-27");
+  ok("a new price is saved and dated", asset(d, "webg").price === 14 && asset(d, "webg").price_updated === "2026-11-27");
+  ok("a price change leaves the percentages alone", !redone.buckets.length && asset(d, "webg").target_in_bucket === 70);
+
+  d = example();
+  redone = Instruments.save(d, rows(d, { cnya: { bucket: "sandbox" } }));
+  ok("a moved instrument changes bucket and starts at 0%",
+    asset(d, "cnya").bucket === "sandbox" && asset(d, "cnya").target_in_bucket === 0);
+  ok("the bucket it left is scaled to 100%", redone.buckets.join() === "fortress" && near(sum(d, "fortress"), 100, 1e-9)
+    && near(asset(d, "webg").target_in_bucket, 73.68));
+  ok("a bucket at 0% stays at 0%", sum(d, "sandbox") === 0);
+
+  d = example();
+  Buckets.saveTargets(d, "sandbox", targets(d, "sandbox", { nke: 60, gpc: 40 }));
+  Instruments.save(d, rows(d, { nke: { bucket: "fortress" } }));
+  ok("moving between buckets with percentages keeps both at 100%",
+    near(sum(d, "fortress"), 100, 1e-9) && near(sum(d, "sandbox"), 100, 1e-9) && asset(d, "nke").target_in_bucket === 0);
+
+  d = example();
+  d.transactions.push({ id: "t", date: "2026-11-01", asset_id: "cnya", type: "buy", quantity: 1, price: 4, fee: 0 });
+  Instruments.save(d, rows(d, { cnya: { delete: true } }));
+  ok("a deleted instrument takes its transactions along", !asset(d, "cnya") && !d.transactions.length);
+  ok("after a deletion the bucket is back at 100%", near(sum(d, "fortress"), 100, 1e-9));
+  ok("nothing is ever left out of balance", !Buckets.badTargets(d.buckets, d.assets).length);
+}
+// ---------------------------------------------------------------- the opening stock
+{
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  /** The refusal `fn` makes on a fresh example (its key and variables), null when it saved. */
+  const refused = (fn, start = example) => {
+    const d = start();
+    try { fn(d); } catch(e) { if(e instanceof Rules.RuleError) return { key: e.key, field: e.vars.field, d }; throw e; }
+    return null;
+  };
+  const row = (id, more = {}) => ({ id, units: asset(example(), id).opening_quantity, bought: null, paid: null, ...more });
+  const metals = (d) => Instruments.opening(d, "metals");
+
+  const d = example();
+  ok("the opening stock lists the instruments of a category in the wallet's order, with what the file says of each",
+    same(metals(d), [{ id: "silver", name: "Silver", currency: "USD", units: 4, fixed: false, bought: null, paid: null },
+      { id: "gold", name: "Gold", currency: "USD", units: 0.19, fixed: false, bought: null, paid: null }])
+    && same(Instruments.opening(d, "bonds").map(r => r.id), ["edo0134"]) && Instruments.opening(d, "equities").length === 9);
+  ok("none is listed for a category with no instrument, or one called like something every object has",
+    ["gems", "toString", "__proto__", undefined].every(c => !Instruments.opening(d, c).length));
+
+  const added = example();
+  Instruments.add(added, { name: "Platinum", bucket: "metals", currency: "USD" });
+  const platinum = metals(added).at(-1);
+  ok("an instrument with no quantity and no transaction is listed, for its quantity to be typed",
+    metals(added).length === 3 && platinum.name === "Platinum" && platinum.units === 0 && platinum.fixed === false);
+
+  d.transactions.push({ id: "t1", date: "2026-11-01", asset_id: "gold", type: "buy", quantity: 1, price: 3000, fee: 0 });
+  d.transactions.push({ id: "t2", date: "2026-11-02", asset_id: "silver", type: "sell", quantity: 4, price: 60, fee: 0 });
+  asset(d, "silver").target_in_bucket = 0;
+  d.transactions.push({ id: "t3", date: "2026-11-03", asset_id: "edo0134", type: "buy", quantity: 1, price: 100, fee: 0 });
+  asset(d, "edo0134").opening_quantity = 0;
+  ok("one with transactions is listed while it has an opening quantity, and says so; one sold out, or with none and transactions, is not",
+    same(metals(d).map(r => [r.id, r.fixed]), [["gold", true]]) && !Instruments.opening(d, "bonds").length);
+
+  const dated = example();
+  Object.assign(asset(dated, "gold"), { bought: "2024-02-15", paid: 2400 });
+  ok("the day and the price are those of the file", same(metals(dated).map(r => [r.id, r.bought, r.paid]),
+    [["silver", null, null], ["gold", "2024-02-15", 2400]]));
+
+  // ---- the save
+  const saved = example();
+  Instruments.saveOpening(saved, "metals", [row("silver", { units: "5", bought: "2024-06-20", paid: "29.5" }),
+    row("gold", { bought: "2024-02-15T10:00", paid: 0 })], "2026-12-02");
+  ok("a save puts the quantity, the day and the price into the file, a time after the day dropped and a price of 0 a price",
+    same([asset(saved, "silver").opening_quantity, asset(saved, "silver").bought, asset(saved, "silver").paid], [5, "2024-06-20", 29.5])
+    && same([asset(saved, "gold").bought, asset(saved, "gold").paid], ["2024-02-15", 0]) && opens(saved));
+  const emptied = example();
+  Object.assign(asset(emptied, "gold"), { bought: "2024-02-15", paid: 2400 });
+  Instruments.saveOpening(emptied, "metals", [row("gold", { bought: "", paid: null })]);
+  ok("an empty day and an empty price are saved as null; an empty quantity is 0",
+    same([asset(emptied, "gold").bought, asset(emptied, "gold").paid], [null, null])
+    && (Instruments.saveOpening(emptied, "metals", [row("gold", { units: "" })]), asset(emptied, "gold").opening_quantity === 0));
+  const others = example();
+  Instruments.saveOpening(others, "metals", [row("gold", { paid: 1 })]);
+  ok("an instrument which is not among the rows stays as it was, and so does any other category",
+    same(asset(others, "silver"), asset(example(), "silver")) && same(asset(others, "edo0134"), asset(example(), "edo0134")));
+  const fixed = example();
+  fixed.transactions.push({ id: "t1", date: "2026-11-01", asset_id: "gold", type: "buy", quantity: 1, price: 3000, fee: 0 });
+  Instruments.saveOpening(fixed, "metals", [row("gold", { units: "not a number", bought: "2024-02-15", paid: 2400 })]);
+  ok("the quantity of an instrument with transactions is not read, whatever it is; its day and price are saved",
+    asset(fixed, "gold").opening_quantity === 0.19 && asset(fixed, "gold").bought === "2024-02-15" && asset(fixed, "gold").paid === 2400);
+  const today = example();
+  Instruments.saveOpening(today, "metals", [row("gold", { bought: "2026-12-02" })], "2026-12-02");
+  ok("the day may be today", asset(today, "gold").bought === "2026-12-02");
+
+  // ---- the refusals
+  const bad = (more, on = "2026-12-02") => refused(d => Instruments.saveOpening(d, "metals", [row("gold", more)], on));
+  const cases = [
+    ["a quantity which is none", { units: "abc" }, "err_value_number", "col_quantity"],
+    ["a quantity below 0", { units: -1 }, "err_value_min", "col_quantity"],
+    ["a price which is none", { paid: "abc" }, "err_value_number", "col_paid"],
+    ["a price below 0", { paid: -0.01 }, "err_value_min", "col_paid"],
+    ["a day the calendar does not have", { bought: "2026-02-30" }, "err_date", "col_bought"],
+    ["a day which is no day", { bought: "soon" }, "err_date", "col_bought"],
+    ["a day after today", { bought: "2026-12-03" }, "err_day_future", "col_bought"],
+  ];
+  for(const [what, more, key, column] of cases) {
+    const r = bad(more);
+    ok(`${what} is refused, naming the instrument and the column, and changes nothing`,
+      r?.key === key && r.field === `Gold · ${Texts.tr(r.d, column)}` && same(r.d, example()), JSON.stringify(r && [r.key, r.field]));
+  }
+  const unknown = refused(d => Instruments.saveOpening(d, "metals", [row("edo0134")]));
+  ok("an instrument of another category, or one which is none, is refused", unknown?.key === "err_value_choice"
+    && refused(d => Instruments.saveOpening(d, "metals", [{ id: "nothing" }]))?.key === "err_value_choice"
+    && refused(d => Instruments.saveOpening(d, "toString", [{ id: "gold" }]))?.key === "err_value_choice"
+    && refused(d => Instruments.saveOpening(d, "metals", [{}]))?.key === "err_value_choice");
+  const late = refused(d => Instruments.saveOpening(d, "metals", [row("silver", { units: 9, paid: 1 }), row("gold", { paid: "x" })]));
+  ok("rows are all checked before any is saved: a good one before a bad one is not saved", late?.key === "err_value_number" && same(late.d, example()));
+  ok("no rows is no change", !refused(d => Instruments.saveOpening(d, "metals", [])) && !refused(d => Instruments.saveOpening(d, "gems", [])));
+  const text = (lang) => I18N.t(lang, "err_day_future", { field: "X" });
+  ok("the refusal of a day after today has a text of its own in every language", ["en", "pl", "pt"].every(l =>
+    text(l).startsWith("X: ") && text(l) !== I18N.t(l, "err_date", { field: "X" })));
+}
+
+done();

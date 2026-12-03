@@ -1,9 +1,23 @@
 // scripts/core/wallet/valuation.js
 //
 // What the wallet is worth in EUR: positions, categories, buckets, cash, the home and
-// net worth.
+// net worth, and how the investments divide into categories, buckets and instruments
+// against their targets.
 
 const Valuation = (() => {
+  /**
+   * An instrument as the wallet holds it (`id`, `name`, `category`, `bucket`, `currency`, `price`, …) with what
+   * it is worth.
+   * @typedef {object} Position
+   * @property {number} quantity  the opening quantity and the transactions, as `Transactions.quantities` gives it
+   * @property {number} unit_eur  the price of one unit in EUR
+   * @property {number} value_eur  `quantity` times `unit_eur`
+   */
+
+  /**
+   * The wallet's instruments, in its order, with what each is worth.
+   * @returns {Position[]}
+   */
   function positions(data) {
     const q = Transactions.quantities(data);
     return data.assets.map(a => {
@@ -25,14 +39,27 @@ const Valuation = (() => {
     return vals;
   }
 
+  /**
+   * What each category is worth in EUR: the wallet's categories in its order, then any other
+   * an instrument names.
+   * @param {Position[]} [pos]
+   * @returns {Object<string, number>}
+   */
   function categoryValues(data, pos = positions(data)) {
     return _sums(Object.keys(data.categories), pos, p => p.category);
   }
 
+  /**
+   * What each bucket is worth in EUR, whatever the category of the instruments in it: the
+   * wallet's buckets in its order, then any other an instrument names.
+   * @param {Position[]} [pos]
+   * @returns {Object<string, number>}
+   */
   function bucketValues(data, pos = positions(data)) {
     return _sums(Object.keys(data.buckets), pos, p => p.bucket);
   }
 
+  /** What each role of the cash accounts holds, in EUR. */
   function cashByRole(data) {
     const out = Object.fromEntries(Cash.ROLES.map(r => [r, 0]));
     for(const c of data.cash) {
@@ -42,6 +69,11 @@ const Valuation = (() => {
     return out;
   }
 
+  /**
+   * The home as the wallet counts it: with the deed signed it is owned, its value less what
+   * is left of the loan; before it, only the deposit counts.
+   * @returns {{status:"owned"|"deposit", asset:number, mortgage:number, equity:number}}
+   */
   function houseState(data) {
     const h = data.house;
     if(Dates.parse(h.deed_date)) {
@@ -53,6 +85,19 @@ const Valuation = (() => {
     return { status: "deposit", asset: deposit, mortgage: 0, equity: deposit };
   }
 
+  /**
+   * What the wallet is worth, in EUR.
+   * @typedef {object} Summary
+   * @property {Position[]} positions
+   * @property {Object<string, number>} categories  see `categoryValues`
+   * @property {number} investments  the sum of the categories
+   * @property {Object<string, number>} cash  by role, see `cashByRole`
+   * @property {number} cash_total
+   * @property {{status:string, asset:number, mortgage:number, equity:number}} house  see `houseState`
+   * @property {number} net_worth  investments, cash and what the home is worth to its owner
+   */
+
+  /** @returns {Summary} */
   function summary(data) {
     const pos = positions(data);
     const cats = categoryValues(data, pos);
@@ -66,10 +111,76 @@ const Valuation = (() => {
     };
   }
 
+  /** The share of each value in the sum of them all, in percent; 0 where the sum is 0. */
   function allocationPct(values) {
     const total = Object.values(values).reduce((a, b) => a + b, 0);
     return Object.fromEntries(Object.entries(values).map(([k, v]) => [k, total ? v / total * 100 : 0]));
   }
 
-  return { positions, categoryValues, bucketValues, cashByRole, summary, allocationPct };
+  /** What a name is worth in sums (0 for a name they lack: `toString` is no value). */
+  const _at = (sums, name) => Object.hasOwn(sums, name) ? sums[name] || 0 : 0;
+
+  /** The targets brought to 100: each over their sum, over 1 when that is 0. */
+  function _toHundred(targets) {
+    const sum = targets.reduce((a, b) => a + b, 0) || 1;
+    return targets.map(t => t / sum * 100);
+  }
+
+  /**
+   * The wallet's categories in its order, against their targets.
+   * @param {Object<string, number>} [values]  the sums by category, see `categoryValues`
+   * @returns {Array<{category:string, value:number, share:number, target:number, buy:boolean}>}
+   *   `value` in EUR, `share` of the investments in percent (see `allocationPct`), `target` the
+   *   category's target brought to 100 over the sum of the targets, `buy` whether it is bought
+   */
+  function allocation(data, values = categoryValues(data)) {
+    const categories = Object.keys(data.categories);
+    const pct = allocationPct(values);
+    const targets = _toHundred(categories.map(c => Number(data.categories[c].target_pct || 0)));
+    return categories.map((category, i) => ({
+      category, value: _at(values, category), share: _at(pct, category), target: targets[i], buy: !!data.categories[category].buy,
+    }));
+  }
+
+  /**
+   * The buckets of a category in the wallet's order, each against its planned share.
+   * @param {Object<string, number>} [values]  the sums by bucket, see `bucketValues`
+   * @returns {{total:number, rows:Array<{bucket:string, value:number, share:number, target:number}>}}
+   *   `total` the sum of the buckets' values in EUR, `share` a bucket's part of it in percent (0 where
+   *   `total` is 0), `target` its planned share of the category brought to 100
+   */
+  function bucketShares(data, category, values = bucketValues(data)) {
+    const names = Buckets.of(data, category);
+    const held = names.map(b => _at(values, b));
+    const total = held.reduce((a, b) => a + b, 0);
+    const targets = _toHundred(names.map(b => Number(data.buckets[b].target_pct_in_category || 0)));
+    return {
+      total,
+      rows: names.map((bucket, i) => ({ bucket, value: held[i], share: total ? held[i] / total * 100 : 0, target: targets[i] })),
+    };
+  }
+
+  /**
+   * The instruments of a bucket, whatever their category, against their targets: where any has a
+   * target above 0, those which have, else those worth more than 0.
+   * @param {Position[]} [pos]
+   * @returns {{targeted:boolean, total:number, rows:Array<{id:string, name:string, value:number, share:number, target:?number}>}}
+   *   `targeted` whether any has a target; `total` the sum of the rows' values in EUR; `share` a row's
+   *   part of it in percent (0 where `total` is 0); `target` the instrument's target brought to 100
+   *   over those of the rows, null where none has one
+   */
+  function bucketMembers(data, bucket, pos = positions(data)) {
+    const all = pos.filter(p => p.bucket === bucket);
+    const aimed = all.filter(p => Number(p.target_in_bucket || 0) > 0);
+    const members = aimed.length ? aimed : all.filter(p => p.value_eur > 0);
+    const total = members.reduce((a, p) => a + p.value_eur, 0);
+    const targets = aimed.length ? _toHundred(members.map(p => Number(p.target_in_bucket))) : null;
+    return {
+      targeted: aimed.length > 0, total,
+      rows: members.map((p, i) => ({ id: p.id, name: p.name, value: p.value_eur,
+        share: total ? p.value_eur / total * 100 : 0, target: targets ? targets[i] : null })),
+    };
+  }
+
+  return { positions, categoryValues, bucketValues, cashByRole, summary, allocationPct, allocation, bucketShares, bucketMembers };
 })();
