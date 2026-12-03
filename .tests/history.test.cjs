@@ -1,11 +1,10 @@
 // .tests/history.test.cjs
 //
-// Stored prices, the net-worth history built from them, the ranges and axes of the
-// charts, and the import of a broker's export (made-up records, never a real account).
+// Stored prices, the net-worth history built from them, what was put in against what it is worth, and
+// the ranges and axes of the charts.
 // Run: tonka test fortress_wallet   (or: node .tests/history.test.cjs)
 
-const { ChartMath, Instruments, Transactions, WalletFile, WalletHistory } = require("../tools/wallet.cjs");
-const { importInto } = require("../tools/import-xtb.cjs");
+const { ChartMath, WalletFile, WalletHistory } = require("../tools/wallet.cjs");
 
 const { ok, done } = require("./check.cjs");
 const near = (a, b, tol = 0.01) => Math.abs(a - b) <= tol;
@@ -107,36 +106,6 @@ const wallet = () => WalletFile.normalize({
   ok("an axis with nothing above zero ends at 1", [0, -5, NaN, undefined].every(v => top(v) === 1));
 }
 
-// ---------------------------------------------------------------- the import
-{
-  const d = wallet();
-  const x = {
-    date: "2026-03-01",
-    names: { "WEBN.DE": "World", "OLD.US": "Old Co" },
-    lots: [{ id: "1", ticker: "WEBN.DE", side: "BUY", volume: 3, openPrice: 10, openDate: "2026-01-05", price: 12 }],
-    closed: [{ id: "2-0", ticker: "OLD.US", side: "BUY", volume: 5, openPrice: 20, openDate: "2026-01-06",
-      closePrice: 25, closeDate: "2026-02-01", comment: "STC Transfer IN" }],
-    cash: [{ id: "9", type: "Deposit", ticker: "", date: "2026-01-04", amount: 100, comment: "" },
-      { id: "10", type: "Stock purchase", ticker: "WEBN.DE", date: "2026-01-05", amount: -30, comment: "" }],
-  };
-  importInto(d, x);
-  const q = Transactions.quantities(d);
-  ok("quantities match the broker", q.webg === 3 && q.oldus === 0);
-  const old = d.assets.find(a => a.id === "oldus");
-  ok("a sold instrument is added, in its currency", old.currency === "USD" && old.price === 25);
-  ok("it counts as sold out", Instruments.soldOut(d, old) && !Instruments.soldOut(d, d.assets[0]));
-  ok("the broker's price is the current one", d.assets[0].price === 12 && d.assets[0].price_updated === "2026-03-01");
-  ok("a transferred share's old cost is no price point", !d.prices.oldus["2026-01-06"] && d.prices.oldus["2026-02-01"][1] === 25);
-  ok("the account's cash is the sum of its operations", d.cash.find(c => c.id === "xtb").amount === 70);
-  ok("an import remembers nothing as asked about", d.fx_asked === null
-    && d.assets.every(a => JSON.stringify(a.price_asked) === "{}"), JSON.stringify(d.assets.map(a => a.price_asked)));
-  const once = WalletFile.serialize(d);
-  importInto(d, x);
-  ok("importing again changes nothing", WalletFile.serialize(d) === once);
-  WalletHistory.rebuild(d, "2026-01-04", "2026-12-31");
-  ok("other money is left alone", d.cash.find(c => c.id === "safe").amount === 100
-    && d.history.every(h => h.cash >= 100));
-}
 // ---------------------------------------------------------------- put in vs worth: the day and the price of the opening stock
 {
   const TO = "2026-01-10";
@@ -203,6 +172,22 @@ const wallet = () => WalletFile.normalize({
     && WalletHistory.portfolio(d, "equities", "2026-01-05").length === 1);
   ok("a day with a time after it is read as its day", WalletHistory.portfolio(make([stock({ bought: "2026-01-05T09:30" })]), "equities", TO)[0].date === "2026-01-05");
 
+  // ---- an opening quantity bought after the last day of the history is not in it
+  const future = priced(make([stock(), { id: "b", opening_quantity: 2, price: 7, bought: "2026-01-12", paid: 20 },
+    { id: "c", opening_quantity: 1, price: 9, bought: null, paid: 4 }]), "a", { "2026-01-05": 12, "2026-01-08": 15 });
+  ok("a day bought after the last day keeps the quantity out of the history up to it, beside other instruments, and out of its sums too",
+    same(rows(WalletHistory.portfolio(future, "equities", TO)), [["2026-01-05", 34, 36 + 9], ["2026-01-08", 34, 45 + 9], ["2026-01-10", 34, 297 + 9]]));
+  ok("it enters on the day itself where that is the last day, and with the quantity of the others when the history reaches it",
+    same(rows(WalletHistory.portfolio(future, "equities", "2026-01-12")).at(-1), ["2026-01-12", 74, 297 + 9 + 14])
+    && !rows(WalletHistory.portfolio(future, "equities", "2026-01-11")).flat().includes(74));
+  const only = make([{ id: "b", opening_quantity: 2, price: 7, bought: "2026-01-12", paid: 20 }, { id: "c", opening_quantity: 1, price: 9, bought: null, paid: 4 }]);
+  ok("with no other day to begin on it has no history, whatever the other quantities with no day are",
+    !WalletHistory.portfolio(only, "equities", TO).length && WalletHistory.portfolio(only, "equities", "2026-01-12").length === 1);
+  const traded = priced(make([stock({ bought: "2026-01-12" })]), "a", { "2026-01-05": 12, "2026-01-08": 15 });
+  buy(traded, "a", "2026-01-08", 1, 20);
+  ok("a transaction before the day bought, within the history, brings the quantity in on the day of that transaction",
+    same(rows(WalletHistory.portfolio(traded, "equities", TO)), [["2026-01-08", 50, 60], ["2026-01-10", 50, 396]]));
+
   const odd = make([stock(), { id: "toString", category: "metals", bucket: "m", opening_quantity: 1, price: 50, bought: "2026-01-02", paid: 40 }]);
   buy(odd, "toString", "2026-01-03", 1, 45);
   ok("an instrument called like something every object has is of its category alone: a transaction of it is not one of another",
@@ -221,6 +206,12 @@ const wallet = () => WalletFile.normalize({
   const timed = make([{ id: "a", opening_quantity: 0, price: 10 }], { history: [{ date: "2026-01-05", investments: 1, cash: 1, house_equity: 0, mortgage: 0, net_worth: 2 }] });
   buy(timed, "a", "2026-01-05T10:00", 2, 10);
   ok("a purchase with a time counts on its day", WalletHistory.invested(timed)[0].invested === 20);
+  const mixed = make([{ id: "a", opening_quantity: 0, price: 10 }, { id: "m1", category: "metals", bucket: "m", opening_quantity: 0, price: 50 }],
+    { history: ["2026-01-05", "2026-01-06", "2026-01-20"].map(date => ({ date, investments: 1, cash: 1, house_equity: 0, mortgage: 0, net_worth: 2 })) });
+  buy(mixed, "a", "2026-01-05", 1, 10);
+  buy(mixed, "m1", "2026-01-06", 2, 40);
+  ok("what was invested is that of every instrument, whatever its category: the first one of the wallet does not settle it",
+    same(WalletHistory.invested(mixed).map(x => x.invested), [10, 90, 90]));
   const opened = make([stock()], { history: [{ date: "2026-01-04" }, { date: "2026-01-05" }].map(h => ({ ...h, investments: 1, cash: 1, house_equity: 0, mortgage: 0, net_worth: 2 })) });
   ok("an opening quantity counts from the day it was bought", same(WalletHistory.invested(opened).map(x => x.invested), [0, 30]));
   ok("with no history there are no days, and with nothing invested every day has 0", !WalletHistory.invested(make([stock()])).length

@@ -338,7 +338,7 @@ const PriceHistory = (() => {
    */
   function _gap(data, assetId, closes) {
     const days = Object.keys(closes).sort();
-    const off = data.transactions.filter(t => t.asset_id === assetId && t.note === "XTB" && t.price >= 0.01).map(t => {
+    const off = data.transactions.filter(t => t.asset_id === assetId && t.note === Xtb.NOTE && t.price >= 0.01).map(t => {
       const paid = t.date.slice(0, 10);
       const day = days.find(d => d >= paid);
       return day && day <= Dates.addDays(paid, CLOSE_DAYS) ? Math.abs(t.price / closes[day] - 1) * 100 : null;

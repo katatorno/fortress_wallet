@@ -18,7 +18,7 @@ const CORE = path.join(APP, "scripts", "core");
  * config) are the page's: a tool or a test names one it wants (`loadCore(["online.js"])`).
  */
 const CORE_FILES = [...fs.readdirSync(path.join(CORE, "wallet")).filter(f => f.endsWith(".js")).sort()
-  .map(f => `wallet/${f}`), "base.js", "chart-math.js", "dates.js", "i18n.js"];
+  .map(f => `wallet/${f}`), "base.js", "chart-math.js", "dates.js", "i18n.js", "xlsx.js"];
 
 /** The global a script of scripts/core makes, named after its file: wallet-file.js → WalletFile. */
 const moduleName = (file) => {
@@ -34,7 +34,8 @@ const moduleName = (file) => {
  * @returns {{ctx: object, run: (code:string) => any}}
  */
 function loadScripts(files, globals = {}) {
-  const ctx = vm.createContext({ console, URL, URLSearchParams, ...globals });
+  // what the browser gives besides the language: the URL, the text decoder and the unpacking of a zip
+  const ctx = vm.createContext({ console, URL, URLSearchParams, TextDecoder, DecompressionStream, ...globals });
   for(const f of files) vm.runInContext(fs.readFileSync(path.join(CORE, f), "utf8"), ctx, { filename: f });
   return { ctx, run: (code) => vm.runInContext(code, ctx) };
 }

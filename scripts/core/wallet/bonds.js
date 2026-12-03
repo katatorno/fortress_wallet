@@ -58,28 +58,45 @@ const Bonds = (() => {
   const maturity = (asset) => _known(asset).maturity;
 
   /**
-   * What the units of a bond which are held cost, in its currency. The opening quantity at
-   * the price paid; then its transactions by date, those of a day with the sales last: a
-   * purchase adds its quantity at its price, without a fee; what takes units away (a sale, an
-   * adjustment below 0) takes the share of the cost they are of the units held, the whole of
-   * it when they are all; an adjustment up adds none. With nothing held the cost is 0.
-   * @returns {?number} null while it is not known: units from the opening quantity without a price paid
+   * Replays a bond's opening quantity and transactions, the one count of what its units cost, in its currency: the
+   * opening quantity at the price paid; then the transactions by date, those of a day with the sales last. A
+   * purchase adds its quantity at its price, without a fee; what takes units away (a sale, an adjustment below 0)
+   * takes the share of the cost they are of the units held, the whole of it when they are all, and a sale's
+   * profit is what it brought in less the cost it took out; an adjustment up adds none. With nothing held the
+   * cost is 0. While units of the opening quantity with no price paid are held the cost is not known (null), and
+   * neither is the profit of what is sold meanwhile: it is not counted, and the cost is known again at 0 once
+   * nothing is held.
+   * The replay runs to the end of `day`, or to the end of the transactions where `day` is null. A bond is not held
+   * before the day it enters: its opening quantity enters on the day it was bought, or on that of its first
+   * transaction where that is earlier, one with no known day is there from the start; that is looked at for a
+   * `day`, not for the end of the transactions.
+   * @param {?string} bought  the day it was bought, as `_known` tells it
+   * @param {?number} paid  the price paid, as `_known` tells it
+   * @param {?string} [day]
+   * @returns {{units:number, cost:?number, profit:number}}
    */
-  function _cost(data, asset, paid) {
-    let held = Number(asset.opening_quantity || 0);
-    let cost = held ? (paid === null ? null : held * paid) : 0;
+  function _replay(data, asset, bought, paid, day = null) {
     const moves = data.transactions.filter(t => t.asset_id === asset.id)
       .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0) || (a.type === "sell" ? 1 : 0) - (b.type === "sell" ? 1 : 0));
+    const enters = bought && moves.length && moves[0].date.slice(0, 10) < bought ? moves[0].date.slice(0, 10) : bought;
+    if(day !== null && enters && enters > day) return { units: 0, cost: 0, profit: 0 };
+    let units = Number(asset.opening_quantity || 0), profit = 0;
+    let cost = units ? (paid === null ? null : units * paid) : 0;
     for(const t of moves) {
+      if(day !== null && t.date.slice(0, 10) > day) break;
       const q = Transactions.change(t);
       if(cost !== null) {
-        if(q < 0) cost -= cost * (held > 0 ? Math.min(-q / held, 1) : 1);
+        if(q < 0) {
+          const taken = cost * (units > 0 ? Math.min(-q / units, 1) : 1);
+          cost -= taken;
+          if(t.type === "sell") profit += -q * Number(t.price || 0) - taken;
+        }
         else if(t.type === "buy") cost += q * Number(t.price || 0);
       }
-      held = Transactions.settled(held + q);
-      if(held === 0) cost = 0;
+      units = Transactions.settled(units + q);
+      if(units === 0) cost = 0;
     }
-    return cost;
+    return { units, cost, profit };
   }
 
   /**
@@ -95,7 +112,7 @@ const Bonds = (() => {
       const { maturity, bought, paid, named } = _known(p);
       const price = Number(p.price || 0);
       const value = p.quantity * price;
-      const cost = _cost(data, p, paid);
+      const cost = _replay(data, p, bought, paid).cost;
       return { id: p.id, name: p.name, currency: p.currency, units: p.quantity,
         fixed: data.transactions.some(t => t.asset_id === p.id), maturity, bought, paid, named, price, cost, value,
         gain: cost === null ? null : value - cost, value_eur: p.value_eur };
@@ -176,52 +193,24 @@ const Bonds = (() => {
   const _year = (day) => Number(day.slice(0, 4));
 
   /**
-   * Replays a bond's opening quantity and transactions to the end of `day`, as `_cost` does: the units held, what
-   * they cost, and the profit its sales took out, what they brought in less the cost of the units sold. The opening
-   * quantity enters on the day it was bought, or on that of the bond's first transaction where that is earlier;
-   * one with no known day is there from the start.
-   * @param {?string} bought  the day it was bought, as `_known` tells it
-   * @param {?number} paid  the price paid, as `_known` tells it: null only for a bond which is not counted
-   * @returns {{units:number, cost:number, profit:number}}
-   */
-  function _held(data, asset, bought, paid, day) {
-    const moves = data.transactions.filter(t => t.asset_id === asset.id)
-      .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0) || (a.type === "sell" ? 1 : 0) - (b.type === "sell" ? 1 : 0));
-    const enters = bought && moves.length && moves[0].date.slice(0, 10) < bought ? moves[0].date.slice(0, 10) : bought;
-    if(enters && enters > day) return { units: 0, cost: 0, profit: 0 };
-    let units = Number(asset.opening_quantity || 0), cost = units * (paid ?? 0), profit = 0;
-    for(const t of moves) {
-      if(t.date.slice(0, 10) > day) break;
-      const q = Transactions.change(t);
-      if(q < 0) {
-        const taken = cost * (units > 0 ? Math.min(-q / units, 1) : 1);
-        cost -= taken;
-        if(t.type === "sell") profit += -q * Number(t.price || 0) - taken;
-      }
-      else if(t.type === "buy") cost += q * Number(t.price || 0);
-      units = Transactions.settled(units + q);
-      if(units === 0) cost = 0;
-    }
-    return { units, cost, profit };
-  }
-
-  /**
    * The points of the chart of what the bonds of a currency cost and are worth, in it: the end of each year from
-   * `first` to last year and `on`. A bond whose cost is not known, one with an opening quantity and no price
-   * paid, is left out of all of them. `value` of a year over is what is invested plus the entries of the years
-   * from `first` to it, less the profit the sales took out; null where one of those years has no entry. That
-   * of `on` is the worth of the bonds at today's prices.
+   * `first` to last year and `on`. Of every bond of the currency, one sold out in earlier years too, those whose
+   * cost is known on that day are counted (see `_replay`), the others are left out of that point. `value` of a
+   * year over is what is invested plus the entries of all the years up to it, those before `first` too, less the
+   * profit the sales took out up to its end; null where one of the years from `first` to it has no entry. That of
+   * `on` is the worth of the bonds at today's prices.
    * @param {Map<number, number>} entries  what the bonds earned, by year
    * @returns {Array<{date:string, invested:number, value:?number}>}
    */
   function _points(data, currency, first, now, on, entries) {
     if(first === null) return [];
-    const counted = data.assets.filter(a => a.category === "bonds" && a.currency === currency).map(a => ({ a, ..._known(a) }))
-      .filter(b => !(Number(b.a.opening_quantity || 0) > 0 && b.paid === null));
-    let earned = 0, complete = true;
+    const bonds = data.assets.filter(a => a.category === "bonds" && a.currency === currency).map(a => ({ a, ..._known(a) }));
+    let earned = [...entries].filter(([year]) => year < first).sort((a, b) => a[0] - b[0]).reduce((sum, [, v]) => sum + v, 0);
+    let complete = true;
     return Array.from({ length: Math.max(now - first + 1, 0) }, (_, i) => {
       const year = first + i, date = year === now ? on : `${year}-12-31`;
-      const held = counted.map(b => ({ price: Number(b.a.price || 0), ..._held(data, b.a, b.bought, b.paid, date) }));
+      const held = bonds.map(b => ({ price: Number(b.a.price || 0), ..._replay(data, b.a, b.bought, b.paid, date) }))
+        .filter(h => h.cost !== null);
       const invested = held.reduce((sum, h) => sum + h.cost, 0);
       if(year === now) return { date, invested, value: held.reduce((sum, h) => sum + h.units * h.price, 0) };
       if(entries.has(year)) earned += entries.get(year); else complete = false;

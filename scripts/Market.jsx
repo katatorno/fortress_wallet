@@ -2,8 +2,9 @@
 //
 // Equities only: what was put in vs what it is worth over time (Portfolio.jsx), the buckets'
 // shares vs the plan (edited there), each bucket with its targets, what to buy for an amount,
-// and the opening stock and the instruments (Instruments.jsx), between the way to the price
-// window (PriceDialog.jsx) and the exchange rates (Rates.jsx), as in every category's view.
+// and the opening stock and the instruments (Instruments.jsx), then the import of an XTB export
+// (Import.jsx), between the way to the price window (PriceDialog.jsx) and the exchange rates
+// (Rates.jsx), as in every category's view.
 
 const MarketView = (app) => {
   const { data, T, money } = app;
@@ -54,5 +55,5 @@ const MarketView = (app) => {
     </Panel>
   );
 
-  return <stack gap="md">{pricesButton(app)}{shares}{buy}{openingPanel(app, "equities")}{instrumentPanels(app, ["equities"])}{ratesPanel(app)}</stack>;
+  return <stack gap="md">{pricesButton(app)}{shares}{buy}{openingPanel(app, "equities")}{instrumentPanels(app, ["equities"])}{importPanel(app)}{ratesPanel(app)}</stack>;
 };

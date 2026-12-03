@@ -89,7 +89,8 @@ const WalletHistory = (() => {
    * held: a sale takes its share of the cost out, so realised gains are not in it. An opening quantity enters on
    * the day it was bought (`bought`), or on the day of the instrument's first transaction where that is earlier,
    * and costs its quantity at the price paid (`paid`, in the instrument's currency), or, where none is known, at
-   * the price known on the day it enters; one with no such day enters on the first day of the history.
+   * the price known on the day it enters; one with no such day enters on the first day of the history. One
+   * bought after `to`, with no transaction of the instrument by then, is not in the history up to `to`.
    * @returns {Array<{date:string, invested:number, value:number}>} from the first transaction or the first day an
    *   opening quantity was bought, whichever is earlier, to `to`; the last day uses the current prices and rates
    */
@@ -98,10 +99,10 @@ const WalletHistory = (() => {
     const byId = Object.fromEntries(assets.map(a => [a.id, a]));
     const moves = data.transactions.filter(t => Object.hasOwn(byId, t.asset_id) && t.date <= to)
       .sort((a, b) => a.date.localeCompare(b.date) || (a.type === "sell" ? 1 : 0) - (b.type === "sell" ? 1 : 0));
-    // the day each opening quantity above 0 was bought, where the file says and it is not after `to`
-    const bought = Object.fromEntries(assets.filter(a => Number(a.opening_quantity || 0) > 0 && Dates.isDate(a.bought)
-      && Dates.parse(a.bought) <= to).map(a => [a.id, Dates.parse(a.bought)]));
-    if(!moves.length && !Object.keys(bought).length) return [];
+    // the day each opening quantity above 0 was bought, where the file says
+    const bought = Object.fromEntries(assets.filter(a => Number(a.opening_quantity || 0) > 0 && Dates.isDate(a.bought))
+      .map(a => [a.id, Dates.parse(a.bought)]));
+    // with no day to begin on, or one after `to`, no day is left below: an opening quantity bought after `to` is not in the history
     const start = [moves[0]?.date, ...Object.values(bought)].filter(Boolean).sort()[0];
     const known = Object.fromEntries(assets.map(a => [a.id, Object.keys(data.prices[a.id] || {}).sort()]));
     const fxDates = Object.keys(data.fx_history).sort();
@@ -120,7 +121,8 @@ const WalletHistory = (() => {
     };
 
     const held = Object.fromEntries(assets.map(a => [a.id, { quantity: 0, cost: 0 }]));
-    // each opening quantity enters on its day: the day it was bought or that of the first transaction, whichever is earlier
+    // each opening quantity enters on its day: the day it was bought or that of the first transaction, whichever is
+    // earlier; one bought after `to` and with no transaction by then is not in the history at all
     const first = {};
     for(const t of moves) if(!Object.hasOwn(first, t.asset_id)) first[t.asset_id] = t.date;
     const entering = assets.filter(a => Number(a.opening_quantity || 0) !== 0).map(a => ({
