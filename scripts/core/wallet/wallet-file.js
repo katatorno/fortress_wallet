@@ -16,7 +16,7 @@ const WalletFile = (() => {
    * Whenever the format changes: raise it, add the step to MIGRATIONS and update
    * .tests/format.test.cjs. A file without a version is version 1.
    */
-  const FORMAT = 8;
+  const FORMAT = 9;
 
   /** MIGRATIONS[n] turns a file of version n into version n + 1. */
   const MIGRATIONS = {
@@ -64,6 +64,15 @@ const WalletFile = (() => {
         Base.setDefault(a, "paid", null);
       }
     },
+    // 9: a bond's value is counted from the rates of its periods: each instrument has the kind of its series and its
+    // rates; what the bonds earned in each year, which no price followed, goes
+    8(data) {
+      delete data.bond_years;
+      for(const a of data.assets || []) {
+        Base.setDefault(a, "bond_kind", null);
+        Base.setDefault(a, "bond_rates", []);
+      }
+    },
   };
 
   /** The version a wallet is of, without one 1; throws for one the app does not know. */
@@ -88,6 +97,8 @@ const WalletFile = (() => {
     Base.setDefault(a, "price_asked", {});   // kind of price question → [first, last] day asked about
     Base.setDefault(a, "bought", null);      // the day the opening quantity was bought
     Base.setDefault(a, "paid", null);        // the price of one unit of it, in the instrument's currency
+    Base.setDefault(a, "bond_kind", null);   // the kind of the series of a bond (`Series.KINDS`), or null
+    Base.setDefault(a, "bond_rates", []);    // the percent a year of each period of a bond, in order (`Series.rates`)
     Base.setDefault(a, "opening_quantity", 0);
     Base.setDefault(a, "price", 0);
     Base.setDefault(a, "currency", "EUR");
@@ -148,7 +159,6 @@ const WalletFile = (() => {
     Base.setDefault(data, "prices", {});     // asset id → date → [open or null, close]
     Base.setDefault(data, "fx_history", {}); // date → units per 1 EUR, like settings.fx
     Base.setDefault(data, "fx_asked", null); // { from, to, currencies } of the rates asked about
-    Base.setDefault(data, "bond_years", {}); // currency → year → what the bonds of that currency earned in it
     Base.setDefault(data, "strategy_notes", "");
     for(const a of data.assets) _completeAsset(a);
     for(const c of data.cash) {
@@ -207,12 +217,13 @@ const WalletFile = (() => {
       number: (w, v) => Base.isNumeric(v) || bad(w, "val_number"),
       positive: (w, v) => (Base.isNumeric(v) && Number(v) >= 0) || bad(w, "val_positive"),
       rate: (w, v) => Rates.isRate(v) || bad(w, "val_rate"),
+      // a share: a number from 0 to 100
+      share: (w, v) => (Base.isNumeric(v) && Number(v) >= 0 && Number(v) <= 100) || bad(w, "val_share"),
       date: (w, v) => (typeof v === "string" && Dates.isDate(v)) || bad(w, "val_date"),
       // two days written alone, without a time, the first no later than the second
       period: (w, v) => (Array.isArray(v) && v.length === 2 && Dates.isDay(v[0]) && Dates.isDay(v[1]) && v[0] <= v[1])
         || bad(w, "val_period"),
       code: (w, v) => (typeof v === "string" && Rates.isCode(v)) || bad(w, "val_code"),
-      year: (w, v) => (typeof v === "string" && /^\d{4}$/.test(v)) || bad(w, "val_year"),
       choice: (list) => (w, v) => list.includes(v) || bad(w, "val_choice"),
       maybe: (kind) => (w, v) => Base.isBlank(v) || kind(w, v),
       /** A map's keys: none reserved. */
@@ -245,7 +256,6 @@ const WalletFile = (() => {
     part("history", "list", true);
     part("prices", "object", true);
     part("fx_history", "object", true);
-    part("bond_years", "object", true);
     if(_isObj(data.settings) && data.settings.fx !== undefined) c.object("settings.fx", data.settings.fx);
     if(_isObj(data.mortgage) && data.mortgage.events !== undefined && c.list("mortgage.events", data.mortgage.events)) {
       for(const [i, e] of data.mortgage.events.entries()) c.object(`mortgage.events[${i}]`, e);
@@ -295,6 +305,9 @@ const WalletFile = (() => {
       c.maybe(c.date)(`${w}.maturity`, a.maturity);
       c.maybe(c.date)(`${w}.bought`, a.bought);
       c.maybe(c.positive)(`${w}.paid`, a.paid);
+      if(a.bond_kind !== null) c.choice(Object.keys(Series.KINDS))(`${w}.bond_kind`, a.bond_kind); // none or a kind of the series: no empty text
+      // a list is walked with its holes, which a file would hold as null
+      if(c.list(`${w}.bond_rates`, a.bond_rates)) for(const [i, rate] of a.bond_rates.entries()) c.share(`${w}.bond_rates[${i}]`, rate);
       if(c.object(`${w}.price_asked`, a.price_asked)) {
         for(const [kind, period] of Object.entries(a.price_asked)) {
           const at = `${w}.price_asked.${kind}`;
@@ -348,7 +361,7 @@ const WalletFile = (() => {
     });
   }
 
-  /** The values of the history, the stored prices and rates, the bonds' years and what was asked of the rate service. */
+  /** The values of the history, the stored prices and rates and what was asked of the rate service. */
   function _recordProblems(data, c, out) {
     _each(data.history, "history", (w, snap) => {
       c.date(`${w}.date`, snap.date);
@@ -368,13 +381,6 @@ const WalletFile = (() => {
       c.date(`fx_history.${day}`, day);
       c.keys(`fx_history.${day}`, rates);
       for(const [cur, rate] of Object.entries(rates)) c.rate(`fx_history.${day}.${cur}`, rate);
-    }
-    for(const [currency, years] of Object.entries(data.bond_years)) {
-      c.code(`bond_years.${currency}`, currency);
-      for(const [year, earned] of Object.entries(years)) {
-        c.year(`bond_years.${currency}.${year}`, year);
-        c.number(`bond_years.${currency}.${year}`, earned);
-      }
     }
     const asked = data.fx_asked;
     if(asked !== null && c.object("fx_asked", asked)) {

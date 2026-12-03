@@ -4,9 +4,9 @@
 // them, and what was put in against what it is worth.
 
 const WalletHistory = (() => {
-  /** The numbers of one day's snapshot, as the wallet `data` stands. */
+  /** The numbers of one day's snapshot, as the wallet `data` stands, the bonds counted from their rates at the prices of that day. */
   function _snapshot(data, date) {
-    const s = Valuation.summary(data);
+    const s = Valuation.summary(data, date);
     const snap = {
       date,
       investments: Base.round2(s.investments),
@@ -57,9 +57,28 @@ const WalletHistory = (() => {
   }
 
   /**
+   * What the price of an instrument was on a day, as it is stored: that of the day or the last one before it, else the
+   * first one after it, null for an instrument with no stored price. What a bond counted from its rates was worth is not
+   * kept here (`Series.price`), nor is the price entered.
+   * @returns {(id:string, day:string) => ?number} the close of the price, the opening where there is no close
+   */
+  function closes(data) {
+    const days = new Map(); // an instrument's stored days, in order, found when first asked
+    return (id, day) => {
+      if(!Object.hasOwn(data.prices, id)) return null;
+      if(!days.has(id)) days.set(id, Object.keys(data.prices[id]).sort());
+      const known = days.get(id);
+      if(!known.length) return null;
+      const [open, close] = _asOf(data.prices[id], known, day);
+      return close ?? open;
+    };
+  }
+
+  /**
    * Writes a snapshot for every day from `from` that has a stored price: quantities
    * and cash as they were then (by the transactions and the cash log), prices and
-   * rates of that day or the last one known. What has no history (a home deposit,
+   * rates of that day or the last one known, the bonds counted from their rates at
+   * the prices of that day. What has no history (a home deposit,
    * an account without a log, a price never stored) counts as it is today.
    * @returns {number} days written
    */
@@ -90,7 +109,8 @@ const WalletHistory = (() => {
    * the day it was bought (`bought`), or on the day of the instrument's first transaction where that is earlier,
    * and costs its quantity at the price paid (`paid`, in the instrument's currency), or, where none is known, at
    * the price known on the day it enters; one with no such day enters on the first day of the history. One
-   * bought after `to`, with no transaction of the instrument by then, is not in the history up to `to`.
+   * bought after `to`, with no transaction of the instrument by then, is not in the history up to `to`. A bond counted
+   * from its rates is worth what they give on each day (`Series.price`), not a price stored or entered.
    * @returns {Array<{date:string, invested:number, value:number}>} from the first transaction or the first day an
    *   opening quantity was bought, whichever is earlier, to `to`; the last day uses the current prices and rates
    */
@@ -105,6 +125,7 @@ const WalletHistory = (() => {
     // with no day to begin on, or one after `to`, no day is left below: an opening quantity bought after `to` is not in the history
     const start = [moves[0]?.date, ...Object.values(bought)].filter(Boolean).sort()[0];
     const known = Object.fromEntries(assets.map(a => [a.id, Object.keys(data.prices[a.id] || {}).sort()]));
+    const stored = closes(data);
     const fxDates = Object.keys(data.fx_history).sort();
     const dates = [...new Set([...Object.values(known).flat(), ...moves.map(t => t.date), ...Object.values(bought), to])]
       .filter(d => d >= start && d <= to).sort();
@@ -115,9 +136,9 @@ const WalletHistory = (() => {
       return Number(day?.[currency]) || Rates.of(data, currency);
     };
     const price = (a, date) => {
-      if(date >= to || !known[a.id].length) return Number(a.price || 0);
-      const [open, close] = _asOf(data.prices[a.id], known[a.id], date);
-      return close ?? open;
+      const counted = Series.price(a, date);
+      if(counted !== null) return counted;
+      return date >= to ? Number(a.price || 0) : (stored(a.id, date) ?? Number(a.price || 0));
     };
 
     const held = Object.fromEntries(assets.map(a => [a.id, { quantity: 0, cost: 0 }]));
@@ -173,5 +194,5 @@ const WalletHistory = (() => {
     });
   }
 
-  return { upsertSnapshot, addPrice, rebuild, portfolio, invested };
+  return { upsertSnapshot, addPrice, closes, rebuild, portfolio, invested };
 })();

@@ -3,13 +3,14 @@
 // Bonds in their own currency: the series a name tells (its eight kinds, where it is looked
 // for and where it is not), what is known of a bond (the file first, the name where the
 // file holds none), what the bonds held cost (the opening quantity, purchases, sales, adjustments),
-// the rows and the sums by currency, the save of the table, what the bonds earned year by year
-// and its save, and the hint of a maturity within a year for any series.
+// the rows and the sums by currency, a bond's price and periods counted from its rates, the save of the table
+// (the kind, a deletion, the price of a bond counted from rates) and of the rates, a new bond, what the bonds of
+// a currency cost and were worth day by day, and the hint of a maturity within a year for any series.
 // Run: tonka test fortress_wallet   (or: node .tests/bonds.test.cjs)
 
 const { loadCore } = require("../tools/wallet.cjs");
 
-const { Advice, Bonds, Dates, I18N, Instruments, Rules, Valuation, WalletFile } = loadCore();
+const { Advice, Bonds, Dates, I18N, Instruments, Rules, Series, Valuation, WalletFile, WalletHistory } = loadCore();
 
 const { ok, done } = require("./check.cjs");
 const near = (a, b, tol = 1e-9) => typeof a === "number" && Math.abs(a - b) <= tol;
@@ -43,6 +44,12 @@ const move = (id, type, quantity, price, date, fee = 0) => ({ id: `t${Math.rando
       && Bonds.maturity(d.assets[0]) === "2030-07-01" ? [] : [`${kind}: ${JSON.stringify(r)}`];
   });
   ok("each of the eight series gives its maturity, the day it was bought, and 100 as the price paid", !wrong.length, wrong.join("\n       "));
+  const kinds = KINDS.flatMap(([kind]) => {
+    const r = row(wallet([bond("x", { name: `${kind}0730`, opening_quantity: 1 })]), "x");
+    return r.kind === kind && !r.named.includes("kind") ? [] : [`${kind}: ${r.kind} ${r.named}`];
+  });
+  ok("and its kind, which is not among the fields named, and where the file has a kind it is the file's", !kinds.length
+    && row(wallet([bond("x", { name: "EDO0730", bond_kind: "COI", opening_quantity: 1 })]), "x").kind === "COI", kinds.join(", "));
 
   const found = (name, ticker = "") => Bonds.maturity({ name, ticker });
   ok("small letters do", found("edo0134") === "2034-01-01" && found("Edo0134") === "2034-01-01" && found("roD0100") === "2000-01-01");
@@ -75,9 +82,10 @@ const move = (id, type, quantity, price, date, fee = 0) => ({ id: `t${Math.rando
     && row(timed, "z").maturity === "2034-05-06" && Bonds.maturity(timed.assets[0]) === "2034-05-06" && row(timed, "z").named.length === 0,
   JSON.stringify(row(timed, "z")));
   const euro = wallet([bond("e", { name: "EDO0134", currency: "EUR", opening_quantity: 1 }), bond("u", { name: "COI0629", currency: "USD", opening_quantity: 1 })]);
-  ok("the price paid comes from the name for an instrument in zlotys only, the days for any", row(euro, "e").paid === null
+    ok("the price paid comes from the name for an instrument in zlotys only, the days for any, and a kind of series for none but one in zlotys", row(euro, "e").paid === null
     && row(euro, "e").maturity === "2034-01-01" && row(euro, "e").bought === "2024-01-01" && row(euro, "e").named.join() === "maturity,bought"
-    && row(euro, "u").paid === null && row(euro, "u").bought === "2025-06-01", JSON.stringify([row(euro, "e"), row(euro, "u")]));
+    && row(euro, "u").paid === null && row(euro, "u").bought === "2025-06-01" && row(euro, "e").kind === null && row(euro, "u").kind === null,
+  JSON.stringify([row(euro, "e"), row(euro, "u")]));
   const none = wallet([bond("n", { opening_quantity: 1 })]);
   ok("a name without a series tells nothing", row(none, "n").maturity === null && row(none, "n").bought === null
     && row(none, "n").paid === null && row(none, "n").named.length === 0);
@@ -254,99 +262,437 @@ const move = (id, type, quantity, price, date, fee = 0) => ({ id: `t${Math.rando
   ok("a save without a day dates a changed price today", todays.assets[0].price_updated === Dates.today(), todays.assets[0].price_updated);
 }
 
-// ---------------------------------------------------------------- what the bonds earned
+// ---------------------------------------------------------------- a price and periods counted from rates
 {
-  const ON = "2026-12-01";
-  const book = (assets, more = {}) => wallet(assets, more);
-  const one = (d, currency = "PLN") => Bonds.years(d, ON).find(y => y.currency === currency);
-  const years = (y) => y.rows.map(r => `${r.year}:${r.earned}`).join(" ");
+  const AT = "2025-07-11";
+  /** An EDO bought on 2024-01-10 at 100 a unit, ten units, with the rates given and a price entered of 90. */
+  const edo = (rates, more = {}) => bond("e", { name: "EDO0134", opening_quantity: 10, bought: "2024-01-10", paid: 100, price: 90, bond_rates: rates, ...more });
+  const d = wallet([edo([7, 5])]);
+  const r = Bonds.rows(d, AT)[0];
+  ok("a bond with a kind, a day of purchase and rates is worth what they give: the price of the day, and the value and the gain go with it",
+    r.counted === true && r.kind === "EDO" && r.price === 109.67 && near(r.value, 1096.7) && near(r.gain, 96.7) && r.cost === 1000 && same(r.rates, [7, 5]), JSON.stringify(r));
+  ok("its value in euros goes through the rate of zlotys, as the price of the day", near(r.value_eur, 1096.7 / 4.5) && near(Valuation.summary(d, AT).categories.bonds, 1096.7 / 4.5));
+  ok("its periods are for the units held: the days of each, its rate, what it gave and is worth, those which have begun, the running one on the day",
+    same(r.periods.map(p => [p.n, p.from, p.to, p.rate, p.running]), [[1, "2024-01-10", "2025-01-10", 7, false], [2, "2025-01-10", "2026-01-10", 5, true]])
+    && near(r.periods[0].earned, 70) && near(r.periods[1].earned, 26.7) && near(r.periods[0].value, 1070) && near(r.periods[1].value, 1096.7) && !r.missing.length,
+  JSON.stringify(r.periods));
+  ok("the fields of a period are the number, the days, the rate, whether it runs, what it earned and what it is worth", same(Object.keys(r.periods[0]), ["n", "from", "to", "rate", "running", "earned", "value"]));
+  const three = Bonds.rows(wallet([edo([7, 5])]), "2026-06-01")[0];
+  ok("a period which has begun and has no rate is missing, with no earnings, and the value stands from the first such one: 112.35 from the end of the second",
+    three.periods.length === 3 && same(three.missing, [3]) && three.periods[2].rate === null && three.periods[2].earned === null && near(three.periods[2].value, 1123.5)
+    && three.price === 112.35 && near(three.value, 1123.5));
+  const bare = Bonds.rows(wallet([edo([])]), AT)[0];
+  ok("with no rate nothing is counted and the price entered holds; the periods are there with no rate and are all missing", bare.counted === false && bare.price === 90 && near(bare.value, 900)
+    && near(bare.gain, -100) && bare.periods.length === 2 && bare.periods.every(p => p.rate === null && p.earned === null) && same(bare.missing, [1, 2]), JSON.stringify(bare));
+  const tos = Bonds.rows(wallet([bond("t", { name: "TOS0127", opening_quantity: 2, bought: "2024-01-10", paid: 100, bond_rates: [6, 9] })]), "2025-06-01")[0];
+  ok("a kind whose first rate holds to the end has it in every period, and nothing missing", tos.periods.map(p => p.rate).join() === "6,6" && !tos.missing.length && tos.price === 108.47
+    && near(tos.periods[0].earned, 12) && near(tos.periods[1].earned, 4.94));
+  const plain = (more) => Bonds.rows(wallet([bond("p", { name: "Plain", opening_quantity: 2, paid: 100, bond_rates: [7], ...more })]), AT)[0];
+  ok("a bond with no kind, or one with a kind and no day of purchase, counts no price, has no period and misses none",
+    [plain({}), plain({ bond_kind: "EDO" }), plain({ bought: "2024-01-10" })].every(x => x.counted === false && !x.periods.length && !x.missing.length && x.price === 100));
+  ok("a kind it has by the file for a bond not in zlotys is no kind: it counts nothing", plain({ bond_kind: "EDO", bought: "2024-01-10", currency: "EUR" }).counted === false
+    && plain({ bond_kind: "EDO", bought: "2024-01-10", currency: "EUR" }).kind === null);
+  const before = Bonds.rows(wallet([edo([7, 5])]), "2023-12-31")[0];
+  ok("before the day of purchase a unit is worth 100 and no period has begun", before.counted && before.price === 100 && !before.periods.length && !before.missing.length && near(before.value, 1000));
+  ok("the sums go with the prices of the day, and without a day with today's", near(Bonds.totals(d, AT)[0].value, 1096.7) && near(Bonds.totals(d, AT)[0].gain, 96.7)
+    && Bonds.totals(d, AT)[0].cost === 1000 && Bonds.totals(d, "2024-01-09")[0].value === 1000 && Bonds.rows(d)[0].price === Series.price(d.assets[0], Dates.today())
+    && Bonds.totals(d)[0].value === Bonds.totals(d, Dates.today())[0].value);
+  ok("a bond counted from rates keeps its own price entered, which comes back into force when the rates go", d.assets[0].price === 90
+    && Bonds.rows(wallet([edo([])]), AT)[0].price === 90);
 
-  const named = book([bond("a", { name: "EDO0134", opening_quantity: 10, price: 110 })]);
-  const y = one(named);
-  ok("the first year is that of the purchase the name tells, the years then run to this one", y.first === 2024
-    && years(y) === "2024:null 2025:null 2026:null" && y.missing.join() === "2024,2025", years(y));
-  const filed = book([bond("a", { name: "EDO0134", bought: "2022-06-30", paid: 100, opening_quantity: 10 })]);
-  ok("or that of the day the file says", one(filed).first === 2022 && one(filed).missing.join() === "2022,2023,2024,2025");
-  const moved = book([bond("a", { name: "Plain", opening_quantity: 0 })], { transactions: [move("a", "buy", 5, 100, "2023-05-05"), move("a", "buy", 5, 100, "2021-02-02"),
-    move("a", "sell", 1, 100, "2020-01-01")] });
-  ok("or that of its first purchase among the transactions, where there is neither", one(moved).first === 2021
-    && one(moved).missing.join() === "2021,2022,2023,2024,2025");
-  const both = book([bond("a", { name: "Plain", opening_quantity: 1, bought: "2025-03-03" })], { transactions: [move("a", "buy", 5, 100, "2020-01-01")] });
-  ok("a day of purchase comes before the transactions", one(both).first === 2025);
-  const no = book([bond("a", { name: "Plain", opening_quantity: 1 })]);
-  ok("with no year known there is none, and this year alone is listed", one(no).first === null && years(one(no)) === "2026:null"
-    && !one(no).missing.length);
-  const early = book([bond("a", { name: "EDO0134", opening_quantity: 1 }), bond("b", { name: "OTS0830", opening_quantity: 1 })]);
-  ok("of several bonds the earliest year counts", one(early).first === 2024);
-  ok("a purchase this year has no year of its own over", one(book([bond("a", { bought: "2026-02-02", opening_quantity: 1, paid: 1 })])).missing.length === 0
-    && years(one(book([bond("a", { bought: "2026-02-02", opening_quantity: 1, paid: 1 })]))) === "2026:null");
+  // a wallet in which no bond has a rate counts as it did: the price entered, the position and the sums
+  const flat = wallet([bond("a", { name: "EDO0134", opening_quantity: 10, paid: 100, price: 110 }), bond("b", { opening_quantity: 5, price: 90 }), equity("e")]);
+  ok("a wallet in which no bond has a rate counts every instrument at the price entered, and no position is counted from rates",
+    Valuation.positions(flat).every(p => p.counted === false && p.price === Number(flat.assets.find(a => a.id === p.id).price))
+    && near(Valuation.summary(flat).categories.bonds, (1100 + 450) / 4.5) && Bonds.rows(flat).every(x => x.counted === false && x.price === Number(flat.assets.find(a => a.id === x.id).price)));
+  ok("and the rows say what the kind of the name is, with no rate", Bonds.rows(flat)[0].kind === "EDO" && Bonds.rows(flat)[0].rates.length === 0 && Bonds.rows(flat)[1].kind === null);
+}
 
-  const entered = book([bond("a", { name: "EDO0134", opening_quantity: 10, price: 110 })],
-    { bond_years: { PLN: { 2024: 0, 2026: 12.5, 2019: 3 }, EUR: { 2025: 7 } } });
-  const e = one(entered);
-  ok("the years of an entry are listed too, an entry of 0 is an entry, and this year is no missing one", years(e) === "2019:3 2024:0 2025:null 2026:12.5"
-    && e.missing.join() === "2025", years(e));
-  ok("the entries add up, and the gain of the prices is that of the bonds", near(e.entered, 15.5) && near(e.gain, 1100 - 1000)
-    && near(e.unentered, 100 - 15.5) && e.unknown === 0, JSON.stringify(e));
-  const eur = one(entered, "EUR");
-  ok("a currency with an entry and no bond is listed, with no gain", eur && eur.first === null && years(eur) === "2025:7 2026:null"
-    && eur.entered === 7 && eur.gain === 0 && eur.unentered === -7 && eur.unknown === 0 && eur.missing.length === 0, JSON.stringify(eur));
-  ok("currencies come in the order of the bonds, then of the entries", Bonds.years(entered, ON).map(x => x.currency).join() === "PLN,EUR");
-  // the entries are written in another order than the bonds are met in: the currencies of the bonds held go first
-  const crossed = book([bond("a", { currency: "USD", opening_quantity: 1 }), bond("b", { opening_quantity: 1 })],
-    { bond_years: { EUR: { 2025: 1 }, PLN: { 2025: 2 }, CHF: { 2025: 3 } } });
-  ok("the currencies of the bonds held come first, whatever the order of the entries, then those of entries alone",
-    Bonds.years(crossed, ON).map(x => x.currency).join() === "USD,PLN,EUR,CHF", Bonds.years(crossed, ON).map(x => x.currency).join());
-  const dim = book([bond("a", { name: "EDO0134", currency: "EUR", opening_quantity: 10, price: 110 }), bond("b", { opening_quantity: 2, price: 100, paid: 50 }), bond("c", { opening_quantity: 4, price: 100 })]);
-  ok("bonds with a cost not known are counted, and out of the gain", one(dim, "PLN").unknown === 1 && one(dim, "PLN").gain === 100
-    && one(dim, "EUR").unknown === 1 && one(dim, "EUR").gain === 0);
-  ok("a bond sold out holds no currency", !Bonds.years(book([bond("s", { opening_quantity: 0, bought: "2020-01-01" })],
-    { transactions: [move("s", "buy", 2, 1, "2020-01-01"), move("s", "sell", 2, 1, "2020-02-01")] }), ON).length);
-  ok("which year is this one is said by the day given", Bonds.years(named, "2028-01-01").find(x => x.currency === "PLN").rows.at(-1).year === 2028
-    && Bonds.years(named, "2025-06-01").find(x => x.currency === "PLN").missing.join() === "2024");
-
-  // -------------------------------------------------------------- saving them
-  const key = (fn, start = () => entered) => {
-    const d = start();
+// ---------------------------------------------------------------- the save of the table: the kind, a deletion, the price of a bond counted from rates
+{
+  const base = () => wallet([
+    bond("a", { name: "EDO0134", opening_quantity: 10, bought: "2024-01-10", paid: 100, price: 90, bond_kind: "EDO", bond_rates: [7, 5, 4, 3, 2], target_in_bucket: 60 }),
+    bond("b", { name: "Plain", opening_quantity: 5, price: 90, target_in_bucket: 40 }), bond("u", { name: "In dollars", currency: "USD", opening_quantity: 1, price: 90 }),
+    bond("x", { name: "EDO0134", opening_quantity: 1, bond_rates: [7, 5, 4, 3, 2] }), equity("e")],
+  { transactions: [move("a", "buy", 1, 100, "2025-01-05"), move("b", "buy", 1, 100, "2025-01-05")] });
+  const full = (id, more = {}) => ({ id, units: 1, paid: 100, bought: "2024-01-01", maturity: "2034-01-01", price: 77, ...more });
+  const key = (fn) => {
+    const d = base();
     const before = JSON.stringify(d);
     try { fn(d); }
-    catch(x) {
-      if(!(x instanceof Rules.RuleError)) return `not a rule: ${x.message}`;
-      return JSON.stringify(d) === before ? x.key : "data changed";
+    catch(e) {
+      if(!(e instanceof Rules.RuleError)) return `not a rule: ${e.message}`;
+      return JSON.stringify(d) === before ? e.key : "data changed";
     }
     return null;
   };
-  const d = book([bond("a", { name: "EDO0134", opening_quantity: 10 })], { bond_years: { PLN: { 2024: 1, 2025: 2 }, EUR: { 2025: 7 } } });
-  Bonds.saveYears(d, "PLN", [{ year: 2026, earned: "5.5" }, { year: "2024", earned: -2 }, { year: 2025, earned: "" }], ON);
-  ok("a year is written, one is changed, an empty one takes the entry away, as numbers", same(d.bond_years.PLN, { 2024: -2, 2026: 5.5 }),
-    JSON.stringify(d.bond_years));
-  ok("the other currency stays", same(d.bond_years.EUR, { 2025: 7 }) && opens(d));
-  Bonds.saveYears(d, "EUR", [{ year: 2025, earned: null }], ON);
-  ok("a currency left with no entry is gone", !("EUR" in d.bond_years) && Object.keys(d.bond_years).join() === "PLN");
-  Bonds.saveYears(d, "USD", [{ year: 1990, earned: 0 }], ON);
-  ok("a year of 1990 is taken, and 0 is an entry; a currency is added", same(d.bond_years.USD, { 1990: 0 }) && Object.keys(d.bond_years).join() === "PLN,USD");
-  ok("what is written opens and is read back as it is", opens(d) && JSON.stringify(WalletFile.parse(WalletFile.serialize(d)).bond_years)
-    === JSON.stringify(d.bond_years));
-  Bonds.saveYears(d, "PLN", [], ON);
-  ok("no rows change nothing", same(d.bond_years.PLN, { 2024: -2, 2026: 5.5 }));
-  const prices = JSON.stringify(Valuation.summary(d).net_worth) + JSON.stringify(d.assets);
-  Bonds.saveYears(d, "PLN", [{ year: 2025, earned: 1e6 }], ON);
-  ok("an entry changes neither prices nor the wallet's worth", JSON.stringify(Valuation.summary(d).net_worth) + JSON.stringify(d.assets) === prices);
+  const ON = "2026-12-01";
+  const saved = (rows, more) => { const d = base(); const result = Bonds.save(d, rows, ON); return { d, result, a: (id) => d.assets.find(x => x.id === id), ...more }; };
 
-  ok("a currency the wallet has no rate for is refused", key(d => Bonds.saveYears(d, "CHF", [{ year: 2025, earned: 1 }], ON)) === "err_value_choice"
-    && key(d => Bonds.saveYears(d, "pln", [], ON)) === "err_value_choice" && key(d => Bonds.saveYears(d, undefined, [], ON)) === "err_value_choice");
-  ok("EUR, which has none, is the wallet's currency", key(d => Bonds.saveYears(d, "EUR", [{ year: 2025, earned: 1 }], ON)) === null);
-  ok("a year before 1990 or after this one is refused, with a text of its own", key(d => Bonds.saveYears(d, "PLN", [{ year: 1989, earned: 1 }], ON)) === "err_bond_year"
-    && key(d => Bonds.saveYears(d, "PLN", [{ year: 2027, earned: 1 }], ON)) === "err_bond_year");
-  ok("so is one which is not whole, or no number, or empty", key(d => Bonds.saveYears(d, "PLN", [{ year: 2025.5, earned: 1 }], ON)) === "err_bond_year"
-    && key(d => Bonds.saveYears(d, "PLN", [{ year: "last", earned: 1 }], ON)) === "err_bond_year"
-    && key(d => Bonds.saveYears(d, "PLN", [{ year: "", earned: 1 }], ON)) === "err_bond_year"
-    && key(d => Bonds.saveYears(d, "PLN", [{ year: null, earned: 1 }], ON)) === "err_bond_year");
-  ok("what a year earned which is no number is refused", key(d => Bonds.saveYears(d, "PLN", [{ year: 2025, earned: "lots" }], ON)) === "err_value_number"
-    && key(d => Bonds.saveYears(d, "PLN", [{ year: 2025, earned: {} }], ON)) === "err_value_number");
-  ok("one fault keeps every row from being saved", key(d => Bonds.saveYears(d, "PLN", [{ year: 2025, earned: 9 }, { year: 3000, earned: 1 }], ON)) === "err_bond_year");
-  ok("the day which says what year it is must be one of the calendar, and sets the last year", key(d => Bonds.saveYears(d, "PLN", [], "2026-02-30")) === "err_date"
-    && key(d => Bonds.saveYears(d, "PLN", [{ year: 2027, earned: 1 }], "2027-03-03")) === null);
+  ok("a kind is saved: of a bond in zlotys, any of the eight, and what the file held is replaced", saved([full("b", { kind: "COI" })]).a("b").bond_kind === "COI"
+    && saved([full("a", { kind: "ROD" })]).a("a").bond_kind === "ROD" && Object.keys(Series.KINDS).every(k => saved([full("b", { kind: k })]).a("b").bond_kind === k));
+  ok("a row with no kind leaves the kind as it is, and so does a row of a bond with a kind in the file", saved([full("a")]).a("a").bond_kind === "EDO" && saved([full("b")]).a("b").bond_kind === null
+    && saved([full("a", { kind: undefined })]).a("a").bond_kind === "EDO");
+  ok("an empty kind takes the kind away and keeps every rate; the series of the name is a kind again after it", (() => {
+    const r = saved([full("a", { kind: "" }), full("x", { kind: null })]);
+    return r.a("a").bond_kind === null && r.a("x").bond_kind === null && r.a("a").bond_rates.length === 5 && Series.known(r.a("x")).kind === "EDO";
+  })());
+  ok("a kind which is none is refused: another text, small letters, a number, a list, the name of a property of every object", ["edo", "XYZ", 5, ["EDO"], "constructor", "__proto__", {}]
+    .every(kind => key(d => Bonds.save(d, [full("b", { kind })], ON)) === "err_value_choice"));
+  ok("so is a kind for a bond not in zlotys, with a text of its own; an empty one is fine there", key(d => Bonds.save(d, [full("u", { kind: "EDO" })], ON)) === "err_bond_kind_currency"
+    && key(d => Bonds.save(d, [full("u", { kind: "" })], ON)) === null && key(d => Bonds.save(d, [full("u", { kind: null })], ON)) === null
+    && key(d => Bonds.save(d, [full("u")], ON)) === null);
+  ok("a refusal of one row keeps every other from being saved", key(d => Bonds.save(d, [full("b", { kind: "COI", price: 55 }), full("u", { kind: "EDO" })], ON)) === "err_bond_kind_currency");
+
+  // a changed kind keeps as many rates as the new kind has
+  const rates = (id, kind) => saved([full(id, { kind })]).a(id).bond_rates;
+  ok("a bond whose kind changes keeps as many rates as the new kind has: COI 4, TOS 1, ROR 1, DOR 2, OTS 1, ROD all 5", same(rates("a", "COI"), [7, 5, 4, 3]) && same(rates("a", "TOS"), [7])
+    && same(rates("a", "ROR"), [7]) && same(rates("a", "DOR"), [7, 5]) && same(rates("a", "OTS"), [7]) && same(rates("a", "ROD"), [7, 5, 4, 3, 2]));
+  ok("with the same kind it keeps them all, however many the file holds, and an empty kind keeps them too", same(rates("a", "EDO"), [7, 5, 4, 3, 2]) && same(rates("a", ""), [7, 5, 4, 3, 2])
+    && same(rates("a", undefined), [7, 5, 4, 3, 2]));
+  ok("a list a file holds which is longer than the kind has is left alone when the kind does not change, and cut when it does", (() => {
+    const d = base();
+    d.assets.find(x => x.id === "a").bond_rates = Array(11).fill(5);
+    Bonds.save(d, [full("a", { kind: "EDO" })], ON);
+    const same11 = d.assets.find(x => x.id === "a").bond_rates.length === 11;
+    Bonds.save(d, [full("a", { kind: "ROS" })], ON);
+    return same11 && d.assets.find(x => x.id === "a").bond_rates.length === 6;
+  })());
+  ok("a bond which has its kind from the name keeps its rates when the kind saved is that same one, and loses those the other kind has no period for", same(rates("x", "EDO"), [7, 5, 4, 3, 2])
+    && same(rates("x", "TOS"), [7]) && saved([full("x", { kind: "EDO" })]).a("x").bond_kind === "EDO");
+  ok("the rates of a bond that is not changed are not read: a row with no rates field of another bond leaves them", same(saved([full("b", { kind: "COI" })]).a("a").bond_rates, [7, 5, 4, 3, 2]));
+
+  // the price of a bond counted from rates is not read
+  const counted = saved([full("a", { price: "abc" })]);
+  ok("the price of a bond counted from its rates is read by no one: nothing refuses it, and it is neither saved nor dated", counted.a("a").price === 90 && counted.a("a").price_updated === "2026-11-20"
+    && key(d => Bonds.save(d, [full("a", { price: -5 })], ON)) === null && key(d => Bonds.save(d, [full("a", { price: null })], ON)) === null);
+  ok("that of a bond which is not counted is: refused when it is no number, saved and dated when it changes, left where it is when it does not", key(d => Bonds.save(d, [full("b", { price: "abc" })], ON)) === "err_value_number"
+    && key(d => Bonds.save(d, [full("b", { price: -1 })], ON)) === "err_value_min" && saved([full("b", { price: 120 })]).a("b").price === 120
+    && saved([full("b", { price: 120 })]).a("b").price_updated === ON && saved([full("b", { price: 90 })]).a("b").price_updated === "2026-11-20");
+  ok("a bond counted from the rates of the day the save is made on: a purchase after that day is counted from 100, a day before it from the rates", (() => {
+    const d = base();
+    d.assets.find(x => x.id === "a").bought = "2030-01-01"; // not begun, but counted (100 before the day of purchase)
+    Bonds.save(d, [full("a", { bought: "2030-01-01", price: 5 })], ON);
+    return d.assets.find(x => x.id === "a").price === 90;
+  })());
+
+  // a deletion
+  const gone = saved([{ id: "a", delete: true }, full("b", { price: 91 })]);
+  ok("a row with `delete` takes the bond away, with its transactions, and the percentages of the bucket are brought back to 100: the result says which bucket",
+    !gone.d.assets.some(x => x.id === "a") && !gone.d.transactions.some(t => t.asset_id === "a") && gone.d.transactions.some(t => t.asset_id === "b")
+    && same(gone.result, { buckets: ["o"] }) && gone.a("b").target_in_bucket === 100 && gone.a("b").price === 91 && opens(gone.d), JSON.stringify([gone.result, gone.a("b").target_in_bucket]));
+  ok("the other rows are saved as ever, and a deleted row is looked at no further: its fields may be anything", (() => {
+    const r = saved([{ id: "b", delete: true, units: "abc", paid: -9, bought: "never", maturity: 5, price: "x", kind: "nonsense" }]);
+    return !r.d.assets.some(x => x.id === "b") && same(r.result, { buckets: ["o"] });
+  })());
+  ok("with no deletion the result says no bucket changed, and nothing but what the rows say changes", same(saved([full("b", { price: 91 })]).result, { buckets: [] })
+    && same(saved([]).result, { buckets: [] }) && JSON.stringify(saved([]).d.assets) === JSON.stringify(base().assets));
+  ok("deleting is refused for what is no bond and for an id there is none of, and keeps every other row of the save from being made", key(d => Bonds.save(d, [{ id: "e", delete: true }], ON)) === "err_value_choice"
+    && key(d => Bonds.save(d, [{ id: "nope", delete: true }], ON)) === "err_value_choice"
+    && key(d => Bonds.save(d, [{ id: "a", delete: true }, full("b", { price: "abc" })], ON)) === "err_value_number"
+    && key(d => Bonds.save(d, [{ id: "a", delete: true }, full("b", { kind: "nonsense" })], ON)) === "err_value_choice");
+  ok("a bond sold out can be deleted too, and the wallet it leaves opens and is read back as it is", (() => {
+    const d = base();
+    d.transactions.push(move("b", "sell", 6, 100, "2025-02-05"));
+    d.assets.find(x => x.id === "b").target_in_bucket = 0;
+    const r = Bonds.save(d, [{ id: "b", delete: true }], ON);
+    return !d.assets.some(x => x.id === "b") && opens(d) && Array.isArray(r.buckets) && JSON.stringify(WalletFile.parse(WalletFile.serialize(d))) === JSON.stringify(d);
+  })());
+  ok("what is saved, kind and rates and all, opens and is read back as it is", (() => {
+    const d = base();
+    Bonds.save(d, [full("b", { kind: "OTS" }), full("a", { kind: "TOS" })], ON);
+    return opens(d) && JSON.stringify(WalletFile.parse(WalletFile.serialize(d))) === JSON.stringify(d);
+  })());
+}
+
+// ---------------------------------------------------------------- the rates of a bond
+{
+  const base = () => wallet([bond("a", { name: "EDO0134", opening_quantity: 10, bought: "2024-01-10", paid: 100 }), bond("n", { name: "Plain", opening_quantity: 1 }),
+    bond("t", { name: "TOS0127", opening_quantity: 1, bought: "2024-01-10", bond_rates: [6] }), bond("u", { name: "EDO0134", currency: "USD", opening_quantity: 1 }), equity("e")]);
+  const key = (fn) => {
+    const d = base();
+    const before = JSON.stringify(d);
+    try { fn(d); }
+    catch(e) {
+      if(!(e instanceof Rules.RuleError)) return `not a rule: ${e.message}`;
+      return JSON.stringify(d) === before ? e.key : "data changed";
+    }
+    return null;
+  };
+  const rates = (id, list) => { const d = base(); Bonds.saveRates(d, id, list); return d.assets.find(a => a.id === id).bond_rates; };
+
+  ok("the rates of a bond with a kind are saved in the order of the periods, as numbers: a rate of 0 is a rate, and so is one of 100, and a text which reads as a number is a number",
+    same(rates("a", [7, 5]), [7, 5]) && same(rates("a", ["7.5", "0", 100]), [7.5, 0, 100]) && same(rates("a", [0]), [0]));
+  ok("the kind of the name counts as a kind: the bond is saved rates for, and the file's `bond_kind` is not needed", same(rates("a", [7]), [7]) && base().assets[0].bond_kind === null);
+  ok("an empty rate is left out at the end: nothing, null, a text of nothing, any number of them", same(rates("a", [7, "", null]), [7]) && same(rates("a", [7, 5, undefined, ""]), [7, 5])
+    && same(rates("a", ["", null]), []) && same(rates("a", []), []));
+  ok("an empty list takes the rates away", same(rates("t", []), []) && same(rates("t", [""]), []));
+  ok("saving replaces what was there: what the new list lacks is gone", same(rates("t", [3]), [3]));
+  ok("an empty rate in the middle is refused, with a text of its own", key(d => Bonds.saveRates(d, "a", [7, "", 5])) === "err_bond_rates_gap" && key(d => Bonds.saveRates(d, "a", ["", 5])) === "err_bond_rates_gap"
+    && key(d => Bonds.saveRates(d, "a", [null, 5])) === "err_bond_rates_gap");
+  ok("more rates than the kind has are refused: EDO 10, TOS 1, a trailing empty one is no rate", key(d => Bonds.saveRates(d, "a", Array(11).fill(5))) === "err_bond_rates_count"
+    && key(d => Bonds.saveRates(d, "a", Array(10).fill(5))) === null && key(d => Bonds.saveRates(d, "t", [6, 6])) === "err_bond_rates_count"
+    && key(d => Bonds.saveRates(d, "a", [...Array(10).fill(5), "", null])) === null);
+  ok("a rate below 0 or above 100 is refused, and so is one which is no number", key(d => Bonds.saveRates(d, "a", [-0.01])) === "err_value_range" && key(d => Bonds.saveRates(d, "a", [100.01])) === "err_value_range"
+    && key(d => Bonds.saveRates(d, "a", ["abc"])) === "err_value_number" && key(d => Bonds.saveRates(d, "a", [{}])) === "err_value_number" && key(d => Bonds.saveRates(d, "a", [[7]])) === "err_value_number"
+    && key(d => Bonds.saveRates(d, "a", [NaN])) === "err_value_number" && key(d => Bonds.saveRates(d, "a", [Infinity])) === "err_value_number");
+  ok("rates which are no list are refused", [null, undefined, "7", 7, {}].every(list => key(d => Bonds.saveRates(d, "a", list)) === "err_value_number"));
+  ok("a bond with no kind has no rates to enter: refused with a text of its own, and so is one in another currency, as it has no kind", key(d => Bonds.saveRates(d, "n", [7])) === "err_bond_kind_none"
+    && key(d => Bonds.saveRates(d, "u", [7])) === "err_bond_kind_none" && key(d => Bonds.saveRates(d, "n", [])) === "err_bond_kind_none");
+  ok("an instrument which is no bond, and an id there is none of, are refused", key(d => Bonds.saveRates(d, "e", [7])) === "err_value_choice" && key(d => Bonds.saveRates(d, "nope", [7])) === "err_value_choice"
+    && key(d => Bonds.saveRates(d, undefined, [7])) === "err_value_choice");
+  ok("a refusal leaves the wallet as it was, even when a good rate came before the bad one", key(d => Bonds.saveRates(d, "a", [7, 5, "x"])) === "err_value_number");
+  ok("the words of the refusals are in every language, and name the bond", ["en", "pl", "pt"].every(language => {
+    const d = base();
+    d.settings.language = language;
+    return [[[7, "", 5], "a", /EDO0134/], [[7], "n", /Plain/], [Array(11).fill(1), "a", /EDO0134/]].every(([list, id, name]) => {
+      try { Bonds.saveRates(d, id, list); return false; }
+      catch(e) { const text = I18N.t(language, e.key, e.vars); return text !== e.key && name.test(text); }
+    });
+  }));
+  const d = base();
+  Bonds.saveRates(d, "a", [7, 5.5]);
+  ok("the rates saved give a price: the bond is counted from them, at once", Series.price(d.assets[0], "2025-01-10") === 107 && Bonds.rows(d, "2025-01-10")[0].counted && opens(d)
+    && JSON.stringify(WalletFile.parse(WalletFile.serialize(d))) === JSON.stringify(d));
+  ok("they change no price entered, and no other bond", d.assets[0].price === 100 && d.assets.filter(a => a.id !== "a").every((a, i) => JSON.stringify(a) === JSON.stringify(base().assets.filter(x => x.id !== "a")[i])));
+}
+
+// ---------------------------------------------------------------- a new bond
+{
+  const base = () => wallet([equity("e")], { buckets: { b: { category: "equities", target_pct_in_category: 100 }, o: { category: "bonds" }, p: { category: "bonds" } } });
+  const ON = "2026-12-01";
+  const key = (fields, on = ON, start = base) => {
+    const d = start();
+    const before = JSON.stringify(d);
+    try { Bonds.add(d, fields, on); }
+    catch(e) {
+      if(!(e instanceof Rules.RuleError)) return `not a rule: ${e.message}`;
+      return JSON.stringify(d) === before ? e.key : "data changed";
+    }
+    return null;
+  };
+  const d = base();
+  const made = Bonds.add(d, { kind: "EDO", bought: "2023-10-12", units: 3 }, ON);
+  const { id, ...fields } = d.assets.at(-1);
+  /** Whether two objects have the same keys with the same values, whatever the order of the keys. */
+  const alike = (a, b) => Object.keys(a).sort().join() === Object.keys(b).sort().join() && Object.keys(a).every(k => JSON.stringify(a[k]) === JSON.stringify(b[k]));
+  ok("a bond is added: named as its series (EDO1033 for one bought on 12.10.2023), in zlotys, bought that day at 100, with the maturity ten years on, a price of 100 and no rates",
+    made.name === "EDO1033" && made.id === id && same(made.buckets, []) && alike(fields, { name: "EDO1033", ticker: "", category: "bonds", bucket: "p", currency: "PLN", opening_quantity: 3, bought: "2023-10-12", paid: 100,
+      maturity: "2033-10-12", price: 100, price_updated: ON, unit: "pcs", target_in_bucket: 0, alert_price: null, price_symbol: "", price_asked: {}, bond_kind: "EDO", bond_rates: [] }),
+  JSON.stringify([made, fields]));
+  ok("the wallet with it opens, and it is a row of the table, counted from nothing: its price is the 100 entered", opens(d) && Bonds.rows(d, ON).some(r => r.id === id && r.units === 3 && r.price === 100 && r.counted === false
+    && r.kind === "EDO" && r.maturity === "2033-10-12" && r.bought === "2023-10-12" && r.paid === 100 && r.cost === 300));
+  ok("it goes into the last bucket of the bonds when none is given, and into the one named when one is", d.assets.at(-1).bucket === "p"
+    && (() => { const e = base(); Bonds.add(e, { kind: "COI", bought: "2024-01-10", units: 1, bucket: "o" }, ON); return e.assets.at(-1).bucket === "o"; })()
+    && (() => { const e = base(); Bonds.add(e, { kind: "COI", bought: "2024-01-10", units: 1, bucket: "" }, ON); return e.assets.at(-1).bucket === "p"; })());
+  const amount = (value, kind = "EDO") => { const e = base(); try { Bonds.add(e, { kind, bought: "2024-01-10", amount: value }, ON); return e.assets.at(-1).opening_quantity; } catch(x) { return x.key; } };
+  ok("units are the amount in zlotys over 100, to four places: 450 is 4.5, 100.01 is 1.0001, 12345.678 is 123.4568, 1 is 0.01", amount(450) === 4.5 && amount(100.01) === 1.0001
+    && amount(12345.678) === 123.4568 && amount(1) === 0.01 && amount("250") === 2.5);
+  ok("the units given are the units", (() => { const e = base(); Bonds.add(e, { kind: "EDO", bought: "2024-01-10", units: "2.5" }, ON); return e.assets.at(-1).opening_quantity === 2.5; })());
+  ok("an amount which makes no unit is refused: below half of a ten-thousandth of 100, 0 and below it", amount(0.004) === "err_bond_positive" && amount(0) === "err_bond_positive" && amount(-5) === "err_bond_positive"
+    && amount("abc") === "err_value_number");
+  ok("units of 0 or below are refused, and so are units which are no number", key({ kind: "EDO", bought: "2024-01-10", units: 0 }) === "err_bond_positive"
+    && key({ kind: "EDO", bought: "2024-01-10", units: -1 }) === "err_bond_positive" && key({ kind: "EDO", bought: "2024-01-10", units: "x" }) === "err_value_number");
+  ok("the units or the amount, one of the two: neither and both are refused, with a text of its own", key({ kind: "EDO", bought: "2024-01-10" }) === "err_bond_units_or_amount"
+    && key({ kind: "EDO", bought: "2024-01-10", units: "", amount: null }) === "err_bond_units_or_amount" && key({ kind: "EDO", bought: "2024-01-10", units: 1, amount: 100 }) === "err_bond_units_or_amount");
+  ok("without a day it is bought today (the day given as today), and a day after today is refused, and so is a day the calendar does not have", (() => {
+    const e = base();
+    Bonds.add(e, { kind: "ROR", units: 1 }, ON);
+    const f = base();
+    Bonds.add(f, { kind: "ROR", bought: "", units: 1 }, ON);
+    const g = base();
+    Bonds.add(g, { kind: "ROR", bought: ON, units: 1 }, ON);
+    const h = base();
+    Bonds.add(h, { kind: "ROR", units: 1 });
+    return e.assets.at(-1).bought === ON && e.assets.at(-1).maturity === "2027-12-01" && f.assets.at(-1).bought === ON && g.assets.at(-1).name === "ROR1227"
+      && h.assets.at(-1).bought === Dates.today() && h.assets.at(-1).price_updated === Dates.today();
+  })() && key({ kind: "EDO", bought: "2026-12-02", units: 1 }) === "err_day_future" && key({ kind: "EDO", bought: "2023-02-30", units: 1 }) === "err_date"
+    && key({ kind: "EDO", bought: "soon", units: 1 }) === "err_date");
+  ok("the day of the price is the day given as today, not the day of purchase", d.assets.at(-1).price_updated === ON && d.assets.at(-1).bought === "2023-10-12");
+  ok("the kind is one of the eight: any other text, small letters, nothing, a list are refused", [undefined, null, "", "edo", "XYZ", "constructor", ["EDO"], 5]
+    .every(kind => key({ kind, bought: "2024-01-10", units: 1 }) === "err_value_choice") && key({}) === "err_value_choice");
+  ok("the name is the series, its month and its year of maturity, whatever the kind: OTS bought on 2024-11-30 is OTS0225, ROD on 2024-01-01 is ROD0136, TOS on 2024-06-15 is TOS0627, DOR on 2024-12-31 is DOR1226", [
+    ["OTS", "2024-11-30", "OTS0225"], ["ROD", "2024-01-01", "ROD0136"], ["TOS", "2024-06-15", "TOS0627"], ["DOR", "2024-12-31", "DOR1226"], ["ROS", "2024-05-05", "ROS0530"],
+    ["ROR", "2024-02-29", "ROR0225"], ["COI", "2024-12-01", "COI1228"]].every(([kind, bought, name]) => {
+    const e = base();
+    return Bonds.add(e, { kind, bought, units: 1 }, ON).name === name && e.assets.at(-1).name === name;
+  }));
+  ok("the maturity is the months of the kind after the day, clamped to the last day of the month", [["OTS", "2024-11-30", "2025-02-28"], ["EDO", "2024-02-29", "2034-02-28"], ["ROR", "2024-02-29", "2025-02-28"],
+    ["COI", "2024-02-29", "2028-02-29"], ["EDO", "2023-10-12", "2033-10-12"]].every(([kind, bought, due]) => { const e = base(); Bonds.add(e, { kind, bought, units: 1 }, ON); return e.assets.at(-1).maturity === due; }));
+  ok("a name which is taken has the next number in brackets after it: any instrument holds one, and what is added keeps counting", (() => {
+    const e = base();
+    const names = [1, 2, 3].map(() => Bonds.add(e, { kind: "EDO", bought: "2023-10-12", units: 1 }, ON).name);
+    e.assets.push(WalletFile.instrument({ id: "own", name: "COI1027", category: "equities", bucket: "b", currency: "EUR" }));
+    const other = Bonds.add(e, { kind: "COI", bought: "2023-10-12", units: 1 }, ON).name;
+    return same(names, ["EDO1033", "EDO1033 (2)", "EDO1033 (3)"]) && other === "COI1027 (2)";
+  })());
+  ok("the bucket must be a bucket of the bonds: another one, one there is none of, are refused", key({ kind: "EDO", bought: "2024-01-10", units: 1, bucket: "b" }) === "err_value_choice"
+    && key({ kind: "EDO", bought: "2024-01-10", units: 1, bucket: "nope" }) === "err_value_choice" && key({ kind: "EDO", bought: "2024-01-10", units: 1, bucket: ["o"] }) === "err_value_choice");
+  const noBucket = () => wallet([equity("e")], { buckets: { b: { category: "equities", target_pct_in_category: 100 } } });
+  ok("a wallet with no bucket of bonds is refused, with a text of its own, and so is one with no zloty", key({ kind: "EDO", bought: "2024-01-10", units: 1 }, ON, noBucket) === "err_bond_needs_bucket"
+    && key({ kind: "EDO", bought: "2024-01-10", units: 1 }, ON, () => wallet([equity("e")], { settings: { emergency_target: 0, fx: { USD: 1.1 } },
+      buckets: { b: { category: "equities", target_pct_in_category: 100 }, o: { category: "bonds" } } })) === "err_bond_needs_pln");
+  ok("the day given as today must be one of the calendar", key({ kind: "EDO", bought: "2024-01-10", units: 1 }, "2026-02-30") === "err_date");
+  ok("a refusal leaves the wallet as it was, whatever is wrong with it: a good kind and a bad day change nothing", key({ kind: "EDO", bought: "2099-01-01", units: 1 }) === "err_day_future"
+    && key({ kind: "EDO", bought: "2024-01-10", amount: 100, units: 1, bucket: "nope" }) === "err_bond_units_or_amount");
+  ok("the percentages of the bucket are brought back to 100 when it needs it, and the result says which bucket", (() => {
+    const e = wallet([equity("e"), bond("k", { opening_quantity: 1, target_in_bucket: 100, bucket: "o" })]);
+    const r = Bonds.add(e, { kind: "EDO", bought: "2024-01-10", units: 1, bucket: "o" }, ON);
+    return Array.isArray(r.buckets) && opens(e) && JSON.stringify(WalletFile.parse(WalletFile.serialize(e))) === JSON.stringify(e);
+  })());
+  ok("the words of the refusals are in every language", ["en", "pl", "pt"].every(language => [{ kind: "EDO", bought: "2024-01-10" }, { kind: "EDO", bought: "2024-01-10", units: 0 }, { kind: "x" },
+    { kind: "EDO", bought: "2099-01-01", units: 1 }].every(fields => {
+    const e = base();
+    e.settings.language = language;
+    try { Bonds.add(e, fields, ON); return false; }
+    catch(x) { const text = I18N.t(language, x.key, x.vars); return text !== x.key && text.length > 10; }
+  })));
+  const rated = base();
+  Bonds.add(rated, { kind: "EDO", bought: "2023-10-12", units: 3 }, ON);
+  Bonds.saveRates(rated, rated.assets.at(-1).id, [7]);
+  ok("rates can be entered for it at once: it is counted from them", Bonds.rows(rated, "2024-10-12").at(-1).price === 107 && Bonds.rows(rated, "2024-10-12").at(-1).counted);
+}
+
+// ---------------------------------------------------------------- what the bonds cost and were worth, day by day
+{
+  const AT = "2025-01-12";
+  /** An EDO of ten units, bought on 2024-01-10 at 100 a unit, with rates of 7 and 5. */
+  const edo = (more = {}) => bond("a", { name: "Plain", bond_kind: "EDO", opening_quantity: 10, bought: "2024-01-10", paid: 100, price: 100, bond_rates: [7, 5], ...more });
+  const days = Bonds.history(wallet([edo()]), "PLN", AT);
+  const on = (list, date) => list.find(x => x.date === date);
+  ok("every day from the first the bond is held to the last: 369 days from 2024-01-10 to 2025-01-12, each as { date, invested, value }", days.length === 369 && days[0].date === "2024-01-10"
+    && days.at(-1).date === AT && days.every(x => same(Object.keys(x), ["date", "invested", "value"])));
+  ok("the days are consecutive: no day is missing, none twice", days.every((x, i) => i === 0 || x.date === Dates.addDays(days[i - 1].date, 1)));
+  ok("what was put in is the cost, 1000 each day; the worth is the price of the day from the rates, a unit at 100 on the day of purchase", days.every(x => x.invested === 1000) && days[0].value === 1000);
+  ok("by hand: 1034.80 on 2024-07-10 (103.48 a unit, 182 of 366 days of 7), 1070 on 2025-01-10, 1070.10 and 1070.30 the next days (107.01 and 107.03)",
+    on(days, "2024-07-10").value === 1034.8 && on(days, "2025-01-10").value === 1070 && on(days, "2025-01-11").value === 1070.1 && on(days, "2025-01-12").value === 1070.3);
+  ok("every number is to the grosz", days.every(x => Math.abs(x.value * 100 - Math.round(x.value * 100)) < 1e-6 && Math.abs(x.invested * 100 - Math.round(x.invested * 100)) < 1e-6));
+  const table = Bonds.rows(wallet([edo()]), AT)[0], sums = Bonds.totals(wallet([edo()]), AT)[0];
+  ok("the last day is what the table shows: its cost and its value", days.at(-1).invested === table.cost && near(days.at(-1).value, table.value) && near(days.at(-1).value, sums.value) && days.at(-1).invested === sums.cost);
+
+  // no rate: the price stored for the day, else the price entered, which is that of the last day
+  const stocked = wallet([bond("s", { name: "Plain", opening_quantity: 5, bought: "2024-01-10", paid: 100, price: 120 })]);
+  stocked.prices.s = { "2024-03-01": [null, 105], "2024-06-01": [null, 110] };
+  const stored = Bonds.history(stocked, "PLN", "2024-07-01");
+  ok("with no rate, the price stored for the day is the price of the day: the last one before it, the first after it where none comes before; the price entered is the last day's",
+    on(stored, "2024-01-10").value === 525 && on(stored, "2024-02-29").value === 525 && on(stored, "2024-03-01").value === 525 && on(stored, "2024-05-31").value === 525
+    && on(stored, "2024-06-01").value === 550 && on(stored, "2024-06-30").value === 550 && on(stored, "2024-07-01").value === 600 && stored.length === 174);
+  ok("with no price stored it is the price entered every day", Bonds.history(wallet([bond("s", { name: "Plain", opening_quantity: 5, bought: "2024-01-10", paid: 100, price: 120 })]), "PLN", "2024-01-12")
+    .map(x => x.value).join() === "600,600,600");
+  ok("a price stored does not count where the bond is counted from rates", (() => {
+    const w = wallet([edo()]);
+    w.prices.a = { "2024-03-01": [null, 50] };
+    return same(Bonds.history(w, "PLN", AT), days);
+  })());
+  ok("the price stored of an instrument is read by its id, not by the one the bonds before it have", (() => {
+    const w = wallet([bond("a", { name: "Plain", opening_quantity: 1, bought: "2024-01-10", paid: 100, price: 100 }), bond("b", { name: "Plain", opening_quantity: 1, bought: "2024-01-10", paid: 100, price: 100 })]);
+    w.prices.b = { "2024-01-10": [null, 130], "2024-01-12": [null, 140] };
+    // the first stored price is the one of the 10th, the second of the 12th, the last day is the price entered: 100 + 130, 100 + 130, 100 + 100
+    return Bonds.history(w, "PLN", "2024-01-12").map(x => x.value).join() === "230,230,200";
+  })());
+
+  // which bonds are counted, and from which day
+  const two = wallet([edo(), bond("b", { name: "Plain", opening_quantity: 2, bought: "2024-02-01", paid: 50, price: 60 })]);
+  const both = Bonds.history(two, "PLN", "2024-02-02");
+  ok("a bond is counted from the day it is held: the cost and the worth of the second come in on its day of purchase", on(both, "2024-01-31").invested === 1000 && on(both, "2024-02-01").invested === 1100
+    && on(both, "2024-02-01").value === on(Bonds.history(wallet([edo()]), "PLN", "2024-02-02"), "2024-02-01").value + 120 && both.length === 24);
+  ok("a bond whose cost is not known on a day is not counted that day: with no price paid it is out of the cost and out of the worth", (() => {
+    const w = wallet([edo(), bond("c", { name: "Plain", opening_quantity: 3, bought: "2024-01-10", price: 50 })]);
+    return same(Bonds.history(w, "PLN", "2024-01-12"), Bonds.history(wallet([edo()]), "PLN", "2024-01-12"));
+  })());
+  ok("a bond sold out is counted for the days it was held, and not after: 4 units bought on 2024-01-10 and sold on 2024-03-01", (() => {
+    const w = wallet([bond("s", { name: "Plain", opening_quantity: 0, bought: "2024-01-10", paid: 100, price: 100 })], { transactions: [move("s", "buy", 4, 100, "2024-01-10"), move("s", "sell", 4, 110, "2024-03-01")] });
+    const h = Bonds.history(w, "PLN", "2024-03-02");
+    return on(h, "2024-02-29").invested === 400 && on(h, "2024-02-29").value === 400 && on(h, "2024-03-01").invested === 0 && on(h, "2024-03-01").value === 0 && on(h, "2024-03-02").value === 0 && h.length === 53;
+  })());
+  ok("a transaction counts on its day: a purchase of 2 units on 2024-02-10 at 120 adds 240 to the cost that day", (() => {
+    const w = wallet([bond("s", { name: "Plain", opening_quantity: 5, bought: "2024-01-10", paid: 100, price: 100 })], { transactions: [move("s", "buy", 2, 120, "2024-02-10")] });
+    const h = Bonds.history(w, "PLN", "2024-02-11");
+    return on(h, "2024-02-09").invested === 500 && on(h, "2024-02-10").invested === 740 && on(h, "2024-02-10").value === 700;
+  })());
+  ok("a transaction after the last day is not counted: the table counts it, the history ends before it", (() => {
+    const w = wallet([bond("s", { name: "Plain", opening_quantity: 5, bought: "2024-01-10", paid: 100, price: 100 })], { transactions: [move("s", "buy", 2, 120, "2999-01-01")] });
+    return Bonds.history(w, "PLN", "2024-01-12").at(-1).invested === 500 && Bonds.rows(w)[0].cost === 740;
+  })());
+  ok("with no day of purchase the first day is that of the first purchase among the transactions", (() => {
+    const w = wallet([bond("s", { name: "Plain", opening_quantity: 0, price: 100 })], { transactions: [move("s", "buy", 2, 100, "2024-05-01"), move("s", "buy", 1, 100, "2024-04-01")] });
+    const h = Bonds.history(w, "PLN", "2024-05-02");
+    return h[0].date === "2024-04-01" && h[0].invested === 100 && h.length === 32 && h.at(-1).invested === 300;
+  })());
+  ok("the first purchase is a purchase: a sale before it, of units the bond held from the start, does not begin the history", (() => {
+    const w = wallet([bond("s", { name: "Plain", opening_quantity: 5, paid: 100, price: 100 })], { transactions: [move("s", "sell", 1, 100, "2024-03-01"), move("s", "buy", 2, 100, "2024-05-01")] });
+    return Bonds.history(w, "PLN", "2024-05-02")[0].date === "2024-05-01";
+  })());
+  ok("a day of purchase after an earlier transaction moves the first day back to the transaction: the bond is held from it", (() => {
+    const w = wallet([bond("s", { name: "Plain", opening_quantity: 1, bought: "2024-06-01", paid: 100, price: 100 })], { transactions: [move("s", "buy", 1, 100, "2024-05-30")] });
+    return Bonds.history(w, "PLN", "2024-06-02")[0].date === "2024-05-30";
+  })());
+  ok("a currency has its own: the bonds in another currency are not in it, and its own history is in its own currency", (() => {
+    const w = wallet([edo(), bond("u", { name: "Plain", currency: "USD", opening_quantity: 2, bought: "2024-01-10", paid: 20, price: 22 })]);
+    const usd = Bonds.history(w, "USD", "2024-01-12");
+    return same(Bonds.history(w, "PLN", AT), days) && usd.map(x => [x.invested, x.value]).join(";") === "40,44;40,44;40,44";
+  })());
+  ok("a currency with no bond, and the bonds of one with no day known, have no history", !Bonds.history(wallet([edo()]), "EUR", AT).length && !Bonds.history(wallet([]), "PLN", AT).length
+    && !Bonds.history(wallet([bond("n", { name: "Plain", opening_quantity: 2, paid: 100, price: 100 })]), "PLN", AT).length
+    && !Bonds.history(wallet([equity("e", { currency: "PLN", bought: "2024-01-10", paid: 3 })]), "PLN", AT).length);
+  ok("nothing before the first day, and nothing for a last day which is before it", !Bonds.history(wallet([edo()]), "PLN", "2024-01-09").length && Bonds.history(wallet([edo()]), "PLN", "2024-01-10").length === 1);
+  ok("without a last day it ends today", Bonds.history(wallet([edo()]), "PLN").at(-1).date === Dates.today() && Bonds.history(wallet([edo()]), "PLN", Dates.today()).length === Bonds.history(wallet([edo()]), "PLN").length);
+  ok("a last day which is no day of the calendar is refused", (() => { try { Bonds.history(wallet([edo()]), "PLN", "2025-02-30"); return false; } catch { return true; } })());
+  ok("after the redemption the value stays what it was on that day, and the cost too", (() => {
+    const h = Bonds.history(wallet([edo({ bond_kind: "OTS", bond_rates: [3] })]), "PLN", "2024-05-01");
+    return on(h, "2024-04-10").value === 1000 && on(h, "2024-05-01").value === 1000 && on(h, "2024-02-24").value === 1003.7 && h.every(x => x.invested === 1000);
+  })());
+
+  // the last day is the table, on many wallets and many days
+  let seed = 7;
+  const random = () => (seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296;
+  const pick = (n) => Math.floor(random() * n);
+  const kinds = Object.keys(Series.KINDS);
+  const wrong = [];
+  let compared = 0;
+  for(let i = 0; i < 400; i++) {
+    const last = Dates.addDays("2024-01-01", pick(1400));
+    const assets = Array.from({ length: 1 + pick(4) }, (_, k) => {
+      const kind = kinds[pick(8)];
+      return bond(`r${k}`, { name: pick(4) ? "Plain" : `${kind}0130`, currency: pick(6) ? "PLN" : "USD", bond_kind: pick(3) ? kind : null, opening_quantity: pick(3) ? 1 + pick(9) : 0,
+        bought: pick(5) ? Dates.addDays(last, -pick(1500)) : null, paid: pick(5) ? 50 + pick(80) : null, price: 50 + pick(80),
+        bond_rates: Array.from({ length: pick(4) ? pick(7) : 0 }, () => pick(120) / 10) });
+    });
+    const moves = assets.flatMap(a => pick(3) ? [] : [move(a.id, pick(2) ? "buy" : "sell", 1 + pick(3), 50 + pick(80), Dates.addDays(last, -pick(300)))]);
+    const w = wallet(assets, { transactions: moves });
+    // a day of purchase which the name tells and which is after the last day is a bond not bought yet: the table counts it, the history does not
+    if(w.assets.some(a => (Series.known(a).bought ?? "") > last)) continue;
+    for(const currency of ["PLN", "USD"]) {
+      const h = Bonds.history(w, currency, last);
+      if(!h.length) continue;
+      const sum = Bonds.totals(w, last).find(s => s.currency === currency);
+      const known = Bonds.rows(w, last).filter(r => r.currency === currency && r.cost !== null);
+      const cost = known.reduce((s, r) => s + r.cost, 0), value = known.reduce((s, r) => s + r.value, 0);
+      if(!sum) continue;
+      compared += 1;
+      if(Math.abs(h.at(-1).invested - cost) > 0.006 || Math.abs(h.at(-1).value - value) > 0.006 * Math.max(1, known.length) || h.at(-1).date !== last) wrong.push(`${i} ${currency} ${last}: ${JSON.stringify(h.at(-1))} against ${cost} ${value}`);
+    }
+  }
+  ok(`on ${compared} random currencies of wallets and days: the last day of the history is the table's cost and worth of the bonds whose cost is known`, !wrong.length && compared > 150, wrong.slice(0, 4).join("; ") || String(compared));
+}
+
+// ---------------------------------------------------------------- a bond counted from rates and the hints
+{
+  const ON = "2026-11-25";
+  /** A bond of EDO, in the file with its price entered on 2024-01-01 (old), named so that it can be found among the texts of the hints. */
+  const old = (more = {}) => wallet([bond("a", { name: "Ancient bond", bond_kind: "EDO", opening_quantity: 10, bought: "2024-01-10", paid: 100, price: 100, price_updated: "2024-01-01", ...more })]);
+  const named = (d) => Advice.recommendations(d, ON).filter(h => /prices?/i.test(h.title)).map(h => h.text).join(" | ");
+  ok("a bond whose price entered is old is named among the old prices", /Ancient bond/.test(named(old())), named(old()));
+  ok("one counted from its rates is not: it has no price which gets old", !/Ancient bond/.test(named(old({ bond_rates: [7, 5] }))), named(old({ bond_rates: [7, 5] })));
+  ok("before its day of purchase a bond with rates is counted too (a price of 100), and not named", !/Ancient bond/.test(named(old({ bond_rates: [7], bought: "2030-01-01" }))));
+  ok("a bond with rates but no kind or no day is not counted, and so is named", /Ancient bond/.test(named(old({ bond_rates: [7], bond_kind: null })))
+    && /Ancient bond/.test(named(old({ bond_rates: [7], bought: null }))));
+  ok("the hints are of the day asked: the worth of a bond counted from rates moves its category's share with the day", (() => {
+    const w = wallet([bond("a", { name: "Plain", bond_kind: "EDO", opening_quantity: 10, bought: "2024-01-10", paid: 100, price: 100, bond_rates: [20, 20, 20] }), equity("e", { price: 100, opening_quantity: 10 })]);
+    // the hints about the category of the bonds against its target: their numbers are of the value of the day
+    const about = (on) => Advice.recommendations(w, on).filter(h => h.title.startsWith("Bonds")).map(h => h.title).join();
+    return about("2024-01-10") !== about("2027-01-10") && about("2027-01-10").length > 0;
+  })());
 }
 
 // ---------------------------------------------------------------- the hint of a maturity within a year
@@ -366,114 +712,4 @@ const move = (id, type, quantity, price, date, fee = 0) => ({ id: `t${Math.rando
     !hints(other("equities", "b")).length && !hints(other("metals", "m")).length && same(hints(other("bonds", "o")), ["COI0127 matures 01.2027"]),
     JSON.stringify([hints(other("equities", "b")), hints(other("metals", "m")), hints(other("bonds", "o"))]));
 }
-// ---------------------------------------------------------------- what the bonds cost and were worth, year by year
-{
-  const AT = "2026-02-15";
-  /** A wallet of the bonds given, their transactions and what they earned in zlotys, year by year. */
-  const held = (assets, moves = [], earned = { 2023: 12, 2024: 30 }, more = {}) => wallet(assets, { transactions: moves, bond_years: { PLN: earned }, ...more });
-  const a = bond("a", { opening_quantity: 10, bought: "2023-03-10", paid: 100, price: 110 });
-  const b = bond("b", { opening_quantity: 0, price: 105 });
-  const c = bond("c", { opening_quantity: 5 }); // no price paid: its cost is not known
-  const points = (d, on = AT, currency = "PLN") => Bonds.years(d, on).find(y => y.currency === currency).points;
-  const shown = (list) => list.map(p => [p.date, p.invested === null ? null : Math.round(p.invested * 1e6) / 1e6, p.value === null ? null : Math.round(p.value * 1e6) / 1e6]);
-
-  const d = held([a, b, c], [move("b", "buy", 5, 105, "2024-06-01")]);
-  ok("a point at the end of each year from that of the first purchase, and one for the day given: what the bonds cost, what they were worth",
-    same(shown(points(d)), [["2023-12-31", 1000, 1012], ["2024-12-31", 1525, 1567], ["2025-12-31", 1525, null], [AT, 1525, 1625]])
-    && Bonds.years(d, AT)[0].first === 2023);
-  ok("a bond whose cost is not known, one with an opening quantity and no price paid, is in none of them", row(d, "c").cost === null
-    && same(shown(points(d)).map(p => p[1]), [1000, 1525, 1525, 1525]));
-  const sold = held([a, b, c], [move("b", "buy", 5, 105, "2024-06-01"), move("a", "sell", 5, 120, "2025-06-01")], { 2023: 12, 2024: 30, 2025: 20 });
-  ok("a sale takes its share of the cost out, and the profit it took out is not in the worth of a year, whose entries are",
-    same(shown(points(sold)), [["2023-12-31", 1000, 1012], ["2024-12-31", 1525, 1567], ["2025-12-31", 1025, 987], [AT, 1025, 1075]]));
-  const gone = held([a, bond("d", { opening_quantity: 2, bought: "2023-05-01", paid: 50, price: 90 })],
-    [move("d", "sell", 2, 80, "2024-09-01")], { 2023: 0, 2024: 0 });
-  ok("a bond sold out is in the years it was held, and its profit in those after", !Bonds.rows(gone).some(r => r.id === "d")
-    && same(shown(points(gone)), [["2023-12-31", 1100, 1100], ["2024-12-31", 1000, 940], ["2025-12-31", 1000, null], [AT, 1000, 1100]]));
-  const adjusted = held([a], [move("a", "adjust", -4, 0, "2024-02-01")], { 2023: 0, 2024: 0 });
-  ok("an adjustment below 0 takes its share of the cost out, and no profit", same(shown(points(adjusted)).slice(0, 2), [["2023-12-31", 1000, 1000], ["2024-12-31", 600, 600]]));
-  const before = held([bond("x", { opening_quantity: 1, bought: "2023-02-01", paid: 50, price: 100 }),
-    bond("y", { opening_quantity: 10, bought: "2024-03-01", paid: 100, price: 110 })], [move("y", "buy", 2, 105, "2023-06-01")], { 2023: 0, 2024: 0 });
-  ok("a transaction before the day a bond was bought brings its opening quantity in on the day of that transaction",
-    same(shown(points(before)).map(p => p[1]), [1260, 1260, 1260, 1260]) && same(shown(points(before)).map(p => p[2]).slice(0, 2), [1260, 1260]));
-  const early = held([a, bond("f", { opening_quantity: 2, paid: 50, price: 100 })]);
-  ok("a bond with no known day is there from the first point", same(shown(points(early)).map(p => p[1]), [1100, 1100, 1100, 1100]));
-  const series = held([bond("e", { name: "EDO0134", opening_quantity: 3 })], [], { 2024: 5, 2025: 6 });
-  ok("the day and the price are known as the rows know them: the file's, else the name's", same(shown(points(series)), [["2024-12-31", 300, 305],
-    ["2025-12-31", 300, 311], [AT, 300, 300]]) && row(series, "e").bought === "2024-01-01");
-  ok("a day bought and a price paid of the file come before those of the name", same(shown(points(held([bond("e", { name: "EDO0134", opening_quantity: 3,
-    bought: "2025-03-01", paid: 90 })], [], { 2025: 6 }), "2026-01-10")), [["2025-12-31", 270, 276], ["2026-01-10", 270, 300]]));
-  const first = held([a], [], {}, {});
-  ok("a missing entry leaves the worth of its year null, and of each year after it", same(shown(points(first)).map(p => p[2]), [null, null, null, 1100])
-    && same(shown(points(held([a], [], { 2023: 1, 2025: 3 }))).map(p => p[2]), [1001, null, null, 1100]));
-  ok("an entry of 0 is an entry", same(shown(points(held([a], [], { 2023: 0, 2024: 0, 2025: 0 }))).map(p => p[2]), [1000, 1000, 1000, 1100]));
-  const year = Bonds.years(held([a], [], { 2023: 12 }), "2023-06-01")[0];
-  ok("with the first purchase in the year it is of, there is one point: that of the day given", same(shown(year.points), [["2023-06-01", 1000, 1100]]));
-  ok("the day given is the last point, the last day of the year too", same(shown(points(d, "2026-12-31")).at(-1), ["2026-12-31", 1525, 1625])
-    && points(d, "2026-12-31").length === 4);
-  ok("a bond bought after the day of a point is not in it", same(shown(points(held([a, bond("g", { opening_quantity: 1, bought: "2025-02-01", paid: 100, price: 100 })],
-    [], { 2023: 0, 2024: 0 }))).map(p => p[1]), [1000, 1000, 1100, 1100]));
-  const none = Bonds.years(held([bond("h", { opening_quantity: 2, paid: 50 })], [], { 2024: 1 }), AT);
-  ok("there are no points while no year of purchase is known, nor for a currency of entries alone",
-    same(none.map(y => [y.currency, y.points]), [["PLN", []]]) && same(Bonds.years(wallet([], { bond_years: { EUR: { 2024: 3 } } }), AT).map(y => y.points), [[]]));
-  const dollars = wallet([a, bond("u", { currency: "USD", opening_quantity: 4, bought: "2024-01-05", paid: 20, price: 22 })],
-    { bond_years: { PLN: { 2023: 0, 2024: 0, 2025: 0 }, USD: { 2024: 1, 2025: 2 } } });
-  ok("each currency has its own, in its own currency, the rates of none used", same(shown(points(dollars, AT, "USD")), [["2024-12-31", 80, 81], ["2025-12-31", 80, 83], [AT, 80, 88]])
-    && same(shown(points(dollars)).map(p => p[1]), [1000, 1000, 1000, 1000]));
-
-  // ---- the worth of a year over counts the entries of every year up to it
-  const values = (list) => shown(list).map(p => p[2]);
-  ok("an entry of a year before the first one counts in the worth of every year from it on, and a missing one there makes none null",
-    same(values(points(held([a], [], { 2022: 7, 2023: 12, 2024: 30, 2025: 0 }))), [1019, 1049, 1049, 1100])
-    && same(values(points(held([a], [], { 2019: 100, 2023: 1, 2024: 2, 2025: 3 }))), [1101, 1103, 1106, 1100])
-    && same(values(points(held([a], [], { 2023: 1, 2024: 2, 2025: 3 }))), [1001, 1003, 1006, 1100]));
-  ok("the entries of a year after one are not in it, and a missing entry before the first year is no gap",
-    same(values(points(held([a], [], { 2023: 12, 2024: 30, 2025: 50 }))), [1012, 1042, 1092, 1100])
-    && same(values(points(held([a], [], { 2022: 7, 2024: 30 }))), [null, null, null, 1100]));
-
-  // ---- one count of the cost: the table's and the points'
-  const total = (d, field) => Bonds.rows(d).filter(r => r.currency === "PLN" && r.cost !== null).reduce((sum, r) => sum + r[field], 0);
-  const zero = held([a, bond("c", { opening_quantity: 5 })], [move("c", "sell", 5, 120, "2024-03-01"), move("c", "buy", 4, 100, "2025-02-01")], { 2023: 0, 2024: 0, 2025: 0 });
-  ok("a bond with no price paid, sold to nothing and bought again, is counted from the day its cost is known, at 0 then and at what it cost after",
-    row(zero, "c").cost === 400 && same(shown(points(zero)), [["2023-12-31", 1000, 1000], ["2024-12-31", 1000, 1000], ["2025-12-31", 1400, 1400], [AT, 1400, 1500]]));
-  const part = held([a, bond("c", { opening_quantity: 5 })], [move("c", "sell", 2, 120, "2024-03-01")], { 2023: 0, 2024: 0, 2025: 0 });
-  ok("one sold in part keeps its cost unknown, and stays out of every point", row(part, "c").cost === null && Bonds.totals(part)[0].unknown === 1
-    && same(shown(points(part)), [["2023-12-31", 1000, 1000], ["2024-12-31", 1000, 1000], ["2025-12-31", 1000, 1000], [AT, 1000, 1100]]));
-  const mixed = held([a, bond("c", { opening_quantity: 5 })], [move("c", "buy", 3, 100, "2024-02-01"), move("c", "sell", 8, 120, "2024-09-01"),
-    move("c", "buy", 2, 110, "2025-03-01")], { 2023: 0, 2024: 0, 2025: 0 });
-  ok("what was bought while the cost was unknown does not make it known: only holding nothing does",
-    row(mixed, "c").cost === 220 && same(shown(points(mixed)), [["2023-12-31", 1000, 1000], ["2024-12-31", 1000, 1000], ["2025-12-31", 1220, 1220], [AT, 1220, 1300]]));
-  const wallets = [d, sold, gone, adjusted, early, series, zero, part, mixed, held([a, b], [move("b", "buy", 5, 105, "2024-06-01", 3)])];
-  ok("the last point is what the table shows of the bonds whose cost is known: their cost and their worth, in every wallet above",
-    wallets.every(w => near(points(w).at(-1).invested, total(w, "cost"), 1e-6) && near(points(w).at(-1).value, total(w, "value"), 1e-6)));
-
-  // ---- a bond bought on the day of a point is in it; the table counts the transactions of every day
-  const edge = held([a, bond("k", { opening_quantity: 2, bought: "2024-12-31", paid: 50, price: 60 }),
-    bond("l", { opening_quantity: 1, bought: "2025-01-01", paid: 70, price: 80 }), bond("m", { opening_quantity: 3, bought: AT, paid: 10, price: 20 })],
-  [], { 2023: 0, 2024: 0, 2025: 0 });
-  ok("a bond bought on the very day of a point is in it, and one bought the day after is not: the last day of a year and the day given alike",
-    same(shown(points(edge)), [["2023-12-31", 1000, 1000], ["2024-12-31", 1100, 1100], ["2025-12-31", 1170, 1170], [AT, 1200, 1360]]),
-    JSON.stringify(shown(points(edge))));
-  const onDay = held([a], [move("a", "buy", 1, 100, "2024-12-31"), move("a", "sell", 1, 100, AT)], { 2023: 0, 2024: 0, 2025: 0 });
-  ok("a transaction of the very day of a point is in it too: a purchase on the last day of a year, a sale on the day given",
-    same(shown(points(onDay)), [["2023-12-31", 1000, 1000], ["2024-12-31", 1100, 1100], ["2025-12-31", 1100, 1100], [AT, 1000, 1100]]),
-    JSON.stringify(shown(points(onDay))));
-  const later = held([a], [move("a", "buy", 5, 200, "2999-01-01")], { 2023: 0, 2024: 0, 2025: 0 });
-  ok("the cost in the table counts a transaction dated after today, and the points, which end on the day given, do not reach it",
-    row(later, "a").cost === 2000 && row(later, "a").units === 15 && points(later).at(-1).invested === 1000 && points(later).at(-1).value === 1100,
-    JSON.stringify([row(later, "a").cost, shown(points(later))]));
-
-  // ---- what is counted, and what is not
-  const fees = held([a, b], [move("b", "buy", 5, 105, "2024-06-01", 3), move("a", "sell", 5, 120, "2025-06-01", 4)], { 2023: 12, 2024: 30, 2025: 20 });
-  ok("a fee of a purchase is no part of the cost, nor a fee of a sale of the profit: the table's and the points' agree",
-    row(fees, "b").cost === 525 && same(shown(points(fees)), [["2023-12-31", 1000, 1012], ["2024-12-31", 1525, 1567], ["2025-12-31", 1025, 987], [AT, 1025, 1075]]));
-  const stock = held([a, equity("q", { currency: "PLN", opening_quantity: 7, bought: "2023-01-01", paid: 40, price: 50 })], [], { 2023: 12, 2024: 30, 2025: 0 });
-  ok("an instrument of another category in the currency of the bonds is not among them", same(shown(points(stock)),
-    [["2023-12-31", 1000, 1012], ["2024-12-31", 1000, 1042], ["2025-12-31", 1000, 1042], [AT, 1000, 1100]]) && Bonds.years(stock, AT)[0].first === 2023);
-
-  const own = Bonds.years(d, AT);
-  ok("the points are the only new field of a currency's years: the rest is what it was", same(Object.keys(own[0]),
-    ["currency", "first", "rows", "missing", "entered", "gain", "unentered", "unknown", "points"]));
-}
-
 done();

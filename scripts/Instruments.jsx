@@ -1,8 +1,8 @@
 // scripts/Instruments.jsx
 //
 // The instrument table and the add form, used by the market view for equities and by
-// the view of every other category (Category.jsx), the add form by the steps of a new
-// project too (open there), and the table of the opening stock: the
+// the view of every other category (Category.jsx; in the bonds' tab the table lists the instruments with no kind of
+// series alone), both by the steps of a new project too (the form open there), and the table of the opening stock: the
 // day and the price of the purchase of what each held to begin with. Prices and price symbols are
 // edited here, and an instrument is moved to another bucket here; quantities change
 // through transactions. Targets are set in the bucket itself and recalculated to 100%
@@ -71,17 +71,19 @@ function _bucketOptions(app, categories) {
 }
 
 /**
- * The table of the instruments of `categories` which are not sold out, listed bucket by bucket, with its save.
+ * The table of the instruments of `categories` which are not sold out, listed bucket by bucket, with its save. `only`
+ * says which of them it lists (a position each), all by default.
  * @param {object} app
  * @param {string[]} categories
+ * @param {(position:object) => boolean} [only]
  * @returns {Element}
  */
-function _instrumentTable(app, categories) {
+function instrumentTable(app, categories, only = () => true) {
   const { data, T, money } = app;
   const currencies = Rates.currencies(data);
   const bucketNames = categories.flatMap(c => Buckets.of(data, c));
   // listed bucket by bucket, in the buckets' order
-  const pos = Valuation.positions(data).filter(p => categories.includes(p.category) && !Instruments.soldOut(data, p))
+  const pos = Valuation.positions(data).filter(p => categories.includes(p.category) && !Instruments.soldOut(data, p) && only(p))
     .sort((a, b) => bucketNames.indexOf(a.bucket) - bucketNames.indexOf(b.bucket));
   const alerts = categories.every(c => Categories.sells(c)); // what is only bought has no sell alerts
   const grid = (
@@ -159,8 +161,9 @@ function addInstrumentPanel(app, categories, open = false) {
 /**
  * @param {object} app
  * @param {string[]} categories  whose instruments are listed and can be added
+ * @param {(position:object) => boolean} [only]  which of them the table lists, all by default
  * @returns {Element[]} the table panel and the add form
  */
-function instrumentPanels(app, categories) {
-  return [_instrumentTable(app, categories), addInstrumentPanel(app, categories)];
+function instrumentPanels(app, categories, only) {
+  return [instrumentTable(app, categories, only), addInstrumentPanel(app, categories)];
 }

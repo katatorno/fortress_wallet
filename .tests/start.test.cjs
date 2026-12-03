@@ -2,8 +2,8 @@
 //
 // A wallet which holds nothing (scripts/core/wallet/start.js): the one `Start.fresh` makes for every set of
 // categories and every language (their order, their buckets, their targets brought to 100, the budget at 0), that it
-// is the wallet the settings make by bringing the categories into an empty one, what it refuses, and what
-// `Start.contents` says a wallet holds as it is filled in.
+// is the wallet the settings make by bringing the categories into an empty one, what it refuses, the change of the
+// set of categories in place (`Start.keep`), and what `Start.contents` says a wallet holds as it is filled in.
 // Run: tonka test fortress_wallet   (or: node .tests/start.test.cjs)
 
 const fs = require("node:fs");
@@ -69,7 +69,7 @@ const refused = (fn) => {
   const plain = WalletFile.normalize({ version: WalletFile.FORMAT });
   ok("it holds nothing: no instrument, account, transaction, price, history or loan, and a budget of 0",
     ["assets", "cash", "cash_log", "transactions", "history"].every(k => empty[k].length === 0) && same(empty.prices, {}) && same(empty.fx_history, {})
-    && same(empty.bond_years, {}) && empty.mortgage.amount === 0 && empty.mortgage.events.length === 0 && empty.house.value === 0 && empty.house.purchase_price === 0
+    && !("bond_years" in empty) && empty.mortgage.amount === 0 && empty.mortgage.events.length === 0 && empty.house.value === 0 && empty.house.purchase_price === 0
     && empty.settings.emergency_target === 0 && empty.settings.monthly_expenses === 0 && empty.settings.net_income === 0);
   ok("every other setting is what a wallet of the format has", same({ ...empty.settings, emergency_target: 0, monthly_expenses: 0, net_income: 0, language: "en" },
     { ...plain.settings, emergency_target: 0, monthly_expenses: 0, net_income: 0 }) && empty.version === WalletFile.FORMAT);
@@ -102,8 +102,8 @@ const refused = (fn) => {
 
 // the known targets (75, 15, 10) never leave anything over when rounded, so the rule for what the rounding leaves is shown on a copy of
 // the logic in which the known targets are others
-/** The shares `Start.fresh` gives the three categories where the app's known targets are `targets` (equities, metals, bonds). */
-function sharesOf(targets, chosen = IDS) {
+/** The shares `Start.fresh` gives the three categories where the app's known targets are `targets` (equities, metals, bonds), or `Start.keep` gives a wallet of those in `from`. */
+function sharesOf(targets, chosen = IDS, from = null) {
   const ctx = vm.createContext({ console, URL, URLSearchParams, TextDecoder, DecompressionStream });
   for(const f of CORE_FILES) {
     let text = fs.readFileSync(path.join(APP, "scripts", "core", f), "utf8");
@@ -112,7 +112,8 @@ function sharesOf(targets, chosen = IDS) {
   }
   const I18N2 = vm.runInContext("I18N", ctx);
   I18N2.use(I18N2.parseToml(fs.readFileSync(path.join(APP, "locales", "translations.toml"), "utf8")));
-  const made = vm.runInContext("Start", ctx).fresh("en", chosen);
+  const start = vm.runInContext("Start", ctx);
+  const made = from ? (() => { const w = start.fresh("en", from); start.keep(w, chosen); return w; })() : start.fresh("en", chosen);
   return Object.values(made.categories).map(c => c.target_pct);
 }
 {
@@ -130,6 +131,9 @@ function sharesOf(targets, chosen = IDS) {
   const choice = (r, field) => r.key === "err_value_choice" && r.vars.field === field;
   ok("a language the app does not have is refused, and so is none", ["de", "", null, undefined, "EN", "__proto__", "toString", 5].every(l => choice(key(l, IDS), I18N.t("en", "set_language")))
     && key("pl", IDS) === "none");
+  ok("so is a language which is no text, though a text of it would be one the app has: a list, an object, a text made of a name",
+    [["en"], ["pl", "pt"], { toString: () => "en" }, new String("en"), [["en"]], { 0: "en", length: 1 }].every(l => choice(key(l, IDS), I18N.t("en", "set_language")))
+    && key("pt", []) === "none");
   ok("a category it does not know is refused, whatever it is called", ["gems", "toString", "__proto__", "Equities", "", null, 5, {}, ["equities"]].every(c => choice(key("en", [c]), I18N.t("en", "col_category")))
     && choice(key("en", ["equities", "gems"]), I18N.t("en", "col_category")));
   ok("so is a category given twice, naming it, wherever the two stand", IDS.every(c => {
@@ -140,6 +144,154 @@ function sharesOf(targets, chosen = IDS) {
   ok("the refusal names its field in the language given where the app has it, and every one has a text in every language",
     LANGUAGES.every(l => choice(key(l, ["gems"]), I18N.t(l, "col_category")) && I18N.t(l, "err_start_twice") !== "err_start_twice" && I18N.t(l, "err_start_twice").length > 15
       && [...I18N.placeholders(I18N.t(l, "err_start_twice"))].join() === "category"));
+}
+
+// ---------------------------------------------------------------- the set of categories changed in place
+{
+  const PAIRS = SETS.flatMap(from => SETS.map(to => [from, to]));
+  const text = (d) => JSON.stringify(d);
+  const keepKey = (d, list) => refused(() => Start.keep(d, list));
+  /** A wallet of the set `from` which holds an instrument in each of its categories, a budget, an account and a transaction. */
+  const filled = (language, from) => {
+    const d = Start.fresh(language, from);
+    d.settings.monthly_expenses = 1234;
+    d.cash.push({ id: "a", name: "A", role: "other", currency: "EUR", amount: 3 });
+    for(const c of from) d.assets.push(WalletFile.instrument({ id: `i-${c}`, name: `I ${c}`, category: c, bucket: Texts.categoryLabel(d, c), currency: "EUR", opening_quantity: 1, price: 5 }));
+    if(from.length) d.transactions.push({ id: "t", date: "2026-01-01", asset_id: `i-${from[0]}`, type: "buy", quantity: 1, price: 5, fee: 0, note: "" });
+    return d;
+  };
+
+  const wrong = [];
+  for(const language of LANGUAGES) for(const set of SETS) for(const given of [set, [...set].reverse()]) {
+    const d = Start.fresh(language, []);
+    const changed = Start.keep(d, given);
+    if(text(d) !== text(Start.fresh(language, set))) wrong.push(`${language} ${given.join() || "none"}: not what fresh makes`);
+    if(changed !== (set.length > 0)) wrong.push(`${language} ${given.join() || "none"}: says ${changed}`);
+  }
+  ok("for every set of the known categories, in every language and in both orders: what keeps them on a wallet of none is the wallet fresh makes of them, to the character, and says it changed one only where a category came in",
+    !wrong.length, wrong.slice(0, 5).join("\n       "));
+
+  const moved = [];
+  for(const language of LANGUAGES) for(const [from, to] of PAIRS) {
+    const d = filled(language, from), before = JSON.parse(text(d));
+    const held = (id) => d.assets.some(a => a.category === id);
+    const trapped = from.filter(c => !to.includes(c));
+    const r = refused(() => Start.keep(d, to));
+    const label = `${language} ${from.join() || "none"} -> ${to.join() || "none"}`;
+    if(trapped.length) {
+      // a category which holds an instrument does not go, and the refusal leaves the wallet as it was
+      if(!(r.key === "err_category_in_use") || text(d) !== text(before)) moved.push(`${label}: ${r.key ?? r} / ${text(d) === text(before) ? "kept" : "changed"}`);
+      continue;
+    }
+    if(r !== "none") { moved.push(`${label}: refused ${r.key ?? r}`); continue; }
+    const ids = Object.keys(d.categories);
+    if(!same(ids, to)) moved.push(`${label}: order ${ids}`);
+    const shares = SHARES[to.join()];
+    if(!same(Object.fromEntries(Object.entries(d.categories).map(([c, v]) => [c, v.target_pct])), shares)) moved.push(`${label}: targets`);
+    if(!to.every(c => d.categories[c].buy === (from.includes(c) ? before.categories[c].buy : BUY[c]))) moved.push(`${label}: bought`);
+    const { categories, buckets, ...rest } = d, { categories: c0, buckets: b0, ...rest0 } = before;
+    if(text(rest) !== text(rest0)) moved.push(`${label}: something else changed`);
+    if(!from.every(c => same(d.buckets[Texts.categoryLabel(d, c)], before.buckets[Texts.categoryLabel(d, c)]))) moved.push(`${label}: a bucket which stays`);
+    if(!same(Object.keys(d.buckets).filter(b => !(b in before.buckets)), to.filter(c => !from.includes(c)).map(c => Texts.categoryLabel(d, c)))) moved.push(`${label}: buckets which came`);
+    if(!opens(d)) moved.push(`${label}: does not open`);
+  }
+  ok("from any set to any other, in every language, with an instrument, an account, a transaction and a budget in it: a category which comes in comes with a bucket of its name, one which holds an instrument does not go (the refusal is the settings', and the wallet stays as it was), the rest is as it was to the character, and the known categories stand in the app's order with the targets brought to 100",
+    !moved.length, moved.slice(0, 5).join("\n       "));
+
+  // what the settings say of a category which cannot go: the same key, the same words
+  const w = filled("en", ["equities", "metals"]);
+  ok("a category which holds an instrument is refused with the key and the words of the settings", (() => {
+    const mine = refused(() => Start.keep(w, ["equities", "bonds"]));
+    const theirs = refused(() => Settings.save(JSON.parse(text(w)), { categories: [{ category: "metals", held: false }] }));
+    return mine.key === "err_category_in_use" && same(mine, theirs) && mine.vars.count === 1 && mine.vars.category === Texts.categoryLabel(w, "metals");
+  })());
+  const bucketed = filled("en", ["equities", "metals"]);
+  bucketed.assets.find(a => a.category === "metals").category = "equities"; // in a bucket of metals, of another category
+  bucketed.assets = bucketed.assets.filter(a => a.id !== "i-equities");
+  bucketed.assets.find(a => a.id === "i-metals").bucket = Texts.categoryLabel(bucketed, "metals");
+  ok("one which holds none of its own but stands in a bucket of it is not taken out either: an instrument of another category in its bucket", (() => {
+    const before = text(bucketed);
+    const r = refused(() => Start.keep(bucketed, ["equities"]));
+    return r.key === "err_category_in_use" && text(bucketed) === before;
+  })());
+  const sold = filled("en", ["metals"]);
+  sold.transactions.push({ id: "s", date: "2026-02-01", asset_id: "i-metals", type: "sell", quantity: 1, price: 5, fee: 0, note: "" });
+  sold.assets[0].target_in_bucket = 0;
+  ok("a category whose instrument is sold out is not taken out either, and one with none goes with its bucket", keepKey(sold, []).key === "err_category_in_use"
+    && (() => { const d = Start.fresh("en", IDS); const c = Start.keep(d, ["equities", "bonds"]); return c && same(Object.keys(d.categories), ["equities", "bonds"]) && !(("Metals") in d.buckets); })());
+
+  // nothing changes with the set the wallet has: the targets, the order, the buckets
+  const own = filled("en", IDS);
+  own.categories.equities.target_pct = 50;
+  own.categories.metals.target_pct = 30;
+  own.categories.bonds.target_pct = 20;
+  own.categories.metals.buy = true;
+  const kept = text(own);
+  ok("the set the wallet already has changes nothing, whatever the order of the list: not the targets, the bought, the order, and it says it did not change",
+    [IDS, [...IDS].reverse(), ["metals", "bonds", "equities"]].every(list => Start.keep(own, list) === false && text(own) === kept));
+  const odd = filled("en", IDS);
+  odd.categories = { bonds: odd.categories.bonds, equities: odd.categories.equities, metals: odd.categories.metals };
+  const oddText = text(odd);
+  ok("a wallet which holds the categories in another order than the app's is not put in order by a call which changes nothing", Start.keep(odd, IDS) === false && text(odd) === oddText
+    && Object.keys(odd.categories).join() === "bonds,equities,metals");
+  ok("with nothing held and nothing asked it changes nothing and says so", Start.keep(Start.fresh("en", []), []) === false);
+
+  // the targets are brought to 100 over the categories there are, the bought stays as the wallet has it
+  const bought = filled("en", IDS);
+  bought.categories.metals.buy = true;
+  bought.categories.equities.buy = false;
+  bought.assets = [], bought.transactions = [];
+  Start.keep(bought, ["equities", "metals"]);
+  ok("a category which stays keeps its flag of buying as the wallet has it, and the targets of the rest are the known ones brought to 100 (83 and 17)",
+    same(bought.categories, { equities: { target_pct: 83, buy: false }, metals: { target_pct: 17, buy: true } }));
+  Start.keep(bought, ["equities", "metals", "bonds"]);
+  ok("a category which comes in is bought as the app knows it, and all targets are the known ones again", same(bought.categories, { equities: { target_pct: 75, buy: false },
+    metals: { target_pct: 15, buy: true }, bonds: { target_pct: 10, buy: false } }));
+
+  // the other categories a file may hold stay where they are: after the known ones, as they were, with their targets
+  const extra = Start.fresh("en", ["metals"]);
+  extra.categories.gems = { target_pct: 7, buy: false };
+  extra.buckets.Gems = { category: "gems" };
+  Start.keep(extra, ["bonds", "equities"]);
+  ok("a category the app does not know stays after the known ones, with its target and its bucket, and is not counted in theirs",
+    same(Object.keys(extra.categories), ["equities", "bonds", "gems"]) && same(extra.categories.gems, { target_pct: 7, buy: false }) && same(extra.buckets.Gems, { category: "gems" })
+    && extra.categories.equities.target_pct === 88 && extra.categories.bonds.target_pct === 12 && opens(extra));
+  ok("and the call which keeps the set it has leaves its order alone", (() => {
+    const d = Start.fresh("en", ["metals"]);
+    d.categories = { gems: { target_pct: 7, buy: false }, ...d.categories };
+    const before = text(d);
+    return Start.keep(d, ["metals"]) === false && text(d) === before;
+  })());
+
+  // a wallet the settings left with a bucket of the category's name taken, or with a bucket already, brings no second one
+  const taken = Start.fresh("pl", ["equities"]);
+  taken.buckets.Kruszce = { category: "equities" };
+  taken.buckets.Obligacje = { category: "equities" };
+  Start.keep(taken, ["equities", "metals", "bonds"]);
+  ok("a bucket of the category's name which is taken by another is no reason for a second one, as in the settings: the category has none then", !Object.values(taken.buckets).some(b => b.category === "metals")
+    && !Object.values(taken.buckets).some(b => b.category === "bonds") && Object.keys(taken.categories).join() === "equities,metals,bonds");
+
+  // the refusals of the list, those of `fresh`, and nothing is changed by one
+  const fixed = filled("pl", ["equities"]);
+  const fixedText = text(fixed);
+  const choice = (r, language, key) => r.key === "err_value_choice" && r.vars.field === I18N.t(language, key);
+  ok("a category it does not know, any text or number in its place and one given twice are refused as fresh refuses them, in the words of the wallet's language, and change nothing",
+    ["gems", "toString", "__proto__", "Equities", "", null, 5, {}, ["equities"]].every(c => choice(keepKey(fixed, [c]), "pl", "col_category"))
+    && choice(keepKey(fixed, ["equities", "gems"]), "pl", "col_category")
+    && IDS.every(c => { const r = keepKey(fixed, [c, c]); return r.key === "err_start_twice" && r.vars.category === I18N.t("pl", `cat_${c}`); })
+    && text(fixed) === fixedText);
+  ok("anything but a list in the place of one is refused: null, a text, a number, an object", [null, "equities", 3, {}, { 0: "equities", length: 1 }, true]
+    .every(c => choice(keepKey(fixed, c), "pl", "col_category")) && text(fixed) === fixedText);
+  ok("a refusal for a category it does not know comes before any change: a good category in the same list does not come in", (() => {
+    const d = Start.fresh("en", ["equities"]);
+    const before = text(d);
+    return keepKey(d, ["equities", "metals", "gems"]).key === "err_value_choice" && text(d) === before;
+  })());
+  ok("a list which is left out is all the known categories", (() => { const d = Start.fresh("en", ["metals"]); return Start.keep(d) === true && same(Object.keys(d.categories), IDS) && Start.keep(d) === false; })());
+
+  // the rounding is the one of fresh, on the targets which leave something over
+  ok("what the rounding leaves over goes to the first in a change too: 1, 1, 1 give 34, 33, 33 from one category, and 1, 1, 4 give 16, 17, 67",
+    same(sharesOf([1, 1, 1], IDS, ["metals"]), [34, 33, 33]) && same(sharesOf([1, 1, 4], IDS, ["bonds"]), [16, 17, 67]) && same(sharesOf([1, 1, 1], ["equities", "bonds"], ["metals"]), [50, 50]));
 }
 
 // ---------------------------------------------------------------- what a wallet holds

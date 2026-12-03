@@ -2283,6 +2283,11 @@ en = "a rate above 0 expected"
 pl = "oczekiwano kursu większego od 0"
 pt = "esperada uma taxa acima de 0"
 
+[val_share]
+en = "a number from 0 to 100 expected"
+pl = "oczekiwano liczby od 0 do 100"
+pt = "esperado um número de 0 a 100"
+
 [val_date]
 en = "a date YYYY-MM-DD expected"
 pl = "oczekiwano daty RRRR-MM-DD"
@@ -2302,11 +2307,6 @@ pt = "esperados dois dias AAAA-MM-DD, o primeiro não posterior ao segundo"
 en = "a currency code of three capital letters expected"
 pl = "oczekiwano kodu waluty z trzech wielkich liter"
 pt = "esperado um código de moeda de três letras maiúsculas"
-
-[val_year]
-en = "a year of four digits expected"
-pl = "oczekiwano roku z czterech cyfr"
-pt = "esperado um ano de quatro dígitos"
 
 [val_price_day]
 en = "[opening or null, close] expected"
@@ -2821,9 +2821,9 @@ pl = "Obligacje w swojej walucie"
 pt = "Obrigações na sua moeda"
 
 [bonds_help]
-en = "Units can be set only for a bond without transactions. The price paid and the day of purchase describe the opening quantity. Cost, value and gain are in the bond's own currency; only the last column goes through the exchange rates."
-pl = "Sztuki ustawisz tylko przy obligacji bez transakcji. Cena i dzień zakupu opisują ilość początkową. Koszt, wartość i zysk są w walucie obligacji; przez kursy przechodzi tylko ostatnia kolumna."
-pt = "As unidades só se definem numa obrigação sem transações. O preço pago e o dia da compra descrevem a quantidade inicial. Custo, valor e ganho estão na moeda da obrigação; só a última coluna passa pelas taxas de câmbio."
+en = "Choose the kind of each bond's series and, under Show details, enter the rate of each period: the value is then counted from them, day by day, and without a rate the price you type holds. Units can be set only for a bond without transactions. Cost, value and gain are in the bond's own currency, before tax and with no fee for redeeming early taken off; only the last column goes through the exchange rates."
+pl = "Wybierz rodzaj serii każdej obligacji, a w szczegółach wpisz stopę każdego okresu: wartość jest wtedy liczona z nich, dzień po dniu, a bez stopy obowiązuje cena, którą wpiszesz. Jednostki ustawisz tylko przy obligacji bez transakcji. Koszt, wartość i zysk są w walucie obligacji, przed podatkiem i bez odliczenia opłaty za wcześniejszy wykup; przez kursy przechodzi tylko ostatnia kolumna."
+pt = "Escolha o tipo de série de cada obrigação e, em Mostrar detalhes, indique a taxa de cada período: o valor passa a ser calculado por elas, dia a dia, e sem taxa vale o preço que indicar. As unidades só se definem numa obrigação sem transações. Custo, valor e ganho estão na moeda da obrigação, antes de impostos e sem a comissão de resgate antecipado; só a última coluna passa pelas taxas de câmbio."
 
 [bonds_named]
 en = "Bonds with data taken from the name of their series: {count}. The fields are filled with it, and saving the table writes it into the file."
@@ -2870,11 +2870,6 @@ en = "Gain"
 pl = "Zysk"
 pt = "Ganho"
 
-[col_year]
-en = "Year"
-pl = "Rok"
-pt = "Ano"
-
 [col_earned]
 en = "Earned"
 pl = "Wypracowane"
@@ -2885,60 +2880,285 @@ en = "Save bonds"
 pl = "Zapisz obligacje"
 pt = "Guardar obrigações"
 
-[btn_save_years]
-en = "Save the years"
-pl = "Zapisz lata"
-pt = "Guardar os anos"
-
 [flash_bonds_saved]
 en = "Bonds saved."
 pl = "Zapisano obligacje."
 pt = "Obrigações guardadas."
-
-[flash_bond_years_saved]
-en = "Years saved: {currency}."
-pl = "Zapisano lata: {currency}."
-pt = "Anos guardados: {currency}."
-
-[bond_chart_title]
-en = "Put in vs worth, {currency}"
-pl = "Wpłacone vs wartość, {currency}"
-pt = "Investido vs valor, {currency}"
-
-[bond_years_title]
-en = "Earned year by year, {currency}"
-pl = "Wypracowane rok po roku, {currency}"
-pt = "Rendimento ano a ano, {currency}"
-
-[bond_years_help]
-en = "Enter what the bonds in {currency} earned in each year, in {currency}. An empty field is no entry. Entries change neither the prices nor the value of the wallet."
-pl = "Wpisz, ile obligacje w {currency} wypracowały w każdym roku, w {currency}. Puste pole to brak wpisu. Wpisy nie zmieniają cen ani wartości portfela."
-pt = "Indique quanto renderam as obrigações em {currency} em cada ano, em {currency}. Um campo vazio não é registo. Os registos não alteram os preços nem o valor da carteira."
-
-[bond_years_missing]
-en = "Missing for {years}: enter what the bonds earned in these years."
-pl = "Brakuje wpisu za lata: {years}. Wpisz, ile obligacje wypracowały w tych latach."
-pt = "Faltam os anos: {years}. Indique quanto as obrigações renderam nesses anos."
-
-[bond_years_sums]
-en = "Entered: {entered}. Gain from prices: {gain}."
-pl = "Suma wpisów: {entered}. Zysk z cen: {gain}."
-pt = "Soma dos registos: {entered}. Ganho nos preços: {gain}."
-
-[bond_years_unentered]
-en = "Not covered by any entry: {amount}."
-pl = "Czego żaden wpis nie obejmuje: {amount}."
-pt = "Não coberto por nenhum registo: {amount}."
 
 [err_bond_maturity]
 en = "{name}: the maturity ({maturity}) is before the purchase ({bought})."
 pl = "{name}: wykup ({maturity}) przypada przed zakupem ({bought})."
 pt = "{name}: o vencimento ({maturity}) é anterior à compra ({bought})."
 
-[err_bond_year]
-en = "The year must be a whole number from {min} to {max}."
-pl = "Rok musi być liczbą całkowitą od {min} do {max}."
-pt = "O ano tem de ser um número inteiro de {min} a {max}."
+[col_kind]
+en = "Kind"
+pl = "Rodzaj"
+pt = "Tipo"
+
+[col_units]
+en = "Units"
+pl = "Jednostki"
+pt = "Unidades"
+
+[col_rate]
+en = "Rate, % a year"
+pl = "Stopa, % rocznie"
+pt = "Taxa, % ao ano"
+
+[col_period]
+en = "Period"
+pl = "Okres"
+pt = "Período"
+
+[col_from]
+en = "From"
+pl = "Od"
+pt = "De"
+
+[col_to]
+en = "To"
+pl = "Do"
+pt = "Até"
+
+[field_bond_amount]
+en = "Amount in PLN (a unit is 100 PLN)"
+pl = "Kwota w zł (jednostka to 100 zł)"
+pt = "Montante em PLN (uma unidade são 100 PLN)"
+
+[field_bond_rate_fixed]
+en = "Rate for the whole life, % a year"
+pl = "Stopa na cały czas, % rocznie"
+pt = "Taxa para toda a duração, % ao ano"
+
+[confirm_delete_bonds]
+en = "I confirm deleting the selected bonds (together with their transactions)"
+pl = "Potwierdzam usunięcie zaznaczonych obligacji (razem z ich transakcjami)"
+pt = "Confirmo a eliminação das obrigações selecionadas (incluindo as suas transações)"
+
+[bonds_counted]
+en = "Bonds counted from their rates: {count}. Their price is what the rates give, so it is not typed."
+pl = "Obligacje liczone ze stóp: {count}. Ich cena to to, co dają stopy, więc nie jest wpisywana."
+pt = "Obrigações calculadas pelas taxas: {count}. O preço delas é o que as taxas dão, por isso não se indica."
+
+[bond_history_title]
+en = "Put in and worth, {currency}"
+pl = "Wpłacone i wartość, {currency}"
+pt = "Investido e valor, {currency}"
+
+[bond_history_empty]
+en = "No history yet: no day of purchase is known for these bonds. Enter the day each was bought, or add a bond."
+pl = "Historii jeszcze nie ma: nie znamy dnia zakupu tych obligacji. Wpisz, kiedy każdą kupiłeś, albo dodaj obligację."
+pt = "Ainda não há histórico: não se sabe o dia de compra destas obrigações. Indique quando cada uma foi comprada, ou adicione uma obrigação."
+
+[bond_details_title]
+en = "Bond periods"
+pl = "Okresy obligacji"
+pt = "Períodos das obrigações"
+
+[bond_details_help]
+en = "Each period of a bond has a rate, which you read at your bank and enter here. The value is before tax and without the fee for redeeming early: nothing is taken off."
+pl = "Każdy okres obligacji ma stopę, którą odczytujesz na swoim rachunku i wpisujesz tutaj. Wartość jest przed podatkiem i bez opłaty za wcześniejszy wykup: nic się nie odlicza."
+pt = "Cada período de uma obrigação tem uma taxa, que lê no seu banco e indica aqui. O valor é antes de impostos e sem a comissão de resgate antecipado: nada é deduzido."
+
+[btn_show_details]
+en = "Show details"
+pl = "Pokaż szczegóły"
+pt = "Mostrar detalhes"
+
+[bond_details_no_kind]
+en = "No details yet: the kind of the series is missing. Choose it in the table."
+pl = "Szczegółów jeszcze nie ma: brakuje rodzaju serii. Wybierz go w tabeli."
+pt = "Ainda não há detalhes: falta o tipo de série. Escolha-o na tabela."
+
+[bond_details_no_day]
+en = "No details yet: the day of purchase is missing. Enter it in the table."
+pl = "Szczegółów jeszcze nie ma: brakuje dnia zakupu. Wpisz go w tabeli."
+pt = "Ainda não há detalhes: falta o dia de compra. Indique-o na tabela."
+
+[bond_details_no_both]
+en = "No details yet: the kind of the series and the day of purchase are missing. Fill them in the table."
+pl = "Szczegółów jeszcze nie ma: brakuje rodzaju serii i dnia zakupu. Uzupełnij je w tabeli."
+pt = "Ainda não há detalhes: faltam o tipo de série e o dia de compra. Preencha-os na tabela."
+
+[bond_periods_none]
+en = "No period has begun yet."
+pl = "Żaden okres jeszcze się nie zaczął."
+pt = "Nenhum período começou ainda."
+
+[bond_rates_missing]
+en = "There is no rate for the periods {periods}: the value is counted only up to the first of them."
+pl = "Brakuje stopy dla okresów: {periods}. Wartość jest liczona tylko do pierwszego z nich."
+pt = "Falta a taxa dos períodos {periods}: o valor só é calculado até ao primeiro deles."
+
+[bond_rates_none]
+en = "There is no rate for the periods {periods}: until you enter the first one, the price you typed holds."
+pl = "Brakuje stopy dla okresów: {periods}. Dopóki nie wpiszesz pierwszej, obowiązuje cena, którą wpisałeś."
+pt = "Falta a taxa dos períodos {periods}: até indicar a primeira, vale o preço que indicou."
+
+[bond_pays_note]
+en = "The interest of this kind is paid to your account: it is not in the value."
+pl = "Odsetki tego rodzaju są wypłacane na konto: nie ma ich w wartości."
+pt = "Os juros deste tipo são pagos na conta: não estão no valor."
+
+[bond_period_running_help]
+en = "In the period which is running (marked ·) what it gave and the value are as of today."
+pl = "W okresie, który trwa (oznaczony ·), to, co dał, i wartość są na dziś."
+pt = "No período em curso (marcado ·), o rendimento e o valor são de hoje."
+
+[btn_save_rates]
+en = "Save rates"
+pl = "Zapisz stopy"
+pt = "Guardar taxas"
+
+[flash_rates_saved]
+en = "Rates of {name} saved."
+pl = "Zapisano stopy: {name}."
+pt = "Taxas guardadas: {name}."
+
+[add_bond_title]
+en = "Add a bond"
+pl = "Dodaj obligację"
+pt = "Adicionar obrigação"
+
+[add_bond_help]
+en = "Give the units or the amount in zlotys (a unit is 100 zł), not both. The bond is bought on that day at 100 a unit and named after its series: EDO1033 for one bought on 12 October 2023."
+pl = "Podaj jednostki albo kwotę w złotych (jednostka to 100 zł), nie obie. Obligacja jest kupiona w tym dniu po 100 zł za jednostkę i nazwana jak jej seria: EDO1033 dla kupionej 12 października 2023."
+pt = "Indique as unidades ou o montante em zlótis (uma unidade são 100 zł), não ambos. A obrigação é comprada nesse dia a 100 por unidade e tem o nome da sua série: EDO1033 para uma comprada a 12 de outubro de 2023."
+
+[flash_bond_added]
+en = "Bond {name} added."
+pl = "Dodano obligację {name}."
+pt = "Obrigação {name} adicionada."
+
+[bond_other_title]
+en = "Instruments which are not retail bonds (a bond fund from an import)"
+pl = "Instrumenty niebędące obligacjami detalicznymi (fundusz obligacji z importu)"
+pt = "Instrumentos que não são obrigações de retalho (um fundo de obrigações de uma importação)"
+
+[bond_other_help]
+en = "The bonds above have a kind of series and a price counted from rates. What has none, such as a bond fund from the XTB import, is an instrument like any other: its table and its form are here."
+pl = "Obligacje wyżej mają rodzaj serii i cenę liczoną ze stóp. To, co ich nie ma, na przykład fundusz obligacji z importu z XTB, jest zwykłym instrumentem: jego tabela i formularz są tutaj."
+pt = "As obrigações acima têm um tipo de série e um preço calculado pelas taxas. O que não tem, como um fundo de obrigações da importação da XTB, é um instrumento como outro qualquer: a tabela e o formulário estão aqui."
+
+[bond_kind_ots]
+en = "OTS · 3 months"
+pl = "OTS · 3 miesiące"
+pt = "OTS · 3 meses"
+
+[bond_kind_ots_help]
+en = "A rate fixed for the 3 months. The interest is paid at the end, when the bond is redeemed."
+pl = "Stała stopa na 3 miesiące. Odsetki są wypłacane na końcu, przy wykupie."
+pt = "Taxa fixa durante os 3 meses. Os juros são pagos no fim, no resgate."
+
+[bond_kind_ror]
+en = "ROR · 1 year"
+pl = "ROR · 1 rok"
+pt = "ROR · 1 ano"
+
+[bond_kind_ror_help]
+en = "A variable rate, one for the year held. The interest is paid every month."
+pl = "Stopa zmienna, jedna na rok trzymania. Odsetki są wypłacane co miesiąc."
+pt = "Taxa variável, uma por ano de detenção. Os juros são pagos todos os meses."
+
+[bond_kind_dor]
+en = "DOR · 2 years"
+pl = "DOR · 2 lata"
+pt = "DOR · 2 anos"
+
+[bond_kind_dor_help]
+en = "A variable rate, one for each year held. The interest is paid every month."
+pl = "Stopa zmienna, jedna na każdy rok trzymania. Odsetki są wypłacane co miesiąc."
+pt = "Taxa variável, uma por cada ano de detenção. Os juros são pagos todos os meses."
+
+[bond_kind_tos]
+en = "TOS · 3 years"
+pl = "TOS · 3 lata"
+pt = "TOS · 3 anos"
+
+[bond_kind_tos_help]
+en = "A rate fixed for the whole 3 years: the first one holds to the end. The interest is added to the bond every year."
+pl = "Stała stopa na całe 3 lata: pierwsza obowiązuje do końca. Odsetki są dopisywane do obligacji co roku."
+pt = "Taxa fixa durante os 3 anos: a primeira vale até ao fim. Os juros são acrescentados à obrigação todos os anos."
+
+[bond_kind_coi]
+en = "COI · 4 years"
+pl = "COI · 4 lata"
+pt = "COI · 4 anos"
+
+[bond_kind_coi_help]
+en = "A variable rate, one for each year. The interest is paid out every year."
+pl = "Stopa zmienna, jedna na każdy rok. Odsetki są wypłacane co roku."
+pt = "Taxa variável, uma por cada ano. Os juros são pagos todos os anos."
+
+[bond_kind_edo]
+en = "EDO · 10 years"
+pl = "EDO · 10 lat"
+pt = "EDO · 10 anos"
+
+[bond_kind_edo_help]
+en = "A variable rate, one for each year. The interest is added to the bond every year and paid at the end."
+pl = "Stopa zmienna, jedna na każdy rok. Odsetki są dopisywane do obligacji co roku i wypłacane na końcu."
+pt = "Taxa variável, uma por cada ano. Os juros são acrescentados à obrigação todos os anos e pagos no fim."
+
+[bond_kind_ros]
+en = "ROS · 6 years"
+pl = "ROS · 6 lat"
+pt = "ROS · 6 anos"
+
+[bond_kind_ros_help]
+en = "A variable rate, one for each year. The interest is added to the bond every year and paid at the end."
+pl = "Stopa zmienna, jedna na każdy rok. Odsetki są dopisywane do obligacji co roku i wypłacane na końcu."
+pt = "Taxa variável, uma por cada ano. Os juros são acrescentados à obrigação todos os anos e pagos no fim."
+
+[bond_kind_rod]
+en = "ROD · 12 years"
+pl = "ROD · 12 lat"
+pt = "ROD · 12 anos"
+
+[bond_kind_rod_help]
+en = "A variable rate, one for each year. The interest is added to the bond every year and paid at the end."
+pl = "Stopa zmienna, jedna na każdy rok. Odsetki są dopisywane do obligacji co roku i wypłacane na końcu."
+pt = "Taxa variável, uma por cada ano. Os juros são acrescentados à obrigação todos os anos e pagos no fim."
+
+[err_bond_kind_currency]
+en = "{name}: only a bond in PLN has a kind of series."
+pl = "{name}: rodzaj serii ma tylko obligacja w PLN."
+pt = "{name}: só uma obrigação em PLN tem tipo de série."
+
+[err_bond_kind_none]
+en = "{name}: choose the kind of the series first, then enter the rates."
+pl = "{name}: najpierw wybierz rodzaj serii, potem wpisz stopy."
+pt = "{name}: escolha primeiro o tipo de série, depois indique as taxas."
+
+[err_bond_rates_gap]
+en = "{name}: a rate may be left empty only at the end, after the last one entered."
+pl = "{name}: stopa może być pusta tylko na końcu, po ostatniej wpisanej."
+pt = "{name}: uma taxa só pode ficar vazia no fim, depois da última indicada."
+
+[err_bond_rates_count]
+en = "{name}: a {kind} has {count} rates at most."
+pl = "{name}: rodzaj {kind} ma najwyżej tyle stóp: {count}."
+pt = "{name}: um {kind} tem no máximo {count} taxas."
+
+[err_bond_units_or_amount]
+en = "Give the units or the amount, one of the two."
+pl = "Podaj jednostki albo kwotę, jedno z dwojga."
+pt = "Indique as unidades ou o montante, um dos dois."
+
+[err_bond_positive]
+en = "{field}: enter a number above 0."
+pl = "{field}: wpisz liczbę większą od 0."
+pt = "{field}: indique um número acima de 0."
+
+[err_bond_needs_pln]
+en = "A bond is bought in zlotys: add the currency PLN to the wallet first."
+pl = "Obligację kupuje się w złotych: najpierw dodaj do portfela walutę PLN."
+pt = "Uma obrigação compra-se em zlótis: adicione primeiro a moeda PLN à carteira."
+
+[err_bond_needs_bucket]
+en = "The wallet has no bucket of bonds: add the category in the settings."
+pl = "Portfel nie ma koszyka obligacji: dodaj kategorię w ustawieniach."
+pt = "A carteira não tem um grupo de obrigações: adicione a categoria nas definições."
 
 [err_xlsx_zip]
 en = "This file cannot be read: it is not a zip archive, or it is cut short or damaged."
@@ -3176,14 +3396,9 @@ pl = "Co trzymasz?"
 pt = "O que tem?"
 
 [new_keep_help]
-en = "Tick what you hold. Each one gets a tab of its own and a bucket of its name. If you change the choice later, back at this step, the project starts again from nothing."
-pl = "Zaznacz, co trzymasz. Każda rzecz dostaje własną zakładkę i koszyk o swojej nazwie. Jeśli zmienisz wybór po powrocie do tego kroku, projekt zacznie się od zera."
-pt = "Assinale o que tem. Cada uma tem um separador próprio e um grupo com o seu nome. Se mudar a escolha ao voltar a este passo, o projeto recomeça do zero."
-
-[ask_new_restart]
-en = "The project already holds something. Changing what you keep starts it again from nothing. Go on?"
-pl = "Projekt już coś trzyma. Zmiana wyboru zaczyna go od zera. Kontynuować?"
-pt = "O projeto já tem algo. Mudar a escolha recomeça-o do zero. Continuar?"
+en = "Tick what you hold. Each one gets a tab of its own and a bucket of its name. You can change the choice later, back at this step: what you entered stays, and a category which already holds an instrument cannot be taken out."
+pl = "Zaznacz, co trzymasz. Każda rzecz dostaje własną zakładkę i koszyk o swojej nazwie. Wybór możesz zmienić później, wracając do tego kroku: to, co wpisałeś, zostaje, a kategorii, w której jest już instrument, nie da się zdjąć."
+pt = "Assinale o que tem. Cada uma tem um separador próprio e um grupo com o seu nome. Pode mudar a escolha mais tarde, ao voltar a este passo: o que introduziu fica, e uma categoria que já tem um instrumento não pode ser retirada."
 
 [new_category_help]
 en = "Enter what you hold in {category}: the form adds an instrument with the quantity you hold and its price, and the table below says when you bought it and for how much."
@@ -3206,9 +3421,9 @@ pl = "albo wpisz ręcznie"
 pt = "ou introduza à mão"
 
 [new_bonds_help]
-en = "The table of bonds holds the units, the price paid and the days of purchase and maturity of each one; the series in a bond's name (EDO, COI…) tells what it can."
-pl = "Tabela obligacji ma dla każdej: jednostki, cenę zakupu oraz dni zakupu i wykupu; seria z nazwy obligacji (EDO, COI…) podpowiada to, co się da."
-pt = "A tabela das obrigações tem para cada uma as unidades, o preço pago e os dias de compra e de vencimento; a série no nome (EDO, COI…) diz o que puder."
+en = "Add each bond with its kind, the day it was bought and the units or the amount; under Show details enter the rate of each period, and its value is counted from them."
+pl = "Dodaj każdą obligację: rodzaj, dzień zakupu i jednostki albo kwotę; w szczegółach wpisz stopę każdego okresu, a jej wartość będzie z nich liczona."
+pt = "Adicione cada obrigação com o tipo, o dia da compra e as unidades ou o montante; em Mostrar detalhes indique a taxa de cada período, e o valor é calculado por elas."
 
 [new_accounts_title]
 en = "Accounts and budget"
@@ -3251,9 +3466,9 @@ pl = "Zachowaj projekt"
 pt = "Guardar o projeto"
 
 [new_save_help]
-en = "The project is in no file yet. Save it as a file on this device and the page saves every change into it by itself (Chrome and Edge on a computer); elsewhere download a copy."
-pl = "Projektu nie ma jeszcze w żadnym pliku. Zapisz go jako plik na tym urządzeniu, a strona sama zapisze w nim każdą zmianę (Chrome i Edge na komputerze); gdzie indziej pobierz kopię."
-pt = "O projeto ainda não está em nenhum ficheiro. Guarde-o como ficheiro neste dispositivo e a página guarda cada alteração por si (Chrome e Edge num computador); noutros navegadores descarregue uma cópia."
+en = "The project is in no file yet. Save it as a file on this device and the page saves every change into it by itself (Chrome and Edge on a computer); elsewhere the file is downloaded, and every later change asks for a new download."
+pl = "Projektu nie ma jeszcze w żadnym pliku. Zapisz go jako plik na tym urządzeniu, a strona sama zapisze w nim każdą zmianę (Chrome i Edge na komputerze); gdzie indziej plik zostanie pobrany, a każda następna zmiana poprosi o nowe pobranie."
+pt = "O projeto ainda não está em nenhum ficheiro. Guarde-o como ficheiro neste dispositivo e a página guarda cada alteração por si (Chrome e Edge num computador); noutros navegadores o ficheiro é descarregado, e cada alteração seguinte pede um novo descarregamento."
 
 [btn_save_as_file]
 en = "Save as a file"
