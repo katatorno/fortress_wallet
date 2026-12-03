@@ -10,7 +10,7 @@ const { loadCore } = require("../tools/wallet.cjs");
 const { workbook, xtbSheets, zip } = require("./export.cjs");
 
 const core = loadCore();
-const { I18N, Instruments, PriceHistory, Rules, Transactions, WalletFile, WalletHistory, Xlsx, Xtb } = core;
+const { I18N, Instruments, PriceHistory, Rates, Rules, Transactions, WalletFile, WalletHistory, Xlsx, Xtb } = core;
 const { ok, done, helpers } = require("./check.cjs");
 const { example } = helpers(core);
 
@@ -119,13 +119,67 @@ const key = (r) => r?.key ?? r;
     const own = wallet();
     own.cash_log.push({ id: "mine", date: "2025-12-01", account_id: "safe", amount: 7, note: "" }, { id: "mine2", date: "2025-12-02", account_id: "safe", amount: 8, note: "" });
     ok("the operations are those of the export, not those of the wallet's log", Xtb.preview(own, x).operations === 2 && Xtb.apply(own, x).operations === 2 && own.cash_log.length === 4);
-    ok("what is held before an import is the opening quantity and the wallet's own transactions, not what an earlier import brought in",
+    ok("what is held before an import is whatever holds the instrument: the opening quantity, the wallet's own transactions and an earlier import",
       (() => {
         const f = wallet();
         f.assets[0].opening_quantity = 2;
-        const first = Xtb.apply(f, x).rows[0], second = Xtb.preview(f, x).rows[0];
-        return first.before === 2 && first.now === 3 && second.before === 0 && second.now === 3 && f.assets[0].opening_quantity === 0;
+        // a purchase and a sale of its own, of one unit each: the export's quantity is still the one the wallet ends with
+        f.transactions.push({ id: "mine-1", date: "2026-01-02", asset_id: "webg", type: "buy", quantity: 1, price: 9, fee: 0, note: "" },
+          { id: "mine-2", date: "2026-01-03", asset_id: "webg", type: "sell", quantity: 1, price: 9, fee: 0, note: "" });
+        const first = Xtb.apply(f, x).rows[0], second = Xtb.preview(f, x).rows[0], third = Xtb.apply(f, x).rows[0];
+        return first.before === 2 && first.now === 3 && second.before === 3 && second.now === 3 && third.before === 3 && third.now === 3
+          && f.assets[0].opening_quantity === 0 && f.transactions.length === 5;
       })());
+    ok("an instrument the import adds was held as 0 before it, and a second import of the same export finds every instrument held as it ends",
+      same(Xtb.apply(wallet(), x).rows.map(r => r.before), [0, 0]) && same((() => { const f = wallet(); Xtb.apply(f, x); return Xtb.preview(f, x).rows.map(r => [r.before, r.now]); })(), [[3, 3], [0, 0]]));
+    // what it counts, what it keeps as a price, and how it finds the instrument of a ticker
+    const trades = () => {
+      const f = wallet();
+      f.assets.push(WalletFile.instrument({ id: "other", name: "Other", category: "equities", bucket: "core", currency: "EUR" }));
+      f.transactions.push({ id: "own-1", date: "2026-01-02", asset_id: "other", type: "buy", quantity: 2, price: 5, fee: 0, note: "" },
+        { id: "own-2", date: "2026-01-03", asset_id: "other", type: "buy", quantity: 1, price: 6, fee: 0, note: "" });
+      return f;
+    };
+    const counted = trades(), again = trades();
+    ok("the transactions it counts are every one the wallet holds after the import, its own among them, and a second import counts the same",
+      Xtb.preview(counted, x).transactions === 5 && Xtb.apply(counted, x).transactions === 5 && counted.transactions.length === 5
+      && Xtb.apply(counted, x).transactions === 5 && Xtb.apply(again, x).transactions === counted.transactions.length);
+    ok("the report's day gets the broker's current price as a price point", same(d.prices.webg["2026-03-01"], [null, 12]), JSON.stringify(d.prices.webg));
+    const lot = (price, more = {}) => ({ id: "1", ticker: "TINY.DE", side: "BUY", volume: 1, openPrice: price, openDate: "2026-01-05", price: 12, ...more });
+    const tiny = (price) => {
+      const f = equities();
+      const r = Xtb.apply(f, bought("TINY.DE", { lots: [lot(price)] })); // the prices of the wallet are replaced by it: read them after
+      return f.prices[r.rows[0].id] ?? null;
+    };
+    ok("the price of a lot below a cent is no price point, and that of a cent is",
+      !tiny(0.009)["2026-01-05"] && same(tiny(0.01)["2026-01-05"], [null, 0.01]) && same(tiny(0.0099)["2026-03-01"], [null, 12]), JSON.stringify([tiny(0.009), tiny(0.01)]));
+    const shut = (price) => {
+      const f = equities();
+      const r = Xtb.apply(f, bought("TINY.DE", { lots: [], closed: [{ id: "5-0", name: "Tiny", ticker: "TINY.DE", side: "BUY", volume: 1, openPrice: price,
+        openDate: "2026-01-05", closePrice: 3, closeDate: "2026-02-01", comment: "" }] }));
+      return f.prices[r.rows[0].id];
+    };
+    ok("so is that of a lot which was sold: its close is a price point, its open only when it is a price",
+      !shut(0.005)["2026-01-05"] && same(shut(0.005)["2026-02-01"], [null, 3]) && same(shut(7)["2026-01-05"], [null, 7]));
+    const cents = (...amounts) => {
+      const f = equities();
+      const r = Xtb.apply(f, bought("A.DE", { cash: amounts.map((amount, i) => ({ id: String(i + 1), type: "Deposit", ticker: "", date: "2026-01-04", amount, comment: "" })) }));
+      return [r.cash, f.cash.find(c => c.id === "xtb").amount];
+    };
+    ok("the balance of the account is in cents, the sum of operations which are not", same(cents(0.1, 0.2), [0.3, 0.3]) && same(cents(0.1, 0.7), [0.8, 0.8])
+      && same(cents(10.005, 20.004), [30.01, 30.01]) && same(cents(0.1, 0.2, -0.3), [0, 0]), JSON.stringify([cents(0.1, 0.2), cents(0.1, 0.7), cents(0.1, 0.2, -0.3)]));
+    const closed = (id, price, day) => ({ id, name: "Old", ticker: "OLD.US", side: "BUY", volume: 1, openPrice: 10, openDate: "2026-01-05", closePrice: price, closeDate: day, comment: "" });
+    const sold = equities();
+    const out = Xtb.apply(sold, bought("OLD.US", { lots: [], closed: [closed("1-0", 20, "2026-02-01"), closed("2-1", 30, "2026-03-01"), closed("3-2", 40, "2026-01-20")] }));
+    const oldAsset = sold.assets.find(a => a.id === out.rows[0].id);
+    ok("an instrument sold out takes the price and the day of its last sale, whatever the order of the export", oldAsset.price === 30 && oldAsset.price_updated === "2026-03-01"
+      && out.rows[0].now === 0 && out.rows[0].price === 30, JSON.stringify([oldAsset.price, oldAsset.price_updated]));
+    const mine = wallet();
+    mine.assets.push(WalletFile.instrument({ id: "mine", name: "Mine", ticker: "ZZZ.DE", category: "equities", bucket: "core", currency: "EUR" }));
+    const found = Xtb.apply(mine, bought("ZZZ.DE"));
+    ok("the instrument of the wallet which has the ticker is the one imported into, when no table of tickers knows it: none is added",
+      found.rows[0].id === "mine" && found.rows[0].added === false && mine.assets.length === 2 && mine.assets.find(a => a.id === "mine").opening_quantity === 0
+      && Transactions.quantities(mine).mine === 1 && !Object.hasOwn(Transactions.quantities(mine), "zzzde"));
     ok("every transaction it brings is its own, by id and by note, and a lot from another broker is told apart", e.transactions.every(t => t.id.startsWith("xtb-")
       && [Xtb.NOTE, "XTB transfer"].includes(t.note)) && e.transactions.find(t => t.id === "xtb-2-0-buy").note === "XTB transfer"
       && e.transactions.find(t => t.id === "xtb-1-buy").note === Xtb.NOTE && Xtb.NOTE === "XTB");
@@ -195,6 +249,10 @@ const key = (r) => r?.key ?? r;
       swiss?.key === "err_xtb_result" && swiss.vars.problems.includes("CHF") && same(swissPreview, swiss), JSON.stringify(swiss));
     ok("and says so in every language", ["en", "pl", "pt"].every(lang => I18N.t(lang, swiss.key, swiss.vars).includes(swiss.vars.problems)));
     ok("a wallet with the rate takes it", refusal(d => { d.settings.fx.CHF = 0.95; Xtb.apply(d, bought("BAR.CH")); }, example) === null);
+    ok("so does one to which the currency is added, as the page adds it: the refusal for a missing rate is mended by adding the currency",
+      refusal(d => { Rates.add(d, "chf", 0.95); Xtb.apply(d, bought("BAR.CH")); }, example) === null
+      && refusal(d => { Rates.add(d, "chf", 0.95); Xtb.preview(d, bought("BAR.CH")); }, example) === null
+      && (() => { const d = example(); Rates.add(d, "chf", 0.95); const r = Xtb.apply(d, bought("BAR.CH")); return r.rows[0].currency === "CHF" && d.assets.at(-1).currency === "CHF"; })());
     ok("a quantity which is wrong is told with what the wallet would hold and what the export holds",
       (() => { const r = refusal(d => Xtb.apply(d, bought("NEW.DE")), traded); return r.vars.now === "3" && r.vars.expected === "1"; })());
     // the first refusal of an export is made before the second ticker is read: no instrument of the first stays

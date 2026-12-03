@@ -1670,14 +1670,14 @@ pt = "Falta a taxa de câmbio para {currency} (taxas de câmbio)"
 # -----------------------------------------------------------------------------
 
 [btn_file]
-en = "File"
-pl = "Plik"
-pt = "Ficheiro"
+en = "Project"
+pl = "Projekt"
+pt = "Projeto"
 
 [file_title]
-en = "Wallet file"
-pl = "Plik portfela"
-pt = "Ficheiro da carteira"
+en = "Project"
+pl = "Projekt"
+pt = "Projeto"
 
 [source_example]
 en = "Example data"
@@ -1715,9 +1715,9 @@ pl = "Zapisz"
 pt = "Guardar"
 
 [btn_open_local]
-en = "Open a file"
-pl = "Otwórz plik"
-pt = "Abrir ficheiro"
+en = "Open a project"
+pl = "Otwórz projekt"
+pt = "Abrir projeto"
 
 [btn_save_as]
 en = "Save as…"
@@ -1725,14 +1725,14 @@ pl = "Zapisz jako…"
 pt = "Guardar como…"
 
 [btn_download_copy]
-en = "Download the file"
-pl = "Pobierz plik"
-pt = "Descarregar o ficheiro"
+en = "Download a copy"
+pl = "Pobierz kopię"
+pt = "Descarregar uma cópia"
 
 [btn_load_example]
-en = "Load example data"
-pl = "Wczytaj dane przykładowe"
-pt = "Carregar dados de exemplo"
+en = "Open the example"
+pl = "Otwórz przykład"
+pt = "Abrir o exemplo"
 
 [btn_retry]
 en = "Try again"
@@ -1765,9 +1765,9 @@ pl = "Zapisano."
 pt = "Guardado."
 
 [banner_example]
-en = "You're looking at example data. Open your wallet file."
-pl = "Oglądasz dane przykładowe. Otwórz swój plik portfela."
-pt = "Está a ver dados de exemplo. Abra o seu ficheiro de carteira."
+en = "You're looking at example data. Open your project, or begin a new one."
+pl = "Oglądasz dane przykładowe. Otwórz swój projekt albo zacznij nowy."
+pt = "Está a ver dados de exemplo. Abra o seu projeto ou comece um novo."
 
 [banner_download_needed]
 en = "Your changes are only in this browser tab – download the updated file to keep them."
@@ -1912,14 +1912,14 @@ pl = "Zapomnij plik"
 pt = "Esquecer o ficheiro"
 
 [privacy_file_open_first]
-en = "To remember a file, open it first with the File button at the top."
-pl = "Żeby zapamiętać plik, najpierw otwórz go przyciskiem „Plik” u góry."
-pt = "Para memorizar um ficheiro, abra-o primeiro com o botão Ficheiro no topo."
+en = "To remember a file, open it first with the Project button at the top."
+pl = "Żeby zapamiętać plik, najpierw otwórz go przyciskiem „Projekt” u góry."
+pt = "Para memorizar um ficheiro, abra-o primeiro com o botão Projeto no topo."
 
 [privacy_file_step_1]
-en = "Open your file with the File button at the top."
-pl = "Otwórz swój plik przyciskiem „Plik” u góry."
-pt = "Abra o seu ficheiro com o botão Ficheiro no topo."
+en = "Open your file with the Project button at the top."
+pl = "Otwórz swój plik przyciskiem „Projekt” u góry."
+pt = "Abra o seu ficheiro com o botão Projeto no topo."
 
 [privacy_file_step_2]
 en = "Come back here and click the Remember button."
@@ -3051,9 +3051,9 @@ pl = "Po"
 pt = "Depois"
 
 [import_preview_help]
-en = "Before is what the wallet holds without what an earlier import brought in, after is what it holds with this one. A new instrument goes into the bucket you choose; the last bucket of its category is the first choice."
-pl = "Przed to ilość w portfelu bez tego, co przyniósł wcześniejszy import, po to ilość z tym importem. Nowy instrument trafia do wybranego koszyka; domyślnie jest to ostatni koszyk jego kategorii."
-pt = "Antes é o que a carteira tem sem o que uma importação anterior trouxe, depois é o que tem com esta. Um instrumento novo vai para o grupo que escolher; por omissão, o último grupo da sua categoria."
+en = "Before is what the wallet holds now, whatever brought it (an opening quantity, your own transactions, an earlier import), after is what it holds once this import is made. A new instrument goes into the bucket you choose; the last bucket of its category is the first choice."
+pl = "Przed to ilość, którą portfel trzyma teraz, cokolwiek ją przyniosło (ilość początkowa, własne transakcje, wcześniejszy import), po to ilość po tym imporcie. Nowy instrument trafia do wybranego koszyka; domyślnie jest to ostatni koszyk jego kategorii."
+pt = "Antes é o que a carteira tem agora, seja o que for que o trouxe (uma quantidade inicial, as suas transações, uma importação anterior), depois é o que terá com esta importação. Um instrumento novo vai para o grupo que escolher; por omissão, o último grupo da sua categoria."
 
 [import_summary]
 en = "Cash operations: {operations}. After the import the XTB account holds {cash}. The first day is {first}."
@@ -3074,3 +3074,198 @@ pt = "Importar"
 en = "Imported the XTB export. Instruments: {instruments}, cash operations: {operations}."
 pl = "Zaimportowano eksport z XTB. Instrumentów: {instruments}, operacji gotówkowych: {operations}."
 pt = "Exportação da XTB importada. Instrumentos: {instruments}, operações de caixa: {operations}."
+
+[err_start_twice]
+en = "{category} is chosen twice: name each category once."
+pl = "Kategoria {category} jest wybrana dwa razy: wymień każdą tylko raz."
+pt = "A categoria {category} foi escolhida duas vezes: indique cada uma só uma vez."
+
+[err_currency_code]
+en = "“{code}” is no currency code: a code is three letters, such as CHF."
+pl = "„{code}” nie jest kodem waluty: kod to trzy litery, na przykład CHF."
+pt = "“{code}” não é um código de moeda: um código tem três letras, por exemplo CHF."
+
+[err_currency_held]
+en = "{currency} is one of the wallet's currencies already."
+pl = "{currency} jest już walutą tego portfela."
+pt = "{currency} já é uma moeda desta carteira."
+
+[btn_new_project]
+en = "New project"
+pl = "Nowy projekt"
+pt = "Novo projeto"
+
+[source_new]
+en = "New project, not saved yet"
+pl = "Nowy projekt, jeszcze niezapisany"
+pt = "Novo projeto, ainda não guardado"
+
+[tab_new_project]
+en = "New project"
+pl = "Nowy projekt"
+pt = "Novo projeto"
+
+[add_account_title]
+en = "Add an account"
+pl = "Dodaj konto"
+pt = "Adicionar conta"
+
+[add_account_help]
+en = "The opening balance is no movement: it is not written to the cash log."
+pl = "Saldo otwarcia nie jest ruchem: nie trafia do dziennika gotówki."
+pt = "O saldo inicial não é um movimento: não vai para o registo de dinheiro."
+
+[flash_account_added]
+en = "Account {name} added."
+pl = "Dodano konto {name}."
+pt = "Conta {name} adicionada."
+
+[add_currency_title]
+en = "Add a currency"
+pl = "Dodaj walutę"
+pt = "Adicionar moeda"
+
+[add_currency_help]
+en = "A currency the wallet does not have yet: once it is added, an account, an instrument and the import can use it. Its rate is how many units of it one euro buys."
+pl = "Waluta, której portfel jeszcze nie ma: po dodaniu mogą jej używać konto, instrument i import. Kurs to liczba jednostek tej waluty za 1 euro."
+pt = "Uma moeda que a carteira ainda não tem: depois de adicionada, uma conta, um instrumento e a importação podem usá-la. A taxa é quantas unidades dela um euro compra."
+
+[field_currency_code]
+en = "Code (three letters)"
+pl = "Kod (trzy litery)"
+pt = "Código (três letras)"
+
+[field_currency_rate]
+en = "Rate (units per 1 EUR)"
+pl = "Kurs (jednostek za 1 EUR)"
+pt = "Taxa (unidades por 1 EUR)"
+
+[flash_currency_added]
+en = "Currency {currency} added."
+pl = "Dodano walutę {currency}."
+pt = "Moeda {currency} adicionada."
+
+[btn_back]
+en = "Back"
+pl = "Wstecz"
+pt = "Voltar"
+
+[btn_next]
+en = "Next"
+pl = "Dalej"
+pt = "Seguinte"
+
+[new_step_of]
+en = "Step {step} of {total}"
+pl = "Krok {step} z {total}"
+pt = "Passo {step} de {total}"
+
+[new_hello_title]
+en = "Hello"
+pl = "Cześć"
+pt = "Olá"
+
+[new_hello_text]
+en = "Fortress Wallet keeps your wallet in a file on this device, and the page sends it nowhere. It asks the outside for prices and exchange rates only when you switch that on. Here you say what you keep and enter it; everything can be changed later in the tabs."
+pl = "Fortress Wallet trzyma Twój portfel w pliku na tym urządzeniu, a strona nigdzie go nie wysyła. Po ceny i kursy pyta na zewnątrz dopiero wtedy, gdy sam to włączysz. Tutaj mówisz, co trzymasz, i to wpisujesz; wszystko da się potem zmienić w zakładkach."
+pt = "O Fortress Wallet guarda a sua carteira num ficheiro neste dispositivo, e a página não a envia para lado nenhum. Só pede preços e taxas de câmbio ao exterior quando o ativar. Aqui diz o que tem e introduz-o; tudo pode ser alterado depois nos separadores."
+
+[new_keep_title]
+en = "What do you keep?"
+pl = "Co trzymasz?"
+pt = "O que tem?"
+
+[new_keep_help]
+en = "Tick what you hold. Each one gets a tab of its own and a bucket of its name. If you change the choice later, back at this step, the project starts again from nothing."
+pl = "Zaznacz, co trzymasz. Każda rzecz dostaje własną zakładkę i koszyk o swojej nazwie. Jeśli zmienisz wybór po powrocie do tego kroku, projekt zacznie się od zera."
+pt = "Assinale o que tem. Cada uma tem um separador próprio e um grupo com o seu nome. Se mudar a escolha ao voltar a este passo, o projeto recomeça do zero."
+
+[ask_new_restart]
+en = "The project already holds something. Changing what you keep starts it again from nothing. Go on?"
+pl = "Projekt już coś trzyma. Zmiana wyboru zaczyna go od zera. Kontynuować?"
+pt = "O projeto já tem algo. Mudar a escolha recomeça-o do zero. Continuar?"
+
+[new_category_help]
+en = "Enter what you hold in {category}: the form adds an instrument with the quantity you hold and its price, and the table below says when you bought it and for how much."
+pl = "Wpisz, co trzymasz w kategorii {category}: formularz dodaje instrument z ilością, którą masz, i jego ceną, a tabela niżej mówi, kiedy go kupiłeś i za ile."
+pt = "Introduza o que tem em {category}: o formulário adiciona um instrumento com a quantidade que tem e o seu preço, e a tabela abaixo diz quando o comprou e por quanto."
+
+[new_xtb_question]
+en = "Do you have an account at XTB?"
+pl = "Masz konto w XTB?"
+pt = "Tem uma conta na XTB?"
+
+[new_xtb_help]
+en = "Then put in its export: the instruments, the quantities and the prices paid come from it. A bond fund in it goes among the bonds, so keep that category too."
+pl = "Wtedy wrzuć jego eksport: stąd wezmą się instrumenty, ilości i ceny zakupu. Fundusz obligacji z eksportu trafia do obligacji, więc zaznacz też tę kategorię."
+pt = "Então carregue a sua exportação: dela vêm os instrumentos, as quantidades e os preços pagos. Um fundo de obrigações nela vai para as obrigações, por isso assinale também essa categoria."
+
+[new_by_hand]
+en = "or enter by hand"
+pl = "albo wpisz ręcznie"
+pt = "ou introduza à mão"
+
+[new_bonds_help]
+en = "The table of bonds holds the units, the price paid and the days of purchase and maturity of each one; the series in a bond's name (EDO, COI…) tells what it can."
+pl = "Tabela obligacji ma dla każdej: jednostki, cenę zakupu oraz dni zakupu i wykupu; seria z nazwy obligacji (EDO, COI…) podpowiada to, co się da."
+pt = "A tabela das obrigações tem para cada uma as unidades, o preço pago e os dias de compra e de vencimento; a série no nome (EDO, COI…) diz o que puder."
+
+[new_accounts_title]
+en = "Accounts and budget"
+pl = "Konta i budżet"
+pt = "Contas e orçamento"
+
+[new_accounts_help]
+en = "Add your cash accounts: a name, what it is for, the currency and the balance now. Then the three numbers of your budget."
+pl = "Dodaj swoje konta gotówkowe: nazwę, do czego służy, walutę i saldo teraz. Potem trzy liczby budżetu."
+pt = "Adicione as suas contas de dinheiro: um nome, para que serve, a moeda e o saldo agora. Depois os três números do orçamento."
+
+[new_currency_help]
+en = "If you keep money or instruments in a currency the wallet does not have, add it here with its rate."
+pl = "Jeśli trzymasz pieniądze lub instrumenty w walucie, której portfel nie ma, dodaj ją tutaj z jej kursem."
+pt = "Se tem dinheiro ou instrumentos numa moeda que a carteira não tem, adicione-a aqui com a sua taxa."
+
+[new_done_title]
+en = "Done"
+pl = "Gotowe"
+pt = "Pronto"
+
+[new_done_help]
+en = "This is what the project holds now."
+pl = "Tyle projekt trzyma teraz."
+pt = "Isto é o que o projeto tem agora."
+
+[new_done_instruments]
+en = "Instruments"
+pl = "Instrumenty"
+pt = "Instrumentos"
+
+[new_done_accounts]
+en = "Accounts: {count}"
+pl = "Konta: {count}"
+pt = "Contas: {count}"
+
+[new_save_title]
+en = "Keep the project"
+pl = "Zachowaj projekt"
+pt = "Guardar o projeto"
+
+[new_save_help]
+en = "The project is in no file yet. Save it as a file on this device and the page saves every change into it by itself (Chrome and Edge on a computer); elsewhere download a copy."
+pl = "Projektu nie ma jeszcze w żadnym pliku. Zapisz go jako plik na tym urządzeniu, a strona sama zapisze w nim każdą zmianę (Chrome i Edge na komputerze); gdzie indziej pobierz kopię."
+pt = "O projeto ainda não está em nenhum ficheiro. Guarde-o como ficheiro neste dispositivo e a página guarda cada alteração por si (Chrome e Edge num computador); noutros navegadores descarregue uma cópia."
+
+[btn_save_as_file]
+en = "Save as a file"
+pl = "Zapisz jako plik"
+pt = "Guardar como ficheiro"
+
+[new_done_next]
+en = "Prices come with the Download prices button at the top of a category's tab; the loan is entered in the Mortgage & home tab."
+pl = "Ceny pobierzesz przyciskiem Pobierz notowania na górze zakładki kategorii; kredyt wpisujesz w zakładce Kredyt i dom."
+pt = "Os preços vêm com o botão Descarregar cotações no topo do separador de uma categoria; o crédito introduz-se no separador Crédito e casa."
+
+[btn_download_file]
+en = "Download"
+pl = "Pobierz"
+pt = "Descarregar"

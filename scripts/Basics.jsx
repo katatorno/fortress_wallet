@@ -1,0 +1,91 @@
+// scripts/Basics.jsx
+//
+// What the settings view and the first steps of a new project both show: the choice of the language and the fields
+// of the budget. Their saves are `Settings`' and the language's own: it is kept in the wallet, and the app is built again.
+
+/**
+ * The choice of the language, which is kept in the wallet and builds the app again.
+ * @param {object} app
+ * @returns {Element}
+ */
+function languageSelect(app) {
+  const { data } = app;
+  return (
+    <Select value={app.L} onChange={(v) => { data.settings.language = v; app.commit(I18N.t(v, "flash_settings_saved"), { rebuild: true }); }}>
+      {options(Object.entries(I18N.languages()))}
+    </Select>
+  );
+}
+
+/**
+ * The fields of the budget and the thresholds, each with the setting it holds: `emergency`, `expenses`, `income`,
+ * `share`, `minPrepay`, `alt`, `drift` and `stale`.
+ * @param {object} app
+ * @returns {Object<string, Element>}
+ */
+function settingsFields(app) {
+  const { data, T } = app;
+  const s = data.settings;
+  return {
+    emergency: <NumberInput value={Number(s.emergency_target)} min="0" step="500" />,
+    expenses: <NumberInput value={Number(s.monthly_expenses)} min="0" step="50" />,
+    income: <NumberInput value={Number(s.net_income)} min="0" step="50" />,
+    share: <NumberInput value={Number(s.prepay_share_pct)} min="0" max="100" step="5" />,
+    minPrepay: <NumberInput value={Number(s.min_prepayment)} min="0" step="100" />,
+    alt: <NumberInput value={Number(s.alt_safe_yield_pct)} min="0" step="0.1" title={T("set_alt_yield_help")} />,
+    drift: <NumberInput value={Number(s.drift_alert_pp)} min="0" step="0.5" />,
+    stale: <NumberInput value={Number(s.stale_days)} min="1" step="1" />,
+  };
+}
+
+/**
+ * What the fields hold, as the settings `Settings.save` takes: an empty field leaves its setting as it is.
+ * @param {object} app
+ * @param {Object<string, Element>} f  the fields of `settingsFields`
+ * @returns {object}
+ */
+function budgetSettings(app, f) {
+  const s = app.data.settings;
+  const value = (input, fallback) => input.value ?? fallback;
+  return {
+    emergency_target: value(f.emergency, s.emergency_target), monthly_expenses: value(f.expenses, s.monthly_expenses),
+    net_income: value(f.income, s.net_income), prepay_share_pct: value(f.share, s.prepay_share_pct),
+    min_prepayment: value(f.minPrepay, s.min_prepayment), alt_safe_yield_pct: value(f.alt, s.alt_safe_yield_pct),
+    drift_alert_pp: value(f.drift, s.drift_alert_pp), stale_days: value(f.stale, s.stale_days),
+  };
+}
+
+/**
+ * The panel of the budget. Without `only` it holds every field of `settingsFields`, which the settings view saves
+ * with its other tables; with `only` (the names of some of the fields) it holds those and a save of its own, which
+ * saves just them through `Settings.save`.
+ * @param {object} app
+ * @param {Object<string, Element>} f  the fields of `settingsFields`
+ * @param {string[]} [only]
+ * @returns {Element}
+ */
+function budgetPanel(app, f, only = null) {
+  const { T } = app;
+  const rows = [
+    ["emergency", T("set_emergency_target")], ["expenses", T("set_monthly_expenses")], ["income", T("set_net_income")],
+    ["share", T("set_prepay_share")], ["minPrepay", T("set_min_prepayment")], ["alt", T("set_alt_yield")],
+    ["drift", T("set_drift")], ["stale", T("set_stale_days")],
+  ].filter(([name]) => !only || only.includes(name));
+  const save = () => {
+    const all = budgetSettings(app, f);
+    const keys = { emergency: "emergency_target", expenses: "monthly_expenses", income: "net_income" };
+    const settings = Object.fromEntries(only.map(name => [keys[name], all[keys[name]]]));
+    if(app.attempt(() => Settings.save(app.data, { settings }))) app.commit(T("flash_settings_saved"));
+  };
+  return (
+    <Panel title={T("settings_budget_title")} icon="account_balance">
+      <stack gap="sm">
+        {rows.flatMap(([name, label]) => [
+          formRow(label, f[name]),
+          ...(name === "alt" ? [formNote(<small tone="note">{T("set_alt_yield_help")}</small>)] : []),
+        ])}
+        {only ? <row><Button variant="primary" icon="save" onClick={save}>{T("btn_save")}</Button></row> : null}
+      </stack>
+    </Panel>
+  );
+}

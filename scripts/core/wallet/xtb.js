@@ -100,8 +100,9 @@ const Xtb = (() => {
 
   /**
    * What an import does, or would do, to a wallet: `rows` one for each ticker of the export (`id` and `name` of its
-   * instrument, `added` when the wallet had none, its `category`, `bucket` and `currency`, the quantity held `before`,
-   * not counting what an earlier import brought in, and `now`, and the `price` the wallet has of it), `first` the
+   * instrument, `added` when the wallet had none, its `category`, `bucket` and `currency`, the quantity the wallet
+   * holds `before` this import, whatever brought it (an opening quantity, its own transactions, an earlier import),
+   * `now` the quantity after it, and the `price` the wallet has of it), `first` the
    * first day of the cash operations and transactions, `cash` the balance of the broker's account, `operations`
    * the number of cash operations of the export and `transactions` those of the wallet after the import.
    * @typedef {{rows:Array<{ticker:string, id:string, name:string, added:boolean, category:string, bucket:string,
@@ -130,6 +131,7 @@ const Xtb = (() => {
     // neither says what the instrument was worth that day
     const marketPrice = (lot, price) => !/Transfer/i.test(lot.comment || "") && price >= 0.01;
 
+    const holding = Transactions.quantities(data); // what the wallet holds before the import, whatever brought it
     const tickers = [...new Set([...x.lots, ...x.closed].map(l => l.ticker))];
     const rows = [];
     for(const ticker of tickers) {
@@ -152,7 +154,7 @@ const Xtb = (() => {
         work.assets.push(asset);
       }
       if(asset.currency !== currencyOf(ticker)) throw new Rules.RuleError("err_xtb_instrument_currency", { ticker, currency: asset.currency });
-      const before = Transactions.quantities(work)[id];
+      const before = added ? 0 : holding[id];
       Object.assign(asset, { ticker, opening_quantity: 0, price_symbol: asset.price_symbol || known?.symbol || "" });
 
       const trade = (lotId, type, date, quantity, price, note) =>

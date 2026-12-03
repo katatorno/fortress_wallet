@@ -84,6 +84,8 @@ try {
     written.status === 0 && WalletFile.serialize(WalletFile.parse(fs.readFileSync(target, "utf8"))) === WalletFile.serialize(expected.d)
     && /written, previous version kept in .*import\.backup-\d{8}T\d{6}\.json/.test(written.stdout)
     && fs.readdirSync(tmp).filter(f => f.startsWith("import.backup")).every(f => fs.readFileSync(path.join(tmp, f), "utf8") === before), written.stdout + written.stderr);
+  ok("run again on what it wrote, the table says the quantity held before is the one the first run brought",
+    run(exported, target, "--dry-run").stdout.split("\n")[1] === "WEBN.DE    | webg   | 3 → 3 | 12", run(exported, target, "--dry-run").stdout);
   const second = put("import-zip.json", own("en"));
   ok("an export which comes as a zip is imported the same", run(zipped, second).status === 0
     && WalletFile.serialize(WalletFile.parse(fs.readFileSync(second, "utf8"))) === WalletFile.serialize(expected.d));

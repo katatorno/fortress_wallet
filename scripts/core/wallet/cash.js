@@ -1,7 +1,7 @@
 // scripts/core/wallet/cash.js
 //
-// Cash accounts: their roles, their movements in cents, each in its account's currency
-// and noted in the cash log (as they come, or checked as the form sends one), and the
+// Cash accounts: their roles, a new account, their movements in cents, each in its account's
+// currency and noted in the cash log (as they come, or checked as the form sends one), and the
 // save of the cash table, which changes a currency only where the log holds nothing.
 
 const Cash = (() => {
@@ -92,5 +92,26 @@ const Cash = (() => {
     }
   }
 
-  return { ROLES, account, add, countable, record, save };
+  /**
+   * A new account, the last of the list, with an id of its own. `name` is a text, not empty once its spaces are cut (a
+   * number is no name); `role` one of the roles (`other` where none is given); `currency` one of the wallet's (EUR where
+   * none is given); `amount` a number, below 0 too, kept in cents, an empty one is 0. The opening balance is no
+   * movement: nothing is noted in the cash log, as no money moved. Throws Rules.RuleError and leaves the data as it was.
+   * @param {{name:any, role?:string, currency?:string, amount?:any}} fields
+   * @returns {{id:string, name:string, role:string, currency:string, amount:number}} the account made
+   */
+  function open(data, { name, role = "other", currency = "EUR", amount = 0 }) {
+    if(typeof name !== "string" || !name.trim()) throw new Rules.RuleError("warn_name_required");
+    if(!ROLES.includes(role)) throw new Rules.RuleError("err_value_choice", { field: Texts.tr(data, "col_role") });
+    if(!Rates.currencies(data).includes(currency)) throw new Rules.RuleError("err_value_choice", { field: Texts.tr(data, "col_currency") });
+    const balance = Base.isBlank(amount) ? 0 : amount;
+    if(!Base.isNumeric(balance) || !countable(0, balance)) throw new Rules.RuleError("err_value_number", { field: Texts.tr(data, "col_amount") });
+    let id = Base.newId();
+    while(data.cash.some(c => c.id === id)) id = Base.newId();
+    const made = { id, name: name.trim(), role, currency, amount: Base.round2(Number(balance)) };
+    data.cash.push(made);
+    return made;
+  }
+
+  return { ROLES, account, add, countable, record, save, open };
 })();

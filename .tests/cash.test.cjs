@@ -1,14 +1,14 @@
 // .tests/cash.test.cjs
 //
-// Cash accounts and their movements: the save of the table (Cash.save), the movement of the form (Cash.record),
-// every balance moves by what its log says, and an account with a movement keeps its currency.
+// Cash accounts and their movements: the save of the table (Cash.save), a new account (Cash.open), the movement of
+// the form (Cash.record), every balance moves by what its log says, and an account with a movement keeps its currency.
 // Run: tonka test fortress_wallet   (or: node .tests/cash.test.cjs)
 
 const { loadCore } = require("../tools/wallet.cjs");
 const { ok, done, helpers } = require("./check.cjs");
 
 const core = loadCore();
-const { Cash, Dates, Mortgage, Plan, Rules, Texts } = core;
+const { Cash, Dates, Mortgage, Plan, Rates, Rules, Texts } = core;
 const { example, opens, refusal } = helpers(core);
 
 const sum = (d, bucket) => Buckets.targetSum(d.assets, bucket);
@@ -185,6 +185,56 @@ const sum = (d, bucket) => Buckets.targetSum(d.assets, bucket);
       && Texts.amount(d, NaN, "PLN") === "–", Texts.amount(d, -1234.5, "PLN"));
   }
   ok("so is one with a date that is none", why({ date: "soon" }) === "err_date");
+}
+
+// ---------------------------------------------------------------- a new account
+{
+  const d = example();
+  const logged = d.cash_log.length, held = d.cash.length, ids = d.cash.map(c => c.id);
+  const made = Cash.open(d, { name: "  Savings ", role: "home", currency: "USD", amount: 12.345 });
+  ok("a new account is the last of the list, and is handed back: its name without the spaces round it, its role, its currency, its balance in cents",
+    d.cash.length === held + 1 && d.cash.at(-1) === made && made.name === "Savings" && made.role === "home" && made.currency === "USD" && made.amount === 12.35 && opens(d),
+    JSON.stringify(made));
+  ok("it has an id of its own, and the others keep theirs", typeof made.id === "string" && made.id !== "" && !ids.includes(made.id)
+    && d.cash.slice(0, held).every((c, i) => c.id === ids[i]) && Object.keys(made).join() === "id,name,role,currency,amount");
+  ok("its opening balance is no movement: the log of the cash holds nothing of it", d.cash_log.length === logged && !d.cash_log.some(l => l.account_id === made.id));
+  const taken = Cash.add(d, made.id, 10, "later");
+  ok("from then on it is an account like any other: a movement moves its balance and is logged", taken === 10 && made.amount === 22.35 && d.cash_log.length === logged + 1
+    && d.cash_log.at(-1).account_id === made.id && Cash.save(d, d.cash.map(c => ({ ...c, name: c.id === made.id ? "Rainy day" : c.name }))) === undefined && made.name === "Rainy day");
+  const plain = Cash.open(d, { name: "Plain" });
+  ok("without a role it is `other`, without a currency EUR, without a balance 0", plain.role === "other" && plain.currency === "EUR" && plain.amount === 0);
+  const amounts = (...values) => values.map(amount => Cash.open(example(), { name: "a", amount }).amount);
+  ok("a balance is a number, text which reads as one too, below 0 too, in cents; an empty one is 0",
+    JSON.stringify(amounts(12.5, "12.5", " 7 ", -40.005, -3, 0, "", null, undefined, 0.1 + 0.2, 1e12 + 0.004)) === JSON.stringify([12.5, 12.5, 7, -40.01, -3, 0, 0, 0, 0, 0.3, 1e12]));
+  const ids2 = new Set();
+  const many = example();
+  for(let i = 0; i < 200; i++) ids2.add(Cash.open(many, { name: `n${i}` }).id);
+  ok("every account made has an id of its own", ids2.size === 200 && new Set(many.cash.map(c => c.id)).size === many.cash.length);
+
+  const open = (fields) => refusal(x => Cash.open(x, { name: "Fine", ...fields }));
+  ok("a name which is not a text, or is empty once its spaces are cut, is refused: a number is no name", ["", "   ", "\t\n", null, undefined, 5, 0, {}, [], true]
+    .every(name => refusal(x => Cash.open(x, { name })) === "warn_name_required") && refusal(x => Cash.open(x, {})) === "warn_name_required");
+  ok("a role which is none of the roles is refused", ["toys", "", null, "Home", 5, {}, "__proto__"].every(role => open({ role }) === "err_value_choice"));
+  ok("so is a currency the wallet does not have, and one with no rate", ["XYZ", "", null, "eur", 5, "__proto__", "GBP"].every(currency => open({ currency }) === "err_value_choice"));
+  ok("a balance which is no number is refused, and so is one which is too large to be counted", ["x", NaN, Infinity, -Infinity, {}, [], true, "1,5", "1e999", 1e308]
+    .every(amount => open({ amount }) === "err_value_number"));
+  ok("the refusals name the field, in the language of the wallet", (() => {
+    const x = example();
+    x.settings.language = "pl";
+    const named = (fields) => { try { Cash.open(x, fields); } catch(e) { return e.vars?.field; } return null; };
+    return named({ name: "a", role: "x" }) === Texts.tr(x, "col_role") && named({ name: "a", currency: "XYZ" }) === Texts.tr(x, "col_currency")
+      && named({ name: "a", amount: "x" }) === Texts.tr(x, "col_amount");
+  })());
+  ok("a refusal leaves the wallet as it was, the log and the list of accounts too", ["", "x"].every(bad => (() => {
+    const x = example(), was = JSON.stringify(x);
+    try { Cash.open(x, bad === "" ? { name: "" } : { name: "ok", amount: bad }); } catch(e) { return e instanceof Rules.RuleError && JSON.stringify(x) === was; }
+    return false;
+  })()));
+  ok("a currency which was added to the wallet is one an account may be opened in", (() => {
+    const x = example();
+    Rates.add(x, "chf", 0.95);
+    return Cash.open(x, { name: "Swiss", currency: "CHF", amount: 5 }).currency === "CHF" && opens(x);
+  })());
 }
 
 done();

@@ -3,7 +3,7 @@
 // The import of an XTB export on the page (`tools/import-xtb.cjs` does the same from the command line): a
 // collapsed panel with the field for the file, the preview of what the import would do, and the button which
 // does it. The file is read on this device (`Xlsx`) and what it holds is `Xtb`'s; nothing is sent to any
-// service. The panel is shared: the market's view shows it, and so may the screens of a new wallet.
+// service. The panel is shared: the market's view shows it collapsed, the step of a new project open.
 
 const _IMPORT_MAX = 20e6; // the biggest file the field takes, in bytes: an export is a few hundred kilobytes
 
@@ -54,9 +54,10 @@ function _importTable(app, result, choice, again) {
  * only by `Xtb.apply`. A file which cannot be read, or a refusal, is shown as every refusal is, the wallet stays
  * as it was and the field is ready for the next file.
  * @param {object} app
+ * @param {boolean} [open]  whether the panel is open: it is collapsed by default
  * @returns {Element}
  */
-function importPanel(app) {
+function importPanel(app, open = false) {
   const { data, T, money } = app;
   const choice = {};        // the bucket chosen for the new instrument of a ticker
   let x = null;             // what the file read holds
@@ -102,7 +103,7 @@ function importPanel(app) {
       onError={() => app.say("err_import_file", { size: Kind.sizeText(_IMPORT_MAX) })} />
   );
   return (
-    <Expander title={T("import_title")} icon="upload_file">
+    <Expander title={T("import_title")} icon="upload_file" open={open}>
       <stack gap="sm">
         <small tone="note">{T("import_help")}</small>
         <small tone="note">{T("import_again_help")}</small>
