@@ -29,15 +29,17 @@ A spreadsheet stopped being enough once a mortgage joined the portfolio. Fortres
 
 | View | What it does |
 |---|---|
+| **New project** | In the rail first while the project is in no file yet: a greeting with the language and a switch for each category you keep, a step for each category you kept (the shares and ETFs with the import of an XTB export, the metals, the bonds), the accounts with the budget and a new currency, and the end, where the project is saved as a file |
 | **Dashboard** | Net worth, allocation vs target, portfolio treemap, net worth history (with a line for each of the metals and the bonds, and a dashed one for what you put into the investments), drift of each ETF from its target |
 | **Market** | The equities' tab, there while the wallet has the category: what you put in against what it is worth, over time, buckets vs their planned shares (editable, add your own), each bucket's instruments and their percentages, what to buy for an amount, the opening stock (the day and the price of the purchase of what you held to begin with), instruments moved between buckets, prices and price symbols edited in a table, exchange rates (one click for today's ECB rates), new instruments, the import of an XTB export (the file is read on your device, a preview first), and a download of the missing prices and rates, which first shows what it sends and where |
 | **Precious metals**, **Bonds** | A tab for each other category the wallet has, under its name: what you put in against what it is worth, over time (not for the bonds), its buckets which hold something, the opening stock (not for the bonds), the same instrument table and add form for its instruments, the download of prices and the exchange rates. The bonds' tab has more: a table of the bonds in the currency each is held in (units, the price paid, the days of purchase and maturity, the price; what they cost, are worth and gained), its sums by currency and in EUR, and for each currency what the bonds earned, year by year, and what they cost and were worth, year by year, in two lines |
-| **Cash** | Cash accounts: roles, currencies and balances; in a wallet without any category, the exchange rates too |
+| **Cash** | Cash accounts: roles, currencies and balances, and a folded form of a new account; in a wallet without any category, the exchange rates too |
 | **Transactions** | Buy / sell / adjust, cash deposits and withdrawals; deleting a transaction undoes it |
 | **Contribution calculator** | Amount → emergency fund → prepayment pot → purchases by target; record the whole plan with one click |
 | **Mortgage & home** | Payments (from the schedule or a bank statement), prepayments with a preview of their effect, balance and interest charts, yearly prepayment simulator |
 | **Recommendations** | Automatic hints (emergency fund, limits, drift, stale prices, bond maturities, price alerts) + your strategy notes in Markdown |
 | **Settings** | Language, which categories the wallet has and their allocation targets, buckets, budget |
+| **Project** (the button at the top, a window) | Open a project (a file on this device), begin a new one or open the example, side by side; under them the state of the save, **Save as** and the download of a copy |
 | **Data & privacy** | How the app works in plain words, remembering the wallet file (off by default), what the browser holds now with a button that removes it, and whom the page talks to |
 
 Also:
@@ -48,7 +50,7 @@ Also:
 
 ## Where your data lives
 
-In one file on your device. **File → Open a file.** In Chrome and Edge on a computer the app saves straight back into that file after every change. In other browsers (phones, Firefox, Safari) you **download** the updated file. The file holds everything: money, settings, theme, language and the price service key. It is not encrypted.
+A **project** is the .json file with your wallet, in one place: on your device. **Project → Open a project.** In Chrome and Edge on a computer the app saves straight back into that file after every change. In other browsers (phones, Firefox, Safari) you **download** the updated file. The file holds everything: money, settings, theme, language and the price service key. It is not encrypted.
 
 If the file changes on the disk while it is open here (a tool from `tools/`, another tab), the app does not write over it: it says so and lets you read the file again or write your version over it.
 
@@ -91,7 +93,7 @@ git clone https://github.com/<your-username>/fortress_wallet.git
 tonka serve fortress_wallet   # http://localhost:3000
 ```
 
-The app opens with example data (made-up numbers). Use **File** to open your own wallet, or start editing and save it.
+The app opens with example data (made-up numbers). Use **Project** to open your own, to begin a new one (see [A new project](#a-new-project)) or to save what you edit.
 
 ### Build and deploy
 
@@ -120,6 +122,7 @@ A standard TonkaJSX project: `.js` files load before `.jsx`, deeper folders firs
 fortress_wallet/
 ├── AGENTS.md                 # the brief for a language model working in this folder
 ├── README.md                 # this file
+├── ROADMAP.md                # the plan of the tranches, kept by the reviewer: a map, not an instruction
 ├── .gitignore                # keeps out of git the built page, your own wallet files, the tools' copies, all of data/ but the example
 ├── .gitattributes            # line endings
 ├── .github/
@@ -155,6 +158,7 @@ fortress_wallet/
 │   │   │   ├── price-history.js #  what is missing of prices and rates, what to ask, what is taken of answers and
 │   │   │   │                 #     remembered as asked
 │   │   │   ├── xtb.js        #   the records of an XTB export, its import into a wallet and the preview of it
+│   │   │   ├── start.js      #   a wallet which holds nothing, for a project begun in the page, and what a wallet holds
 │   │   │   ├── advice.js     #   recommendations, a rule a subject
 │   │   │   └── wallet-file.js #   format version, migrations, a new instrument, checks, JSON
 │   │   ├── base.js           # small helpers: rounding, blanks, numbers, ids
@@ -174,6 +178,7 @@ fortress_wallet/
 │   ├── Market.jsx            # the view of the equities
 │   ├── Category.jsx          # the view of any other category
 │   ├── Cash.jsx              # the view of the cash accounts
+│   ├── NewProject.jsx        # the view of a new project: its steps, put together of the panels the tabs use
 │   ├── Transactions.jsx      # the view of buying, selling and cash movements
 │   ├── Calculator.jsx        # the view of the contribution calculator
 │   ├── Mortgage.jsx          # the view of the home and the mortgage
@@ -185,9 +190,11 @@ fortress_wallet/
 │   ├── Bonds.jsx             # the panels of the bonds' tab: their table, the years and the chart of what they cost and were worth
 │   ├── Portfolio.jsx         # what was put into a category's instruments against what they are worth, over time
 │   ├── Import.jsx            # the import of an XTB export: the field for the file, the preview, the button
-│   ├── Rates.jsx             # the exchange rates panel, at the bottom of every category's tab
+│   ├── Rates.jsx             # the exchange rates panel, at the bottom of every category's tab, and the form of a new currency
+│   ├── Accounts.jsx          # the accounts' table and the form of a new account: of the cash view and of the steps
+│   ├── Basics.jsx            # the choice of the language and the fields of the budget: of the settings view and of the steps
 │   ├── Plan.jsx              # a contribution plan as a table
-│   ├── FileDialog.jsx        # open / save
+│   ├── FileDialog.jsx        # the Project window: open, new, example; save as, download a copy
 │   ├── PriceDialog.jsx       # the download of prices: the key, what is sent, the run, its result, and the button which opens it
 │   ├── Charts.jsx            # SVG charts, no library; the line chart writes amounts in euros, or as it is told
 │   └── Widgets.jsx           # metric, editable table, expander, note, slider; how the known categories look
@@ -223,6 +230,7 @@ fortress_wallet/
     ├── history.test.cjs      #   stored prices, the history, what was put in against what it is worth, the charts' ranges
     ├── xlsx.test.cjs         #   the .xlsx reader: a zip, one in a zip, broken and oversized files
     ├── xtb.test.cjs          #   the XTB export's records, its import, the preview, the refusals
+    ├── start.test.cjs        #   a wallet which holds nothing: every set of categories, its refusals, what a wallet holds
     ├── store.test.cjs        #   saving the open wallet
     ├── online.test.cjs       #   the exchange rates, asked of the service
     ├── prices.test.cjs       #   the download of prices and rates, the services stood in for
@@ -252,7 +260,7 @@ A new module goes into the layer it belongs to (`wallet/` for the wallet logic, 
 
 A view changes the wallet through a function of the logic: it collects the fields and calls it through `app.attempt`, which shows a refusal and tells the view whether the change was made. The function checks everything first; refusing, it throws `Rules.RuleError(key, vars)` and leaves the wallet as it was. `Rules.level` says how the refusal is shown, as a warning for a key which starts with `warn_`, as an error for any other. Only the language, the theme and the strategy notes are assigned by their views. Two places of `Mortgage.jsx` show a refusal otherwise, by writing its text into the page: the note which says a loan has no schedule, and the preview of a prepayment; `views.test` lists them, and a view which catches a refusal anywhere else fails it. What a view shows of the numbers (the shares of the categories, of the buckets and of the instruments against their targets, what a plan spends) it takes from `Valuation` and `Plan`, which count them, and not from its own sums. A file which cannot be read is no refusal of a change: the import panel (`Import.jsx`) meets `Xlsx.Unreadable` itself and shows its text with `app.say`, while what the sheets say and what the import does are refused with `Rules.RuleError` and shown through `app.attempt`.
 
-The views are the `.jsx` files of `scripts/` and `app.jsx`, loaded by name, so they share one global scope as the modules do. A view `XView` lives in `X.jsx`, and its file gives the other files nothing else. What several views use lies in a file with no view of its own. A name at the top level of a file which only that file reads begins with `_`, and one which another file reads does not; no view file needs another, not even round a circle. No function at the top level of a view's file is longer than 100 lines: a view is put together from panels, each a function of its own at the top of the file (`_xPanel(app, …)`), and what the panels share, such as `change` in the mortgage view, is given to them as an argument. One table in `Widgets.jsx` (`LEVELS`) says how each level of a message looks, its colour (a toast of the kit) and its icon; `Note` and `say` read it. The views run in no suite, but `.tests/views.test.cjs` reads their text for these rules, for every component and function they use having a source, for every `Alert`, `Theme` and `UI` name they write being one the kit gives, and for the places where they meet a refusal.
+The views are the `.jsx` files of `scripts/` and `app.jsx`, loaded by name, so they share one global scope as the modules do. A view `XView` lives in `X.jsx`, and its file gives the other files nothing else. What several views use lies in a file with no view of its own. A name at the top level of a file which only that file reads begins with `_`, and one which another file reads does not; no view file needs another, not even round a circle. No function at the top level of a view's file is longer than 100 lines: a view is put together from panels, each a function of its own at the top of the file (`_xPanel(app, …)`), and what the panels share, such as `change` in the mortgage view, is given to them as an argument. One table in `Widgets.jsx` (`LEVELS`) says how each level of a message looks, its colour (a toast of the kit) and its icon; `Note` and `say` read it. The steps of a new project (`NewProject.jsx`) are put together of panels of other files, none of them a copy; the one table of what a known category's step shows beyond the common panels is there, and `core.test` lists that file with its reason. The views run in no suite, but `.tests/views.test.cjs` reads their text for these rules, for every component and function they use having a source, for every `Alert`, `Theme` and `UI` name they write being one the kit gives, and for the places where they meet a refusal.
 
 ### Adding a known category
 
@@ -326,6 +334,28 @@ A key which a view lets the user edit asks for more than the file:
 - the places which make such an object besides `normalize`: a new instrument (`WalletFile.instrument`, which `Instruments.add` and `Xtb.apply` call), and an example wallet, which holds every key of the version;
 - the sentences of this README which give the version or name the key, and the suites which list the keys (`SHAPE` of `format.test`, the suite of its module).
 
+## A new project
+
+A project which is in no file yet is made in the page. **Project → New project** (the window asks first when there are unsaved changes, as every opening does) opens a wallet which holds nothing, in the language of the page and with no category, and the view **New project**, first in the rail for as long as the project is in no file. The project is **unsaved from the start**: the badge says *New project, not saved yet*, leaving the page asks, and nothing is saved by itself until it is saved as a file (**Save as**, in Chrome and Edge on a computer: from then on it saves itself like any file) or downloaded (which counts as saved, and the project stays new, as the page has no file to write).
+
+The view goes through steps, with **Back**, **Next** and the number of the step; a step of a category which was not kept does not exist, and after every change the step is drawn again with the wallet as it is.
+
+1. **Hello:** what the app is (the wallet is a file on this device, the page sends it nowhere and asks for prices and rates only when you switch that on), the language, and a switch for each known category: what do you keep? **Next** makes the wallet of that choice (`Start.fresh`). The same choice changes nothing; another one, when the wallet already holds an instrument, an account or a transaction, asks first, as it starts from nothing.
+2. **A step for each category kept.** Shares and ETFs: *Do you have an account at XTB?*, with the import of the XTB export open (see [The XTB import](#the-xtb-import)), and *or enter by hand*; the metals and the bonds: the form which adds an instrument and the table of what is held (the opening stock; for the bonds their own table of units, the price paid and the days of purchase and maturity).
+3. **Accounts and budget:** the table of the accounts with the form of a new account, three fields of the budget (the emergency fund, the monthly expenses, the income) and the form of a new currency.
+4. **Done:** what the project holds (the number of instruments of each category, the accounts, the net worth), **Save as a file** and **Download a copy**, and where the prices are downloaded and the loan is entered (their tabs: the loan has no step).
+
+The panels of a step are the functions the tabs use (`importPanel`, `addInstrumentPanel`, `openingPanel`, `bondsPanel`, `accountsPanel`, `addAccountPanel`, `budgetPanel`, `addCurrencyPanel`): a tab which changes changes its step, and the view counts nothing and changes the wallet only through the logic.
+
+The logic under it:
+
+- `Start.fresh(language, categories)` makes the wallet: the categories of the list which the app knows, in the app's order whatever the order of the list (all without a list, none with an empty one), each bought or not as the app knows it and with one bucket named after it in that language, their targets the known ones (75, 15, 10) brought to 100 over the chosen ones in whole percents, the first one getting what the rounding leaves (shares and bonds: 88 and 12; metals and bonds: 60 and 40; one category: 100); no instrument, account, transaction or loan; the emergency fund, the monthly expenses and the income at 0; every other setting as a wallet of the format has it. The categories come in as the settings bring a category in (`Settings.save` with `held: true`). A language or a category the app does not know, one given twice, and anything but a list are refused. `Start.contents` says what a wallet holds.
+- `Cash.open` makes an account, the last of the list, with an id of its own: a name (a text, not empty once trimmed), a role (`other` without one), a currency of the wallet (EUR without one), a balance (a number, below 0 too, kept in cents; empty is 0). The balance it opens with is no movement: the cash log holds nothing of it.
+- `Rates.add` makes a currency: three letters, saved in capitals, not EUR and not one the wallet has, with a rate above 0. From then on it is a currency like any other: an account, an instrument, a saved rate and the import may use it, so the import's refusal for a currency with no rate (the one which names *Missing exchange rate for CHF*) can be mended in the page: add the currency, import again.
+- `Store.openNew` opens a wallet which is in no file: the source is `{ kind: "new", name: "" }`, it is unsaved from the start, the store keeps a copy of its own, a wallet which would not open (`WalletFile.parse`'s check) is refused and the open one stays open. `Store.download()` counts it as saved, `Store.saveAsLocal()` with a file handle turns it into a file of this device, a `Save as` which is given up leaves it new.
+
+Left out: taking an account or a currency out, the loan among the steps (its tab stays), a new project offered at the first start (the example still opens).
+
 ## Broker history and prices
 
 The history of a wallet comes in two ways: the XTB export, which the page or a script puts into it, and the prices, which a download brings in (the page's, or a script). The scripts run on your computer with Node and can be run again:
@@ -340,13 +370,13 @@ Before writing, each keeps the file as it was beside it, as `<name>.backup-<time
 
 ### The XTB import
 
-**In the page**, **Import an XTB export**, collapsed in the **Market** tab under the instruments. Its field takes one `.xlsx` file, or the zip XTB wraps the export in (a zip which holds exactly one `.xlsx` is read through that file), of at most 20 MB. The file is read on your device, by `scripts/core/xlsx.js` (the zip by hand, unpacked with the browser's `DecompressionStream`), and goes nowhere: the import sends nothing to any service, and the file is kept nowhere. The unpacking needs `DecompressionStream` (Chrome and Edge 80, Firefox 113, Safari 16.4 or newer); in an older browser a file is refused as one which cannot be read. A file which cannot be read (not a zip, cut or damaged, too big, no workbook in it) or sheets which are no XTB export are refused with a text of their own; the wallet stays as it was and the field is ready for the next file. A file which reads gets a preview: a row for each ticker (its name, whether the wallet has no such instrument yet, its bucket, the quantity before and after, the price), the number of cash operations, what the XTB account holds after the import and the first day. The bucket of an instrument which is new is chosen from those of its category (the last one is the first choice) and a choice draws the preview again. **Import** then changes the wallet, and the page draws itself again. The import brings the prices paid and the broker's current prices; the prices of the other days, and the history of the net worth with them, come with a download of prices.
+**In the page**, **Import an XTB export**, collapsed in the **Market** tab under the instruments. Its field takes one `.xlsx` file, or the zip XTB wraps the export in (a zip which holds exactly one `.xlsx` is read through that file), of at most 20 MB. The file is read on your device, by `scripts/core/xlsx.js` (the zip by hand, unpacked with the browser's `DecompressionStream`), and goes nowhere: the import sends nothing to any service, and the file is kept nowhere. The unpacking needs `DecompressionStream` (Chrome and Edge 103, Firefox 113, Safari 16.4 or newer); in an older browser a file is refused as one which cannot be read. A file which cannot be read (not a zip, cut or damaged, too big, no workbook in it) or sheets which are no XTB export are refused with a text of their own; the wallet stays as it was and the field is ready for the next file. A file which reads gets a preview: a row for each ticker (its name, whether the wallet has no such instrument yet, its bucket, the quantity before and after, the price), the number of cash operations, what the XTB account holds after the import and the first day. The bucket of an instrument which is new is chosen from those of its category (the last one is the first choice) and a choice draws the preview again. **Import** then changes the wallet, and the page draws itself again. The import brings the prices paid and the broker's current prices; the prices of the other days, and the history of the net worth with them, come with a download of prices.
 
 **From the command line**, `tools/import-xtb.cjs` does the same: it reads the file, imports it (or, with `--dry-run`, only shows what it would do) and prints a table of the instruments and the counts. A refusal is printed in the language of the wallet, the exit code is 1, and nothing is written. The reader is `Xlsx` and the import is `Xtb`, the same modules the page uses.
 
 What the import does, in the page and in the script:
 
-- It replaces what an earlier import brought in (transactions and cash operations whose ids start with `xtb-`) and sets the opening quantity of every imported instrument to 0, as the export holds all of its lots. So the quantity *before* is what the wallet holds without what an earlier import brought in, and *after* what it holds with this one.
+- It replaces what an earlier import brought in (transactions and cash operations whose ids start with `xtb-`) and sets the opening quantity of every imported instrument to 0, as the export holds all of its lots. The quantity *before* in the preview and in the table the script prints is what the wallet holds before this import, whatever brought it (an opening quantity, its own transactions, an earlier import: importing the same export again shows the quantity it left), and *after* is what it holds with this one.
 - An instrument new to the wallet goes into the bucket chosen for its ticker, or into the last bucket of its category; a category without a bucket stops the import, and so does a bucket of another category.
 - A ticker of a market it does not know (London, for one, quotes in pence) is refused: add the market's currency to `MARKETS` in `scripts/core/wallet/xtb.js`. An instrument the wallet holds in another currency than its market's stops the import, and so does a quantity after the import which is not the export's (as when the wallet has transactions of its own in an instrument the export holds).
 - The export's cash operations are in EUR, so a wallet which keeps its `xtb` account in another currency stops the import as well. A position which was not bought is refused too.
@@ -417,17 +447,17 @@ tonka test fortress_wallet          # or one suite: node .tests/<name>.test.cjs
 
 | Suite | What it holds |
 |---|---|
-| `core` | the module rules for every file of `scripts/core` (each loads alone, reaches exactly what is listed and only downwards through the layers, no function longer than 100 lines, every `Module.name` exists, every public name has a reader and a public function a comment; a module is reached by its code, not by a name in a text), the names of the browser's stores and of a wallet's file written in one file each, the files which write the id of a known category, and the known categories themselves (their order, targets, which are sold, their names) |
+| `core` | the module rules for every file of `scripts/core` (each loads alone, reaches exactly what is listed and only downwards through the layers, no function longer than 100 lines, every `Module.name` exists, every public name has a reader and a public function a comment; a module is reached by its code, not by a name in a text), the names of the browser's stores and of a wallet's file written in one file each, the files which write the id of a known category, and the known categories themselves (their order, targets, which are sold, their names); and that the README's tree names every file of the project but the copies of the kit and no file which is not there |
 | `valuation` | valuation in EUR and net worth; how the investments divide: the categories, the buckets of a category and the instruments of a bucket against their targets (brought to 100, an instrument counted to the bucket it is in whatever its category, a bucket with no targets, a target sum of 0); an instrument whose category or bucket is called like something every object has, and a category or a bucket with nothing in it in the sums |
 | `plan` | the contribution calculator (waterfill, emergency fund, prepayment pot, purchases by target, recording the plan, every line checked), the purchases of one category (the market's "what to buy"), what a plan spends, and a bucket which waits |
 | `mortgage` | the loan: the schedule with prepayments, the changes of it (payments and prepayments booked and deleted, the saves of the parameters), the schedule counting every event booked in full whatever is saved or deleted, no booking, save or deletion cutting more off an event a file already cuts, no capital part below 0 booked, the pot paying its cost in its currency, the numbers the view shows |
 | `advice` | the hints in every language, the rules one by one, their order against `advice.golden.json`, no sell alerts for equities, the hint of an instrument in a bucket of another category |
-| `cash` | the cash accounts: the save of the table, a movement of the form, every balance moving by what its log says, an account with a movement keeping its currency |
+| `cash` | the cash accounts: the save of the table, a new account (its place, its id, its balance in cents and no entry in the log, its refusals), a movement of the form, every balance moving by what its log says, an account with a movement keeping its currency |
 | `transactions` | a transaction recorded, what it does to a quantity, what is left of a quantity below a millionth of a unit, transactions removed |
 | `instruments` | an instrument added, the save of the table (price symbols, a move, a deletion, a changed series removing its prices and what was asked about it), the category an instrument takes from its bucket, the opening stock: what is listed (a price paid of 0 is a price) and what is refused of its save |
 | `buckets` | percentages inside a bucket (100% or all 0%), bucket shares (100%), moves and deletions keeping that, the bucket table of the settings, one save of the buckets for both views |
 | `settings` | the settings' save, the categories of a wallet (taken out only when no instrument is in them, brought in with a bucket of their name, a wallet with any set of them), the price service key |
-| `rates` | the exchange rates: their save, EUR and back |
+| `rates` | the exchange rates: their save, a new currency (its code in capitals, its refusals, what the wallet does with it after), EUR and back |
 | `dates` | dates the calendar has and has not, in every form which takes one, and the rate service's date |
 | `rules` | the level a refusal is shown at |
 | `format` | the file's version and keys, a new instrument's keys, ids given on opening, migrations (a file of version 7 gets the bonds' keys, empty), files refused for values the app cannot use, dates the calendar does not have, remembered periods and the keys of bonds among them, a year which is none refused in the words of a year, the version the README names is the current one, the file with its numbers and text kept by a round trip, old category ids migrated |
@@ -435,7 +465,8 @@ tonka test fortress_wallet          # or one suite: node .tests/<name>.test.cjs
 | `history` | stored prices, the history built from them, what was put in against what it is worth (the day and the price of an opening stock, an opening quantity bought after the last day, every instrument, what was put in on each day of the history), the ranges and axes of the charts |
 | `xlsx` | the .xlsx reader on a small export made up here: a sheet, a zip with the export in it, a part stored or deflated, broken, cut and oversized files, every cut and every changed byte of a file, noise: all of them end in a reader's refusal (`Xlsx.Unreadable`) and in nothing else, and each reason has a text in every language |
 | `xtb` | the records of an XTB export made up here, from its sheets and through the reader (also as a zip), the import (what it hands back, importing again, what an earlier import brought in), the preview (changes nothing, says what the import does), every refusal (made before anything changes, with a text in every language), the bucket of a new instrument and its choice, the currencies of the markets, the notes the price history reads |
-| `store` | saving: the autosave, changes during a save, a file changed elsewhere, downloads; a change the wallet would not open with, or one that throws, is refused and undone |
+| `start` | a wallet which holds nothing for every set of the known categories, in every language and both orders (the app's order, a bucket of the category's name, the targets brought to 100, a budget of 0), that it is the wallet the settings make by bringing the categories in, its refusals, and what a wallet holds |
+| `store` | saving: the autosave, changes during a save, a file changed elsewhere, downloads; a change the wallet would not open with, or one that throws, is refused and undone; a project made in the page, in no file yet (unsaved from the start, its own copy, saved as a file or downloaded) |
 | `online` | the exchange rates: what is sent, past the browser's cache, what of the answer is taken, and that a wallet replaced meanwhile gets nothing |
 | `prices` | the download of prices and rates with the services stood in for: what is asked and sent, past the cache, when it waits, stored answers, the limit and refusals, the key in nothing which comes back, bad rows and rates left out, a session not closed, what a series is compared with, the day a download starts from (the first transaction, or the day an opening quantity was bought), and `fetch-prices` from end to end |
 | `gaps` | what a wallet lacks as of a day, by what is stored and remembered, the questions which would bring it and what the price window shows of both, on chosen cases and on random wallets held to a count made day by day; what a run's answers leave remembered, and one period made of two; what a service does not have is asked about once, and full answers leave nothing to ask |
@@ -463,9 +494,10 @@ Where the tests of a module are:
 | `WalletHistory`, `ChartMath` | `history` |
 | `Xlsx` | `xlsx` |
 | `Xtb` | `xtb` (and `tools` for the script) |
+| `Start` | `start` |
 | `PriceHistory` | `prices`, `gaps` and `download` |
 | `Online` | `online`, `prices`, `download` |
-| `Store`, `LocalFile` | `store` |
+| `Store`, `LocalFile` | `store` (`Store.openNew` too) |
 | `Remember` | `remember` |
 | `Links` | `links` |
 | `Texts`, `I18N` | `translations` (and every suite which reads a text) |
@@ -486,6 +518,7 @@ What the suites cannot reach, as they run in Node: worth a look before a release
 7. **Prices:** with your own key and one price symbol, **Download prices** at the top of a category's tab: **Stop** during the first pause and look in the network panel that nothing goes out after it. Download again: the browser reaches both services and shows what came (no suite asks a real service), and asks only for what had no answer. After that the window has nothing to send that day. Click **ECB rates** at the bottom of that tab twice: both requests reach the service, neither is answered from the cache.
 8. **What was put in:** in the market's or the metals' tab, enter in **Opening stock** the day and the price of a purchase and save: the chart of what was put in against what it is worth begins on that day, and a day after today is refused with the instrument and the column named. In the bonds' tab the table of the years has a chart of two lines in the bonds' currency, and on the dashboard the net-worth history has a line for the metals, one for the bonds and a dashed one for what was put in. Look at each in the three languages and in the dark theme; the suites read none of the views.
 9. **The import:** in the market's tab open **Import an XTB export** and drop a real export in it (the zip as XTB gives it, then its .xlsx): the preview lists the tickers, a new instrument has a bucket to choose, **Import** changes the wallet, and the network panel shows that nothing goes out. Drop a file which is no export, and a text file: each is refused in the language of the wallet. Look in the three languages and in the dark theme; the suites read none of the views.
+10. **A new project:** in the **Project** window choose **New project**, tick a category, go through the steps, import an export in the first step of the shares, enter an instrument, an account and a currency by hand, go back to the first step and change the choice (it asks first), then **Save as a file**: the steps go and the dashboard shows. Look in the three languages and in the dark theme; the network panel shows that nothing goes out. The suites read none of the views.
 
 ## Disclaimer
 

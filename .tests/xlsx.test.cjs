@@ -114,6 +114,55 @@ const bytes = (buffer) => new Uint8Array(buffer);
     [...new Set(noise)].join(", "));
   ok("none of them is read as an export", noise.filter(why => why === "read").length === 0);
 
+  // -------------------------------------------------------------- the text of a cell
+  /** The rows of the one sheet of a workbook whose shared text and sheet are given as XML. */
+  const cells = async (shared, sheet) => (await Xlsx.read(bytes(zip({ ...BOOK, "xl/sharedStrings.xml": `<sst>${shared}</sst>`,
+    "xl/worksheets/sheet1.xml": `<worksheet><sheetData><row r="1">${sheet}</row></sheetData></worksheet>` }))))["Cash Operations"][0];
+  const rich = await cells("<si><r><t>ab</t></r><r><t xml:space=\"preserve\"> cd</t></r><r><t>ef</t></r></si><si><t>x</t><t>y</t></si>",
+    '<c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c><c r="C1" t="inlineStr"><is><r><t>1</t></r><r><t>2</t></r><t>3</t></is></c>');
+  ok("the text of a cell made of several parts is put together as it is, without anything between them: shared text and inline text alike",
+    rich.A === "ab cdef" && rich.B === "xy" && rich.C === "123", JSON.stringify(rich));
+  const escaped = await cells("<si><t>&amp;lt; &amp;amp; &amp;gt;</t></si><si><t>&lt;a&gt; &quot;b&quot; &apos;c&apos; &amp;</t></si>",
+    '<c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c><c r="C1" t="str"><v>&amp;lt;</v></c><c r="D1" t="inlineStr"><is><t>&amp;quot;</t></is></c>');
+  ok("an entity is read once: &amp;lt; is the text &lt; and not a <, and the five of XML are each what they stand for",
+    escaped.A === "&lt; &amp; &gt;" && escaped.B === "<a> \"b\" 'c' &" && escaped.C === "&lt;" && escaped.D === "&quot;", JSON.stringify(escaped));
+  const named = await Xlsx.read(bytes(zip({ ...BOOK, "xl/workbook.xml": '<workbook><sheets><sheet name="a &amp;lt; b" sheetId="1" r:id="rId1"/></sheets></workbook>' })));
+  ok("so is the name of a sheet", Object.keys(named).join() === "a &lt; b");
+
+  // -------------------------------------------------------------- the limits given in part leave the rest
+  const entries = (n) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`f${i}`, "x"]));
+  const crowd = zip(entries(10001)), tidy = zip(entries(20));
+  ok("limits given in part keep the others: the bytes alone leave the most parts, and the parts alone the most bytes",
+    await refused(() => Xlsx.unzip(bytes(crowd), { bytes: 1024 })) === "err_xlsx_size" && await refused(() => Xlsx.read(bytes(crowd), { bytes: 1024 })) === "err_xlsx_size"
+    && await refused(() => Xlsx.unzip(bytes(tidy), { bytes: 1024 })) === "read" && await refused(() => Xlsx.unzip(bytes(tidy), { entries: 5 })) === "err_xlsx_size"
+    && await refused(() => Xlsx.unzip(bytes(tidy), {})) === "read" && await refused(() => Xlsx.unzip(bytes(tidy), { entries: 20 })) === "read");
+  const huge = zip({ x: Buffer.alloc(70 * 1024 * 1024) });
+  ok("the parts alone leave the most bytes a part may unpack to, which is above a few megabytes and below what a file of this size claims",
+    await refused(() => Xlsx.unzip(bytes(huge), { entries: 5 })["x"]()) === "err_xlsx_size" && await refused(() => Xlsx.unzip(bytes(huge))["x"]()) === "err_xlsx_size"
+    && await refused(() => Xlsx.unzip(bytes(zip({ x: big })), { entries: 5 })["x"]()) === "read");
+
+  // -------------------------------------------------------------- what Xlsx.unzip alone refuses
+  const direct = zip({ x: "some text", y: "more text" });
+  /** The file with the number of `size` bytes at `at` past the first record of the kind `signature` written as `value`. */
+  const patched = (signature, at, value, size = 4) => {
+    const copy = Buffer.from(direct);
+    const found = copy.lastIndexOf(Buffer.from(signature));
+    if(size === 4) copy.writeUInt32LE(value, found + at); else copy.writeUInt16LE(value, found + at);
+    return copy;
+  };
+  const CENTRAL = [0x50, 0x4b, 0x01, 0x02], END = [0x50, 0x4b, 0x05, 0x06], LOCAL = [0x50, 0x4b, 0x03, 0x04];
+  ok("a part which cannot be unpacked is refused as an Unreadable by the one who unpacks it, as the unzip alone gives it",
+    await refused(() => Xlsx.unzip(bytes(zip({ x: Buffer.alloc(40, 0xff) }, {}, ["x"], { method: { x: 8 } })))["x"]()) === "err_xlsx_zip"
+    && await refused(() => Xlsx.unzip(bytes(zip({ x: "not deflated at all, but said to be" }, {}, ["x"], { method: { x: 8 } })))["x"]()) === "err_xlsx_zip"
+    && await refused(() => Xlsx.unzip(bytes(direct))["x"]()) === "read");
+  ok("an offset which lies past the end of the file is refused by the unzip alone: that of a part, that of the directory, a name and an entry",
+    await refused(async () => Xlsx.unzip(bytes(patched(CENTRAL, 42, 0x7fffffff)))) === "err_xlsx_zip"
+    && await refused(async () => Xlsx.unzip(bytes(patched(END, 16, 0x7fffffff)))) === "err_xlsx_zip"
+    && await refused(async () => Xlsx.unzip(bytes(patched(CENTRAL, 28, 0xffff, 2)))) === "err_xlsx_zip"
+    && await refused(async () => Xlsx.unzip(bytes(patched(END, 16, direct.length - 5)))) === "err_xlsx_zip"
+    && await refused(async () => Xlsx.unzip(bytes(patched(LOCAL, 26, 0xffff, 2)))) === "err_xlsx_zip"
+    && await refused(async () => Xlsx.unzip(bytes(direct))) === "read");
+
   const bomb = zip({ ...BOOK, "xl/worksheets/sheet1.xml": Buffer.alloc(3 * 1024 * 1024, "x") });
   ok("a sheet which unpacks to more than the limit is refused whatever it says of itself", await refused(() => Xlsx.read(bytes(bomb), small)) === "err_xlsx_size"
     && await refused(() => Xlsx.read(bytes(zip({ ...BOOK, "xl/worksheets/sheet1.xml": Buffer.alloc(3 * 1024 * 1024, "x") }, { "xl/worksheets/sheet1.xml": 5 })), small)) === "err_xlsx_size");

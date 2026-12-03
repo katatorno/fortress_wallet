@@ -1,8 +1,9 @@
 // scripts/core/wallet/rates.js
 //
 // Exchange rates, in units of currency per 1 EUR (USD: 1.0943, PLN: 4.48): what counts
-// as one and which may be taken from outside, their save, the currencies they give the
-// wallet and which of them have a code, and an amount from a currency into EUR and back.
+// as one and which may be taken from outside, their save, a new currency, the currencies
+// they give the wallet and which of them have a code, and an amount from a currency into
+// EUR and back.
 
 const Rates = (() => {
   // what the rate service may say a rate is: beyond these no currency is worth a euro's like
@@ -54,5 +55,23 @@ const Rates = (() => {
     for(const [currency, rate] of checked) data.settings.fx[currency] = rate;
   }
 
-  return { currencies, isCode, isRate, isQuote, of, toEur, fromEur, save };
+  /**
+   * A new currency of the wallet, with its rate: `code` is three letters, written in capitals ("chf" is CHF), not EUR and
+   * not a currency the wallet has (what is typed is trimmed by the form, not here); `rate` is a number above 0, text too, as `save`
+   * takes it. From then on it is a currency of the wallet like any other (an account, an instrument, a rate saved, an
+   * import). Throws Rules.RuleError and leaves the data as it was.
+   * @param {string} code
+   * @param {any} rate  units per 1 EUR
+   * @returns {string} the code the currency is saved under
+   */
+  function add(data, code, rate) {
+    if(typeof code !== "string" || !/^[A-Za-z]{3}$/.test(code)) throw new Rules.RuleError("err_currency_code", { code: typeof code === "string" ? code : "" });
+    const currency = code.toUpperCase();
+    if(currencies(data).includes(currency)) throw new Rules.RuleError("err_currency_held", { currency });
+    if(!isRate(rate)) throw new Rules.RuleError("err_rate", { currency });
+    data.settings.fx[currency] = Number(rate);
+    return currency;
+  }
+
+  return { currencies, isCode, isRate, isQuote, of, toEur, fromEur, save, add };
 })();

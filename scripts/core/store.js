@@ -1,7 +1,8 @@
 // scripts/core/store.js
 //
 // The open wallet: its data, where it came from and whether it is saved.
-// Sources: "example" (built-in demo data) and "local" (a file on this device).
+// Sources: "example" (built-in demo data), "local" (a file on this device) and "new" (a wallet
+// made in the page which is in no file yet: unsaved from the start).
 // Every change is saved back automatically where the browser lets a page write
 // into the file (Chrome / Edge on a computer); otherwise the app asks you to
 // download the updated file.
@@ -65,15 +66,16 @@ const Store = (() => {
     timer = canSaveInPlace() && status !== "conflict" ? setTimeout(() => save(), AUTOSAVE_MS) : null;
   }
 
-  function _open(newData, newSource, newHandle = null, newStamp = null) {
+  function _open(newData, newSource, newHandle = null, newStamp = null, unsavedFirst = false) {
     clearTimeout(timer);
     data = newData;
     accepted = WalletFile.serialize(data);
     source = newSource;
     handle = newHandle;
     stamp = newStamp;
-    rev = savedRev = 0;
-    _setStatus("saved");
+    rev = unsavedFirst ? 1 : 0;
+    savedRev = 0;
+    _setStatus(unsavedFirst ? "dirty" : "saved");
   }
 
   // ------------------------------------------------------------ open
@@ -87,6 +89,20 @@ const Store = (() => {
   }
 
   const _openFile = (f) => _open(WalletFile.parse(f.text), { kind: "local", name: f.name }, f.handle, f.stamp || null);
+
+  /**
+   * Opens a wallet made in the page which is in no file yet (see `Start.fresh`): its source is `{ kind: "new", name: "" }`,
+   * and it is unsaved from the start (status `dirty`) until it is saved as a file or downloaded; nothing saves itself. The
+   * store keeps a copy of its own, so what happens to `wallet` afterwards changes nothing of the open one. The wallet passes
+   * the check a file passes on opening (`WalletFile.parse`); one which would not open, or is no wallet, throws its problems, and the
+   * wallet which was open stays open.
+   * @param {object} wallet
+   */
+  function openNew(wallet) {
+    if(!wallet || typeof wallet !== "object" || Array.isArray(wallet)) throw new Error("Not a valid wallet");
+    const copy = WalletFile.parse(WalletFile.serialize(wallet));
+    _open(copy, { kind: "new", name: "" }, null, null, true);
+  }
 
   /** Lets the user choose a file and opens it; false when none is chosen. */
   async function openLocal() {
@@ -226,7 +242,7 @@ const Store = (() => {
 
   return {
     get, state, onChange, unsaved,
-    openExample, openLocal, openRemembered, reloadFromDisk, fileHandle,
+    openExample, openNew, openLocal, openRemembered, reloadFromDisk, fileHandle,
     changed, save, download, saveAsLocal,
   };
 })();

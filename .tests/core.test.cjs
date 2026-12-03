@@ -5,7 +5,7 @@
 // module does is held by the suite of its module (see the README's table of suites).
 // Run: tonka test fortress_wallet   (or: node .tests/core.test.cjs)
 
-const { readFileSync, readdirSync } = require("node:fs");
+const { existsSync, readFileSync, readdirSync } = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 const { APP, moduleName, loadCore } = require("../tools/wallet.cjs");
@@ -39,6 +39,8 @@ const { example } = helpers(loaded);
     "wallet/rates.js": ["Base", "Rules", "Texts"],
     "wallet/rules.js": ["Base", "Dates", "Texts"],
     "wallet/settings.js": ["Buckets", "Categories", "Rules", "Texts"],
+    // I18N: the languages the app has, for the language of a new wallet
+    "wallet/start.js": ["Categories", "I18N", "Rules", "Settings", "Texts", "Valuation", "WalletFile"],
     "wallet/texts.js": ["Categories", "I18N"],
     "wallet/transactions.js": ["Base", "Dates", "Rules", "Texts"],
     "wallet/valuation.js": ["Dates", "Rates", "Cash", "Transactions", "Mortgage", "Buckets"],
@@ -92,10 +94,11 @@ const { example } = helpers(loaded);
 
   /**
    * The modules a source reaches: the global of each other file, written in its code, not in a comment or a text
-   * (a sheet called "Cash Operations" reaches no `Cash`), and not after a dot.
+   * (a sheet called "Cash Operations" reaches no `Cash`), and not after a dot. A name written right after a spread
+   * (`[...Dates.today()]`) is read as any other: its three dots are no dot of a property.
    */
   const reached = (f, source, names) => names.filter(n => n !== moduleName(f)
-    && new RegExp(`(?<![\\w$.])${n}(?![\\w$])`).test(scan(source).code));
+    && new RegExp(`(?<![\\w$.])${n}(?![\\w$])`).test(scan(source).code.replaceAll("...", "   ")));
 
   /**
    * What is wrong between the sources and the list `reaches`: other files than the list names, a reach
@@ -214,6 +217,10 @@ const { example } = helpers(loaded);
   "a.js: in no layer", "the list names other files than there are")
     && !astray({ "a.js": made('const t = "B and B.g()"; // B.g()\n  const u = `B ${1}`;', "A"), "b.js": made("", "B") },
       { "a.js": [], "b.js": [] }, () => 0).length);
+  const spread = (body) => astray({ "a.js": made(body, "A"), "b.js": made("", "B") }, { "a.js": [], "b.js": [] }, () => 0);
+  ok("the search for reaches sees a module written right after a spread, in an array, a call and an object, and not a property named like one",
+    ["const f = () => [...B.g()];", "const f = () => k(...B.g);", "const f = () => ({ ...B.g });"].every(body => has(spread(body), "a.js: reaches B"))
+    && !spread("const f = (x) => [...x.B, x.B];").length);
   ok("the search for what the list names beyond the source finds it", has(unused(pair, { "a.js": ["B", "C"], "b.js": ["A"] }),
     "a.js: lists C, reaches it nowhere") && !unused(pair, { "a.js": ["B"], "b.js": ["A"] }).length);
   ok("the search for a name no module gives finds it, and one which is given or only looks like one it does not", has(unknown({
@@ -246,6 +253,7 @@ const { example } = helpers(loaded);
     "scripts/App.jsx",                      // which view a category's tab has: the market for the equities
     "scripts/Category.jsx",                 // the bonds' tab holds the table of the bonds and the years
     "scripts/Market.jsx",                   // the market is the view of the equities alone
+    "scripts/NewProject.jsx",               // what the step of a known category shows beyond the common panels: the import for the equities, the bonds' own table for the bonds
     "scripts/Widgets.jsx",                  // how the known categories look: the one table of the views
     "scripts/core/wallet/advice.js",        // the hint of a bond's maturity
     "scripts/core/wallet/bonds.js",         // bonds are the instruments of one category
@@ -267,6 +275,57 @@ const { example } = helpers(loaded);
     "word.jsx": 'const w = "equities_x"; const bondsOf = 1; // "metals"' };
   ok("the search for a known category's id finds it quoted, as a key and after a dot, and not as part of a word or in a comment",
     naming(probe, loaded.Categories.ids).join() === "dot.jsx,key.jsx,quoted.jsx");
+
+  // ---- the README's map: its tree names every file of the project
+
+  /**
+   * The paths the README's tree names (its first block after "Project structure"): a line `├── name` or `└── name`, placed
+   * by how deep it stands. Folders end with a slash; a line which names two folders (`face/ ui/`) names both.
+   */
+  const treeNames = (readme) => {
+    const block = /## Project structure[\s\S]*?```\n([\s\S]*?)\n```/.exec(readme)?.[1] ?? "";
+    const folders = [], named = [];
+    for(const line of block.split("\n")) {
+      const m = /^((?:│   |    )*)(?:├── |└── )(\S+(?: [^\s#]+\/)?)(?:\s+#.*)?\s*$/.exec(line);
+      if(!m) continue;
+      const depth = m[1].length / 4, where = folders.slice(0, depth).join("");
+      for(const name of m[2].split(/\s+/)) named.push(where + name);
+      if(m[2].endsWith("/") && !/\s/.test(m[2])) folders[depth] = m[2];
+    }
+    return named;
+  };
+
+  /**
+   * The files of the project folder, as paths with slashes, but the copies of the kit, what git keeps out (the built page,
+   * the scratch of the tests, the copies of the tools, an editor's folder) and the private data: of `data/` the folder is not
+   * read at all, only the example is looked for.
+   */
+  const projectFiles = () => {
+    const skipped = (p) => ["scripts/ui", "styles/ui", "styles/face", ".git", "node_modules", "data", ".tests/.run", ".vscode", ".idea", ".env"].includes(p)
+      || /^index\.html(\.gz|\.br)?$/.test(p) || /\.(backup|tmp)-/.test(p) || p.endsWith(".DS_Store");
+    const list = (dir) => readdirSync(path.join(APP, dir), { withFileTypes: true }).flatMap(e => {
+      const p = dir ? `${dir}/${e.name}` : e.name;
+      return skipped(p) ? [] : e.isDirectory() ? list(p) : [p];
+    });
+    return [...list(""), ...(existsSync(path.join(APP, "data", "wallet.example.json")) ? ["data/wallet.example.json"] : [])].sort();
+  };
+
+  /** The files of `files` the tree of a README has no line for, and the files its tree names which are not among them. */
+  const untreed = (readme, files) => {
+    const named = new Set(treeNames(readme));
+    return [...files.filter(f => !named.has(f)).map(f => `${f}: is no line of the tree`),
+      ...[...named].filter(n => !n.endsWith("/") && !files.includes(n)).map(n => `${n}: is a line of the tree and no file`)];
+  };
+  check("the README's tree names every file of the project but the copies of the kit, and no file which is not there",
+    untreed(readFileSync(path.join(APP, "README.md"), "utf8"), projectFiles()));
+  const tree = ["## Project structure", "", "```", "proj/", "├── A.md       # a", "├── src/", "│   ├── a.js   # a", "│   │              #   more of a",
+    "│   ├── face/ ui/ # kit", "│   └── in/", "│       └── b.js # b", "└── t/", "    └── x.cjs  # t", "```", "", "```", "other/", "└── z.js", "```", ""].join("\n");
+  const there = ["A.md", "src/a.js", "src/in/b.js", "t/x.cjs"];
+  ok("the search for the files the tree lacks reads folders by their depth and two on a line, and finds a file with no line and a line which is no file",
+    treeNames(tree).join() === "A.md,src/,src/a.js,src/face/,src/ui/,src/in/,src/in/b.js,t/,t/x.cjs" && !untreed(tree, there).length
+    && has(untreed(tree.replace("│       └── b.js # b\n", ""), there), "src/in/b.js: is no line of the tree")
+    && has(untreed(tree, [...there, "src/b.js"]), "src/b.js: is no line of the tree") && has(untreed(tree, there.slice(1)), "A.md: is a line of the tree and no file")
+    && !has(untreed(tree, there), "z.js") && untreed("no tree here", there).length === there.length);
 
   // ---- what the browser's stores and a wallet's file are called
 

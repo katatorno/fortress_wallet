@@ -1,0 +1,173 @@
+// scripts/NewProject.jsx
+//
+// The view "New project", first in the rail while the project is in no file. It leads through the questions: a
+// greeting with the language and what is kept; a step for each category kept (the shares and ETFs with the import of
+// an XTB export, the metals, the bonds), where what is held is entered; the accounts and the budget; and the end, where
+// the project is saved as a file. A step is put together of the panels the tabs use, none is a copy, and it changes the
+// wallet only through the functions of the logic. After every change the step is drawn again, with the wallet as it is.
+
+let _newSource = null;   // the source of the project the steps are for: another one starts at the first step
+let _newStep = "hello";  // the step open: "hello", a category's id, "accounts" or "done"
+let _newKept = null;     // the categories ticked at the first step, until "Next" makes a wallet of them
+
+// What the step of a known category shows besides the form which adds an instrument and the table of what is held
+// (the opening stock): `before` the panels which come first (the import of the broker's export, for the equities) and
+// `stock` the table of what is held where it is not the opening stock (the bonds' own table). A category with no entry
+// shows the common ones alone.
+const _STEP_EXTRAS = {
+  equities: {
+    before: (app) => [
+      <stack gap="xs"><strong>{app.T("new_xtb_question")}</strong><small tone="note">{app.T("new_xtb_help")}</small></stack>,
+      importPanel(app, true),
+      <strong>{app.T("new_by_hand")}</strong>,
+    ],
+  },
+  bonds: { stock: (app) => bondsPanel(app), help: "new_bonds_help" },
+};
+
+/** The steps of a project in order: the greeting, a step for each known category the wallet has, the accounts and the budget, the end. */
+const _newSteps = (data) => ["hello", ...Categories.ids.filter(c => Object.hasOwn(data.categories, c)), "accounts", "done"];
+
+/** The first step: what the app is, the language, and what is kept (a switch for each known category). */
+function _helloStep(app) {
+  const { data, T } = app;
+  const kept = _newKept ?? Object.keys(data.categories);
+  _newKept = [...kept];
+  const boxes = Categories.ids.map(c => (
+    <Checkbox label={Texts.categoryLabel(data, c)} checked={_newKept.includes(c)}
+      onChange={(on) => { _newKept = on ? [...new Set([..._newKept, c])] : _newKept.filter(x => x !== c); }} />
+  ));
+  return (
+    <stack gap="md">
+      <Panel title={T("new_hello_title")} icon="waving_hand">
+        <stack gap="sm">
+          <span>{T("new_hello_text")}</span>
+          {formRow(T("set_language"), languageSelect(app))}
+        </stack>
+      </Panel>
+      <Panel title={T("new_keep_title")} icon="inventory_2">
+        <stack gap="sm">
+          <small tone="note">{T("new_keep_help")}</small>
+          <stack gap="xs">{boxes}</stack>
+        </stack>
+      </Panel>
+    </stack>
+  );
+}
+
+/** The step of a category: its help, what the category has besides (see `_STEP_EXTRAS`), the form which adds an instrument and what is held. */
+function _categoryStep(app, category) {
+  const { data, T } = app;
+  const extra = Object.hasOwn(_STEP_EXTRAS, category) ? _STEP_EXTRAS[category] : {};
+  const label = Texts.categoryLabel(data, category);
+  return (
+    <stack gap="md">
+      <small tone="note">{T("new_category_help", { category: label })}</small>
+      {extra.help ? <small tone="note">{T(extra.help)}</small> : null}
+      {extra.before ? extra.before(app) : null}
+      {addInstrumentPanel(app, [category], true)}
+      {extra.stock ? extra.stock(app) : openingPanel(app, category)}
+    </stack>
+  );
+}
+
+/** The step of the accounts and the budget: the table of the accounts and the form of a new one, three fields of the budget, the form of a new currency. */
+function _accountsStep(app) {
+  const { T } = app;
+  return (
+    <stack gap="md">
+      <small tone="note">{T("new_accounts_help")}</small>
+      {accountsPanel(app)}
+      {addAccountPanel(app, true)}
+      {budgetPanel(app, settingsFields(app), ["emergency", "expenses", "income"])}
+      <small tone="note">{T("new_currency_help")}</small>
+      {addCurrencyPanel(app, true)}
+    </stack>
+  );
+}
+
+/** The last step: what the project holds, saving it as a file or downloading a copy, and where the rest is. */
+function _doneStep(app) {
+  const { data, T, money } = app;
+  const held = Start.contents(data);
+  return (
+    <stack gap="md">
+      <Panel title={T("new_done_title")} icon="task_alt">
+        <stack gap="sm">
+          <small tone="note">{T("new_done_help")}</small>
+          {held.categories.length
+            ? <Table columns={[T("col_category"), T("new_done_instruments")]}
+              rows={held.categories.map(c => [Texts.categoryLabel(data, c.category), String(c.instruments)])} />
+            : null}
+          <span>{T("new_done_accounts", { count: held.accounts })}</span>
+          <span>{T("net_worth")}: <strong>{money(held.net_worth)}</strong></span>
+        </stack>
+      </Panel>
+      <Panel title={T("new_save_title")} icon="save">
+        <stack gap="sm">
+          <small tone="note">{T("new_save_help")}</small>
+          <row gap="sm">
+            <Button variant="primary" icon="save_as" onClick={() => saveProjectAs(app)}>{T("btn_save_as_file")}</Button>
+            <Button icon="download" onClick={() => downloadProject(app)}>{T("btn_download_file")}</Button>
+          </row>
+        </stack>
+      </Panel>
+      <Note level="info">{T("new_done_next")}</Note>
+    </stack>
+  );
+}
+
+/** Draws the step `step` of the project, scrolled to its top. */
+function _newGo(app, step) {
+  _newStep = step;
+  app.refresh();
+  document.querySelector(".view-title")?.scrollIntoView();
+}
+
+/**
+ * "Next" of the first step. The same choice of what is kept as the wallet holds changes nothing; another one makes the
+ * project again from nothing with the categories chosen (`Start.fresh`), after asking when the wallet holds an instrument,
+ * an account or a transaction already.
+ */
+async function _helloNext(app) {
+  const { data } = app;
+  const kept = Categories.ids.filter(c => (_newKept ?? Object.keys(data.categories)).includes(c));
+  if(JSON.stringify(kept) === JSON.stringify(Object.keys(data.categories))) { _newGo(app, _newSteps(data)[1]); return; }
+  if(!Start.contents(data).empty && !(await Alert.ask("wrn", app.T("ask_new_restart")))) return;
+  let fresh = null;
+  if(!app.attempt(() => { fresh = Start.fresh(app.L, kept); })) return;
+  fresh.settings.theme = Theme.choice();
+  try { Store.openNew(fresh); }
+  catch(e) { Alert.err(e.message); return; }
+  _newSource = Store.state().source;
+  _newKept = null;
+  _newStep = _newSteps(fresh)[1];
+  app.reload();
+}
+
+const NewProjectView = (app) => {
+  const { data, T } = app;
+  const source = Store.state().source;
+  if(source !== _newSource) { _newSource = source; _newStep = "hello"; _newKept = null; } // a project begun: its first step
+  const steps = _newSteps(data);
+  if(!steps.includes(_newStep)) _newStep = "hello";
+  const at = steps.indexOf(_newStep);
+  const titles = { hello: T("new_hello_title"), accounts: T("new_accounts_title"), done: T("new_done_title") };
+  const title = Object.hasOwn(titles, _newStep) ? titles[_newStep] : Texts.categoryLabel(data, _newStep);
+  const body = _newStep === "hello" ? _helloStep(app) : _newStep === "accounts" ? _accountsStep(app)
+    : _newStep === "done" ? _doneStep(app) : _categoryStep(app, _newStep);
+  const next = _newStep === "hello" ? () => _helloNext(app) : () => _newGo(app, steps[at + 1]);
+  return (
+    <stack gap="md">
+      <row gap="sm" align="center">
+        <small tone="meta">{T("new_step_of", { step: at + 1, total: steps.length })}</small>
+        <strong>{title}</strong>
+      </row>
+      {body}
+      <row gap="sm">
+        {at > 0 ? <Button icon="arrow_back" onClick={() => _newGo(app, steps[at - 1])}>{T("btn_back")}</Button> : null}
+        {at < steps.length - 1 ? <Button variant="primary" icon="arrow_forward" onClick={next}>{T("btn_next")}</Button> : null}
+      </row>
+    </stack>
+  );
+};

@@ -3,9 +3,10 @@
 // Saving the open wallet (scripts/core/store.js): the autosave, a change made
 // while a save runs, saves one after another, a refused permission, a file changed
 // on the disk by something else, downloads, the example, changes refused as the
-// wallet would not open with them, and one change of every place in a wallet: what
-// is accepted opens again. The disk, the browser's permission and the timers are
-// stood in for.
+// wallet would not open with them, one change of every place in a wallet: what
+// is accepted opens again, and a wallet made in the page which is in no file yet
+// (Store.openNew). The disk, the browser's permission, the file picker and the timers
+// are stood in for.
 // Run: tonka test fortress_wallet   (or: node .tests/store.test.cjs)
 
 const { readFileSync } = require("node:fs");
@@ -22,7 +23,7 @@ function world({ withHandle = true } = {}) {
   const file = { text: EXAMPLE, modified: 1 };
   const stampNow = () => ({ modified: file.modified, size: file.text.length });
   const handle = withHandle ? { name: "w.json" } : null;
-  const w = { file, writes: [], downloads: [], permitted: true, hold: null, timers: new Map() };
+  const w = { file, writes: [], downloads: [], permitted: true, hold: null, timers: new Map(), picker: "file", saved: [] };
   let id = 0;
   const LocalFile = {
     sameStamp: (a, b) => !!a && !!b && a.modified === b.modified && a.size === b.size,
@@ -41,6 +42,15 @@ function world({ withHandle = true } = {}) {
       return stampNow();
     },
     download: (text) => w.downloads.push(text),
+    // "Save as": the picker makes a file ("file"), is closed with no choice ("cancel") or is none, so that a download is made ("download")
+    saveAs: async (text, suggested) => {
+      w.saved.push({ text, suggested });
+      if(w.picker === "cancel") return null;
+      if(w.picker === "download") return { name: suggested || "fortress-wallet.json", handle: null, stamp: null };
+      file.text = text;
+      file.modified += 1;
+      return { name: "chosen.json", handle: { name: "chosen.json" }, stamp: stampNow() };
+    },
   };
   const globals = {
     LocalFile,
@@ -323,6 +333,107 @@ function places(value, at = []) {
       `${accepted} accepted, ${refused} refused`);
     ok("what an accepted change saves opens again", !broken.length, `${broken.length}: ${broken.slice(0, 8).join("\n       ")}`);
     ok("a refused change leaves the wallet as it was", !kept.length, `${kept.length}: ${kept.slice(0, 8).join(", ")}`);
+  }
+
+  // ---------------------------------------------------------- a wallet made in the page, in no file yet
+  {
+    const w = world();
+    const fresh = () => w.Start.fresh("pl", ["equities", "bonds"]);
+    const made = fresh();
+    const was = w.WalletFile.serialize(made);
+    w.Store.openNew(made);
+    const st = w.Store.state();
+    ok("it is a new project: its source says so, it is unsaved from the start and the status says it", JSON.stringify(st.source) === '{"kind":"new","name":""}'
+      && w.Store.unsaved() && st.unsaved && st.status === "dirty" && !st.canSaveInPlace && w.Store.fileHandle() === null);
+    ok("nothing is scheduled and nothing is written: it saves nothing by itself", !w.timers.size && !w.writes.length && !w.downloads.length && !w.saved.length);
+    made.settings.language = "pt";
+    made.categories.equities.target_pct = 1;
+    made.buckets = {};
+    ok("the store keeps a copy of its own: what becomes of the object given changes nothing of the open one", w.Store.get() !== made
+      && w.WalletFile.serialize(w.Store.get()) === was && w.Store.get().settings.language === "pl");
+    ok("a change keeps it unsaved, and still schedules nothing", change(w, "one").length === 0 && w.Store.state().status === "dirty" && w.Store.unsaved() && !w.timers.size);
+    await w.tick();
+    ok("and a tick of the timers writes nothing", !w.writes.length && w.Store.unsaved());
+    ok("an accepted change takes the day's snapshot as in a file", w.Store.get().history.some(h => h.date === w.Dates.today()));
+    ok("a refused change is undone as in a file, and the project stays unsaved", (() => {
+      const kept = w.WalletFile.serialize(w.Store.get());
+      const found = addInstrument(w, { price: -5 });
+      return found.length === 1 && w.WalletFile.serialize(w.Store.get()) === kept && w.Store.state().status === "dirty" && w.Store.unsaved();
+    })());
+    ok("there is no file to read again", await w.Store.reloadFromDisk() === false);
+  }
+  {
+    const w = world();
+    w.Store.openNew(w.Start.fresh("en", ["metals"]));
+    w.Store.download();
+    ok("a download counts it as saved, as it does a file the page cannot write", w.downloads.length === 1 && !w.Store.unsaved() && w.Store.state().status === "saved"
+      && w.Store.state().source.kind === "new" && w.WalletFile.parse(w.downloads[0]).categories.metals.target_pct === 100);
+    change(w, "later");
+    ok("a change after it is unsaved again", w.Store.unsaved() && w.Store.state().status === "dirty");
+  }
+  {
+    const w = world();
+    w.Store.openNew(w.Start.fresh("en", ["metals"]));
+    change(w, "one");
+    ok("saving it as a file turns it into a local file", await w.Store.saveAsLocal() === true && w.saved.length === 1 && notes(w.saved[0].text) === "one"
+      && JSON.stringify(w.Store.state().source) === '{"kind":"local","name":"chosen.json"}' && w.Store.state().canSaveInPlace && !w.Store.unsaved()
+      && w.Store.state().status === "saved" && notes(w.file.text) === "one");
+    change(w, "two");
+    ok("which saves itself from then on", w.timers.size === 1 && w.Store.state().status === "dirty");
+    await w.tick();
+    ok("so the next change is written into it", w.writes.length === 1 && notes(w.file.text) === "two" && !w.Store.unsaved() && w.Store.state().status === "saved");
+  }
+  {
+    const w = world();
+    w.picker = "cancel";
+    w.Store.openNew(w.Start.fresh("en", ["metals"]));
+    change(w, "one");
+    ok("a Save as which is given up leaves it new, unsaved and with no file", await w.Store.saveAsLocal() === false
+      && JSON.stringify(w.Store.state().source) === '{"kind":"new","name":""}' && w.Store.unsaved() && w.Store.state().status === "dirty" && !w.Store.state().canSaveInPlace
+      && !w.timers.size && !w.writes.length);
+    ok("and it can be saved afterwards", (() => { w.picker = "file"; return true; })() && await w.Store.saveAsLocal() === true && w.Store.state().source.kind === "local");
+  }
+  {
+    const w = world();
+    w.picker = "download";
+    w.Store.openNew(w.Start.fresh("en", ["metals"]));
+    ok("where the picker is a download the project stays new, and counts as saved", await w.Store.saveAsLocal() === true && w.Store.state().source.kind === "new"
+      && !w.Store.unsaved() && w.Store.state().status === "saved" && !w.Store.state().canSaveInPlace);
+  }
+  {
+    const w = world();
+    await w.Store.openLocal();
+    change(w, "one");
+    const open = w.Store.get(), source = w.Store.state().source, text = w.WalletFile.serialize(open);
+    const bad = w.Start.fresh("en", ["metals"]);
+    bad.settings.fx.USD = 0;
+    let thrown = null;
+    try { w.Store.openNew(bad); } catch(e) { thrown = e; }
+    ok("a wallet which would not open is not opened: it throws what opening a file throws, and the wallet which was open stays open", typeof thrown?.message === "string"
+      && thrown.message === refusal(w, w.WalletFile.serialize(bad)) && w.Store.get() === open && w.Store.state().source === source && w.WalletFile.serialize(w.Store.get()) === text
+      && w.Store.state().canSaveInPlace && w.Store.unsaved() && w.timers.size === 1);
+    ok("so is one which cannot be written as a text, or is no wallet at all", (() => {
+      const loop = w.Start.fresh("en", ["metals"]);
+      loop.self = loop;
+      return [loop, null, undefined, 5, "text"].every(x => { try { w.Store.openNew(x); return false; } catch { return w.Store.get() === open && w.Store.state().source === source; } });
+    })());
+    ok("the change which was made stays unsaved and is saved as before", (await w.tick(), w.writes.length === 1 && notes(w.file.text) === "one"));
+  }
+  {
+    const w = world();
+    await w.Store.openLocal();
+    change(w, "one");
+    ok("a save was due for the file", w.timers.size === 1);
+    w.Store.openNew(w.Start.fresh("en", ["bonds"]));
+    ok("opening a new project takes the place of a file: its save no longer due, no handle, its stamp forgotten", !w.timers.size && w.Store.fileHandle() === null
+      && w.Store.state().source.kind === "new" && w.Store.unsaved());
+    await w.tick();
+    ok("and nothing of it reaches the file", !w.writes.length && notes(w.file.text) === notes(EXAMPLE));
+    await w.Store.openExample("en");
+    ok("another wallet opened after it takes its place: the example is no project, and never held the page", w.Store.state().source.kind === "example" && !w.Store.unsaved()
+      && w.Store.state().status === "saved");
+    w.Store.openNew(w.Start.fresh("en", []));
+    ok("a project with no category at all opens too, and is as unsaved", w.Store.unsaved() && Object.keys(w.Store.get().categories).length === 0);
   }
 
   // ---------------------------------------------------------- the check itself

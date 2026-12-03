@@ -1,9 +1,35 @@
 // scripts/Rates.jsx
 //
-// The exchange rates, typed and saved, or today's fetched from the ECB: the panel at the
-// bottom of every category's view, and of the cash view in a wallet without a category.
+// The exchange rates, typed and saved, or today's fetched from the ECB, and the folded form of a new currency:
+// the panel at the bottom of every category's view, and of the cash view in a wallet without a category. The form of
+// a new currency is also the one the steps of a new project show.
 
-/** The exchange rates: typed and saved, or today's fetched from the ECB. */
+/**
+ * The form of a new currency of the wallet (`Rates.add`): a collapsed section, open where `open` says so. Its fields
+ * are the code, three letters, and the rate, units of it for 1 EUR.
+ * @param {object} app
+ * @param {boolean} [open]
+ * @returns {Element}
+ */
+function addCurrencyPanel(app, open = false) {
+  const { data, T } = app;
+  const f = { code: <Input />, rate: <NumberInput step="0.0001" min="0" /> };
+  return (
+    <Expander title={T("add_currency_title")} icon="add_circle" open={open}>
+      <stack gap="sm">
+        <small tone="note">{T("add_currency_help")}</small>
+        {formRow(T("field_currency_code"), f.code)}
+        {formRow(T("field_currency_rate"), f.rate)}
+        <row><Button variant="primary" icon="add" onClick={() => {
+          let added = null;
+          if(app.attempt(() => { added = Rates.add(data, String(f.code.value ?? "").trim(), f.rate.value); })) app.commit(T("flash_currency_added", { currency: added }));
+        }}>{T("btn_add")}</Button></row>
+      </stack>
+    </Expander>
+  );
+}
+
+/** The exchange rates: typed and saved, or today's fetched from the ECB; under them the form of a new currency. */
 function ratesPanel(app) {
   const { data, T } = app;
   const fxInputs = Object.entries(data.settings.fx)
@@ -30,6 +56,7 @@ function ratesPanel(app) {
           const rates = Object.fromEntries(fxInputs.map(([cur, input]) => [cur, input.value]));
           if(app.attempt(() => Rates.save(data, rates))) app.commit(T("flash_fx_saved"));
         }}>{T("btn_save_fx")}</Button></row>
+        {addCurrencyPanel(app)}
       </stack>
     </Panel>
   );

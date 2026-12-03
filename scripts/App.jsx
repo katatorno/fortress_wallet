@@ -1,13 +1,14 @@
 // scripts/App.jsx
 //
-// The shell: a rail of views on the left, one of them for each category of the wallet,
-// the file status and actions on top, the view in the middle and net worth in the
-// footer. Views are plain functions of the app context; after every change the current
-// one is drawn again.
+// The shell: a rail of views on the left (the steps of a new project first, while the project is in no
+// file), one of them for each category of the wallet, the file status and actions on top, the view in the
+// middle and net worth in the footer. Views are plain functions of the app context; after every change
+// the current one is drawn again.
 
 let _appUnsub = null;
 let _appRoot = null;        // the app standing on the page
 let _appView = "dashboard"; // the open view, kept over a rebuild
+let _appSource = null;      // the source of the wallet the open view was last chosen for: a new one starts a new project at its steps
 
 /**
  * Builds the whole app again (after opening another wallet, changing language or a
@@ -34,10 +35,14 @@ function _categoryTab(app, c) {
     : { key: `category:${c}`, icon, title: Texts.categoryLabel(app.data, c), render: () => CategoryView(app, c) };
 }
 
-/** The views of the rail in order: the dashboard, one for each category the wallet has, and the rest. */
+/**
+ * The views of the rail in order: the steps of a new project while the wallet is in no file, the dashboard, one for each
+ * category the wallet has, and the rest.
+ */
 function _appViews(app, recBadge) {
   const { T } = app;
   return [
+    ...(Store.state().source.kind === "new" ? [{ key: "new", icon: "rocket_launch", title: T("tab_new_project"), render: NewProjectView }] : []),
     { key: "dashboard", icon: "dashboard", title: T("tab_dashboard"), render: DashboardView },
     ...Object.keys(app.data.categories).map(c => _categoryTab(app, c)),
     { key: "cash", icon: "account_balance_wallet", title: T("tab_cash"), render: CashView },
@@ -109,17 +114,11 @@ function _appChanges(app) {
 
 // ---------------------------------------------------------------- the file
 
-/** Saves the wallet in place, or opens the file window where that is not possible. */
+/** Saves the wallet in place, or opens the Project window where that is not possible. */
 async function _saveNow(app) {
   const st = Store.state();
   if(!st.canSaveInPlace) { openFileDialog(app); return; }
   if(await Store.save()) Alert.ok(app.T("flash_saved"));
-}
-
-/** Downloads the wallet and says that a cancelled download saved nothing. */
-function _downloadNow(app) {
-  Store.download();
-  Alert.ok(app.T("flash_downloaded"));
 }
 
 /** The file changed on the disk since it was read: reads it again, after asking. */
@@ -180,7 +179,7 @@ function _fileBanner(app, st) {
   if(st.status === "dirty" && !st.canSaveInPlace) {
     return <Note level="warn" title={T("banner_download_needed")}>
       <row gap="sm">
-        {btn("download", T("btn_download_copy"), () => _downloadNow(app), "primary")}
+        {btn("download", T("btn_download_copy"), () => downloadProject(app), "primary")}
         {btn("folder", T("btn_file"), () => openFileDialog(app))}
       </row>
     </Note>;
@@ -269,7 +268,7 @@ const App = () => {
   const money = (x, dec = 0) => I18N.money(L, x, dec);
 
   const sourceText = (st) => st.source.kind === "example" ? T("source_example")
-    : T("source_local", { name: st.source.name });
+    : st.source.kind === "new" ? T("source_new") : T("source_local", { name: st.source.name });
 
   const app = { data, L, T, money, refresh, reload: mountApp, sourceText };
   const changes = _appChanges(app);
@@ -280,6 +279,9 @@ const App = () => {
   const views = _appViews(app, recBadge);
   // the view open before the rebuild may be gone: a category taken out, another wallet
   let current = views.some(v => v.key === _appView) ? _appView : "dashboard";
+  const source = Store.state().source;
+  if(source.kind === "new" && source !== _appSource) current = "new"; // a project just begun starts at its steps
+  _appSource = source;
   for(const v of views) v.nav = <SidebarBtn icon={v.icon} title={v.title} badge={v.badge} onClick={() => show(v.key)} />;
 
   const heading = <h2 class="view-title"></h2>;

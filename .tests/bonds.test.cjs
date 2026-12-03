@@ -447,6 +447,22 @@ const move = (id, type, quantity, price, date, fee = 0) => ({ id: `t${Math.rando
   ok("the last point is what the table shows of the bonds whose cost is known: their cost and their worth, in every wallet above",
     wallets.every(w => near(points(w).at(-1).invested, total(w, "cost"), 1e-6) && near(points(w).at(-1).value, total(w, "value"), 1e-6)));
 
+  // ---- a bond bought on the day of a point is in it; the table counts the transactions of every day
+  const edge = held([a, bond("k", { opening_quantity: 2, bought: "2024-12-31", paid: 50, price: 60 }),
+    bond("l", { opening_quantity: 1, bought: "2025-01-01", paid: 70, price: 80 }), bond("m", { opening_quantity: 3, bought: AT, paid: 10, price: 20 })],
+  [], { 2023: 0, 2024: 0, 2025: 0 });
+  ok("a bond bought on the very day of a point is in it, and one bought the day after is not: the last day of a year and the day given alike",
+    same(shown(points(edge)), [["2023-12-31", 1000, 1000], ["2024-12-31", 1100, 1100], ["2025-12-31", 1170, 1170], [AT, 1200, 1360]]),
+    JSON.stringify(shown(points(edge))));
+  const onDay = held([a], [move("a", "buy", 1, 100, "2024-12-31"), move("a", "sell", 1, 100, AT)], { 2023: 0, 2024: 0, 2025: 0 });
+  ok("a transaction of the very day of a point is in it too: a purchase on the last day of a year, a sale on the day given",
+    same(shown(points(onDay)), [["2023-12-31", 1000, 1000], ["2024-12-31", 1100, 1100], ["2025-12-31", 1100, 1100], [AT, 1000, 1100]]),
+    JSON.stringify(shown(points(onDay))));
+  const later = held([a], [move("a", "buy", 5, 200, "2999-01-01")], { 2023: 0, 2024: 0, 2025: 0 });
+  ok("the cost in the table counts a transaction dated after today, and the points, which end on the day given, do not reach it",
+    row(later, "a").cost === 2000 && row(later, "a").units === 15 && points(later).at(-1).invested === 1000 && points(later).at(-1).value === 1100,
+    JSON.stringify([row(later, "a").cost, shown(points(later))]));
+
   // ---- what is counted, and what is not
   const fees = held([a, b], [move("b", "buy", 5, 105, "2024-06-01", 3), move("a", "sell", 5, 120, "2025-06-01", 4)], { 2023: 12, 2024: 30, 2025: 20 });
   ok("a fee of a purchase is no part of the cost, nor a fee of a sale of the profit: the table's and the points' agree",
