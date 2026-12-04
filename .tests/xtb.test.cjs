@@ -4,6 +4,11 @@
 // wallet and what a preview says of it, every refusal (made before anything changes, with a text in every
 // language), the bucket of a new instrument, the currencies of the markets. The exports are made up here
 // (.tests/export.cjs), never an account's.
+//
+// In detail, what it holds: The records of an XTB export made up here, from its sheets and through the reader (also as a
+// zip), the import (what it hands back, importing again, what an earlier import brought in), the preview (changes
+// nothing, says what the import does), every refusal (made before anything changes, with a text in every language), the
+// bucket of a new instrument and its choice, the currencies of the markets, the notes the price history reads.
 // Run: tonka test fortress_wallet   (or: node .tests/xtb.test.cjs)
 
 const { loadCore } = require("../tools/wallet.cjs");

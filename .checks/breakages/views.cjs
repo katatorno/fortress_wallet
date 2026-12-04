@@ -27,7 +27,6 @@ const PRICE_HISTORY = "scripts/core/wallet/price-history.js";
 const PRICEDIALOG_JSX = "scripts/PriceDialog.jsx";
 const RATES = "scripts/core/wallet/rates.js";
 const RATES_JSX = "scripts/Rates.jsx";
-const README = "README.md";
 const RULES = "scripts/core/wallet/rules.js";
 const SERIES = "scripts/core/wallet/series.js";
 const START = "scripts/core/wallet/start.js";

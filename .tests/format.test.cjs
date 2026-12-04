@@ -4,6 +4,15 @@
 // opening, the values a file is refused for, and a record of every key the current
 // version knows. A new or removed key fails here until WalletFile.FORMAT is raised, a
 // migration added and SHAPE updated.
+//
+// In detail, what it holds: The file's version and keys, a new instrument's keys, ids given on opening, migrations (a
+// file of version 7 gets the bonds' keys, empty; one of version 8 loses its years of bonds and gets a kind of series and
+// rates, empty, one of version 9 gets a currency of the purchase, none, and each is worth what it was), files refused
+// for values the app cannot use, dates the calendar does not have, remembered periods, the kind of series and the rates
+// of a bond, the currency of the purchase, a rate which is none refused in the words of a share, the version
+// docs/format.md names is the current one, the file with its numbers and text kept by a round trip, old category ids
+// migrated, a file of version 10 which gets a currency of null for each transaction, the refusals of a currency of a
+// price.
 // Run: tonka test fortress_wallet   (or: node .tests/format.test.cjs)
 
 const { readFileSync } = require("node:fs");
@@ -54,12 +63,12 @@ function unknown(d) {
 const HOW = "the format changed: raise WalletFile.FORMAT, add a migration, update SHAPE";
 ok("this test describes the current version", WalletFile.FORMAT === VERSION, HOW);
 ok("the example declares the current version", JSON.parse(text).version === VERSION);
-/** The version of the format a README says is the current one: the number after "now" in the row of `version`. */
-const readmeVersion = (readme) => Number(/\| `version` \|[^|\n]*\(now (\d+)[;)]/.exec(readme)?.[1]);
-ok("the README names the current version", readmeVersion(readFileSync(path.join(APP, "README.md"), "utf8")) === WalletFile.FORMAT, HOW);
-ok("the search for the README's version reads the number of the row of `version`, and finds a stale one",
-  readmeVersion("| `version` | the version of this format (now 7; a file without it is 1) |\n| `settings` | (now 9) |") === 7
-  && readmeVersion("| `version` | no number |") !== 8);
+/** The version of the format a document (docs/format.md) says is the current one: the number after "now" in the row of `version`. */
+const docVersion = (doc) => Number(/\| `version` \|[^|\n]*\(now (\d+)[;)]/.exec(doc)?.[1]);
+ok("docs/format.md names the current version", docVersion(readFileSync(path.join(APP, "docs", "format.md"), "utf8")) === WalletFile.FORMAT, HOW);
+ok("the search for the version docs/format.md names reads the number of the row of `version`, and finds a stale one",
+  docVersion("| `version` | the version of this format (now 7; a file without it is 1) |\n| `settings` | (now 9) |") === 7
+  && docVersion("| `version` | no number |") !== 8);
 // the example is public: a real key must never reach it
 ok("the example carries no price service key", JSON.parse(text).settings.price_api_key === "");
 {

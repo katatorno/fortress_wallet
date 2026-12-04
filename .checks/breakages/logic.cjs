@@ -8,6 +8,9 @@
 
 "use strict";
 
+const fs = require("node:fs");
+const path = require("node:path");
+
 const ACCOUNTS_JSX = "scripts/Accounts.jsx";
 const APP_JSX = "scripts/App.jsx";
 const BASE = "scripts/core/base.js";
@@ -20,6 +23,7 @@ const CATEGORY_JSX = "scripts/Category.jsx";
 const CHART_MATH = "scripts/core/chart-math.js";
 const CHARTS_JSX = "scripts/Charts.jsx";
 const DASHBOARD_JSX = "scripts/Dashboard.jsx";
+const DOCS_TESTS = "docs/tests.md";
 const FILEDIALOG_JSX = "scripts/FileDialog.jsx";
 const HOLDINGS = "scripts/core/wallet/holdings.js";
 const HOLDINGS_JSX = "scripts/Holdings.jsx";
@@ -33,11 +37,18 @@ const RULES = "scripts/core/wallet/rules.js";
 const SERIES = "scripts/core/wallet/series.js";
 const START = "scripts/core/wallet/start.js";
 const STORE = "scripts/core/store.js";
+const STRUCTURE = "docs/structure.md";
 const TRANSLATIONS = "locales/translations.toml";
 const VALUATION = "scripts/core/wallet/valuation.js";
 const WALLET_FILE = "scripts/core/wallet/wallet-file.js";
 const WALLET_HISTORY = "scripts/core/wallet/wallet-history.js";
 const XTB = "scripts/core/wallet/xtb.js";
+
+// what the faults of the size of the README and of a row of the table of suites are made of: one past the limit of 200 lines,
+// 300 characters, 200 characters
+const README_LINES = fs.readFileSync(path.join(__dirname, "..", "..", "README.md"), "utf8").replace(/\n$/, "").split("\n").length;
+const UPLOAD_LINE = "- **Upload the built files only**, never the project folder.";
+const RULES_ROW = "| `rules` | the level a refusal is shown at |";
 
 module.exports = [
   // ---- the modules: every name a file reads is given by the module it names
@@ -482,11 +493,13 @@ module.exports = [
   ["I.2 before of an instrument the import adds is not 0", XTB, "const before = added ? 0 : holding[id];", "const before = holding[id];"],
   ["I.2 what is held is read once the earlier import is taken out", XTB, "const holding = Transactions.quantities(data);", "const holding = Transactions.quantities(work);"],
   ["I.2 before is rounded away to whole units", XTB, "const before = added ? 0 : holding[id];", "const before = added ? 0 : Math.round(holding[id]);"],
-  ["I.4 the README's tree loses the line of Import.jsx", README, /│   ├── Import\.jsx .*\n/, "", { suite: "core" }],
-  ["I.4 the README's tree loses the line of start.js", README, /│   │   │   ├── start\.js .*\n/, "", { suite: "core" }],
-  ["I.4 a file stands in the project which the README's tree does not name", "scripts/core/notes.txt", null, "a note\n", { suite: "core" }],
-  ["I.4 the README's tree names a file which is not there", README, /(?<=│   ├── Import\.jsx .*\n)/, "│   ├── Gone.jsx              # a view which is not there\n", { suite: "core" }],
-  ["I.5 the README's tree loses ROADMAP.md", README, /├── ROADMAP\.md .*\n/, "", { suite: "core" }],
+  ["I.4 the tree of docs/structure.md loses the line of Import.jsx", STRUCTURE, /│   ├── Import\.jsx .*\n/, "", { suite: "core" }],
+  ["I.4 the tree of docs/structure.md loses the line of start.js", STRUCTURE, /│   │   │   ├── start\.js .*\n/, "", { suite: "core" }],
+  ["I.4 a file stands in the project which the tree of docs/structure.md does not name", "scripts/core/notes.txt", null, "a note\n", { suite: "core" }],
+  ["I.4 the tree of docs/structure.md names a file which is not there", STRUCTURE, /(?<=│   ├── Import\.jsx .*\n)/, "│   ├── Gone.jsx              # a view which is not there\n", { suite: "core" }],
+  ["I.4 the tree of docs/structure.md loses the line of docs/prices.md", STRUCTURE, /│   ├── prices\.md .*\n/, "", { suite: "core" }],
+  ["I.4 the tree of docs/structure.md loses the line of docs.test.cjs", STRUCTURE, /    ├── docs\.test\.cjs .*\n/, "", { suite: "core" }],
+  ["I.5 the tree of docs/structure.md loses ROADMAP.md", STRUCTURE, /├── ROADMAP\.md .*\n/, "", { suite: "core" }],
 
   // ---- texts and the shape of the views (tranche 23)
   ["a new refusal lacks its Portuguese", TRANSLATIONS, /(?<=\[err_currency_held\]\nen = .*\npl = .*\n)pt = .*\n/, ""],
@@ -613,4 +626,18 @@ module.exports = [
   ["advice: the day named is the newest", "scripts/core/wallet/advice.js", "const since = lacking.map(p => p.day).sort()[0];", "const since = lacking.map(p => p.day).sort().at(-1);", { suite: "advice" }],
   ["advice: the hint of purchases without a rate is a warning", "scripts/core/wallet/advice.js", "_hint(data, \"info\", \"rec_rates_t\"", "_hint(data, \"warn\", \"rec_rates_t\"", { suite: "advice" }],
   ["advice: an opening quantity with no day is a purchase", "scripts/core/wallet/advice.js", "Number(a.opening_quantity || 0) > 0 && Dates.isDate(a.bought))", "Number(a.opening_quantity || 0) > 0)", { equivalent: "an opening quantity with no valid day has no day once parsed, and the filter on the day just after drops it: the same hint either way." }],
+
+  // ---- tranche 31: the README and docs/
+  ["docs: the README is one line longer than allowed", README, "## Disclaimer", "\n".repeat(Math.max(1, 201 - README_LINES)) + "## Disclaimer", { suite: "docs" }],
+  ["docs: a line of the README is one character too wide", README, UPLOAD_LINE, UPLOAD_LINE + "x".repeat(301 - UPLOAD_LINE.length), { suite: "docs" }],
+  ["docs: a link of the README leads to a file which is not there", README, "(docs/prices.md)", "(docs/price.md)", { suite: "docs" }],
+  ["docs: a link leads to a heading which is not in its file", README, "(docs/new-project.md#a-new-project)", "(docs/new-project.md#a-new-projects)", { suite: "docs" }],
+  ["docs: a heading a link leads to is renamed", "docs/prices.md", "### The XTB import\n", "### The XTB imports\n", { suite: "docs" }],
+  ["docs: a file of docs/ loses its title", "docs/translations.md", "# Texts\n", "", { suite: "docs" }],
+  ["docs: a file of docs/ has its title in the second level", "docs/calculations.md", "# Calculations\n", "## Calculations\n", { suite: "docs" }],
+  ["docs: a file of docs/ loses the sentence under its title", "docs/format.md", "What a wallet file holds, key by key, and the steps of changing the format.\n\n", "", { suite: "docs" }],
+  ["docs: the README loses its link to a file of docs/", README, /\| \[docs\/calculations\.md\]\(docs\/calculations\.md\) \|.*\n/, "", { suite: "docs" }],
+  ["docs: the table of suites loses the row of a suite", DOCS_TESTS, /\| `docs` \| .*\n/, "", { suite: "docs" }],
+  ["docs: a row of the table of suites is one character too wide", DOCS_TESTS, RULES_ROW, RULES_ROW.slice(0, -2) + " " + "x".repeat(201 - RULES_ROW.length - 1) + " |", { suite: "docs" }],
+  ["docs: a suite opens with another path than its own", ".tests/rules.test.cjs", "// .tests/rules.test.cjs\n", "// .tests/rule.test.cjs\n", { suite: "docs" }],
 ];

@@ -2,6 +2,10 @@
 //
 // The .xlsx reader (scripts/core/xlsx.js) on a small export made here, on one wrapped in a zip as XTB wraps it,
 // and on broken, cut and oversized ones: a file which cannot be read ends in Xlsx.Unreadable and in nothing else.
+//
+// In detail, what it holds: The .xlsx reader on a small export made up here: a sheet, a zip with the export in it, a
+// part stored or deflated, broken, cut and oversized files, every cut and every changed byte of a file, noise: all of
+// them end in a reader's refusal (`Xlsx.Unreadable`) and in nothing else, and each reason has a text in every language.
 // Run: tonka test fortress_wallet   (or: node .tests/xlsx.test.cjs)
 
 const { loadCore, loadScripts } = require("../tools/wallet.cjs");

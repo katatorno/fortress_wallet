@@ -5,6 +5,11 @@
 // periods of a bond's rates day by day and the value of a unit counted from them: every kind by hand, no rate, before the
 // purchase and after the redemption, and against a count made another way on thousands of random bonds.
 // The numbers below are counted by hand, with a pencil and a calendar: none is taken from the code.
+//
+// In detail, what it holds: The retail treasury series: the table of the eight kinds and how many rates each has, what
+// is known of a bond (its kind from the file or the name, for a bond in zlotys only), its rates, its periods and what a
+// unit is worth on a day, by hand for every kind, with no rate, before the purchase and after the redemption, and
+// against a count made another way on thousands of random bonds.
 // Run: tonka test fortress_wallet   (or: node .tests/series.test.cjs)
 
 const { loadCore } = require("../tools/wallet.cjs");

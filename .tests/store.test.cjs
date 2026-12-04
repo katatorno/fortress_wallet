@@ -7,6 +7,11 @@
 // is accepted opens again, and a wallet made in the page which is in no file yet
 // (Store.openNew). The disk, the browser's permission, the file picker and the timers
 // are stood in for.
+//
+// In detail, what it holds: Saving: the autosave, changes during a save, a file changed elsewhere, downloads; a change
+// the wallet would not open with, or one that throws, is refused and undone; a project made in the page, in no file yet
+// (unsaved from the start, its own copy, saved as a file by the picker or by a download, which is a file of that name
+// the page cannot write, or given up).
 // Run: tonka test fortress_wallet   (or: node .tests/store.test.cjs)
 
 const { readFileSync } = require("node:fs");

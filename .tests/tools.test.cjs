@@ -4,6 +4,10 @@
 // cache's file names, the import tool run on a small export made here (what it prints, what it writes,
 // how it refuses, in the wallet's language), and the day `fetch-prices` starts from. The reader and the
 // import themselves are held by the suites of their modules (xlsx, xtb).
+//
+// In detail, what it holds: The copies the tools keep, what git ignores, the price cache's names, the import tool end to
+// end on an export made up here (what it prints, what it writes, a refusal printed in the language of the wallet with
+// exit code 1, a zip), and the day `fetch-prices` starts from (the tool run on a wallet which holds nothing).
 // Run: tonka test fortress_wallet   (or: node .tests/tools.test.cjs)
 
 const fs = require("node:fs");

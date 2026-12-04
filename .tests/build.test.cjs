@@ -3,7 +3,7 @@
 // The built page (`tonka build fortress_wallet -i -f`), when there is one: it keeps
 // the content security policy and fetches no code, style or font from elsewhere.
 // Without a built index.html there is nothing to check and the suite passes;
-// build first to check it. What only a browser shows is in README → Manual checks.
+// build first to check it. What only a browser shows is in docs/tests.md → Manual checks.
 // Run: tonka test fortress_wallet   (or: node .tests/build.test.cjs)
 
 const { readFileSync, existsSync } = require("node:fs");

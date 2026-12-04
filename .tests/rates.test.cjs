@@ -1,6 +1,11 @@
 // .tests/rates.test.cjs
 //
 // Exchange rates: the save of the rates (Rates.save), a new currency (Rates.add) and what is converted with them.
+//
+// In detail, what it holds: The exchange rates: their save, a new currency (its code in capitals, its refusals, what the
+// wallet does with it after), a currency removed (every refusal and the holders it names, what goes with it and what
+// stays, the next download which does not ask for it and one added again which is asked about from the start, 500 random
+// wallets against a count of its own), EUR and back, a currency a transaction's price is in, which holds it.
 // Run: tonka test fortress_wallet   (or: node .tests/rates.test.cjs)
 
 const { loadCore } = require("../tools/wallet.cjs");
