@@ -227,10 +227,10 @@ fortress_wallet/
 │   │   ├── tabs.cjs          #     the tabs of the categories and the settings which take a category in or out
 │   │   ├── invested.cjs      #     what was put in against the worth in every category, in steps, and the days with no worth
 │   │   ├── xtb.cjs           #     the XTB import in the page
-│   │   ├── project.cjs       #     a new project: the window, the steps, the save
+│   │   ├── project.cjs       #     a new project: the window, the steps, the save, the theme it keeps
 │   │   ├── bonds.cjs         #     the bonds' tab: kinds, rates, the form, the chart (steps, days with no worth)
 │   │   ├── holdings.cjs      #     the one table of a category
-│   │   ├── categories.cjs    #     a wallet with more in it: the axes of the charts, the poorer bonds' tab, the one table in all its cases, the steps of a new project
+│   │   ├── categories.cjs    #     a wallet with more in it: the axes of the charts, the poorer bonds' tab (and what the details of a bond lack), the one table in all its cases, the steps of a new project
 │   │   ├── removals.cjs      #     an account closed and a currency removed, with the refusals
 │   │   ├── transactions.cjs  #     a transaction in another currency: the form, the table, what was put in, the hint, the currency held
 │   │   └── refusals.cjs      #     the colour of a refusal at every place which saves
@@ -258,7 +258,7 @@ fortress_wallet/
     ├── advice.test.cjs       #   the hints, their texts and order
     ├── cash.test.cjs         #   the cash accounts and their movements
     ├── transactions.test.cjs #   buying, selling, adjusting, removing, quantities
-    ├── holdings.test.cjs     #   the one table of a category's instruments: its rows, its save, the amount and the currency of the purchase
+    ├── holdings.test.cjs     #   the one table of a category's instruments: its rows (the cost of each from the replay of its own category, not of the whole wallet), its save, the amount and the currency of the purchase
     ├── instruments.test.cjs  #   adding an instrument, the save of their table
     ├── buckets.test.cjs      #   the buckets, their shares and the targets inside them
     ├── settings.test.cjs     #   the settings' save, the categories of a wallet, the price service key

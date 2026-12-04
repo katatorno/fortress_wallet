@@ -379,6 +379,24 @@ const edited = (changes, on = ON, d = world()) => {
     (() => { const r = rows([gold(), metal("s", { name: "Silver", opening_quantity: 4, price: 50 })]).find(x => x.id === "s"); return near(r.cost_eur, 100, 1e-9) && near(r.value_eur, 4 * 50 / 1.1, 1e-9) && near(r.gain_eur, 4 * 50 / 1.1 - 100, 1e-9) && r.cost_known; })());
   ok("with no day anywhere in the category the history has none, and the cost is not known: it is 0, the gain is the worth",
     (() => { const r = rows([metal("s", { name: "Silver", opening_quantity: 4, price: 50 })]).find(x => x.id === "s"); return r.cost_eur === 0 && r.cost_known === false && near(r.gain_eur, r.value_eur, 1e-9); })());
+  // two categories: what an opening quantity with no day cost is that of the replay of ITS category, whose first day is its own, not that of the whole wallet's
+  {
+    const share = { id: "e", name: "Share", category: "equities", bucket: "b", currency: "EUR", price: 10, price_updated: "2026-11-20", opening_quantity: 0 };
+    const two = (assets, moves) => wallet([share, ...assets], { fx_history: RATES, transactions: [{ ...move("e", "buy", 1, 10, "2022-03-14"), currency: null }, ...moves] });
+    // the shares begin on the 14th; the gold of the metals is bought on the 20th (their first day); the silver has no day and 800 zlotys paid for its one ounce
+    const d = two([gold({ bought: "2022-03-20" }), metal("s", { name: "Silver", opening_quantity: 1, price: 50, paid: 800, paid_currency: "PLN" })], []);
+    const rowsOf = Holdings.rows(d, "metals", ON), silver = rowsOf.find(r => r.id === "s"), goldRow = rowsOf.find(r => r.id === "g");
+    ok("the silver enters the metals' history on its first day, the 20th, and costs 800 zlotys at 8 to the euro, 100: not at the 4 of the 14th, the first day of the whole wallet's, which would make 200",
+      near(silver.cost_eur, 100, 1e-9) && silver.cost_known === true && near(WalletHistory.costs(d, null, ON).s.cost, 200, 1e-9), JSON.stringify([silver.cost_eur, WalletHistory.costs(d, null, ON).s]));
+    ok("the gold of that day costs 1000 zlotys an ounce at 8, two ounces 250, and the costs of the rows of the metals add up to the invested of their history: 350",
+      near(goldRow.cost_eur, 250, 1e-9) && Math.round(rowsOf.reduce((t, r) => t + r.cost_eur, 0) * 100) / 100 === 350 && WalletHistory.portfolio(d, "metals", ON).at(-1).invested === 350);
+    // a category with no day of its own has no history, though another's has: its opening quantity costs nothing known, where the whole wallet's history would give it a cost
+    const bare = two([metal("s", { name: "Silver", opening_quantity: 4, price: 50 })], []);
+    const only = Holdings.rows(bare, "metals", ON).find(r => r.id === "s");
+    ok("a category with no day of its own has no history of its own, though the shares' begins on the 14th: its silver costs 0 and the cost is not known, where the whole wallet's history would give it 4 at 50 dollars at 2, 100",
+      only.cost_eur === 0 && only.cost_known === false && WalletHistory.portfolio(bare, "metals", ON).length === 0
+      && near(WalletHistory.costs(bare, null, ON).s.cost, 100, 1e-9) && WalletHistory.costs(bare, null, ON).s.known === true, JSON.stringify([only.cost_eur, only.cost_known, WalletHistory.costs(bare, null, ON).s]));
+  }
   ok("one bought after the last day of the replay is not in it: cost 0, not known",
     (() => { const r = rows([gold({ bought: "2030-01-01" })]).find(x => x.id === "g"); return r.cost_eur === 0 && r.cost_known === false; })());
   ok("the last day of the replay may be given: the rows of a day before a purchase have not that purchase's cost", near(rows([gold()], [trade("buy", 1, 1000, "2022-03-20", "PLN")], "2022-03-19").find(r => r.id === "g").cost_eur, 500, 1e-9));

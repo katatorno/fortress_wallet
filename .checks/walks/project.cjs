@@ -184,12 +184,14 @@ module.exports = async function walk(h) {
   // ---------------------------------------------------------------- 2. a new project
   const exampleText = await wallet();
   check("2. the example asks nothing before it is left: it has no unsaved change", await js("!Store.unsaved() && !leaving()"));
+  await js("Theme.set('dark')"); // a theme other than the default is chosen on the page before the project is begun: the new wallet keeps it
   await inProject("btn_new_project");
   const tNew = await T("tab_new_project");
-  const s2 = await js(`({ dlg: !!dlg(), ask: question(), rail: rail(), heading: document.querySelector('.view-title').textContent, st: st(), same: WalletFile.serialize(Store.get()) === freshText([]), cats: Object.keys(Store.get().categories), lang: lang() })`);
+  const s2 = await js(`({ theme: Store.get().settings.theme, dlg: !!dlg(), ask: question(), rail: rail(), heading: document.querySelector('.view-title').textContent, st: st(), same: WalletFile.serialize(Store.get()) === freshText([]), cats: Object.keys(Store.get().categories), lang: lang() })`);
   see("2. after New project", s2);
   check("2. New project asks nothing over the saved example, closes the window and opens a wallet which holds nothing, in the page's language and with no category: Start.fresh's, to the letter",
     !s2.dlg && s2.ask === null && s2.same && s2.cats.length === 0 && s2.lang === LG && await wallet() !== exampleText, s2);
+  check("2. the wallet of a new project holds the theme of the page, the dark one chosen before it (not the default, system)", s2.theme === "dark", s2.theme);
   check("2. its source is new, without a name; it is unsaved from the start and saved nowhere by itself", JSON.stringify(s2.st) === q({ kind: "new", name: "", status: "dirty", unsaved: true, inPlace: false }), s2.st);
   check("2. the view New project is the first of the rail and the one open, at step 1 of 4 (hello, accounts, loan, done)", s2.rail[0] === tNew && s2.heading === tNew && await stepIs(1, 4, await T("new_hello_title")), [s2.rail, s2.heading, await step()]);
   const where = await js("said()");

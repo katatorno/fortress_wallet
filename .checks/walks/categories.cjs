@@ -234,6 +234,24 @@ module.exports = async function walk(h) {
         await js(`panel(${q(T("bond_history_title", { currency: "USD" }))}).textContent.slice(0, 200) + ' ' + JSON.stringify(asset('usdb'))`));
       await js("Alert.clear()");
 
+      // what the details of a bond say it lacks, each sentence at the right bond. Plain renamed has a day and no kind; with its day taken away it has neither;
+      // with a kind chosen for it (its name tells no day) it has a kind and no day; TOS0128 has both, its name and the table tell it. All is put back after.
+      const boughtAt = heads.indexOf(T("col_bought")), kindAt = heads.indexOf(T("col_kind"));
+      const lacks = async (name) => { await js(`switchDetails(${q(name)}, true)`); await quiet(); const t = await js(`blockOf(${q(name)}).textContent`); return { kind: t.includes(T("bond_details_no_kind")), day: t.includes(T("bond_details_no_day")), both: t.includes(T("bond_details_no_both")) }; };
+      const setField = async (name, col, value) => { await js(`setCell(${q(TABLE)}, rowOf(${q(TABLE)}, ${q(name)}), ${col}, ${q(value)})`); await js(`press('btn_save_bonds')`); await quiet(); await js("Alert.clear()"); };
+      const sentence = (r) => JSON.stringify(r);
+      const lackKind = await lacks("Plain renamed"), lackNone = await lacks("TOS0128");
+      check("a bond with a day of purchase and no kind says the kind is missing, and not the day or both; one with both says none of them", sentence(lackKind) === sentence({ kind: true, day: false, both: false }) && sentence(lackNone) === sentence({ kind: false, day: false, both: false }), sentence([lackKind, lackNone]));
+      await setField("Plain renamed", boughtAt, "");
+      const lackBoth = await lacks("Plain renamed");
+      check("a bond with neither a kind nor a day (the table saved with its day emptied) says both are missing, and not the one or the other", sentence(lackBoth) === sentence({ kind: false, day: false, both: true }) && await js("asset('plain').bought === null && !asset('plain').bond_kind"), sentence(lackBoth));
+      await setField("Plain renamed", kindAt, "TOS");
+      const lackDay = await lacks("Plain renamed"), keepsBoth = await lacks("TOS0128");
+      check("a bond with a kind (chosen in the table, its name telling no day) and no day says the day is missing, and not the kind or both; the one with both still says none", sentence(lackDay) === sentence({ kind: false, day: true, both: false }) && sentence(keepsBoth) === sentence({ kind: false, day: false, both: false }) && await js("asset('plain').bond_kind === 'TOS' && asset('plain').bought === null"), sentence([lackDay, keepsBoth]));
+      await setField("Plain renamed", kindAt, "");
+      await setField("Plain renamed", boughtAt, "2024-03-01");
+      check("the kind and the day put back, the bond is as it was: a day, no kind", await js("asset('plain').bought === '2024-03-01' && !asset('plain').bond_kind"), await js("JSON.stringify([asset('plain').bought, asset('plain').bond_kind])"));
+
       // ---- the metals' tab: the one table
       await tab("metals");
       const INST = T("instruments_title");
