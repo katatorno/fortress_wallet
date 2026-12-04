@@ -79,7 +79,8 @@ const Rates = (() => {
    * currencies `fx_asked` remembers asking about, so that the next download does not ask for it and one added again is asked
    * about from the start. A day of `fx_history` which held only that currency stays, empty: the rates of the others are
    * looked up as before. Refused for the euro, for a currency the wallet does not have, and for one something is in: an
-   * instrument (its own currency or the one its price was paid in) or an account; the refusal names what holds it. Throws
+   * instrument (its own currency, the one its price was paid in, or the one the price of one of its transactions is in) or an
+   * account; the refusal names what holds it. Throws
    * Rules.RuleError and leaves the data as it was.
    * @param {string} code
    */
@@ -87,7 +88,7 @@ const Rates = (() => {
     if(code === "EUR") throw new Rules.RuleError("err_currency_euro");
     if(typeof code !== "string" || !Object.hasOwn(data.settings.fx, code)) throw new Rules.RuleError("err_currency_none", { currency: String(code) });
     const holders = [...new Set([
-      ...data.assets.filter(a => a.currency === code || a.paid_currency === code).map(a => a.name),
+      ...data.assets.filter(a => a.currency === code || a.paid_currency === code || data.transactions.some(t => t.asset_id === a.id && t.currency === code)).map(a => a.name),
       ...data.cash.filter(c => (c.currency || "EUR") === code).map(c => c.name),
     ])];
     if(holders.length) {

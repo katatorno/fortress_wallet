@@ -116,6 +116,7 @@ const key = (r) => r?.key ?? r;
       same(given.rows.map(r => [r.ticker, r.id, r.name, r.added, r.category, r.bucket, r.currency, r.before, r.now, r.price]),
         [["WEBN.DE", "webg", "World", false, "equities", "core", "EUR", 0, 3, 12], ["OLD.US", "oldus", "Old Co", true, "equities", "core", "USD", 0, 0, 25]])
       && given.first === "2026-01-04" && given.cash === 70 && given.operations === 2 && given.transactions === 3 && e.transactions.length === 3, JSON.stringify(given));
+    ok("every transaction an import makes is in the instrument's own currency: a currency of null", e.transactions.length > 0 && e.transactions.every(t => t.currency === null));
     const own = wallet();
     own.cash_log.push({ id: "mine", date: "2025-12-01", account_id: "safe", amount: 7, note: "" }, { id: "mine2", date: "2025-12-02", account_id: "safe", amount: 8, note: "" });
     ok("the operations are those of the export, not those of the wallet's log", Xtb.preview(own, x).operations === 2 && Xtb.apply(own, x).operations === 2 && own.cash_log.length === 4);

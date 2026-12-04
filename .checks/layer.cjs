@@ -183,14 +183,14 @@ async function noticedBy(tree, entry, kind) {
   return null;
 }
 
-/** The entries of the lists a name selects: a list's name (`logic`, `views`), else every entry whose name holds the text. */
+/** The entries of the lists a name selects: a list's name (`logic`, `views`), else every entry whose name holds the text, or one of the texts a `|` parts. */
 function selectEntries(name) {
   const lists = breakageLists();
   const out = [];
   for(const kind of ["logic", "views"]) {
     for(const raw of lists[kind]) {
       const entry = places.normalize(raw);
-      if(!name || name === kind || entry.name.includes(name)) out.push({ ...entry, kind });
+      if(!name || name === kind || name.split("|").some(part => entry.name.includes(part))) out.push({ ...entry, kind });
     }
   }
   return out;

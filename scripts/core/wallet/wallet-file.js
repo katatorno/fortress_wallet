@@ -16,7 +16,7 @@ const WalletFile = (() => {
    * Whenever the format changes: raise it, add the step to MIGRATIONS and update
    * .tests/format.test.cjs. A file without a version is version 1.
    */
-  const FORMAT = 10;
+  const FORMAT = 11;
 
   /** MIGRATIONS[n] turns a file of version n into version n + 1. */
   const MIGRATIONS = {
@@ -76,6 +76,10 @@ const WalletFile = (() => {
     // 10: the currency a price paid is in: null is the instrument's own, as it was
     9(data) {
       for(const a of data.assets || []) Base.setDefault(a, "paid_currency", null);
+    },
+    // 11: the currency a transaction's price is in: null is the instrument's own, as it was
+    10(data) {
+      for(const t of data.transactions || []) Base.setDefault(t, "currency", null);
     },
   };
 
@@ -166,6 +170,7 @@ const WalletFile = (() => {
     Base.setDefault(data, "fx_asked", null); // { from, to, currencies } of the rates asked about
     Base.setDefault(data, "strategy_notes", "");
     for(const a of data.assets) _completeAsset(a);
+    for(const t of data.transactions) Base.setDefault(t, "currency", null); // the currency of `price`: one of the wallet's, or null for the instrument's own
     for(const c of data.cash) {
       Base.setDefault(c, "role", "other");
       Base.setDefault(c, "currency", "EUR");
@@ -332,6 +337,7 @@ const WalletFile = (() => {
       c.choice(Transactions.TYPES)(`${w}.type`, t.type);
       c.number(`${w}.quantity`, t.quantity);
       c.maybe(c.positive)(`${w}.price`, t.price);
+      if(t.currency !== null && t.currency !== undefined) c.choice(Rates.currencies(data))(`${w}.currency`, t.currency); // none (a transaction made without the key too), or a currency of the wallet
       c.maybe(c.number)(`${w}.fee`, t.fee);
     });
     _each(data.cash, "cash", (w, a) => {

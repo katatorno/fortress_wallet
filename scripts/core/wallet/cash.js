@@ -30,9 +30,11 @@ const Cash = (() => {
     return acc;
   }
 
-  /** Takes an account out of the list, and the movements of the cash log which are its own. */
+  /** Takes an account out of the list, and the movements of the cash log which are its own: nothing else, and nothing of one the list lacks. */
   function _drop(data, acc) {
-    data.cash.splice(data.cash.indexOf(acc), 1);
+    const at = data.cash.indexOf(acc);
+    if(at < 0) return;
+    data.cash.splice(at, 1);
     data.cash_log = data.cash_log.filter(l => l.account_id !== acc.id);
   }
 
@@ -80,13 +82,20 @@ const Cash = (() => {
    * currency, so an account with a movement keeps it; one without may change it, and the
    * balance saved with that is not logged, as no money moved. A row with `delete` closes its
    * account as `close` does and is read no further: its balance has to be 0 as the wallet holds
-   * it, not as the row says. Every row is checked before any is saved. Throws Rules.RuleError and
+   * it, not as the row says. A table names each account once: one which names an account twice
+   * (a row to close it and another to change it, or two to change it) is refused, as it says two
+   * things of one account. Every row is checked before any is saved. Throws Rules.RuleError and
    * leaves the data as it was.
    * @param {Array<{id:string, name:string, role:string, currency:string, amount:any, delete?:boolean}>} rows
    */
   function save(data, rows, note = "", on = null) {
     const date = Rules.date(data, on, "field_date");
     const currencies = Rates.currencies(data);
+    const named = new Set();
+    for(const r of rows) {
+      if(named.has(r.id)) throw new Rules.RuleError("err_account_twice", { name: data.cash.find(c => c.id === r.id)?.name || String(r.id) });
+      named.add(r.id);
+    }
     const next = rows.map(r => {
       if(r.delete) return { gone: _closable(data, r.id) };
       const acc = _existing(data, r.id);

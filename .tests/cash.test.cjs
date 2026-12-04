@@ -223,6 +223,84 @@ const sum = (d, bucket) => Buckets.targetSum(d.assets, bucket);
   }
 }
 
+// ---------------------------------------------------------------- a table which names an account twice
+{
+  const rows = (d, change = {}) => d.cash.map(c => ({ ...c, ...(change[c.id] || {}) }));
+  /** The example with a spare account which holds 0 and has two movements in the log, and the rows of its table. */
+  const spare = () => {
+    const d = example();
+    const made = Cash.open(d, { name: "Spare", role: "other", currency: "USD", amount: 0 });
+    Cash.add(d, made.id, 40, "in", "2026-11-01");
+    Cash.add(d, made.id, -40, "out", "2026-11-02");
+    return { d, id: made.id };
+  };
+  const twice = (extra, change = {}) => (x) => {
+    const id = x.cash.at(-1).id;
+    Cash.save(x, [...rows(x, { [id]: change }), ...extra(id)]);
+  };
+  ok("two rows which close the same account are refused, and the wallet keeps every account, the last one too",
+    refusal(twice(id => [{ id, delete: true }], { delete: true }), () => spare().d) === "err_account_twice");
+  {
+    const { d, id } = spare();
+    const before = JSON.stringify(d);
+    let key = null;
+    try { Cash.save(d, [...rows(d, { [id]: { delete: true } }), { id, delete: true }]); } catch(e) { key = e.key; }
+    ok("whatever it was, nothing was taken: the accounts, the log and the rest of the wallet are as they were", key === "err_account_twice" && JSON.stringify(d) === before && d.cash.length === 4 && d.cash_log.length === 2);
+  }
+  ok("a row which closes an account and a row which changes its balance are refused as two things said of one account, not as a balance",
+    refusal(twice(id => [{ id, name: "Spare", role: "other", currency: "USD", amount: 5 }], { delete: true }), () => spare().d) === "err_account_twice");
+  ok("so is a row which closes it after a row which changes it, and one before",
+    refusal(x => { const id = x.cash.at(-1).id; Cash.save(x, [...rows(x, { [id]: { amount: 5 } }), { id, delete: true }]); }, () => spare().d) === "err_account_twice"
+    && refusal(x => { const id = x.cash.at(-1).id; Cash.save(x, [{ id, delete: true }, ...rows(x, { [id]: { amount: 5 } })]); }, () => spare().d) === "err_account_twice");
+  ok("and two rows which only change it: the table says two things of one account, whichever comes last",
+    refusal(twice(id => [{ id, name: "Spare", role: "other", currency: "USD", amount: 7 }], { amount: 5 }), () => spare().d) === "err_account_twice");
+  {
+    let said = null;
+    try { Cash.save(example(), [...rows(example()), { id: "home", name: "x", role: "home", currency: "EUR", amount: 1 }]); } catch(e) { said = e.vars; }
+    ok("the refusal names the account, and the text is in every language", said?.name === "Home fund (furniture, repairs)"
+      && ["en", "pl", "pt"].every(l => core.I18N.t(l, "err_account_twice", { name: "Spare" }).includes("Spare")), JSON.stringify(said));
+  }
+  ok("a table which names each account once is saved as it was: the rows in any order", (() => {
+    const { d, id } = spare();
+    Cash.save(d, rows(d, { [id]: { delete: true } }).reverse());
+    return d.cash.length === 3 && d.cash_log.length === 0 && opens(d);
+  })());
+  // 500 tables of any rows, some naming an account twice: refused exactly then (or for the money in a ticked account), whole, by my own count
+  {
+    let n = 21;
+    const rnd = () => (n = n * 48271 % 2147483647) / 2147483647;
+    const pick = (list) => list[Math.floor(rnd() * list.length)];
+    const wrong = [], seen = { twice: 0, balance: 0, saved: 0, closed: 0 };
+    for(let i = 0; i < 500; i++) {
+      const d = example();
+      d.cash = []; d.cash_log = [];
+      for(let k = 1 + Math.floor(rnd() * 4); k > 0; k--) {
+        const made = Cash.open(d, { name: `A${k}`, role: pick(Cash.ROLES), currency: pick(["EUR", "USD"]), amount: pick([0, 0, 30]) });
+        if(rnd() < 0.5) { Cash.add(d, made.id, 10, "x", "2026-11-01"); Cash.add(d, made.id, -10, "y", "2026-11-02"); }
+      }
+      const table = d.cash.flatMap(c => Array.from({ length: rnd() < 0.3 ? 2 : 1 }, () => rnd() < 0.35 ? { id: c.id, delete: true } : { ...c, amount: rnd() < 0.4 ? Number(c.amount) + 5 : c.amount }));
+      const names = table.map(r => r.id);
+      const doubled = names.some((id, k) => names.indexOf(id) !== k);
+      const money = table.some(r => r.delete && Number(d.cash.find(c => c.id === r.id).amount) !== 0);
+      const before = JSON.stringify(d);
+      let key = null;
+      try { Cash.save(d, table); } catch(e) { key = e.key; }
+      const want = doubled ? "err_account_twice" : money ? "err_account_balance" : null;
+      if(key !== want) wrong.push(`${i}: ${key} for ${want}`);
+      else if(want) { if(JSON.stringify(d) !== before) wrong.push(`${i}: a refusal changed the wallet`); seen[doubled ? "twice" : "balance"]++; }
+      else {
+        const gone = new Set(table.filter(r => r.delete).map(r => r.id));
+        const left = JSON.parse(before).cash.filter(c => !gone.has(c.id)).map(c => c.id);
+        if(d.cash.map(c => c.id).join() !== left.join() || d.cash_log.some(l => gone.has(l.account_id))) wrong.push(`${i}: the accepted table`);
+        seen.saved++; seen.closed += gone.size;
+      }
+      if(!opens(d)) wrong.push(`${i}: does not open`);
+    }
+    ok("on 500 random tables a table is refused whole exactly when it names an account twice (or ticks one which holds money, said by its own key), by my own count, and what is saved closes the ticked and nothing else",
+      !wrong.length && seen.twice > 100 && seen.balance > 20 && seen.saved > 50 && seen.closed > 20, JSON.stringify(seen) + " " + wrong.slice(0, 3).join(" | "));
+  }
+}
+
 // ---------------------------------------------------------------- a cash movement of the form
 {
   const movement = { accountId: "emergency", amount: 25.5, date: "2026-11-20", note: "gift" };

@@ -91,6 +91,32 @@ const move = (id, type, quantity, price, date, fee = 0) => ({ id: `t${Math.rando
     && row(none, "n").paid === null && row(none, "n").named.length === 0);
 }
 
+// ---------------------------------------------------------------- a purchase priced in another currency
+{
+  // 10 units paid 90 each (900 zlotys), the rates now 4.5 zlotys and 1.1 dollars to the euro; a purchase of 1.1.2026's fifth day
+  const bought = (price, currency, quantity, history = {}) => {
+    const d = wallet([bond("x", { opening_quantity: 10, paid: 90 })], { fx_history: history,
+      transactions: [{ ...move("x", "buy", quantity, price, "2026-01-05"), currency }] });
+    return row(d, "x");
+  };
+  ok("a purchase in euros costs its quantity at its price in zlotys at the rate of its day: 5 units at 20 euros, the euro at 4 zlotys, are 400; the cost is 1300 and the gain 200",
+    near(bought(20, "EUR", 5, { "2026-01-05": { PLN: 4 } }).cost, 1300) && near(bought(20, "EUR", 5, { "2026-01-05": { PLN: 4 } }).gain, 200));
+  ok("one in dollars goes through the euro: 8 units at 10 dollars, the dollar at 2 and the zloty at 4 to the euro, are 160, the cost 1060",
+    near(bought(10, "USD", 8, { "2026-01-05": { PLN: 4, USD: 2 } }).cost, 1060));
+  ok("with no rate stored the rates of today: 8 units at 10 dollars at 4.5 over 1.1 are 327.27, the cost 1227.27", near(bought(10, "USD", 8).cost, 900 + 8 * 10 * 4.5 / 1.1, 1e-6));
+  ok("a rate the day lacks is the last before it: 5 zlotys on the 2nd, 5 units at 20 euros are 500, the cost 1400",
+    near(bought(20, "EUR", 5, { "2026-01-02": { PLN: 5 } }).cost, 1400));
+  ok("and where none is before, the first after it: 8 zlotys on the 9th, 5 units at 20 euros are 800, the cost 1700",
+    near(bought(20, "EUR", 5, { "2026-01-09": { PLN: 8 } }).cost, 1700));
+  ok("a price in the bond's own currency, named or not, is as it is: 5 units at 100 zlotys, the cost 1400",
+    near(bought(100, null, 5).cost, 1400) && near(bought(100, "PLN", 5, { "2026-01-05": { PLN: 4 } }).cost, 1400));
+  ok("a transaction made before the file had a currency, with no key, is in the bond's currency", (() => {
+    const d = wallet([bond("x", { opening_quantity: 10, paid: 90 })], { transactions: [move("x", "buy", 5, 100, "2026-01-05")] });
+    delete d.transactions[0].currency;
+    return near(row(d, "x").cost, 1400);
+  })());
+}
+
 // ---------------------------------------------------------------- what the bonds held cost
 {
   const costed = (more, moves = []) => {

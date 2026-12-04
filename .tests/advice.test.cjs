@@ -99,6 +99,46 @@ const sum = (d, bucket) => Buckets.targetSum(d.assets, bucket);
     ok(`the hint of a bond past its day is in ${language} too, the name and the day in it`, !!hint && hint.title === I18N.t(language, "rec_bond_past_t", { name: "EDO0127", date: "01.01.2027" }));
   }
 
+  // purchases in another currency with no stored rate within the seven days up to their day (today here is 25.11.2026)
+  const rated = (assets, history = {}, moves = []) => {
+    const d = wallet(assets, both);
+    d.settings.fx = { USD: 1.1, PLN: 4.5 };
+    d.fx_history = history;
+    d.transactions = moves;
+    return d;
+  };
+  const dollar = (more = {}) => ({ id: "u", name: "Dollar share", category: "equities", bucket: "b", currency: "USD", opening_quantity: 1, price: 10, bought: "2026-03-10", ...more });
+  const said = (d) => Advice.recommendations(d, "2026-11-25").find(r => r.title.startsWith(t("rec_rates_t", { count: "", date: "" }).split(":")[0]));
+  const one = (d, count, date) => said(d)?.title === t("rec_rates_t", { count, date });
+  ok("a purchase of an instrument in dollars with no rate stored is told: one purchase, from 10.03.2026, as information, and that the rates come with the download",
+    one(rated([dollar()]), 1, "10.03.2026") && said(rated([dollar()])).level === "info" && said(rated([dollar()])).text === t("rec_rates_x"));
+  ok("a rate of the dollar stored on the day itself, or on any of the six days before it, is enough", ["2026-03-10", "2026-03-04"].every(day => !said(rated([dollar()], { [day]: { USD: 1.2 } }))));
+  ok("one stored seven days before is not, nor one the day after", one(rated([dollar()], { "2026-03-03": { USD: 1.2 } }), 1, "10.03.2026") && one(rated([dollar()], { "2026-03-11": { USD: 1.2 } }), 1, "10.03.2026"));
+  ok("a rate of another currency is none of the dollar's", one(rated([dollar()], { "2026-03-10": { PLN: 4.4 } }), 1, "10.03.2026"));
+  ok("a day stored with a time counts as the day", !said(rated([dollar()], { "2026-03-10 10:00": { USD: 1.2 } })));
+  ok("a purchase in euros needs none, and an opening quantity with no day is no purchase", !said(rated([dollar({ currency: "EUR" })])) && !said(rated([dollar({ bought: null })])) && !said(rated([dollar({ opening_quantity: 0 })])));
+  ok("the currency of an opening quantity with a price paid is the one the price is in: euros, none needed; zlotys, those of the zloty",
+    !said(rated([dollar({ paid: 5, paid_currency: "EUR" })])) && one(rated([dollar({ paid: 5, paid_currency: "PLN" })], { "2026-03-10": { USD: 1.2 } }), 1, "10.03.2026")
+    && !said(rated([dollar({ paid: 5, paid_currency: "PLN" })], { "2026-03-10": { PLN: 4.4 } })));
+  const share = { id: "e", name: "Euro share", category: "equities", bucket: "b", currency: "EUR", opening_quantity: 0, price: 10 };
+  const buy = (day, currency, type = "buy") => ({ id: `m${day}${currency}${type}`, date: day, asset_id: "e", type, quantity: 1, price: 5, currency, fee: 0, note: "" });
+  ok("a buying transaction in zlotys of a share in euros is told: one purchase, from its day", one(rated([share], {}, [buy("2026-02-02", "PLN")]), 1, "02.02.2026"));
+  ok("a sale, a transaction in the instrument's own currency and one in euros are told nothing", !said(rated([share], {}, [buy("2026-02-02", "PLN", "sell"), buy("2026-02-03", null), buy("2026-02-04", "EUR")])));
+  ok("the purchases are counted, the oldest day named: an opening quantity of March and a transaction of February are two, from 02.02.2026",
+    one(rated([dollar(), share], {}, [buy("2026-02-02", "PLN")]), 2, "02.02.2026"));
+  ok("those with a rate near their day are not counted: the dollar's rate of the 10th leaves the zloty purchase alone", one(rated([dollar(), share], { "2026-03-10": { USD: 1.2 } }, [buy("2026-02-02", "PLN")]), 1, "02.02.2026"));
+  ok("a transaction made before the file had a currency, with no key, is in the instrument's own: no hint for a euro share", (() => {
+    const d = rated([share], {}, [buy("2026-02-02", null)]);
+    delete d.transactions[0].currency;
+    return !said(d);
+  })());
+  for(const language of ["pl", "pt"]) {
+    const d = rated([dollar()]);
+    d.settings.language = language;
+    const hint = Advice.recommendations(d, "2026-11-25").find(r => r.text === I18N.t(language, "rec_rates_x"));
+    ok(`the hint is in ${language} too, with the count and the day`, !!hint && hint.title === I18N.t(language, "rec_rates_t", { count: 1, date: "10.03.2026" }));
+  }
+
   const metal = { category: "metals", bucket: "m", price: 100, alert_price: 50 };
   const metals = traded(wallet([{ id: "g", name: "Gold", ...metal }, { id: "s", name: "Silver", ...metal, opening_quantity: 1 }],
     { ...both, metals: { target_pct: 0, buy: false } }), { g: SOLD });

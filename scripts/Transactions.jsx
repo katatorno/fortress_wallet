@@ -1,18 +1,18 @@
 // scripts/Transactions.jsx
 //
-// Buy / sell / adjust, cash deposits and withdrawals, and both histories.
-// Deleting a transaction undoes it: quantity = opening quantity + transactions.
+// Buy / sell / adjust, with the price in the currency it was paid in (the instrument's by default), cash deposits and
+// withdrawals, and both histories. Deleting a transaction undoes it: quantity = opening quantity + transactions.
 
 /** The form of a new transaction. */
 function _transactionForm(app, pos, byId) {
   const { data, T } = app;
   const first = pos[0];
-  const priceLabel = <span>{T("field_unit_price_cur", { currency: first?.currency || "EUR" })}</span>;
   const price = <NumberInput value={first ? Number(first.price) : 0} min="0" step="any" />;
+  const currency = <Select value={first?.currency || "EUR"}>{options(Rates.currencies(data).map(c => [c, c]))}</Select>;
   const instrument = (
     <Select onChange={(id) => {
       price.value = Number(byId[id].price);
-      priceLabel.textContent = T("field_unit_price_cur", { currency: byId[id].currency });
+      currency.value = byId[id].currency;
     }}>
       {options(pos.map(p => [p.id, `${p.name} (${p.currency})`]))}
     </Select>
@@ -35,7 +35,7 @@ function _transactionForm(app, pos, byId) {
         {formRow(T("field_type"), type)}
         {formRow(T("field_date"), date)}
         {formRow(T("field_quantity_tx"), qty)}
-        {formRow(priceLabel, price)}
+        {formRow(T("field_unit_price"), price, currency)}
         {formRow(T("field_fee_eur"), fee)}
         {formRow("", updatePrice)}
         {formRow(T("field_note"), note)}
@@ -43,7 +43,7 @@ function _transactionForm(app, pos, byId) {
           const aid = instrument.value;
           const q = qty.value;
           if(!app.attempt(() => Transactions.record(data, { assetId: aid, type: type.value, quantity: q, price: price.value,
-            fee: fee.value, date: date.value, note: note.value, updatePrice: updatePrice.checked }))) return;
+            fee: fee.value, date: date.value, note: note.value, updatePrice: updatePrice.checked, currency: currency.value }))) return;
           app.commit(T("flash_transaction", { type: Texts.txLabel(data, type.value), name: byId[aid].name, quantity: String(q) }));
         }}>{T("btn_add_transaction")}</Button></row>
       </stack>
@@ -83,7 +83,7 @@ function _transactionHistory(app, byId) {
   const { data, T, money } = app;
   if(!data.transactions.length) return <Empty icon="receipt_long" description={T("tx_empty")} />;
   const rows = [...data.transactions].sort((a, b) => b.date.localeCompare(a.date)).map(t => ({
-    ...t, instrument: byId[t.asset_id]?.name || t.asset_id, delete: false,
+    ...t, instrument: byId[t.asset_id]?.name || t.asset_id, priced: t.currency ?? byId[t.asset_id]?.currency ?? "EUR", delete: false,
   }));
   const grid = (
     <EditGrid rows={rows} columns={[
@@ -91,7 +91,7 @@ function _transactionHistory(app, byId) {
       { key: "instrument", label: T("field_instrument"), type: "readonly" },
       { key: "type", label: T("field_type"), type: "readonly", fmt: (v) => Texts.txLabel(data, v) },
       { key: "quantity", label: T("col_quantity"), type: "readonly", align: "right", fmt: (v) => I18N.number(app.L, v, 4) },
-      { key: "price", label: T("col_price"), type: "readonly", align: "right", fmt: (v) => I18N.number(app.L, v, 4) },
+      { key: "price", label: T("col_price"), type: "readonly", align: "right", fmt: (v, row) => Texts.amount(data, v, row.priced, 4) },
       { key: "fee", label: T("field_fee_eur"), type: "readonly", align: "right", fmt: (v) => money(v || 0, 2) },
       { key: "note", label: T("field_note"), type: "readonly" },
       { key: "delete", label: T("col_delete"), type: "check" },

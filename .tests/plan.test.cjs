@@ -54,6 +54,7 @@ const total = (lines) => lines.reduce((s, l) => s + l.eur, 0);
   Plan.apply(d, Plan.contribution(d, 5000), "2026-11-20");
   ok("a plan is recorded on its date", d.transactions.length > 0 && d.cash_log.length > 0
     && [...d.transactions, ...d.cash_log].every(x => x.date === "2026-11-20") && opens(d));
+  ok("the purchases of a plan are in the instrument's own currency: each transaction has a currency of null", d.transactions.every(t => t.currency === null));
   const e = example();
   Plan.apply(e, Plan.contribution(e, 5000), "");
   ok("without a date it is today's", e.transactions.every(t => t.date === Dates.today()) && opens(e));

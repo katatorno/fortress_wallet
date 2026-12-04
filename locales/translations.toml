@@ -885,11 +885,6 @@ en = "Quantity (an adjustment can be negative)"
 pl = "Ilość (korekta może być ujemna)"
 pt = "Quantidade (um ajuste pode ser negativo)"
 
-[field_unit_price_cur]
-en = "Unit price ({currency})"
-pl = "Cena jednostkowa ({currency})"
-pt = "Preço unitário ({currency})"
-
 [field_fee_eur]
 en = "Fee (€)"
 pl = "Prowizja (€)"
@@ -1566,6 +1561,16 @@ pt = "{name} vence em {date}"
 en = "Decide in advance: reinvest in EUR (ETF) or prepay the mortgage."
 pl = "Zdecyduj wcześniej: reinwestycja w EUR (ETF) czy nadpłata kredytu."
 pt = "Decida com antecedência: reinvestir em EUR (ETF) ou amortizar o crédito."
+
+[rec_rates_t]
+en = "Purchases in another currency with no stored exchange rate near their day: {count}, the oldest from {date}"
+pl = "Zakupy w innej walucie bez zapisanego kursu z okolic dnia zakupu: {count}, najstarszy z {date}"
+pt = "Compras noutra moeda sem taxa de câmbio guardada perto do dia da compra: {count}, a mais antiga de {date}"
+
+[rec_rates_x]
+en = "They are counted at the nearest stored rate, or today's; the rates come with Download prices."
+pl = "Liczą się po najbliższym zapisanym kursie albo dzisiejszym; kursy przyjdą z pobraniem notowań."
+pt = "Contam-se à taxa guardada mais próxima, ou à de hoje; as taxas chegam com Descarregar cotações."
 
 [rec_bond_past_t]
 en = "{name} matured on {date} and is still held"
@@ -3414,6 +3419,11 @@ pt = "“{code}” não é um código de moeda: um código tem três letras, por
 en = "{name}: the balance is {balance}. Bring it to 0 first (a movement or a correction), then the account can be closed."
 pl = "{name}: saldo wynosi {balance}. Najpierw doprowadź je do 0 (ruchem albo korektą), wtedy konto można zamknąć."
 pt = "{name}: o saldo é {balance}. Leve-o primeiro a 0 (um movimento ou uma correção), depois a conta pode ser fechada."
+
+[err_account_twice]
+en = "{name}: the account is in the table twice. A table names each account once."
+pl = "{name}: konto jest w tabeli dwa razy. Tabela wymienia każde konto jeden raz."
+pt = "{name}: a conta está duas vezes na tabela. A tabela refere cada conta uma só vez."
 
 [err_currency_euro]
 en = "The euro is the wallet's own currency and cannot be removed."

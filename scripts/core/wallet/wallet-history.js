@@ -138,13 +138,32 @@ const WalletHistory = (() => {
    * the day it was bought (`bought`), or on the day of the instrument's first transaction where that is earlier,
    * and costs its quantity at the price paid (`paid`, in the currency `paid_currency` names, the instrument's own where
    * it names none), at the rate of that day (`rateOn`), or, where none is known, at the price known on the day it
-   * enters, in the instrument's currency; one with no such day enters on the first day of the history. One
-   * bought after `to`, with no transaction of the instrument by then, is not in the history up to `to`. A bond counted
-   * from its rates is worth what they give on each day (`Series.price`), not a price stored or entered.
+   * enters, in the instrument's currency; one with no such day enters on the first day of the history. A purchase costs its
+   * quantity at its price (in the currency `currency` of the transaction names, the instrument's own where it names none)
+   * at the rate of its day, and its fee. One bought after `to`, with no transaction of the instrument by then, is not in the
+   * history up to `to`. A bond counted from its rates is worth what they give on each day (`Series.price`), not a price
+   * stored or entered.
    * @returns {Array<{date:string, invested:number, value:number}>} from the first transaction or the first day an
    *   opening quantity was bought, whichever is earlier, to `to`; the last day uses the current prices and rates
    */
   function portfolio(data, category, to = Dates.today()) {
+    return _replay(data, category, to).days;
+  }
+
+  /**
+   * What each instrument held cost, in EUR, at the end of the last day of `portfolio`: the cost that replay holds for it, not a
+   * second count beside it, so that the costs of the instruments of a category add up to the `invested` of the last day. An
+   * instrument no day of the history enters (an opening quantity with no day when nothing else gives the history a first day,
+   * or one bought after `to`) costs 0 and is not `known`.
+   * @returns {Object<string, {cost:number, known:boolean}>} by instrument id, the instruments of the category (all where it is null)
+   */
+  function costs(data, category, to = Dates.today()) {
+    const { held } = _replay(data, category, to);
+    return Object.fromEntries(Object.entries(held).map(([id, h]) => [id, { cost: h.quantity ? h.cost : 0, known: !!h.quantity }]));
+  }
+
+  /** The replay behind `portfolio` and `costs`: the days, and what each instrument held at the end of the last. */
+  function _replay(data, category, to) {
     const assets = category === null ? data.assets : data.assets.filter(a => a.category === category);
     const byId = Object.fromEntries(assets.map(a => [a.id, a]));
     const moves = data.transactions.filter(t => Object.hasOwn(byId, t.asset_id) && t.date <= to)
@@ -176,7 +195,7 @@ const WalletHistory = (() => {
       a, day: Object.hasOwn(bought, a.id) ? (first[a.id] < bought[a.id] ? first[a.id] : bought[a.id]) : start, entered: false,
     }));
     let next = 0;
-    return dates.map(date => {
+    const days = dates.map(date => {
       for(const e of entering.filter(x => !x.entered && x.day <= date)) {
         const quantity = Number(e.a.opening_quantity), h = held[e.a.id];
         const priced = !Base.isBlank(e.a.paid);
@@ -190,7 +209,7 @@ const WalletHistory = (() => {
         const t = moves[next], a = byId[t.asset_id], h = held[t.asset_id];
         const q = Transactions.change(t);
         if(q < 0) h.cost -= h.cost * (h.quantity > 0 ? Math.min(-q / h.quantity, 1) : 1);
-        else if(t.type === "buy") h.cost += q * Number(t.price || 0) / rate(a.currency, t.date) + Number(t.fee || 0);
+        else if(t.type === "buy") h.cost += q * Number(t.price || 0) / rate(t.currency ?? a.currency, t.date) + Number(t.fee || 0);
         h.quantity = Transactions.settled(h.quantity + q);
         if(h.quantity === 0) h.cost = 0;
       }
@@ -203,6 +222,7 @@ const WalletHistory = (() => {
       }
       return { date, invested: Base.round2(invested), value: Base.round2(value) };
     });
+    return { days, held };
   }
 
   /**
@@ -222,5 +242,5 @@ const WalletHistory = (() => {
     });
   }
 
-  return { upsertSnapshot, addPrice, closes, rateOn, rebuild, portfolio, invested };
+  return { upsertSnapshot, addPrice, closes, rateOn, rebuild, portfolio, costs, invested };
 })();

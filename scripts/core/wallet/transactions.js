@@ -1,7 +1,7 @@
 // scripts/core/wallet/transactions.js
 //
 // Transactions: their types, the quantities they give, recording one, as it comes or
-// checked as the form sends it, and removing them.
+// checked as the form sends it (a price in the currency it was paid in), and removing them.
 
 const Transactions = (() => {
   const TYPES = ["buy", "sell", "adjust"];
@@ -39,25 +39,44 @@ const Transactions = (() => {
       .reduce((q, t) => q + change(t), Number(a?.opening_quantity || 0)));
   }
 
-  /** A transaction as it comes: only the instrument and the date are checked. */
-  function add(data, assetId, type, quantity, price, fee = 0, on = null, note = "", updatePrice = true) {
+  /**
+   * The price of an instrument's unit that a price in another currency comes to, at today's rates: the price as it is for the
+   * instrument's own currency; null where either currency has no rate, which is no price to take.
+   */
+  function _priceIn(data, a, price, currency) {
+    if(currency === null) return Number(price);
+    const known = (c) => c === "EUR" || Object.hasOwn(data.settings.fx, c);
+    if(!known(a.currency) || !known(currency)) return null;
+    return Number((Number(price) * Rates.of(data, a.currency) / Rates.of(data, currency)).toPrecision(12));
+  }
+
+  /**
+   * A transaction as it comes: only the instrument and the date are checked. `currency` is the one `price` is in: none, or the
+   * instrument's own, is saved as null (the price is in the instrument's currency). A purchase or a sale with a price brings the
+   * instrument's price up to it when it is the latest, and a price in another currency is first counted into the instrument's at
+   * today's rates (and is no price of the instrument where a rate is lacking).
+   */
+  function add(data, assetId, type, quantity, price, fee = 0, on = null, note = "", updatePrice = true, currency = null) {
     const a = data.assets.find(x => x.id === assetId);
     if(!a) throw new Rules.RuleError("warn_add_instrument_first");
     const date = Rules.date(data, on, "field_date") || Dates.today();
+    const own = Base.isBlank(currency) || currency === a.currency ? null : currency;
     data.transactions.push({ id: Base.newId(), date, asset_id: assetId, type,
-      quantity: Number(quantity), price: Number(price), fee: Number(fee), note });
+      quantity: Number(quantity), price: Number(price), currency: own, fee: Number(fee), note });
     if(updatePrice && price && (type === "buy" || type === "sell")) {
       const last = Dates.parse(a.price_updated);
-      if(!last || date >= last) { a.price = Number(price); a.price_updated = date; }
+      const counted = _priceIn(data, a, price, own);
+      if((!last || date >= last) && counted !== null) { a.price = counted; a.price_updated = date; }
     }
   }
 
   /**
    * A new transaction from the form, checked: a known instrument, a quantity that
-   * is not 0 (above 0 for a buy or a sale), a price and fee of 0 or more, and no sale
-   * of more than is held that day or afterwards.
+   * is not 0 (above 0 for a buy or a sale), a price and fee of 0 or more, the currency of the price (empty: the
+   * instrument's own; else one of the wallet's, a refusal for another), and no sale of more than is held that day
+   * or afterwards.
    */
-  function record(data, { assetId, type, quantity, price = 0, fee = 0, date = null, note = "", updatePrice = true }) {
+  function record(data, { assetId, type, quantity, price = 0, fee = 0, date = null, note = "", updatePrice = true, currency = null }) {
     const a = data.assets.find(x => x.id === assetId);
     if(!a) throw new Rules.RuleError("warn_add_instrument_first");
     if(!TYPES.includes(type)) throw new Rules.RuleError("err_value_choice", { field: Texts.tr(data, "field_type") });
@@ -67,11 +86,14 @@ const Transactions = (() => {
     const p = Rules.number(data, price ?? 0, "field_unit_price", 0);
     const f = Rules.number(data, fee ?? 0, "field_fee_eur", 0);
     const day = Rules.date(data, date, "field_date") || Dates.today();
+    if(!Base.isBlank(currency) && !Rates.currencies(data).includes(currency)) {
+      throw new Rules.RuleError("err_value_choice", { field: Texts.tr(data, "col_currency") });
+    }
     if(type === "sell") {
       const held = Math.min(heldOn(data, assetId, day), heldOn(data, assetId));
       if(q > held + 1e-9) throw new Rules.RuleError("warn_sell_more", { name: a.name, held: Texts.num(data, held, 4) });
     }
-    add(data, assetId, type, q, p, f, day, note, updatePrice);
+    add(data, assetId, type, q, p, f, day, note, updatePrice, currency);
   }
 
   /**
