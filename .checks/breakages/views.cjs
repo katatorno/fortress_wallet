@@ -200,7 +200,7 @@ module.exports = [
   ["Done lists no instruments by category", NEWPROJECT_JSX, "{held.categories.length\n", "{false\n", { walk: "project" }],
   ["Save as a file only downloads", NEWPROJECT_JSX, "onClick={() => saveProjectAs(app)}>{T(\"btn_save_as_file\")}", "onClick={() => downloadProject(app)}>{T(\"btn_save_as_file\")}", { walk: "project" }],
   ["Download saves as a file", NEWPROJECT_JSX, "onClick={() => downloadProject(app)}>{T(\"btn_download_file\")}", "onClick={() => saveProjectAs(app)}>{T(\"btn_download_file\")}", { walk: "project" }],
-  ["the page's theme is not kept in the wallet of a new project", FILEDIALOG_JSX, "    fresh.settings.theme = Theme.choice();\n", "", { walk: "categories" }],
+  ["the page's theme is not kept in the wallet of a new project", FILEDIALOG_JSX, "    fresh.settings.theme = Theme.choice();\n", "", { walk: "project" }],
   ["the switches are labelled with the categories' ids", NEWPROJECT_JSX, "<Checkbox label={Texts.categoryLabel(data, c)}", "<Checkbox label={c}", { walk: "project" }],
   ["the switches are drawn set whatever was chosen", NEWPROJECT_JSX, "checked={_newKept.includes(c)}", "checked={true}", { walk: "project" }],
   ["a switch set is not remembered", NEWPROJECT_JSX, "onChange={(on) => { _newKept = on ? [...new Set([..._newKept, c])] : _newKept.filter(x => x !== c); }}", "onChange={() => {}}", { walk: "project" }],

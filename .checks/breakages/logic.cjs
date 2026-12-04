@@ -475,8 +475,8 @@ module.exports = [
   ["ticks: a step of 2.5 under a hundredth", CHART_MATH, ".filter(m => m !== 2.5 || unit >= 0.1)", ".filter(m => m !== 2.5 || unit >= 1)"],
 
   // ---- the XTB import and the rules about the code which the tests keep
-  ["I.1 a module reaches one its list does not name, right after a spread", RATES, "  const isCode = (name) => /^[A-Z]{3}$/.test(name);", "  const isCode = (name) => /^[A-Z]{3}$/.test(name);\n  const _days = () => [...Dates.today()];"],
-  ["I.1 the same reach in a call's arguments", RATES, "  const isCode = (name) => /^[A-Z]{3}$/.test(name);", "  const isCode = (name) => /^[A-Z]{3}$/.test(name);\n  const _days = () => Math.max(...Dates.today());"],
+  ["I.1 a module reaches one its list does not name, right after a spread", RATES, "  const isCode = (name) => /^[A-Z]{3}$/.test(name);", "  const isCode = (name) => /^[A-Z]{3}$/.test(name);\n  const _days = () => [...Buckets.of()];"],
+  ["I.1 the same reach in a call's arguments", RATES, "  const isCode = (name) => /^[A-Z]{3}$/.test(name);", "  const isCode = (name) => /^[A-Z]{3}$/.test(name);\n  const _days = () => Math.max(...Buckets.of());"],
   ["I.1 the reach search reads the spread's dots as a property's again", ".tests/core.test.cjs", ".test(scan(source).code.replaceAll(\"...\", \"   \")));", ".test(scan(source).code));"],
   ["I.2 before is counted without the earlier import again", XTB, "const before = added ? 0 : holding[id];", "const before = Transactions.quantities(work)[id];"],
   ["I.2 before of an instrument the import adds is not 0", XTB, "const before = added ? 0 : holding[id];", "const before = holding[id];"],
@@ -572,7 +572,7 @@ module.exports = [
   ["holdings: the gain is the cost less the worth", HOLDINGS, "gain_eur: p.value_eur - (costs[p.id]?.cost ?? 0)", "gain_eur: (costs[p.id]?.cost ?? 0) - p.value_eur", { suite: "holdings" }],
   ["holdings: a cost which is not known counts as known", HOLDINGS, "cost_known: costs[p.id]?.known ?? false", "cost_known: true", { suite: "holdings" }],
   ["holdings: the costs are those of today whatever the last day asked", HOLDINGS, "WalletHistory.costs(data, category, to)", "WalletHistory.costs(data, category)", { suite: "holdings" }],
-  ["holdings: the cost of what is held is that of the whole wallet's history", HOLDINGS, "WalletHistory.costs(data, category, to)", "WalletHistory.costs(data, null, to)", { equivalent: "the costs of an instrument are those of its own replay whichever instruments the replay is made over, but for the first day of the history, which another category's instruments may give: a wallet of one category (as every random wallet of the suite) cannot show it." }],
+  ["holdings: the cost of what is held is that of the whole wallet's history", HOLDINGS, "WalletHistory.costs(data, category, to)", "WalletHistory.costs(data, null, to)", { suite: "holdings" }],
   ["rates: a currency a transaction's price is in is removed", RATES, " || data.transactions.some(t => t.asset_id === a.id && t.currency === code)).map(a => a.name),", ").map(a => a.name),", { suite: "rates" }],
   ["advice: the seven days are six", "scripts/core/wallet/advice.js", "[0, 1, 2, 3, 4, 5, 6].some(", "[0, 1, 2, 3, 4, 5].some(", { suite: "advice" }],
   ["advice: the seven days are eight", "scripts/core/wallet/advice.js", "[0, 1, 2, 3, 4, 5, 6].some(", "[0, 1, 2, 3, 4, 5, 6, 7].some(", { suite: "advice" }],
