@@ -3160,6 +3160,61 @@ en = "The wallet has no bucket of bonds: add the category in the settings."
 pl = "Portfel nie ma koszyka obligacji: dodaj kategorię w ustawieniach."
 pt = "A carteira não tem um grupo de obrigações: adicione a categoria nas definições."
 
+[bond_details_not_pln]
+en = "Not a retail bond: only a bond in zlotys has a kind of series and rates. Its price is typed in the table."
+pl = "To nie jest obligacja detaliczna: rodzaj serii i stopy ma tylko obligacja w złotych. Jej cenę wpisujesz w tabeli."
+pt = "Não é uma obrigação de retalho: só uma obrigação em zlótis tem tipo de série e taxas. O preço indica-se na tabela."
+
+[bond_history_no_cost]
+en = "No price paid is known for these bonds, so there is nothing yet to put against their worth: enter the price paid of each in the table."
+pl = "Dla tych obligacji nie znamy ceny zakupu, więc nie ma jeszcze czego zestawić z wartością: wpisz w tabeli cenę zakupu każdej."
+pt = "Não se sabe o preço de compra destas obrigações, por isso ainda não há nada a comparar com o valor: indique na tabela o preço de compra de cada uma."
+
+[bond_history_partial]
+en = "{count} of these bonds have no price paid, so they are left out of the numbers and the chart: enter their price paid in the table."
+pl = "Obligacje bez ceny zakupu: {count}. Nie ma ich w liczbach ani na wykresie; wpisz ich cenę zakupu w tabeli."
+pt = "Obrigações sem preço de compra: {count}. Ficam fora dos números e do gráfico: indique o preço de compra na tabela."
+
+[err_paid_no_units]
+en = "{field}: there is nothing to have paid for without an opening quantity: enter the quantity first."
+pl = "{field}: bez ilości początkowej nie ma za co zapłacić: wpisz najpierw ilość."
+pt = "{field}: sem quantidade inicial não há nada a pagar: indique primeiro a quantidade."
+
+[col_paid_amount]
+en = "Paid"
+pl = "Zapłacono"
+pt = "Pago"
+
+[col_paid_currency]
+en = "Paid in"
+pl = "Waluta zakupu"
+pt = "Moeda da compra"
+
+[col_paid_eur]
+en = "In EUR"
+pl = "W euro"
+pt = "Em euros"
+
+[holdings_start_help]
+en = "Quantity, day and amount are those of what you held at the start; later purchases and sales are entered under Transactions."
+pl = "Ilość, dzień i kwota dotyczą tego, co było na początku; późniejsze zakupy i sprzedaże wpisujesz w Transakcjach."
+pt = "A quantidade, o dia e o montante são os do que tinha no início; as compras e vendas posteriores introduzem-se em Transações."
+
+[holdings_paid_help]
+en = "Enter the amount in the currency you paid in: the app converts it to euros at the rate of the day of the purchase (where that day has no stored rate, at the nearest stored one, else at today's; rates come with a download of prices)."
+pl = "Kwotę wpisz w walucie, w której płaciłeś: aplikacja przeliczy ją na euro po kursie z dnia zakupu (gdy tego dnia nie ma wśród zapisanych kursów: po najbliższym zapisanym, a w ostateczności po bieżącym; kursy przychodzą z pobraniem notowań)."
+pt = "Indique o montante na moeda em que pagou: a aplicação converte-o em euros à taxa do dia da compra (se esse dia não tem taxa guardada, à mais próxima guardada, senão à de hoje; as taxas vêm com uma descarga de cotações)."
+
+[holdings_at_start]
+en = "{quantity} ({units} at the start)"
+pl = "{quantity} ({units} na początku)"
+pt = "{quantity} ({units} no início)"
+
+[bucket_panels_title]
+en = "Buckets: share and target of each instrument"
+pl = "Koszyki: udział i cel każdego instrumentu"
+pt = "Grupos: peso e objetivo de cada instrumento"
+
 [err_xlsx_zip]
 en = "This file cannot be read: it is not a zip archive, or it is cut short or damaged."
 pl = "Tego pliku nie można odczytać: to nie jest archiwum zip albo jest ucięte lub uszkodzone."

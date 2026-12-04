@@ -6,10 +6,12 @@ What comes next, in short and then in detail, and what the earlier tranches did.
 
 | # | Tranche | What you get |
 |---|---|---|
-| 25 | **Metals in one table** (prompt written 3 Dec 2026) | One table in the metals' tab in place of three: each metal with what you hold, the day it was bought and what was paid for it, its price and what it is worth. What was paid is typed as an amount in the currency it was paid in, and counted over into euros by the rate of that day. Before it the follow-ups of tranche 24: the axis of a chart writes every tick exactly, a bond with a fixed rate no longer says its rate is missing, a bond can be renamed again, and a currency whose bonds have no known cost says so. |
-| 26 | **The checks in the open** | The browser walks and the random probes the reviewer runs become part of the repository: a second, slower layer beside `tonka test`. |
+| 26 | **The checks in the open** (prompt written 3 Dec 2026) | The browser walks, the random probes and the lists of deliberate breakages which the reviewer ran outside the repository become part of it: a second, slower layer beside `tonka test`, which every later tranche runs before its report and adds to. |
+| 27 | **Housekeeping** (prompt written) | The one table of a category and the bonds' table show what is read without scrolling. An account and a currency can be taken out. A new project has a step for the loan and the home. The Project window opens by itself where no project is remembered. A hint for a bond held past its maturity. |
+| 28 | **Any purchase in its own currency** (prompt written) | A transaction names the currency its price is in, as an opening quantity does since tranche 25. The one table says what each instrument cost and gained. A hint where the rate of the day of a purchase is not stored. |
+| 29 | **Truer charts** (prompt written; the owner has not confirmed that he wants it) | What was put in drawn as steps, and no line of worth over the days for which an instrument's prices are missing, with the way to download them. |
 
-Later, in no order yet: taking an account or a currency out; the loan among the steps of a new project; a new project offered at the first start; the tax on a bond's interest and the fee of an early redemption; a rate for every month of the bonds which pay by the month; a hint for a bond which is past its maturity and still held (today the hint comes in the year before it); in the charts of put in against worth, what was put in drawn as steps and no line of worth where the prices of that time are missing, with a hint to download them; the prices of an instrument asked from its own first day, not from the wallet's; a later purchase (a transaction) paid in another currency than the instrument's; what each instrument of the one table cost and gained; a hint where the rate of the day of a purchase is not stored yet; a narrower table of the bonds.
+Later, in no order yet: the prices of an instrument asked from its own first day, not from the wallet's (the download's logic: to be done with a review); the tax on a bond's interest and the fee of an early redemption (the owner does not want them); a rate for every month of the bonds which pay by the month (the owner agreed to one a year); whether the XTB import in the page should be allowed on an empty project only.
 
 The order is the owner's to change.
 
@@ -19,48 +21,48 @@ Three take part. The **owner** says what he wants and commits. The **reviewer** 
 
 The reviewer changes no file of the repository but this one.
 
+The prompts of tranches 26 to 29 were written ahead, on 3 December 2026, for a time without the reviewer, and are not tried on prototypes. They make the implementer accept its own work (the names of the checks against the last commit, the old tree against the new one on random wallets, deliberate breakages, walks in a browser) and keep this file. A tranche built that way says so in its commit message.
+
 ## The plan in detail
-
-### 25. Metals in one table
-
-What the owner asked for on 3 December 2026. Of the metals' tab: are three tables needed, would one not be better? Of what was paid: a field for the currency he bought in; everything counted in euros in the end; no switch to set: he bought in zlotys, for so much, and the rest is to happen by itself.
-
-*Stage 0, after tranche 24.*
-
-- A bond with a fixed rate (OTS, TOS) which has its rate says nothing of a missing one. Today its details always say that period 1 lacks a rate.
-- Every tick of a chart's value axis is written exactly and no two alike. Today a tick is cut to whole thousands (1 250 reads "1k"), and with a range of dates chosen the bonds' chart has an axis of "4k, 4k, 5k, 5k".
-- An instrument of the bonds which is not in zlotys is told that it is no retail bond and that its price is typed; today it is sent to the table for a kind the table does not offer it.
-- A bond's name is a field of the bonds' table again, and its bucket where there are several: since tranche 24 a bond with a kind could be renamed nowhere.
-- A currency none of whose bonds has a known cost says so at the top of the tab, in place of "put in 0, worth 0" and a chart at zero.
-- Checks for the three deliberate breakages of tranche 24's logic which no suite noticed.
-
-*Stage I, the logic and the file, tried on a prototype.*
-
-- Version 10 of the file: an instrument names the currency its price paid is in, or none for its own. A wallet which names none is counted as before, to the letter.
-- The rate of a day: the one stored for it or for the last day before it, the first after it where none is before, today's where nothing is stored. What was put in counts an opening quantity paid in another currency by that rate.
-- A module `Holdings`: the rows of the one table (what the instruments' table and the table of the opening stock say of an instrument, the amount paid for the opening quantity, its currency, and the amount in euros) and its save, which is their two saves in one. The amount typed comes back to the cent, and a table saved as it was shown changes nothing.
-- The bonds keep their price paid in their own currency.
-
-*Stage II, the tab.*
-
-- A category other than the shares and the bonds has, under the chart of put in against worth, one table: name, ticker and price symbol, quantity and unit, the day bought, what was paid and in which currency, that amount in euros, the price and its currency, the worth in euros, the sell alert, and a way to delete. The opening stock's table and the instruments' table go from that tab; the panels of the buckets stay, folded.
-- The step of such a category in a new project is the form of a new instrument and that table.
-- The shares' tab and the bonds' tab stay as they are.
 
 ### 26. The checks in the open
 
 Today the views run in no suite, and what holds them is the reviewer's walks, kept outside the repository. The plan:
 
-- a harness in the repository which opens the page in a headless browser with the two services stood in for, and walks written for it, one a feature, each in the three languages; run by a command of its own, as it needs a browser;
-- the random probes which count the logic a second way, as a slow layer beside the suites;
-- the lists of deliberate breakages, with the tool which runs every suite on each.
+- one tool, `tools/checks.cjs`, for walks, probes and breakages, with a line a check and an exit code; no part of `tonka test`, as it needs a browser and time;
+- a harness which serves the page, drives a headless browser with nothing installed, stands both services in and lets nothing else out; walks written for it, one a feature, each in the three languages;
+- the random probes which count the logic a second way;
+- the lists of deliberate breakages of the logic (each against every suite) and of the views (each against its walk); a breakage whose place is gone fails its list, so the lists follow the code;
+- quick rules in `tonka test`: every place of every breakage is there, and no file of the layer names a private file.
 
-What stays with the reviewer: the comparisons with the tree of the commit before, which are of use once, and the probes written before a tranche is built. A check the implementer has not seen says more.
+Nothing of the app's behaviour changes in this tranche.
+
+### 27. Housekeeping
+
+- The one table of a category has fifteen columns and the bonds' table twelve: in a window of 1300 px the worth in euros and the way to delete are reached by scrolling. What is read comes first; what is rarely changed comes after.
+- `Cash.close` takes out an account whose balance is 0; `Rates.remove` a currency which nothing is in.
+- A step for the loan and the home in a new project, put together of the tab's panels.
+- The Project window by itself where the page starts with no project remembered; nothing more kept in the browser.
+- A hint for a bond held past its maturity.
+
+### 28. Any purchase in its own currency
+
+- The next version of the file: a transaction names the currency its price is in (none for the instrument's own); every reader of a transaction's price counts it by the rate of its day.
+- `Holdings.rows` says what each instrument cost and gained in euros, by the one replay which counts what was put in.
+- A hint where a purchase in another currency has no stored rate near its day.
+
+### 29. Truer charts
+
+The reviewer's proposals after the owner's look at the charts on 3 December 2026; he has not said that he wants them.
+
+- What was put in is drawn as steps.
+- A day on which an instrument held has stored prices, none of them of that day or before it, has no worth: the line is left out there, and a sentence says from when to when the prices are missing.
 
 ### For the owner to decide
 
 - Whether the XTB import in the page should be allowed on an empty project only (his question of 3 December 2026). The reviewer advised against: a project which holds shares already could never take a newer export in the page, and importing a newer export over an earlier import is what the import was built for and is tested.
-- Whether what was paid for a metal is typed as the amount for the whole lot (tranche 25 as written) or as the price of one unit, as in the shares' table of the opening stock.
+- Whether what was paid for a metal is typed as the amount for the whole lot (tranche 25 as built) or as the price of one unit, as in the shares' table of the opening stock.
+- Whether tranche 29 is wanted.
 
 ## Done
 
@@ -82,4 +84,5 @@ Tranches are numbered here from 11, where the reviewer's notes are firm; the fir
 | 21 | `1bc5c93` | What was put in against the worth in every category, from the day bought; the opening stock; a suite a module. |
 | 22 | `f3e695f` | The XTB export imported in the page: one reader of `.xlsx` and one import for the page and the tool, a preview, the bucket of a new instrument chosen; the bonds' chart counts every year's entry. |
 | 23 | `80b39f7` | A project begun in the page: the window **Project** (open a project, new project, open the example), the view **New project** which leads through what is kept, the shares with the XTB import, the metals, the bonds, the accounts and the budget, and ends with the save as a file; a new account and a new currency added in the page; "before" in the import's preview is what the wallet holds. |
-| 24 | accepted 3 Dec 2026 | Bonds by their own rules: the eight kinds of retail treasury bonds, the rate of each period of a bond typed in its details, and its worth counted from them day by day (before tax, nothing taken off; the typed price holds while a bond has no rate); at the top of the bonds' tab what was put in against the worth, by the day, with the choice of dates; one table of the bonds and a form which adds a bond by its kind; version 9 of the file, the yearly entries gone. The first step of a new project changes what is kept in place, and a new project saved by a download is a file. |
+| 24 | `720c3b7` | Bonds by their own rules: the eight kinds of retail treasury bonds, the rate of each period of a bond typed in its details, and its worth counted from them day by day (before tax, nothing taken off; the typed price holds while a bond has no rate); at the top of the bonds' tab what was put in against the worth, by the day, with the choice of dates; one table of the bonds and a form which adds a bond by its kind; version 9 of the file, the yearly entries gone. The first step of a new project changes what is kept in place, and a new project saved by a download is a file. |
+| 25 | accepted 4 Dec 2026 | One table in the tab of a category other than the shares and the bonds, in place of three: each instrument with what is held, the day it was bought, what was paid as an amount in the currency it was paid in, that amount in euros by the rate of the day, its price and its worth; version 10 of the file. The follow-ups of tranche 24: the ticks of a chart's axis written exactly, the sentence of a bond with a fixed rate, a bond's name a field again, a currency with no known cost saying so. |

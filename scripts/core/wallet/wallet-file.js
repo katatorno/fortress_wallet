@@ -16,7 +16,7 @@ const WalletFile = (() => {
    * Whenever the format changes: raise it, add the step to MIGRATIONS and update
    * .tests/format.test.cjs. A file without a version is version 1.
    */
-  const FORMAT = 9;
+  const FORMAT = 10;
 
   /** MIGRATIONS[n] turns a file of version n into version n + 1. */
   const MIGRATIONS = {
@@ -73,6 +73,10 @@ const WalletFile = (() => {
         Base.setDefault(a, "bond_rates", []);
       }
     },
+    // 10: the currency a price paid is in: null is the instrument's own, as it was
+    9(data) {
+      for(const a of data.assets || []) Base.setDefault(a, "paid_currency", null);
+    },
   };
 
   /** The version a wallet is of, without one 1; throws for one the app does not know. */
@@ -96,7 +100,8 @@ const WalletFile = (() => {
     Base.setDefault(a, "price_symbol", "");
     Base.setDefault(a, "price_asked", {});   // kind of price question → [first, last] day asked about
     Base.setDefault(a, "bought", null);      // the day the opening quantity was bought
-    Base.setDefault(a, "paid", null);        // the price of one unit of it, in the instrument's currency
+    Base.setDefault(a, "paid", null);        // the price of one unit of it, in the currency below
+    Base.setDefault(a, "paid_currency", null); // the currency of `paid`: one of the wallet's, or null for the instrument's own
     Base.setDefault(a, "bond_kind", null);   // the kind of the series of a bond (`Series.KINDS`), or null
     Base.setDefault(a, "bond_rates", []);    // the percent a year of each period of a bond, in order (`Series.rates`)
     Base.setDefault(a, "opening_quantity", 0);
@@ -305,6 +310,7 @@ const WalletFile = (() => {
       c.maybe(c.date)(`${w}.maturity`, a.maturity);
       c.maybe(c.date)(`${w}.bought`, a.bought);
       c.maybe(c.positive)(`${w}.paid`, a.paid);
+      if(a.paid_currency !== null) c.choice(Rates.currencies(data))(`${w}.paid_currency`, a.paid_currency); // none, or a currency of the wallet
       if(a.bond_kind !== null) c.choice(Object.keys(Series.KINDS))(`${w}.bond_kind`, a.bond_kind); // none or a kind of the series: no empty text
       // a list is walked with its holes, which a file would hold as null
       if(c.list(`${w}.bond_rates`, a.bond_rates)) for(const [i, rate] of a.bond_rates.entries()) c.share(`${w}.bond_rates[${i}]`, rate);

@@ -135,19 +135,6 @@ const Instruments = (() => {
         bought: a.bought ?? null, paid: a.paid ?? null }));
   }
 
-  /** A day of the opening stock: empty (null) or one of the calendar no later than `today`; a refusal names the instrument. */
-  function _boughtDay(data, value, row, today) {
-    const field = `${row} · ${Texts.tr(data, "col_bought")}`;
-    let day;
-    try { day = Rules.date(data, value, "col_bought"); }
-    catch(e) {
-      if(e instanceof Rules.RuleError) throw new Rules.RuleError(e.key, { field });
-      throw e;
-    }
-    if(day && day > today) throw new Rules.RuleError("err_day_future", { field });
-    return day;
-  }
-
   /**
    * Saves the opening stock of a category's instruments. Every row is checked before any is saved: `id` is an
    * instrument of the category; `units` (0 or more, empty is 0) is the opening quantity, of an instrument
@@ -169,7 +156,7 @@ const Instruments = (() => {
       const number = (v, key, fallback) => Base.isBlank(v) ? fallback : Rules.number(data, v, key, 0, Infinity, row);
       const units = traded.has(a.id) ? null : number(r.units, "col_quantity", 0);
       const paid = number(r.paid, "col_paid", null);
-      return { a, units, paid, bought: _boughtDay(data, r.bought, row, today) };
+      return { a, units, paid, bought: Rules.pastDay(data, r.bought, "col_bought", today, row) };
     });
     for(const { a, units, paid, bought } of checked) {
       if(units !== null) a.opening_quantity = units;

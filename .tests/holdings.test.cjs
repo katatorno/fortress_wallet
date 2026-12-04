@@ -1,0 +1,359 @@
+// .tests/holdings.test.cjs
+//
+// The one table of a category's instruments (scripts/core/wallet/holdings.js): its rows (the order of the buckets, what is
+// held, what the opening quantity cost in all, in which currency and in euros at the rate of the day bought, the price and the
+// worth) and its save (every field, every refusal, the amount which becomes a price of a unit, the currency of the purchase,
+// a table saved as it was shown which changes nothing, a deletion, a move). The numbers are counted by hand.
+// Run: tonka test fortress_wallet   (or: node .tests/holdings.test.cjs)
+
+const { loadCore } = require("../tools/wallet.cjs");
+
+const core = loadCore();
+const { Dates, Holdings, I18N, Instruments, Rules, Valuation, WalletFile, WalletHistory } = core;
+const { ok, done, near } = require("./check.cjs");
+
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const ON = "2026-12-01";
+
+/** The rates of three days of March 2022: the euro cost 4.5 zlotys on the 10th, 4.5559 on the 14th (and 1.18 dollars), 4.6 on the 20th. */
+const FX = { "2022-03-10": { PLN: 4.5 }, "2022-03-14": { USD: 1.18, PLN: 4.5559 }, "2022-03-20": { PLN: 4.6 } };
+
+/** An instrument of the metals, in a bucket of them. */
+const metal = (id, more = {}) => ({ id, name: `Metal ${id}`, category: "metals", bucket: "m1", currency: "USD", price: 25, price_updated: "2026-11-20", unit: "oz", ...more });
+/** A wallet of the instruments given, with the rates 1.1 dollars and 4.3 zlotys to the euro now and those of `FX`, in three buckets of the metals and one of the equities. */
+const wallet = (assets, more = {}) => WalletFile.normalize({ version: WalletFile.FORMAT, settings: { emergency_target: 0, fx: { USD: 1.1, PLN: 4.3 } },
+  categories: { equities: { target_pct: 50, buy: true }, metals: { target_pct: 50, buy: false } },
+  buckets: { b: { category: "equities", target_pct_in_category: 100 }, m1: { category: "metals", target_pct_in_category: 60 },
+    m2: { category: "metals", target_pct_in_category: 40 } }, assets, fx_history: FX, ...more });
+const move = (id, type, quantity, price, date) => ({ id: `t${Math.random().toString(16).slice(2)}`, asset_id: id, type, quantity, price, date, fee: 0 });
+
+/** The world of the tests: gold paid in zlotys, silver with no price paid, platinum held through transactions alone, rhodium and a dollar metal paid in their own. */
+const world = () => wallet([
+  metal("g", { name: "Gold", ticker: "XAU", opening_quantity: 2, bought: "2022-03-14", paid: 1000, paid_currency: "PLN", price: 1900 }),
+  metal("s", { name: "Silver", opening_quantity: 10, price: 25 }),
+  metal("p", { name: "Platinum", bucket: "m2", currency: "EUR", opening_quantity: 0, price: 900 }),
+  metal("r", { name: "Rhodium", bucket: "m2", currency: "EUR", opening_quantity: 1, bought: "2022-03-14", paid: 500, price: 600 }),
+  metal("u", { name: "Palladium", opening_quantity: 4, bought: "2022-03-14", paid: 100, price: 120 }),
+  { id: "e", name: "Share", category: "equities", bucket: "b", currency: "EUR", price: 10, opening_quantity: 2, price_updated: "2026-11-20", unit: "pcs" },
+], { transactions: [move("p", "buy", 3, 900, "2026-01-05"), move("s", "buy", 5, 26, "2026-02-05")] });
+
+const row = (d, id) => Holdings.rows(d, "metals").find(r => r.id === id);
+const key = (fn, start = world) => {
+  const d = start();
+  const before = JSON.stringify(d);
+  try { fn(d); }
+  catch(e) {
+    if(!(e instanceof Rules.RuleError)) return `not a rule: ${e.message}`;
+    return JSON.stringify(d) === before ? e.key : "data changed";
+  }
+  return null;
+};
+/** The table as it is shown, with changes to some of its rows; saved, and the wallet it leaves. */
+const edited = (changes, on = ON, d = world()) => {
+  const rows = Holdings.rows(d, "metals").map(r => ({ ...r, ...(changes[r.id] || {}) }));
+  const result = Holdings.save(d, "metals", rows, on);
+  return { d, result, a: (id) => d.assets.find(x => x.id === id) };
+};
+
+// ---------------------------------------------------------------- the rows
+{
+  const d = world();
+  const rows = Holdings.rows(d, "metals");
+  ok("the instruments of the category and no other, bucket by bucket in the order of the buckets, the wallet's order inside one", rows.map(r => r.id).join() === "g,s,u,p,r"
+    && Holdings.rows(d, "equities").map(r => r.id).join() === "e" && !Holdings.rows(d, "bonds").length);
+  ok("the buckets' order is that of the file's buckets, not of the instruments: with the buckets turned about the rows follow", (() => {
+    const e = world();
+    e.buckets = { m2: e.buckets.m2, m1: e.buckets.m1, b: e.buckets.b };
+    return Holdings.rows(e, "metals").map(r => r.id).join() === "p,r,g,s,u";
+  })());
+  ok("a row has what the instrument is and its price and worth", same(Object.keys(rows[0]).sort(), ["alert_price", "bought", "bucket", "currency", "fixed", "id", "name", "paid", "paid_currency", "paid_eur",
+    "price", "price_symbol", "price_updated", "quantity", "ticker", "unit", "units", "value_eur"]) && rows[0].name === "Gold" && rows[0].bucket === "m1" && rows[0].ticker === "XAU"
+    && rows[0].currency === "USD" && rows[0].unit === "oz" && rows[0].price === 1900 && rows[0].price_symbol === "" && rows[0].alert_price === null && rows[0].price_updated === "2026-11-20", JSON.stringify(rows[0]));
+  ok("its worth and price are those of the positions", rows.every(r => { const p = Valuation.positions(d).find(x => x.id === r.id); return r.price === p.price && r.value_eur === p.value_eur && r.quantity === p.quantity; })
+    && near(row(d, "g").value_eur, 2 * 1900 / 1.1, 1e-9));
+  ok("the quantity is what is held (the opening quantity and the transactions), fixed says whether there are transactions, units is the opening quantity",
+    row(d, "s").quantity === 15 && row(d, "s").fixed === true && row(d, "s").units === 10 && row(d, "p").quantity === 3 && row(d, "p").units === 0 && row(d, "p").fixed === true
+    && row(d, "g").quantity === 2 && row(d, "g").fixed === false && row(d, "g").units === 2);
+  ok("one sold out is not there", (() => {
+    const e = world();
+    e.transactions.push(move("p", "sell", 3, 950, "2026-03-05"));
+    e.assets.find(a => a.id === "p").target_in_bucket = 0;
+    return !Holdings.rows(e, "metals").some(r => r.id === "p");
+  })());
+  ok("what was paid is the units times the price of a unit the file holds, in the currency it names: gold 2 times 1000 zlotys, paid_currency PLN, and in euros at the rate of 14.03.2022 (4.5559): 438.99",
+    row(d, "g").paid === 2000 && row(d, "g").paid_currency === "PLN" && row(d, "g").paid_eur === 438.99, JSON.stringify(row(d, "g")));
+  ok("where the file names no currency of the purchase the instrument's own is it, never null: 4 units at 100 dollars are 400 dollars, 338.98 euros at 1.18; rhodium 500 euros", row(d, "u").paid === 400
+    && row(d, "u").paid_currency === "USD" && row(d, "u").paid_eur === 338.98 && row(d, "r").paid === 500 && row(d, "r").paid_currency === "EUR" && row(d, "r").paid_eur === 500);
+  ok("with no price paid there is no amount, none in euros, and the currency is still named; the same with no opening quantity", row(d, "s").paid === null && row(d, "s").paid_eur === null
+    && row(d, "s").paid_currency === "USD" && row(d, "p").paid === null && row(d, "p").paid_eur === null && row(d, "p").paid_currency === "EUR" && row(d, "s").bought === null);
+  ok("a price paid of 0 is a price: an amount of 0", (() => { const e = world(); e.assets.find(a => a.id === "u").paid = 0; return row(e, "u").paid === 0 && row(e, "u").paid_eur === 0; })());
+  ok("with an opening quantity of 0 the price paid in the file is no amount", (() => { const e = world(); Object.assign(e.assets.find(a => a.id === "p"), { paid: 700, bought: "2022-03-14" }); return row(e, "p").paid === null && row(e, "p").paid_eur === null; })());
+  ok("the amount is to the grosz, and so is the amount in euros: 3 units at 0.3333 are 1, and 0.23 euros at 4.3", (() => {
+    const e = world();
+    Object.assign(e.assets.find(a => a.id === "r"), { opening_quantity: 3, paid: 0.3333, bought: null, paid_currency: "PLN" });
+    return row(e, "r").paid === 1 && row(e, "r").paid_eur === 0.23;
+  })());
+  ok("the rate is that of the day bought: before the first stored day the first after it, between two the last before, after the last the last stored (not today's), with no day today's", (() => {
+    const at = (day, currency = "PLN") => { const e = world(); Object.assign(e.assets.find(a => a.id === "g"), { bought: day, paid: 450, opening_quantity: 1, paid_currency: currency }); return row(e, "g").paid_eur; };
+    return at("2022-03-01") === 100 && at("2022-03-12") === 100 && at("2022-03-14") === 98.77 && at("2022-03-19") === 98.77 && at("2025-01-01") === 97.83 && at(null) === 104.65;
+  })(), "450 over 4.5, 4.5, 4.5559, 4.5559, 4.6 (the last stored day), 4.3 (today's, with no day)");
+  ok("with no rate stored for the currency on the day found the rate of today is used", (() => { const e = world(); Object.assign(e.assets.find(a => a.id === "g"), { bought: "2022-03-10", paid: 430, opening_quantity: 1, paid_currency: "USD" }); return row(e, "g").paid_eur === 390.91; })());
+  ok("a day written with a time is the day, and the row says it as the file does", (() => { const e = world(); e.assets.find(a => a.id === "g").bought = "2022-03-14T10:30:00"; return row(e, "g").bought === "2022-03-14T10:30:00" && row(e, "g").paid_eur === 438.99; })());
+  ok("a currency of the purchase which is the euro is converted by 1", (() => { const e = world(); Object.assign(e.assets.find(a => a.id === "g"), { paid_currency: "EUR" }); return row(e, "g").paid === 2000 && row(e, "g").paid_eur === 2000; })());
+  ok("what the sell alert and the day of the price are is the file's, none where it has none", (() => { const e = world(); Object.assign(e.assets.find(a => a.id === "g"), { alert_price: 2500 }); return row(e, "g").alert_price === 2500 && row(e, "s").alert_price === null; })());
+  ok("an instrument of a category the app does not know has its table", (() => {
+    const e = wallet([{ id: "x", name: "Ruby", category: "gems", bucket: "gm", currency: "EUR", price: 10, opening_quantity: 1, paid: 8 }], { categories: { gems: { target_pct: 100, buy: false } }, buckets: { gm: { category: "gems" } } });
+    return Holdings.rows(e, "gems").length === 1 && Holdings.rows(e, "gems")[0].paid === 8;
+  })());
+  ok("the rows change nothing", JSON.stringify(world().assets.length) === "6" && (() => { const e = world(); const before = JSON.stringify(e); Holdings.rows(e, "metals"); return JSON.stringify(e) === before; })());
+}
+
+// ---------------------------------------------------------------- saving the table as it is shown
+{
+  ok("a table saved as it was shown changes nothing, to the character: the amounts, the days, the currencies and the prices stay", (() => {
+    const d = world();
+    const before = JSON.stringify(d);
+    const result = Holdings.save(d, "metals", Holdings.rows(d, "metals"), ON);
+    return JSON.stringify(d) === before && same(result, { buckets: [], cleared: [] });
+  })());
+  ok("the price of a unit which is not a round amount stays as it is: 3 units at 0.3333 are shown as 1 and saved as 1", (() => {
+    const d = world();
+    Object.assign(d.assets.find(a => a.id === "r"), { opening_quantity: 3, paid: 0.3333, bought: null });
+    const before = JSON.stringify(d);
+    Holdings.save(d, "metals", Holdings.rows(d, "metals"), ON);
+    return JSON.stringify(d) === before && d.assets.find(a => a.id === "r").paid === 0.3333;
+  })());
+  ok("an amount which differs from the shown one by less than a grosz is the same amount", (() => { const e = edited({ g: { paid: 2000.004 } }); return e.a("g").paid === 1000; })());
+  ok("a day with a time, a price paid and an opening quantity written as text stay as the file has them when the row says what it said", (() => {
+    const d = world();
+    Object.assign(d.assets.find(a => a.id === "g"), { bought: "2022-03-14T10:30:00", paid: "1000", opening_quantity: "2" });
+    const before = JSON.stringify(d);
+    Holdings.save(d, "metals", Holdings.rows(d, "metals"), ON);
+    return JSON.stringify(d) === before;
+  })());
+  ok("a wallet which has no instrument without a currency of the purchase is counted as before: the same table saved over and over changes nothing", (() => {
+    const d = world();
+    for(const a of d.assets) a.paid_currency = null;
+    const before = JSON.stringify(d);
+    for(let i = 0; i < 3; i++) Holdings.save(d, "metals", Holdings.rows(d, "metals"), ON);
+    return JSON.stringify(d) === before;
+  })());
+}
+
+// ---------------------------------------------------------------- the amount and its currency
+{
+  ok("an amount typed is saved as a price of a unit: 2 units for 2400 zlotys are 1200 a unit, and the amount shown again is 2400 (in euros at 4.5559: 526.79)",
+    (() => { const e = edited({ g: { paid: 2400 } }); return e.a("g").paid === 1200 && e.a("g").paid_currency === "PLN" && row(e.d, "g").paid === 2400 && row(e.d, "g").paid_eur === 526.79; })());
+  ok("the price of a unit is the amount over the units, not rounded: 100 for 3 units", (() => { const e = edited({ r: { units: 3, paid: 100 } }); return e.a("r").paid === 100 / 3 && e.a("r").opening_quantity === 3 && row(e.d, "r").paid === 100; })());
+  ok("the units typed with the amount of the table untouched: the amount stays what was paid, the price of a unit follows: 4 units for 2000 zlotys are 500 each", (() => {
+    const e = edited({ g: { units: 4 } });
+    return e.a("g").opening_quantity === 4 && e.a("g").paid === 500 && row(e.d, "g").paid === 2000;
+  })());
+  ok("an empty amount takes the price paid away", (() => { const e = edited({ g: { paid: null } }); return e.a("g").paid === null && row(e.d, "g").paid === null && row(e.d, "g").paid_eur === null; })());
+  ok("an amount can be 0, a price of 0", (() => { const e = edited({ g: { paid: 0 } }); return e.a("g").paid === 0 && row(e.d, "g").paid === 0; })());
+  ok("an amount typed as text is a number", (() => { const e = edited({ g: { paid: "3000" } }); return e.a("g").paid === 1500; })());
+  ok("an amount for an instrument which had no price paid is its price: silver 10 units for 300 dollars", (() => { const e = edited({ s: { paid: 300, bought: "2022-03-14" } }); return e.a("s").paid === 30 && e.a("s").bought === "2022-03-14" && row(e.d, "s").paid_eur === 254.24; })());
+  ok("a currency chosen is saved: the euro, a currency the wallet has", (() => { const e = edited({ g: { paid_currency: "EUR" } }); return e.a("g").paid_currency === "EUR" && e.a("g").paid === 1000 && row(e.d, "g").paid_eur === 2000; })()
+    && edited({ s: { paid_currency: "PLN", paid: 100 } }).a("s").paid_currency === "PLN");
+  ok("the instrument's own currency is none: it is saved as null, whatever the amount (gold in dollars; an empty one the same)", edited({ g: { paid_currency: "USD" } }).a("g").paid_currency === null
+    && edited({ g: { paid_currency: "" } }).a("g").paid_currency === null && edited({ g: { paid_currency: null } }).a("g").paid_currency === null
+    && edited({ s: { paid_currency: "USD" } }).a("s").paid_currency === null && edited({ s: { paid_currency: "USD", paid: 50 } }).a("s").paid_currency === null);
+  ok("the instrument's own currency after the save is what counts: gold moved to the euro and paid in the euro has none", (() => { const e = edited({ g: { currency: "EUR", paid_currency: "EUR" } }); return e.a("g").paid_currency === null && e.a("g").currency === "EUR"; })()
+    && edited({ g: { currency: "PLN", paid_currency: "PLN" } }).a("g").paid_currency === null && edited({ g: { currency: "EUR", paid_currency: "USD" } }).a("g").paid_currency === "USD");
+  ok("a row without the field leaves the currency as the file has it, whatever it is and whatever else changes", (() => {
+    const rows = (d) => Holdings.rows(d, "metals").map(({ paid_currency, ...r }) => r);
+    const d = world();
+    Holdings.save(d, "metals", rows(d).map(r => r.id === "g" ? { ...r, paid: 3000 } : r), ON);
+    const e = world();
+    Holdings.save(e, "metals", rows(e).map(r => r.id === "g" ? { ...r, currency: "EUR" } : r), ON);
+    return d.assets.find(a => a.id === "g").paid_currency === "PLN" && d.assets.find(a => a.id === "g").paid === 1500 && e.assets.find(a => a.id === "g").paid_currency === "PLN";
+  })());
+  ok("the currency is saved with no amount at all: an instrument which has none", edited({ s: { paid_currency: "PLN" } }).a("s").paid_currency === "PLN" && edited({ s: { paid_currency: "PLN" } }).a("s").paid === null);
+  ok("with no opening quantity the currency is saved and the price paid of the file stays", (() => {
+    const d = world();
+    d.assets.find(a => a.id === "p").paid = 700;
+    const e = edited({ p: { paid_currency: "PLN" } }, ON, d);
+    return e.a("p").paid_currency === "PLN" && e.a("p").paid === 700;
+  })());
+  ok("what the file gets after a change opens, and is read back as it is", (() => {
+    const e = edited({ g: { paid: 2400, paid_currency: "EUR", units: 3 }, s: { paid: 90, paid_currency: "PLN", bought: "2022-01-05", units: 12 } });
+    return !WalletFile.check(e.d).length && JSON.stringify(WalletFile.parse(WalletFile.serialize(e.d))) === JSON.stringify(e.d);
+  })());
+}
+
+// ---------------------------------------------------------------- the opening quantity and the day
+{
+  ok("the units of an instrument without transactions are saved, as a number; empty is 0", (() => { const e = edited({ g: { units: "5" } }); return e.a("g").opening_quantity === 5 && e.a("g").paid === 400; })()
+    && edited({ g: { units: "", paid: null } }).a("g").opening_quantity === 0 && edited({ g: { units: null, paid: null } }).a("g").opening_quantity === 0);
+  ok("those of an instrument with transactions are read by no one: nothing refuses them, nothing is saved", (() => {
+    const e = edited({ s: { units: "abc" } });
+    const f = edited({ s: { units: -5 } });
+    return e.a("s").opening_quantity === 10 && f.a("s").opening_quantity === 10;
+  })());
+  ok("the amount for an instrument with transactions and an opening quantity is saved over that quantity: silver, 10 units, 280 dollars", (() => { const e = edited({ s: { paid: 280 } }); return e.a("s").paid === 28; })());
+  ok("an amount for no opening quantity is refused, with a text of its own: platinum held by transactions alone, and an opening quantity set to 0 in the same save",
+    key(d => Holdings.save(d, "metals", Holdings.rows(d, "metals").map(r => r.id === "p" ? { ...r, paid: 5 } : r), ON)) === "err_paid_no_units"
+    && key(d => Holdings.save(d, "metals", Holdings.rows(d, "metals").map(r => r.id === "g" ? { ...r, units: 0 } : r), ON)) === "err_paid_no_units"
+    && key(d => Holdings.save(d, "metals", Holdings.rows(d, "metals").map(r => r.id === "p" ? { ...r, paid: 0 } : r), ON)) === "err_paid_no_units");
+  ok("units set to 0 with the amount emptied: the opening quantity is 0 and the price paid of the file stays", (() => { const e = edited({ g: { units: 0, paid: null } }); return e.a("g").opening_quantity === 0 && e.a("g").paid === 1000; })());
+  ok("the day is saved as a day, empty is none, one with a time is read as the day", edited({ s: { bought: "2022-03-04" } }).a("s").bought === "2022-03-04" && edited({ g: { bought: "" } }).a("g").bought === null
+    && edited({ g: { bought: null } }).a("g").bought === null && edited({ s: { bought: "2022-03-04T10:00:00" } }).a("s").bought === "2022-03-04");
+  ok("a day after today (the day given) is refused, naming the instrument and the column; so is one the calendar does not have", key(d => edited({ g: { bought: "2026-12-02" } }, ON, d)) === "err_day_future"
+    && key(d => edited({ g: { bought: "2021-02-30" } }, ON, d)) === "err_date" && key(d => edited({ g: { bought: "soon" } }, ON, d)) === "err_date" && key(d => edited({ g: { bought: "2026-12-01" } }, ON, d)) === null);
+  ok("the day the check is made by is one of the calendar, and today without one", key(d => edited({ g: {} }, "2026-02-30", d)) === "err_date"
+    && key(d => edited({ g: { bought: Dates.today() } }, null, d)) === null && key(d => edited({ g: { bought: Dates.addDays(Dates.today(), 1) } }, null, d)) === "err_day_future");
+  ok("the words of the refusal name the instrument and the column, in each language", ["en", "pl", "pt"].every(language => {
+    const d = world();
+    d.settings.language = language;
+    try { edited({ g: { bought: "2026-12-02" } }, ON, d); return false; }
+    catch(e) { const text = I18N.t(language, e.key, e.vars); return text.includes("Gold") && text.includes(I18N.t(language, "col_bought")); }
+  }));
+}
+
+// ---------------------------------------------------------------- what the instruments' table saves, and its refusals
+{
+  ok("the name, bucket, ticker, symbol, currency, unit, price and alert are what the instruments' table saves", (() => {
+    const e = edited({ s: { name: "Silver bars", ticker: "XAG", price_symbol: "SLV", unit: "kg", price: 30, alert_price: 40, currency: "EUR", bucket: "m2" } });
+    const a = e.a("s");
+    return a.name === "Silver bars" && a.ticker === "XAG" && a.price_symbol === "SLV" && a.unit === "kg" && a.price === 30 && a.alert_price === 40 && a.currency === "EUR" && a.bucket === "m2"
+      && a.price_updated === ON && a.target_in_bucket === 0;
+  })());
+  ok("the result is its result: the bucket brought back to 100 (the one which lost an instrument; the one which got it holds one at 0, which needs none) and the instruments whose stored prices were removed", (() => {
+    const d = world();
+    d.assets.find(a => a.id === "g").target_in_bucket = 60;
+    d.assets.find(a => a.id === "s").target_in_bucket = 40;
+    d.prices = { s: { "2026-01-05": [null, 25] } };
+    d.assets.find(a => a.id === "s").price_symbol = "SLV";
+    const rows = Holdings.rows(d, "metals").map(r => r.id === "s" ? { ...r, bucket: "m2", price_symbol: "XAGP" } : r);
+    const result = Holdings.save(d, "metals", rows, ON);
+    return same(result.buckets, ["m1"]) && same(result.cleared, ["Silver"]) && d.assets.find(a => a.id === "g").target_in_bucket === 100 && d.assets.find(a => a.id === "s").target_in_bucket === 0;
+  })());
+  ok("a changed price is dated by the day given, an unchanged one is not", edited({ g: { price: 2000 } }).a("g").price_updated === ON && edited({ g: {} }).a("g").price_updated === "2026-11-20");
+  ok("the refusals are its own: an empty name, a bucket there is none of, a currency the wallet does not have, a price below 0 or no number, an alert below 0",
+    key(d => edited({ g: { name: "  " } }, ON, d)) === "warn_name_required" && key(d => edited({ g: { bucket: "nope" } }, ON, d)) === "warn_bucket_required"
+    && key(d => edited({ g: { currency: "CHF" } }, ON, d)) === "err_value_choice" && key(d => edited({ g: { price: -1 } }, ON, d)) === "err_value_min"
+    && key(d => edited({ g: { price: "x" } }, ON, d)) === "err_value_number" && key(d => edited({ g: { alert_price: -3 } }, ON, d)) === "err_value_min");
+  ok("a refusal of one row keeps every other from being saved, whichever of the two kinds of fields it is", key(d => edited({ g: { paid: 5000, name: "Gold X" }, s: { name: "" } }, ON, d)) === "warn_name_required"
+    && key(d => edited({ g: { paid: 5000, name: "Gold X" }, u: { units: "x" } }, ON, d)) === "err_value_number"
+    && key(d => edited({ g: { paid: 5000 }, s: { paid_currency: "CHF" } }, ON, d)) === "err_value_choice" && key(d => edited({ g: { paid: 5000 }, u: { paid: -1 } }, ON, d)) === "err_value_min");
+  ok("the amount, the units and the currency of the purchase are refused as numbers and as currencies: no number, below 0, a currency the wallet has no rate for, no text", key(d => edited({ g: { paid: "x" } }, ON, d)) === "err_value_number"
+    && key(d => edited({ g: { paid: -1 } }, ON, d)) === "err_value_min" && key(d => edited({ u: { units: -1 } }, ON, d)) === "err_value_min" && key(d => edited({ g: { paid_currency: "CHF" } }, ON, d)) === "err_value_choice"
+    && key(d => edited({ g: { paid_currency: "usd" } }, ON, d)) === "err_value_choice" && key(d => edited({ g: { paid_currency: 5 } }, ON, d)) === "err_value_choice"
+    && key(d => edited({ g: { paid_currency: ["USD"] } }, ON, d)) === "err_value_choice" && key(d => edited({ g: { paid_currency: "constructor" } }, ON, d)) === "err_value_choice");
+  ok("the words of the refusals name the instrument and the column, in each language", ["en", "pl", "pt"].every(language => [[{ paid: "x" }, "col_paid_amount"], [{ paid_currency: "CHF" }, "col_paid_currency"],
+    [{ units: "x" }, "col_quantity"]].every(([change, label]) => {
+    const d = world();
+    d.settings.language = language;
+    try { edited({ u: { paid: 1, ...change } }, ON, d); return false; }
+    catch(e) { const text = I18N.t(language, e.key, e.vars); return text.includes("Palladium") && text.includes(I18N.t(language, label)); }
+  })));
+  ok("the words of the refusal of an amount with no quantity are in every language and name the instrument and the column", ["en", "pl", "pt"].every(language => {
+    const d = world();
+    d.settings.language = language;
+    try { edited({ p: { paid: 5 } }, ON, d); return false; }
+    catch(e) { const text = I18N.t(language, e.key, e.vars); return text.includes("Platinum") && text.includes(I18N.t(language, "col_paid_amount")) && text.length > 20; }
+  }));
+  ok("an instrument of another category, and an id there is none of, are refused", key(d => Holdings.save(d, "metals", [{ ...Holdings.rows(d, "equities")[0] }], ON)) === "err_value_choice"
+    && key(d => Holdings.save(d, "metals", [{ ...Holdings.rows(d, "metals")[0], id: "nope" }], ON)) === "err_value_choice"
+    && key(d => Holdings.save(d, "metals", [{ ...Holdings.rows(d, "metals")[0], id: undefined }], ON)) === "err_value_choice");
+  ok("rows which are none change nothing: no rows", (() => { const d = world(); const before = JSON.stringify(d); const r = Holdings.save(d, "metals", [], ON); return JSON.stringify(d) === before && same(r, { buckets: [], cleared: [] }); })());
+  ok("instruments not among the rows stay as they are", (() => { const d = world(); const e = JSON.stringify(d.assets.find(a => a.id === "r")); Holdings.save(d, "metals", Holdings.rows(d, "metals").filter(r => r.id === "g").map(r => ({ ...r, paid: 10 })), ON); return JSON.stringify(d.assets.find(a => a.id === "r")) === e; })());
+  ok("a row of an instrument sold out is accepted too", (() => {
+    const start = () => { const d = world(); d.transactions.push(move("p", "sell", 3, 950, "2026-03-05")); d.assets.find(a => a.id === "p").target_in_bucket = 0; return d; };
+    return key(d => Holdings.save(d, "metals", [{ id: "p", name: "Platinum", bucket: "m2", currency: "EUR", unit: "oz", price: 950, ticker: "", price_symbol: "", alert_price: null,
+      units: 0, bought: null, paid: null }], ON), start) === null;
+  })());
+}
+
+// ---------------------------------------------------------------- a deletion and a move
+{
+  const gone = edited({ s: { delete: true, name: "", units: "x", paid: -9, bought: "never", paid_currency: "XXX" } });
+  ok("a row with `delete` takes the instrument away, with its transactions, and is read no further: nothing else of it is checked", !gone.d.assets.some(a => a.id === "s") && !gone.d.transactions.some(t => t.asset_id === "s")
+    && gone.d.transactions.some(t => t.asset_id === "p") && !WalletFile.check(gone.d).length);
+  ok("the percentages of its bucket are brought back to 100, and the result says which bucket", (() => {
+    const d = world();
+    d.assets.find(a => a.id === "g").target_in_bucket = 60;
+    d.assets.find(a => a.id === "s").target_in_bucket = 40;
+    const result = edited({ s: { delete: true } }, ON, d);
+    return same(result.result.buckets, ["m1"]) && result.a("g").target_in_bucket === 100;
+  })());
+  ok("a deletion with the rest of the table saved: the others' changes are made", (() => { const e = edited({ s: { delete: true }, g: { paid: 3000 } }); return e.a("g").paid === 1500 && !e.d.assets.some(a => a.id === "s"); })());
+  ok("an instrument moved to another bucket of its category starts at 0 there, and the buckets are brought back to 100", (() => {
+    const d = world();
+    d.assets.find(a => a.id === "g").target_in_bucket = 60;
+    d.assets.find(a => a.id === "s").target_in_bucket = 40;
+    const e = edited({ s: { bucket: "m2" } }, ON, d);
+    return e.a("s").bucket === "m2" && e.a("s").target_in_bucket === 0 && e.a("g").target_in_bucket === 100 && e.a("s").category === "metals";
+  })());
+  ok("a deletion of what is no instrument of the category is refused, and a refusal in a later row keeps the deletion from being made", key(d => Holdings.save(d, "metals", [{ id: "e", delete: true }], ON)) === "err_value_choice"
+    && key(d => edited({ s: { delete: true }, g: { paid: "x" } }, ON, d)) === "err_value_number");
+}
+
+// ---------------------------------------------------------------- a bond counted from its rates is not given a price by the table
+{
+  const bonds = () => WalletFile.normalize({ version: WalletFile.FORMAT, settings: { emergency_target: 0, fx: { PLN: 4.5 } }, categories: { bonds: { target_pct: 100, buy: false } },
+    buckets: { o: { category: "bonds" } }, assets: [{ id: "b", name: "Bond", category: "bonds", bucket: "o", currency: "PLN", opening_quantity: 10, price: 90, bond_kind: "EDO", bought: "2024-01-10",
+      paid: 100, bond_rates: [7, 5], price_updated: "2026-11-20" }] });
+  const d = bonds();
+  const before = JSON.stringify(d);
+  const shown = Holdings.rows(d, "bonds")[0];
+  ok("the price of a bond counted from rates is the one they give, in the row", shown.price !== 90 && shown.price === Valuation.positions(d).find(p => p.id === "b").price);
+  Holdings.save(d, "bonds", Holdings.rows(d, "bonds"), "2026-12-01");
+  ok("and saving it as shown leaves the price entered as it is, and the day of the price", JSON.stringify(d) === before && d.assets[0].price === 90);
+  const e = bonds();
+  Holdings.save(e, "bonds", Holdings.rows(e, "bonds").map(r => ({ ...r, price: 5 })), "2026-12-01");
+  ok("a price typed over it is read by no one", e.assets[0].price === 90 && e.assets[0].price_updated === "2026-11-20");
+}
+
+// ---------------------------------------------------------------- the rows against many wallets
+{
+  let seed = 4242;
+  const random = () => (seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296;
+  const pick = (n) => Math.floor(random() * n);
+  const days = ["2022-03-01", "2022-03-10", "2022-03-12", "2022-03-14", "2022-03-17", "2022-03-20", "2022-12-31", null, "2024-05-06T09:30:00", Dates.addDays(Dates.today(), -3)];
+  const wrong = [];
+  let tables = 0;
+  for(let i = 0; i < 400; i++) {
+    const assets = Array.from({ length: 1 + pick(5) }, (_, k) => {
+      const currency = ["EUR", "USD", "PLN"][pick(3)];
+      const own = [null, "EUR", "USD", "PLN"][pick(4)];
+      return metal(`r${k}`, { bucket: ["m1", "m2"][pick(2)], currency, opening_quantity: pick(4) ? 1 + pick(9) / (pick(2) ? 1 : 4) : 0, price: 1 + pick(500) / 10,
+        paid: pick(3) ? pick(20000) / 100 : null, paid_currency: own === currency ? null : own, bought: days[pick(days.length)] });
+    });
+    const moves = assets.flatMap(a => pick(3) ? [] : [move(a.id, pick(2) ? "buy" : "sell", 1 + pick(3), 10 + pick(90), "2022-02-02")]);
+    const d = wallet(assets, { transactions: moves });
+    const before = JSON.stringify(d);
+    const rows = Holdings.rows(d, "metals");
+    // a table saved as it was shown changes nothing
+    try { Holdings.save(d, "metals", rows, ON); } catch(e) { wrong.push(`${i}: refused ${e.key ?? e.message}`); continue; }
+    tables += rows.length;
+    if(JSON.stringify(d) !== before) wrong.push(`${i}: changed`);
+    for(const r of rows) {
+      const a = d.assets.find(x => x.id === r.id);
+      const units = Number(a.opening_quantity || 0);
+      const total = !Base0(a.paid) && units > 0 ? units * Number(a.paid) : null;
+      const rate = (c, day) => c === "EUR" ? 1 : (() => {
+        const on = day ? day.slice(0, 10) : null;
+        const dates = Object.keys(FX).sort();
+        if(!on || on >= Dates.today()) return d.settings.fx[c];
+        const at = [...dates].reverse().find(x => x <= on) ?? dates[0];
+        return FX[at][c] || d.settings.fx[c];
+      })();
+      const cur = a.paid_currency ?? a.currency;
+      const want = total === null ? null : Math.round((total / rate(cur, a.bought) + Math.sign(total) * 1e-9) * 100) / 100;
+      if(r.paid_eur !== want && !(want !== null && Math.abs(r.paid_eur - want) <= 0.0101)) wrong.push(`${i} ${r.id}: ${r.paid_eur} instead of ${want}`);
+      if(r.paid_currency !== cur) wrong.push(`${i} ${r.id}: currency ${r.paid_currency}`);
+    }
+  }
+  function Base0(v) { return v === null || v === undefined || v === ""; }
+  ok(`${tables} rows of 400 random wallets: a table saved as shown changes nothing, and what is paid in euros is the amount over the rate of the day, counted another way`, !wrong.length && tables > 400, wrong.slice(0, 4).join("; "));
+}
+
+// ---------------------------------------------------------------- the day's rate, which the amount in euros and the history of what was put in share
+{
+  const w = wallet([metal("g", { opening_quantity: 1, bought: "2022-03-14", paid: 5000, paid_currency: "PLN", price: 1900 })]);
+  ok("the amount in euros of a row is what the history puts in for the first day: the same rate, the same euros", row(w, "g").paid_eur === 1097.48
+    && WalletHistory.portfolio(w, "metals", "2026-01-10")[0].invested === 1097.48);
+}
+
+done();

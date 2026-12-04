@@ -478,7 +478,7 @@ const move = (id, type, quantity, price, date, fee = 0) => ({ id: `t${Math.rando
   const alike = (a, b) => Object.keys(a).sort().join() === Object.keys(b).sort().join() && Object.keys(a).every(k => JSON.stringify(a[k]) === JSON.stringify(b[k]));
   ok("a bond is added: named as its series (EDO1033 for one bought on 12.10.2023), in zlotys, bought that day at 100, with the maturity ten years on, a price of 100 and no rates",
     made.name === "EDO1033" && made.id === id && same(made.buckets, []) && alike(fields, { name: "EDO1033", ticker: "", category: "bonds", bucket: "p", currency: "PLN", opening_quantity: 3, bought: "2023-10-12", paid: 100,
-      maturity: "2033-10-12", price: 100, price_updated: ON, unit: "pcs", target_in_bucket: 0, alert_price: null, price_symbol: "", price_asked: {}, bond_kind: "EDO", bond_rates: [] }),
+      maturity: "2033-10-12", price: 100, price_updated: ON, unit: "pcs", target_in_bucket: 0, alert_price: null, price_symbol: "", price_asked: {}, paid_currency: null, bond_kind: "EDO", bond_rates: [] }),
   JSON.stringify([made, fields]));
   ok("the wallet with it opens, and it is a row of the table, counted from nothing: its price is the 100 entered", opens(d) && Bonds.rows(d, ON).some(r => r.id === id && r.units === 3 && r.price === 100 && r.counted === false
     && r.kind === "EDO" && r.maturity === "2033-10-12" && r.bought === "2023-10-12" && r.paid === 100 && r.cost === 300));
@@ -712,4 +712,102 @@ const move = (id, type, quantity, price, date, fee = 0) => ({ id: `t${Math.rando
     !hints(other("equities", "b")).length && !hints(other("metals", "m")).length && same(hints(other("bonds", "o")), ["COI0127 matures 01.2027"]),
     JSON.stringify([hints(other("equities", "b")), hints(other("metals", "m")), hints(other("bonds", "o"))]));
 }
+// ---------------------------------------------------------------- the name and the bucket of a bond in the table, and what was paid
+{
+  const base = () => wallet([bond("a", { name: "EDO0134", opening_quantity: 10, price: 100, target_in_bucket: 60, paid_currency: "PLN" }), bond("b", { name: "Plain", opening_quantity: 5, price: 90, target_in_bucket: 40 }),
+    bond("c", { name: "In the other", bucket: "p", opening_quantity: 2, price: 50, target_in_bucket: 70 }), bond("d", { name: "Last", bucket: "p", opening_quantity: 1, price: 10, target_in_bucket: 30 }), equity("e")],
+  { buckets: { b: { category: "equities", target_pct_in_category: 100 }, o: { category: "bonds", target_pct_in_category: 50 }, p: { category: "bonds", target_pct_in_category: 50 }, q: { category: "metals" } },
+    categories: { equities: { target_pct: 50, buy: true }, bonds: { target_pct: 30, buy: false }, metals: { target_pct: 20, buy: false } },
+    transactions: [move("a", "buy", 1, 100, "2025-01-05")] });
+  const full = (id, more = {}) => ({ id, units: 1, paid: 100, bought: "2024-01-01", maturity: "2034-01-01", price: 77, ...more });
+  const key = (fn) => {
+    const d = base();
+    const before = JSON.stringify(d);
+    try { fn(d); }
+    catch(e) {
+      if(!(e instanceof Rules.RuleError)) return `not a rule: ${e.message}`;
+      return JSON.stringify(d) === before ? e.key : "data changed";
+    }
+    return null;
+  };
+  const ON = "2026-12-01";
+  const saved = (rows) => { const d = base(); const result = Bonds.save(d, rows, ON); return { d, result, a: (id) => d.assets.find(x => x.id === id) }; };
+
+  ok("the name of a row is saved trimmed", saved([full("b", { name: "  Renamed  " })]).a("b").name === "Renamed" && saved([full("b", { name: "Renamed" })]).a("b").name === "Renamed");
+  ok("a row without a name leaves the name as it is, and a name which is what it was changes nothing, spaces round it or not", saved([full("b")]).a("b").name === "Plain"
+    && saved([full("b", { name: "Plain" })]).a("b").name === "Plain" && saved([full("b", { name: undefined })]).a("b").name === "Plain");
+  ok("an empty name, one of spaces, and one which is no text are refused, with the text of the instruments' table: a warning", ["", "   ", null, 5, {}, ["x"]].every(name => key(d => Bonds.save(d, [full("b", { name })], ON)) === "warn_name_required"));
+  ok("a name which the file holds as a number stays when the row says it", (() => { const d = base(); d.assets.find(a => a.id === "b").name = 5; Bonds.save(d, [full("b", { name: 5 })], ON); return d.assets.find(a => a.id === "b").name === 5; })());
+  ok("a bond is moved to another bucket of the bonds: it starts there at 0, and the buckets are brought back to 100; the result names the buckets", (() => {
+    const e = saved([full("b", { bucket: "p" })]);
+    return e.a("b").bucket === "p" && e.a("b").target_in_bucket === 0 && e.a("a").target_in_bucket === 100 && e.a("b").category === "bonds" && same(e.result.buckets, ["o"]);
+  })(), JSON.stringify(saved([full("b", { bucket: "p" })]).result));
+  ok("a row without a bucket leaves it, and one which says the bucket the bond is in moves nothing", saved([full("b")]).a("b").bucket === "o" && saved([full("b", { bucket: "o" })]).a("b").target_in_bucket === 40
+    && same(saved([full("b", { bucket: "o" })]).result, { buckets: [] }));
+  ok("a bucket there is none of is refused as the instruments' table refuses it, one of another category too, with a text of its own", key(d => Bonds.save(d, [full("b", { bucket: "nope" })], ON)) === "warn_bucket_required"
+    && key(d => Bonds.save(d, [full("b", { bucket: "q" })], ON)) === "err_value_choice" && key(d => Bonds.save(d, [full("b", { bucket: "b" })], ON)) === "err_value_choice"
+    && key(d => Bonds.save(d, [full("b", { bucket: "" })], ON)) === "warn_bucket_required" && key(d => Bonds.save(d, [full("b", { bucket: null })], ON)) === "warn_bucket_required"
+    && key(d => Bonds.save(d, [full("b", { bucket: ["p"] })], ON)) === "warn_bucket_required");
+  ok("a bond which stands in a bucket of another category, which a file may hold, stays there when the row says so, and may be moved out", (() => {
+    const d = base();
+    d.assets.find(a => a.id === "b").bucket = "q";
+    Bonds.save(d, [full("b", { bucket: "q" })], ON);
+    const stays = d.assets.find(a => a.id === "b").bucket === "q";
+    Bonds.save(d, [full("b", { bucket: "p" })], ON);
+    return stays && d.assets.find(a => a.id === "b").bucket === "p";
+  })());
+  ok("a refusal of one row keeps every other from being saved: a name and a move before a bad bucket", key(d => Bonds.save(d, [full("a", { name: "X", bucket: "p" }), full("b", { bucket: "nope" })], ON)) === "warn_bucket_required"
+    && key(d => Bonds.save(d, [full("a", { name: "X", bucket: "p" }), full("b", { name: " " })], ON)) === "warn_name_required"
+    && key(d => Bonds.save(d, [full("a", { name: "X", bucket: "p" }), full("b", { price: "abc" })], ON)) === "err_value_number");
+  ok("a deletion and a move in one save: the result names every bucket which was brought back to 100", (() => {
+    const e = saved([{ id: "c", delete: true }, full("b", { bucket: "p" })]);
+    return !e.d.assets.some(a => a.id === "c") && e.a("b").bucket === "p" && e.a("d").target_in_bucket === 100 && e.a("a").target_in_bucket === 100
+      && same(e.result.buckets.sort(), ["o", "p"]) && !WalletFile.check(e.d).length;
+  })());
+  ok("the name and the bucket of a bond which is deleted are not read", saved([{ id: "b", delete: true, name: "", bucket: "nope" }]).d.assets.every(a => a.id !== "b"));
+  ok("what is saved opens and is read back as it is", (() => { const e = saved([full("a", { name: " A ", bucket: "p" }), full("b", { name: "B" })]); return !WalletFile.check(e.d).length && JSON.stringify(WalletFile.parse(WalletFile.serialize(e.d))) === JSON.stringify(e.d); })());
+  ok("a table saved as the rows show it changes nothing, with the name and the bucket as they stand", (() => {
+    const d = base();
+    const before = JSON.stringify(d);
+    const bucket = Object.fromEntries(d.assets.map(a => [a.id, a.bucket]));
+    const r = Bonds.save(d, Bonds.rows(d).map(x => ({ ...x, bucket: bucket[x.id], delete: false })), ON);
+    return same(r, { buckets: [] }) && Object.keys(JSON.parse(before).assets[0]).every(k => k in d.assets[0]) && d.assets.every(a => a.name === JSON.parse(before).assets.find(x => x.id === a.id).name);
+  })());
+  ok("a bond is no longer bought in another currency than its own: saving the table makes the currency of the purchase none", saved([full("a")]).a("a").paid_currency === null && saved([full("b")]).a("b").paid_currency === null
+    && base().assets.find(a => a.id === "a").paid_currency === "PLN");
+  ok("a bond added is made with none, and a new bond counts its price paid in its own currency", (() => { const d = base(); Bonds.add(d, { kind: "EDO", bought: "2024-01-10", units: 2 }, ON); return d.assets.at(-1).paid_currency === null; })());
+}
+
+// ---------------------------------------------------------------- what the checks of tranche 24 did not hold
+{
+  const ON = "2026-12-01";
+  const edo = (rates, more = {}) => bond("e", { name: "Plain", bond_kind: "EDO", opening_quantity: 10, bought: "2024-01-10", paid: 100, price: 90, bond_rates: rates, ...more });
+  ok("what a period gave is the difference of the rounded values, not the rounded difference: EDO with 7.014 and 8, at the end of the second year the value is 115.58 (115.57512), the second period gave 8.57 (115.58 less 107.01), not 8.56",
+    (() => {
+      const [p1, p2] = Series.periods({ category: "bonds", currency: "PLN", bond_kind: "EDO", bought: "2024-01-10", bond_rates: [7.014, 8] }, "2026-01-10");
+      return p1.interest === 7.01 && p1.price === 107.01 && p2.interest === 8.57 && p2.price === 115.58;
+    })());
+  ok("the same for the units held: 10 units gave 85.70 in the second period, not 85.60", (() => {
+    const r = Bonds.rows(wallet([edo([7.014, 8])]), "2026-01-10")[0];
+    return near(r.periods[1].earned, 85.7) && near(r.periods[1].value, 1155.8);
+  })());
+  ok("the rates of a row are all the file holds, those of periods which have not begun too: three rates, one period begun", (() => {
+    const r = Bonds.rows(wallet([edo([7, 5, 4])]), "2024-06-01")[0];
+    return same(r.rates, [7, 5, 4]) && r.periods.length === 1 && same(r.missing, []);
+  })());
+  ok("and a rate typed as text is a number in it", same(Bonds.rows(wallet([edo(["7", "5.5"])]), "2025-06-01")[0].rates, [7, 5.5]));
+  ok("the opening quantity of a bond enters the history on the day of its first transaction where that is earlier than the day it was bought: its cost and its worth are there that day, with the purchase",
+    (() => {
+      const w = wallet([bond("s", { name: "Plain", opening_quantity: 1, bought: "2024-06-01", paid: 100, price: 100 })], { transactions: [move("s", "buy", 1, 100, "2024-05-30")] });
+      const h = Bonds.history(w, "PLN", "2024-06-02");
+      const at = (day) => h.find(x => x.date === day);
+      return same([at("2024-05-30").invested, at("2024-05-30").value, at("2024-05-31").invested, at("2024-06-01").invested], [200, 200, 200, 200]) && h[0].date === "2024-05-30";
+    })());
+  ok("a bond bought before its first transaction is held from the day it was bought alone", (() => {
+    const w = wallet([bond("s", { name: "Plain", opening_quantity: 1, bought: "2024-05-01", paid: 100, price: 100 })], { transactions: [move("s", "buy", 1, 100, "2024-05-30")] });
+    const h = Bonds.history(w, "PLN", "2024-06-02");
+    return h[0].date === "2024-05-01" && h.find(x => x.date === "2024-05-29").invested === 100 && h.find(x => x.date === "2024-05-30").invested === 200;
+  })());
+}
+
 done();
