@@ -9,20 +9,24 @@ let _appUnsub = null;
 let _appRoot = null;        // the app standing on the page
 let _appView = "dashboard"; // the open view, kept over a rebuild
 let _appSource = null;      // the source of the wallet the open view was last chosen for: a new one starts a new project at its steps
+let _appCurrent = null;     // the context of the app built last, for what opens once the page holds it
 
 /**
  * Builds the whole app again (after opening another wallet, changing language or a
  * refused change). Only the app is replaced: the messages and tooltips, which the
  * kit adds to the page once and goes on using, stay on it. The first build takes
- * the page over; an app no longer on the page leaves the rest of it as it is.
+ * the page over; an app no longer on the page leaves the rest of it as it is. With `projectWindow` the "Project" window
+ * opens on the app once it is on the page (the start of a page which remembers no project: it shows the example).
+ * @param {{projectWindow?: boolean}} [options]
  */
-function mountApp() {
+function mountApp(options = {}) {
   _appUnsub?.();
   const root = <App />;
   if(!_appRoot) document.body.replaceChildren(root); // over the start-up spinner
   else if(_appRoot.isConnected) _appRoot.replaceWith(root);
   else document.body.prepend(root);
   _appRoot = root;
+  if(options.projectWindow === true) openFileDialog(_appCurrent);
 }
 
 // ---------------------------------------------------------------- the views
@@ -273,6 +277,7 @@ const App = () => {
   const app = { data, L, T, money, refresh, reload: mountApp, sourceText };
   const changes = _appChanges(app);
   Object.assign(app, { commit: changes.commit, say: changes.say, attempt: changes.attempt });
+  _appCurrent = app;
 
   // ---------------------------------------------------------- views
   const recBadge = <Badge color="wrn" size="sm" pos="top-right" hidden></Badge>;

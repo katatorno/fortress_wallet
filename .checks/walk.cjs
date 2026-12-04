@@ -25,7 +25,7 @@ const walks = () => fs.readdirSync(path.join(__dirname, "walks")).filter(f => f.
 async function main() {
   if(!name || !walks().includes(name)) throw new Error(`no such walk: ${name}; there are ${walks().join(", ")}`);
   const walk = require(path.join(__dirname, "walks", `${name}.cjs`));
-  const h = page = await harness.open({ app, lang, scratch: fs.mkdtempSync(path.join(os.tmpdir(), "fw-walk-")) });
+  const h = page = await harness.open({ app, lang, scratch: fs.mkdtempSync(path.join(os.tmpdir(), "fw-walk-")), keepProjectWindow: walk.keepProjectWindow === true });
   let result;
   try { await walk(h); }
   finally { result = await h.finish().catch(e => { console.log(`THE WALK BROKE in its end: ${e.message}`); return { failed: 1 }; }); }

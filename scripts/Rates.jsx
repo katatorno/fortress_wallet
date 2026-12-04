@@ -1,6 +1,6 @@
 // scripts/Rates.jsx
 //
-// The exchange rates, typed and saved, or today's fetched from the ECB, and the folded form of a new currency:
+// The exchange rates, typed and saved, or today's fetched from the ECB, a way to remove a currency nothing is in, and the folded form of a new currency:
 // the panel at the bottom of every category's view, and of the cash view in a wallet without a category. The form of
 // a new currency is also the one the steps of a new project show.
 
@@ -50,7 +50,14 @@ function ratesPanel(app) {
       }}>{T("btn_update_fx")}</Button>}>
       <stack gap="sm">
         <row gap="md">
-          {fxInputs.map(([cur, input]) => <inline gap="sm"><strong>EUR/{cur}</strong>{input}</inline>)}
+          {fxInputs.map(([cur, input]) => (
+            <inline gap="sm"><strong>EUR/{cur}</strong>{input}
+              <Button size="sm" icon="delete" title={T("btn_remove_currency", { currency: cur })} onClick={async () => {
+                if(!(await Alert.ask("wrn", T("ask_remove_currency", { currency: cur })))) return;
+                if(app.attempt(() => Rates.remove(data, cur))) app.commit(T("flash_currency_removed", { currency: cur }));
+              }} />
+            </inline>
+          ))}
         </row>
         <row><Button variant="primary" icon="save" onClick={() => {
           const rates = Object.fromEntries(fxInputs.map(([cur, input]) => [cur, input.value]));

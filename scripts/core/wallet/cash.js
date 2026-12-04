@@ -1,8 +1,9 @@
 // scripts/core/wallet/cash.js
 //
 // Cash accounts: their roles, a new account, their movements in cents, each in its account's
-// currency and noted in the cash log (as they come, or checked as the form sends one), and the
-// save of the cash table, which changes a currency only where the log holds nothing.
+// currency and noted in the cash log (as they come, or checked as the form sends one), the
+// save of the cash table, which changes a currency only where the log holds nothing and takes out
+// the accounts ticked, and the closing of an account whose balance is 0.
 
 const Cash = (() => {
   const ROLES = ["emergency", "prepay", "home", "other"];
@@ -15,6 +16,24 @@ const Cash = (() => {
     const acc = data.cash.find(c => c.id === id);
     if(!acc) throw new Rules.RuleError("err_value_choice", { field: Texts.tr(data, "col_account") });
     return acc;
+  }
+
+  /**
+   * The account an id names, when it may be closed: its balance is 0 in cents. A refusal names the account and its balance,
+   * which is to be brought to 0 first, as a money in an account which goes is money which is no longer in the wallet.
+   */
+  function _closable(data, id) {
+    const acc = _existing(data, id);
+    if(Base.round2(Number(acc.amount)) !== 0) {
+      throw new Rules.RuleError("err_account_balance", { name: acc.name || acc.id, balance: Texts.amount(data, Number(acc.amount), acc.currency || "EUR") });
+    }
+    return acc;
+  }
+
+  /** Takes an account out of the list, and the movements of the cash log which are its own. */
+  function _drop(data, acc) {
+    data.cash.splice(data.cash.indexOf(acc), 1);
+    data.cash_log = data.cash_log.filter(l => l.account_id !== acc.id);
   }
 
   /** A balance after a movement in cents: in cents too, and what a file holds beyond them is kept. */
@@ -59,14 +78,17 @@ const Cash = (() => {
    * The cash table: names, roles, currencies and balances. A changed balance goes to the
    * cash log as a correction with `note`. The log's amounts are in their account's
    * currency, so an account with a movement keeps it; one without may change it, and the
-   * balance saved with that is not logged, as no money moved. Throws Rules.RuleError and
+   * balance saved with that is not logged, as no money moved. A row with `delete` closes its
+   * account as `close` does and is read no further: its balance has to be 0 as the wallet holds
+   * it, not as the row says. Every row is checked before any is saved. Throws Rules.RuleError and
    * leaves the data as it was.
-   * @param {Array<{id:string, name:string, role:string, currency:string, amount:any}>} rows
+   * @param {Array<{id:string, name:string, role:string, currency:string, amount:any, delete?:boolean}>} rows
    */
   function save(data, rows, note = "", on = null) {
     const date = Rules.date(data, on, "field_date");
     const currencies = Rates.currencies(data);
     const next = rows.map(r => {
+      if(r.delete) return { gone: _closable(data, r.id) };
       const acc = _existing(data, r.id);
       const name = String(r.name ?? "").trim();
       const field = (key) => `${name || acc.id} · ${Texts.tr(data, key)}`;
@@ -85,6 +107,7 @@ const Cash = (() => {
       return { acc, name, role: r.role, currency: r.currency, amount, switched };
     });
     for(const r of next) {
+      if(r.gone) { _drop(data, r.gone); continue; }
       const diff = r.amount - Number(r.acc.amount);
       Object.assign(r.acc, { name: r.name, role: r.role, currency: r.currency });
       if(r.switched) { if(diff) r.acc.amount = Base.round2(r.amount); }
@@ -113,5 +136,17 @@ const Cash = (() => {
     return made;
   }
 
-  return { ROLES, account, add, countable, record, save, open };
+  /**
+   * Closes an account: it leaves the list and the movements of the cash log which are its own go with it. Refused when there
+   * is no such account and when its balance is not 0 in cents (the refusal says to bring it to 0 first). A wallet which
+   * closes an account counts as one which never had it: what each role of the accounts holds is the sum of the accounts left,
+   * and what asks for the account of a role (the plan, the prepayment pot) finds none. Throws Rules.RuleError and leaves the
+   * data as it was.
+   * @param {string} id
+   */
+  function close(data, id) {
+    _drop(data, _closable(data, id));
+  }
+
+  return { ROLES, account, add, countable, record, save, open, close };
 })();

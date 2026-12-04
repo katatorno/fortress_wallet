@@ -1,9 +1,10 @@
 // scripts/Holdings.jsx
 //
-// The one table of a category's instruments, for a category which has no view of its own (the metals, any other): what
-// each is (name, bucket, ticker, price symbol, unit), what is held and how it began (the quantity, the day it was
-// bought, what was paid for it in the currency the owner paid in, and that in euros at the rate of that day), its price and
-// currency, what it is worth, the sell alert where the category is sold, and deleting it. What it shows and saves is `Holdings`'.
+// The one table of a category's instruments, for a category which has no view of its own (the metals, any other): first what
+// is read (the name, what is held and how it began: the quantity, the unit, the day it was bought, what was paid for it in the
+// currency the owner paid in, and that in euros at the rate of that day; its price, its currency and what it is worth), then
+// what is changed seldom (the bucket, the ticker, the price symbol, the sell alert where the category is sold, the day of the
+// price) and deleting it. What it shows and saves is `Holdings`'.
 
 /**
  * The text of the quantity of a row: for an instrument with transactions what is held, with how much of it was there at the
@@ -40,9 +41,6 @@ function holdingsPanel(app, category) {
   const grid = (
     <EditGrid rows={list.map(r => ({ ...r, delete: false }))} columns={[
       { key: "name", label: T("col_name"), width: "11rem" },
-      ...(buckets.length > 1 ? [{ key: "bucket", label: T("col_bucket"), type: "select", options: buckets.map(b => [b, b]) }] : []),
-      { key: "ticker", label: T("col_ticker"), width: "7rem" },
-      { key: "price_symbol", label: T("col_price_symbol"), width: "7rem" },
       { key: "units", label: T("col_quantity"), type: (row) => row.fixed ? "readonly" : "number", min: 0, step: "any", width: "6rem",
         align: "right", fmt: (v, row) => _heldText(app, row) },
       { key: "unit", label: T("col_unit"), width: "3.5rem" },
@@ -53,6 +51,9 @@ function holdingsPanel(app, category) {
       { key: "price", label: T("col_price"), type: "number", step: "0.0001", min: 0, width: "6.5rem" },
       { key: "currency", label: T("col_currency"), type: "select", options: currencies },
       { key: "value_eur", label: T("col_value_eur"), type: "readonly", align: "right", fmt: (v) => money(v, 2) },
+      ...(buckets.length > 1 ? [{ key: "bucket", label: T("col_bucket"), type: "select", options: buckets.map(b => [b, b]) }] : []),
+      { key: "ticker", label: T("col_ticker"), width: "7rem" },
+      { key: "price_symbol", label: T("col_price_symbol"), width: "7rem" },
       ...(alerts ? [{ key: "alert_price", label: T("col_alert"), type: "number", width: "6rem" }] : []),
       { key: "price_updated", label: T("col_price_date"), type: "readonly", fmt: (v) => v ? Dates.dayMonthYear(v) : "–" },
       { key: "delete", label: T("col_delete"), type: "check" },

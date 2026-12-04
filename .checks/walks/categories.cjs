@@ -8,7 +8,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 module.exports = async function walk(h) {
-  const { lang, core, js, quiet, check } = h;
+  const { lang, core, js, quiet, check, see } = h;
   const q = JSON.stringify;
   /** The example wallet with more in it: a second bucket of the metals and of the bonds, bonds of every kind of trouble, a metal held by transactions, rates stored for 2021. */
   function own(language) {
@@ -189,23 +189,30 @@ module.exports = async function walk(h) {
       await js(`switchDetails('Dollar bond', true)`); await quiet();
       const usd = await js(`blockOf('Dollar bond').textContent`);
       check("a bond not in zlotys says it is no retail bond and that its price is typed: it sends nowhere to the table for a kind", usd.includes(T("bond_details_not_pln"))
-        && !usd.includes(T("bond_details_no_kind")) && !usd.includes(T("bond_details_no_both")) && !(await js(`cellIsField(${q(TABLE)}, rowOf(${q(TABLE)}, 'Dollar bond'), 2)`)));
+        && !usd.includes(T("bond_details_no_kind")) && !usd.includes(T("bond_details_no_both")) && !(await js(`cellIsField(${q(TABLE)}, rowOf(${q(TABLE)}, 'Dollar bond'), 1)`)));
       // the name and the bucket in the table
       const heads = await js(`heads(${q(TABLE)})`);
-      check("the bonds' table: the name is a field, and there is a choice of the bucket as the bonds have two", heads[0] === T("col_name") && heads[1] === T("col_bucket") && heads[2] === T("col_kind"), heads.join("|"));
-      check("the name and the bucket are fields", await js(`cellIsField(${q(TABLE)}, 0, 0) && cellIsField(${q(TABLE)}, 0, 1)`));
+      check("the bonds' table: the name is a field, and there is a choice of the bucket as the bonds have two, after what is read, the delete and the days", heads[0] === T("col_name") && heads[1] === T("col_kind") && heads.at(-1) === T("col_bucket") && heads.indexOf(T("col_delete")) < heads.indexOf(T("col_bought")), heads.join("|"));
+      check("the name and the bucket are fields", await js(`cellIsField(${q(TABLE)}, 0, 0) && cellIsField(${q(TABLE)}, 0, ${heads.length - 1})`));
+      // measured in the page, in the window of 1300 px the harness gives: where the table ends in what it shows
+      const fitsB = await js(`(() => { const g = panel(${q(TABLE)}).querySelector('.edit-grid'), th = [...g.querySelectorAll('thead th')], edge = (el) => Math.round(el.getBoundingClientRect().right);
+        const at = (label) => th.findIndex(x => x.textContent.trim() === label), worth = at(${q(T("col_value_eur"))}), del = at(${q(T("col_delete"))});
+        return { window: window.innerWidth, visible: Math.round(g.getBoundingClientRect().left + g.clientWidth), worth: edge(th[worth]), del: edge(th[del]), cells: [...g.querySelectorAll('tbody tr')].map(r => [edge(r.children[worth]), edge(r.children[del])]), columns: th.length }; })()`);
+      see("the bonds' table with two buckets: where it ends", fitsB);
+      check("the bonds' table with two buckets, in a window of 1300 px: the value in euros and the delete, headers and cells of every bond, are seen without scrolling sideways, as the bucket stands after the days at the right",
+        fitsB.window === 1300 && fitsB.columns === 13 && fitsB.worth <= fitsB.visible && fitsB.del <= fitsB.visible && fitsB.cells.length === 5 && fitsB.cells.every(([w, d]) => w <= fitsB.visible && d <= fitsB.visible), JSON.stringify(fitsB));
       await js("Alert.clear()");
       await js(`press('btn_save_bonds')`); await quiet();
       const before = await js("snap()");
       await js("Alert.clear()");
       await js(`press('btn_save_bonds')`); await quiet();
       check("a table saved as it was shown, the second time (the first writes what the names tell into the file), changes nothing", (await js("snap()")) === before && (await js("alertsNow()")).every(a => a[0] === "ok"));
-      const bucketRows = await js(`cells(${q(TABLE)}).map(r => r[0] + ':' + r[1])`);
+      const bucketRows = await js(`cells(${q(TABLE)}).map(r => r[0] + ':' + r.at(-1))`);
       check("the bucket of each bond is what the file says: the second bucket of the bonds for TOS0128", JSON.stringify(bucketRows) === JSON.stringify(["EDO0134:bonds", "TOS0127:bonds", "TOS0128:bonds2", "Dollar bond:bonds", "Plain PLN:bonds"]), JSON.stringify(bucketRows));
       await js("Alert.clear()");
       const plainRow = await js(`rowOf(${q(TABLE)}, 'Plain PLN')`);
       await js(`setCell(${q(TABLE)}, ${plainRow}, 0, '  Plain renamed ')`);
-      await js(`setCell(${q(TABLE)}, ${plainRow}, 1, 'bonds2')`);
+      await js(`setCell(${q(TABLE)}, ${plainRow}, ${heads.length - 1}, 'bonds2')`);
       await js(`press('btn_save_bonds')`); await quiet();
       check("a bond renamed and moved to the other bucket of the bonds: saved trimmed, in the new bucket, at 0", await js(`asset('plain').name === 'Plain renamed' && asset('plain').bucket === 'bonds2' && asset('plain').target_in_bucket === 0`)
         && (await js("alertsNow()")).some(a => a[0] === "ok" && a[1].startsWith(T("flash_bonds_saved"))));
@@ -221,7 +228,7 @@ module.exports = async function walk(h) {
       check("a currency in which no bond has a known cost says so in one sentence, with no numbers and no chart", !!usdPanel && usdPanel.text.includes(T("bond_history_no_cost")) && usdPanel.metrics === 0 && usdPanel.charts === 0, JSON.stringify(usdPanel));
       const plnPanel = await js(`(() => { const p = panel(${q(T("bond_history_title", { currency: "PLN" }))}); return { text: p.textContent, metrics: p.querySelectorAll('.metric').length, charts: p.querySelectorAll('svg.chart').length }; })()`);
       check("where only some lack it the numbers and the chart are there, and a sentence says how many bonds are not in them", plnPanel.metrics === 3 && plnPanel.charts >= 1 && plnPanel.text.includes(T("bond_history_partial", { count: 1 })), JSON.stringify(plnPanel).slice(0, 200));
-      await js(`setCell(${q(TABLE)}, rowOf(${q(TABLE)}, 'Dollar bond'), 4, '40')`);
+      await js(`setCell(${q(TABLE)}, rowOf(${q(TABLE)}, 'Dollar bond'), ${heads.indexOf(T("col_paid"))}, '40')`);
       await js(`press('btn_save_bonds')`); await quiet();
       check("with a price paid entered the dollar bond has numbers and a chart too", await js(`(() => { const p = panel(${q(T("bond_history_title", { currency: "USD" }))}); return p.querySelectorAll('.metric').length === 3 && !p.textContent.includes(${q(T("bond_history_no_cost"))}); })()`),
         await js(`panel(${q(T("bond_history_title", { currency: "USD" }))}).textContent.slice(0, 200) + ' ' + JSON.stringify(asset('usdb'))`));
@@ -242,9 +249,9 @@ module.exports = async function walk(h) {
       check("the form of a new instrument and the buckets are folded", await js(`!exp(${q(T("add_instrument_title"))}).open && !exp(${q(T("bucket_panels_title"))}).open`));
       check("the panels of the buckets are inside the folded section: a panel for each bucket which holds something", await js(`exp(${q(T("bucket_panels_title"))}).querySelectorAll('.panel').length === 2`));
       const h = await js(`heads(${q(INST)})`);
-      const expected = [T("col_name"), T("col_bucket"), T("col_ticker"), T("col_price_symbol"), T("col_quantity"), T("col_unit"), T("col_bought"), T("col_paid_amount"), T("col_paid_currency"), T("col_paid_eur"),
-        T("col_price"), T("col_currency"), T("col_value_eur"), T("col_alert"), T("col_price_date"), T("col_delete")];
-      check("the columns: name, bucket, ticker, symbol, quantity, unit, the day, the amount, the currency of the purchase, in euros, price, currency, worth, sell alert, the day of the price, delete", JSON.stringify(h) === JSON.stringify(expected), h.join("|"));
+      const expected = [T("col_name"), T("col_quantity"), T("col_unit"), T("col_bought"), T("col_paid_amount"), T("col_paid_currency"), T("col_paid_eur"), T("col_price"), T("col_currency"), T("col_value_eur"),
+        T("col_bucket"), T("col_ticker"), T("col_price_symbol"), T("col_alert"), T("col_price_date"), T("col_delete")];
+      check("the columns: what is read first (name, quantity, unit, the day, the amount, the currency of the purchase, in euros, price, currency, worth), then bucket, ticker, symbol, sell alert, the day of the price, delete", JSON.stringify(h) === JSON.stringify(expected), h.join("|"));
       let rows = await js(`cells(${q(INST)})`);
       check("the rows go bucket by bucket: silver and gold of the first, platinum of the second", rows.map(r => r[0]).join() === "Silver,Gold,Platinum", rows.map(r => r[0]).join());
       const iS = 0, iG = 1, iP = 2;
@@ -267,12 +274,12 @@ module.exports = async function walk(h) {
       await js(`Categories.sells = sellsWas`);
       await tab("metals");
       check("a category which is sold has both again", (await js(`heads(${q(INST)})`)).includes(T("col_alert")) && (await js("view().textContent")).includes(T("alert_help")));
-      check("gold: the quantity, the day and the amount are fields, the amount in euros a dash while there is no amount", await js(`[4, 6, 7, 8].every(c => cellIsField(${q(INST)}, ${iG}, c)) && !cellIsField(${q(INST)}, ${iG}, 9)`) && rows[iG][9] === "–", JSON.stringify(rows[iG]));
+      check("gold: the quantity, the day and the amount are fields, the amount in euros a dash while there is no amount", await js(`[1, 3, 4, 5].every(c => cellIsField(${q(INST)}, ${iG}, c)) && !cellIsField(${q(INST)}, ${iG}, 6)`) && rows[iG][6] === "–", JSON.stringify(rows[iG]));
       check("silver, which has transactions and an opening quantity: the quantity held is read, with how much was there at the start; the day, the amount and the currency are fields",
-        rows[iS][4] === T("holdings_at_start", { quantity: w.M.I18N.number(language, 5, 4), units: w.M.I18N.number(language, 4, 4) }) && !(await js(`cellIsField(${q(INST)}, ${iS}, 4)`)) && await js(`[6, 7, 8].every(c => cellIsField(${q(INST)}, ${iS}, c))`), rows[iS][4]);
-      check("platinum, held by transactions alone: the quantity is read, the day, the amount and the currency of the purchase are dashes, not fields", rows[iP][4] === w.M.I18N.number(language, 2, 4) && rows[iP][6] === "–" && rows[iP][7] === "–" && rows[iP][8] === "–"
-        && await js(`[4, 6, 7, 8].every(c => !cellIsField(${q(INST)}, ${iP}, c))`));
-      check("the quantity of gold is a number field of 2, and the currency of the purchase offers the wallet's currencies", rows[iG][4] === "2" && await js(`[...panel(${q(INST)}).querySelectorAll('.edit-grid tbody tr')[${iG}].children[8].querySelectorAll('option')].map(o => o.value).join()`) === "EUR,USD,PLN");
+        rows[iS][1] === T("holdings_at_start", { quantity: w.M.I18N.number(language, 5, 4), units: w.M.I18N.number(language, 4, 4) }) && !(await js(`cellIsField(${q(INST)}, ${iS}, 1)`)) && await js(`[3, 4, 5].every(c => cellIsField(${q(INST)}, ${iS}, c))`), rows[iS][1]);
+      check("platinum, held by transactions alone: the quantity is read, the day, the amount and the currency of the purchase are dashes, not fields", rows[iP][1] === w.M.I18N.number(language, 2, 4) && rows[iP][3] === "–" && rows[iP][4] === "–" && rows[iP][5] === "–"
+        && await js(`[1, 3, 4, 5].every(c => !cellIsField(${q(INST)}, ${iP}, c))`));
+      check("the quantity of gold is a number field of 2, and the currency of the purchase offers the wallet's currencies", rows[iG][1] === "2" && await js(`[...panel(${q(INST)}).querySelectorAll('.edit-grid tbody tr')[${iG}].children[5].querySelectorAll('option')].map(o => o.value).join()`) === "EUR,USD,PLN");
 
       // the amount and the currency of the purchase, and what it is in euros
       const own1 = await js("snap()");
@@ -280,16 +287,16 @@ module.exports = async function walk(h) {
       await js(`press('btn_save_instruments', panel(${q(INST)}))`); await quiet();
       check("the table saved as it was shown changes nothing", (await js("snap()")) === own1 && (await js("alertsNow()")).every(a => a[0] === "ok") && (await js("alertsNow()")).length === 1);
       await js("Alert.clear()");
-      await js(`setCell(${q(INST)}, ${iG}, 6, '2021-09-14')`);
-      await js(`setCell(${q(INST)}, ${iG}, 7, '14473.82')`);
-      await js(`setCell(${q(INST)}, ${iG}, 8, 'PLN')`);
+      await js(`setCell(${q(INST)}, ${iG}, 3, '2021-09-14')`);
+      await js(`setCell(${q(INST)}, ${iG}, 4, '14473.82')`);
+      await js(`setCell(${q(INST)}, ${iG}, 5, 'PLN')`);
       await js(`press('btn_save_instruments', panel(${q(INST)}))`); await quiet();
       said = await js("alertsNow()");
       check("an amount of 14473.82 zlotys for the 2 ounces bought on 14.09.2021: saved with a message", said.length === 1 && said[0][0] === "ok" && said[0][1].startsWith(T("flash_instruments_saved")), JSON.stringify(said));
       check("the file has the price of an ounce, 7236.91, in zlotys, and the day", await js(`asset('gold').paid === 7236.91 && asset('gold').paid_currency === 'PLN' && asset('gold').bought === '2021-09-14' && asset('gold').opening_quantity === 2`));
       rows = await js(`cells(${q(INST)})`);
       const euros = await js(`Texts.num(Store.get(), 14473.82 / 4.5559, 2)`);
-      check("the table shows the amount again, and what it is in euros at the rate of 14.09.2021 (4.5559): 3176.94", rows[iG][7] === "14473.82" && rows[iG][8] === "PLN" && rows[iG][9].replace(/[^0-9]/g, "") === euros.replace(/[^0-9]/g, "") && rows[iG][9] === w.M.I18N.money(language, Math.round(14473.82 / 4.5559 * 100) / 100, 2), `${rows[iG][9]} ~ ${euros}`);
+      check("the table shows the amount again, and what it is in euros at the rate of 14.09.2021 (4.5559): 3176.94", rows[iG][4] === "14473.82" && rows[iG][5] === "PLN" && rows[iG][6].replace(/[^0-9]/g, "") === euros.replace(/[^0-9]/g, "") && rows[iG][6] === w.M.I18N.money(language, Math.round(14473.82 / 4.5559 * 100) / 100, 2), `${rows[iG][6]} ~ ${euros}`);
       const own2 = await js("snap()");
       await js("Alert.clear()");
       await js(`press('btn_save_instruments', panel(${q(INST)}))`); await quiet();
@@ -298,23 +305,23 @@ module.exports = async function walk(h) {
       check("what was put in, in euros, on the day of the purchase is the amount in euros of the row (the same rate)", await js(`WalletHistory.portfolio(Store.get(), 'metals', Dates.today())[0].invested !== undefined`) && true);
       // refusals
       await js("Alert.clear()");
-      await js(`setCell(${q(INST)}, ${iG}, 6, '2999-01-01')`);
+      await js(`setCell(${q(INST)}, ${iG}, 3, '2999-01-01')`);
       await js(`press('btn_save_instruments', panel(${q(INST)}))`);
       said = await alerts();
       check("a day after today is refused in red, naming the instrument and the column", said.length === 1 && said[0][0] === "err" && said[0][1] === T("err_day_future", { field: `Gold · ${T("col_bought")}` }) && await js("asset('gold').bought === '2021-09-14'"), JSON.stringify(said));
       await js("Alert.clear()");
       await tab("metals");
-      await js(`setCell(${q(INST)}, ${iG}, 4, '0')`);
+      await js(`setCell(${q(INST)}, ${iG}, 1, '0')`);
       await js(`press('btn_save_instruments', panel(${q(INST)}))`);
       said = await alerts();
       check("an amount with no quantity is refused with a text of its own, and nothing is saved", said.length === 1 && said[0][0] === "err" && said[0][1] === T("err_paid_no_units", { field: `Gold · ${T("col_paid_amount")}` }) && await js("asset('gold').opening_quantity === 2"), JSON.stringify(said));
       await js("Alert.clear()");
       await tab("metals");
-      await js(`setCell(${q(INST)}, ${iG}, 8, 'EUR')`);
+      await js(`setCell(${q(INST)}, ${iG}, 5, 'EUR')`);
       await js(`press('btn_save_instruments', panel(${q(INST)}))`); await quiet();
-      check("the same amount in the euro: saved as euros, which is its own amount in euros", await js(`asset('gold').paid_currency === 'EUR' && asset('gold').paid === 7236.91`) && (await js(`cells(${q(INST)})`))[iG][9].replace(/[^0-9]/g, "").startsWith("1447382"), JSON.stringify((await js(`cells(${q(INST)})`))[iG]));
+      check("the same amount in the euro: saved as euros, which is its own amount in euros", await js(`asset('gold').paid_currency === 'EUR' && asset('gold').paid === 7236.91`) && (await js(`cells(${q(INST)})`))[iG][6].replace(/[^0-9]/g, "").startsWith("1447382"), JSON.stringify((await js(`cells(${q(INST)})`))[iG]));
       await js("Alert.clear()");
-      await js(`setCell(${q(INST)}, ${iG}, 8, 'USD')`);
+      await js(`setCell(${q(INST)}, ${iG}, 5, 'USD')`);
       await js(`press('btn_save_instruments', panel(${q(INST)}))`); await quiet();
       check("the instrument's own currency is no choice: it is saved as none", await js(`asset('gold').paid_currency === null`));
       await js("Alert.clear()");
@@ -332,10 +339,10 @@ module.exports = async function walk(h) {
       await js(`exp(${q(T("add_instrument_title"))}).open = true`);
       await js(`fill(exp(${q(T("add_instrument_title"))}), ['Rhodium', 'RH', 'metals2', 'EUR', '3', null, '100'])`);
       await js(`press('btn_add', exp(${q(T("add_instrument_title"))}))`); await quiet();
-      check("an instrument added from the form is in the table, in its bucket", await js(`asset('plat') && Store.get().assets.some(a => a.name === 'Rhodium' && a.bucket === 'metals2') && cells(${q(INST)}).some(r => r[0] === 'Rhodium' && r[1] === 'metals2')`));
+      check("an instrument added from the form is in the table, in its bucket", await js(`asset('plat') && Store.get().assets.some(a => a.name === 'Rhodium' && a.bucket === 'metals2') && cells(${q(INST)}).some(r => r[0] === 'Rhodium' && r[10] === 'metals2')`));
       await js("Alert.clear()");
       await js(`setCell(${q(INST)}, ${iS}, 0, '  Silver bars ')`);
-      await js(`setCell(${q(INST)}, ${iS}, 1, 'metals2')`);
+      await js(`setCell(${q(INST)}, ${iS}, 10, 'metals2')`);
       await js(`press('btn_save_instruments', panel(${q(INST)}))`); await quiet();
       check("a rename and a move to the other bucket are saved, with the message of the table of the instruments", await js(`Store.get().assets.some(a => a.id === 'silver' && a.name.trim() === 'Silver bars' && a.bucket === 'metals2' && a.target_in_bucket === 0)`)
         && (await js("alertsNow()")).some(a => a[0] === "ok" && a[1].startsWith(T("flash_instruments_saved"))));
@@ -389,11 +396,11 @@ module.exports = async function walk(h) {
       const stepOf = (step, total) => T("new_step_of", { step, total });
       await js(`fill(exp(${q(T("add_instrument_title"))}), ['Share one', 'S1', null, 'EUR', '4', null, '10'])`);
       await js(`press('btn_add', exp(${q(T("add_instrument_title"))}))`); await quiet();
-      check("the first category's step is the shares': their instrument table and the table of the opening stock, as it was", await js(`view().textContent.includes(${q(stepOf(2, 6))}) && [...view().querySelectorAll('.panel-title')].some(p => p.textContent === ${q(T("stock_title"))})
+      check("the first category's step is the shares': their instrument table and the table of the opening stock, as it was", await js(`view().textContent.includes(${q(stepOf(2, 7))}) && [...view().querySelectorAll('.panel-title')].some(p => p.textContent === ${q(T("stock_title"))})
         && [...view().querySelectorAll('.panel-title')].some(p => p.textContent === ${q(INST)})`).catch(() => false), JSON.stringify(await js("titles()")));
       await js(`press('btn_next')`); await quiet();
       const mstep = await js(`({ text: view().textContent, titles: [...view().querySelectorAll('.panel-title')].map(p => p.textContent), forms: [...view().querySelectorAll('details.expander')].map(d => [d.querySelector('summary').textContent.trim(), d.open]) })`);
-      check("the metals' step: the form of a new instrument, open, and the one table; no opening stock", mstep.text.includes(stepOf(3, 6)) && mstep.forms.some(([t, open]) => t.endsWith(T("add_instrument_title")) && open)
+      check("the metals' step: the form of a new instrument, open, and the one table; no opening stock", mstep.text.includes(stepOf(3, 7)) && mstep.forms.some(([t, open]) => t.endsWith(T("add_instrument_title")) && open)
         && !mstep.titles.includes(T("stock_title")), JSON.stringify(mstep.titles));
       check("the table of the step says there is nothing in it yet, and the form is above it", mstep.text.includes(T("bucket_empty")) && await js(`!!(exp(${q(T("add_instrument_title"))}).compareDocumentPosition(panel(${q(INST)})) & Node.DOCUMENT_POSITION_FOLLOWING)`));
       await js(`fill(exp(${q(T("add_instrument_title"))}), ['Gold coin', 'XAU', null, 'USD', '3', null, '1900'])`);
@@ -402,7 +409,7 @@ module.exports = async function walk(h) {
       check("an instrument is entered by the form and is in the table of the step", await js(`cells(${q(INST)}).some(r => r[0] === 'Gold coin')`));
       await js(`setCell(${q(INST)}, 0, ${(await js(`heads(${q(INST)})`)).indexOf(T("col_bought"))}, '2021-09-14')`);
       const cols = await js(`heads(${q(INST)})`);
-      check("a category with one bucket has no choice of bucket in its table and no sentence about moving", !cols.includes(T("col_bucket")) && cols[0] === T("col_name") && cols[1] === T("col_ticker") && cols.length === 15
+      check("a category with one bucket has no choice of bucket in its table and no sentence about moving", !cols.includes(T("col_bucket")) && cols[0] === T("col_name") && cols[1] === T("col_quantity") && cols.length === 15
         && !(await js("view().textContent")).includes(T("move_help")), cols.join("|"));
       await js(`setCell(${q(INST)}, 0, ${cols.indexOf(T("col_paid_amount"))}, '15000')`);
       await js(`setCell(${q(INST)}, 0, ${cols.indexOf(T("col_paid_currency"))}, 'PLN')`);
@@ -410,7 +417,7 @@ module.exports = async function walk(h) {
       check("the day, the amount and the currency of the purchase are entered in the step, as in the tab, and saved", await js(`Store.get().assets.some(a => a.name === 'Gold coin' && a.bought === '2021-09-14' && a.paid === 5000 && a.paid_currency === 'PLN')`));
       await js(`press('btn_next')`); await quiet();
       const bstep = await js(`({ text: view().textContent, titles: [...view().querySelectorAll('.panel-title')].map(p => p.textContent) })`);
-      check("the bonds' step: the form of a new bond, open, and the table of the bonds, not the table of the instruments", bstep.text.includes(stepOf(4, 6)) && bstep.titles.includes(T("bonds_title")) && !bstep.titles.includes(INST) && await js(`exp(${q(T("add_bond_title"))}).open`), JSON.stringify(bstep.titles));
+      check("the bonds' step: the form of a new bond, open, and the table of the bonds, not the table of the instruments", bstep.text.includes(stepOf(4, 7)) && bstep.titles.includes(T("bonds_title")) && !bstep.titles.includes(INST) && await js(`exp(${q(T("add_bond_title"))}).open`), JSON.stringify(bstep.titles));
       await js(`fill(exp(${q(T("add_bond_title"))}), ['EDO', '2024-01-10', '3', null])`);
       await js("Alert.clear()");
       await js(`press('btn_add', exp(${q(T("add_bond_title"))}))`); await quiet();

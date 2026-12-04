@@ -118,12 +118,16 @@ const Advice = (() => {
       }));
   }
 
-  /** Bonds held which fall due within a year, by the maturity the file holds or their series tells. */
+  /**
+   * Bonds held which fall due within a year (up to the day of the maturity), by the maturity the file holds or their series
+   * tells, and those still held after the day: the redemption is to be recorded as a sale, or the day is wrong.
+   */
   function _bondMaturities({ data, summary, now }) {
     return summary.positions.filter(p => p.category === "bonds" && !(p.quantity <= 0)).flatMap(p => {
       const maturity = Bonds.maturity(p);
       if(!maturity) return [];
       const days = Dates.daysBetween(now, maturity);
+      if(days < 0) return [_hint(data, "warn", "rec_bond_past_t", "rec_bond_past_x", { name: p.name, date: Dates.dayMonthYear(maturity) })];
       if(!(days >= 0 && days <= 365)) return [];
       return [_hint(data, "warn", "rec_bond_t", "rec_bond_x", { name: p.name, date: Dates.monthYear(maturity) })];
     });

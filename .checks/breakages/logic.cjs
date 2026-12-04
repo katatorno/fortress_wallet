@@ -72,7 +72,7 @@ module.exports = [
   ["Rules.level looks for warn_ anywhere in the key", RULES, "/^warn_/.test(key)", "/warn_/.test(key)", { suite: "rules" }],
 
   // ---- the texts and their keys
-  ["a text key is misspelt inside a choice of two", "scripts/Mortgage.jsx", "T(v === \"payment\" ? \"event_payment\" : \"event_prepayment\")", "T(v === \"payment\" ? \"event_paymnt\" : \"event_prepayment\")", { suite: "translations" }],
+  ["a text key is misspelt inside a choice of two", "scripts/Loan.jsx", "T(v === \"payment\" ? \"event_payment\" : \"event_prepayment\")", "T(v === \"payment\" ? \"event_paymnt\" : \"event_prepayment\")", { suite: "translations" }],
   ["a key of a family is misspelt in its table", "scripts/core/wallet/texts.js", "home: \"role_home\"", "home: \"role_hom\"", { suite: "translations" }],
   ["a key the page shows for a status has no text", TRANSLATIONS, /\n\[status_conflict\]\n(?:[a-z]+ = .*\n)+/, "\n", { suite: "translations" }],
   ["a key passed to a helper is misspelt (Rules.date's field)", BONDS, "const date = Rules.date(data, on, \"field_date\") || Dates.today();", "const date = Rules.date(data, on, \"field_dat\") || Dates.today();", { suite: "translations" }],
@@ -99,7 +99,7 @@ module.exports = [
   ["Valuation.summary gives liquid again", VALUATION, "      net_worth: investments + cashTotal + house.equity,", "      liquid: investments + cashTotal,\n      net_worth: investments + cashTotal + house.equity,", { equivalent: "a key of the summary which no view and no suite reads changes no number which is shown or counted." }],
 
   // ---- the views' own tables, which only the page shows
-  ["a view shows a refusal by itself, as a warning", ACCOUNTS_JSX, "if(app.attempt(() => Cash.save(data, cashGrid.rows, T(\"note_manual_correction\")))) app.commit(T(\"flash_cash_saved\"));", "try { Cash.save(data, cashGrid.rows, T(\"note_manual_correction\")); }\n          catch(e) { if(!(e instanceof Rules.RuleError)) throw e; Alert.wrn(T(e.key, e.vars)); return; }\n          app.commit(T(\"flash_cash_saved\"));"],
+  ["a view shows a refusal by itself, as a warning", ACCOUNTS_JSX, "if(app.attempt(() => Cash.save(data, cashGrid.rows, T(\"note_manual_correction\")))) {", "try { Cash.save(data, cashGrid.rows, T(\"note_manual_correction\")); }\n          catch(e) { if(!(e instanceof Rules.RuleError)) throw e; Alert.wrn(T(e.key, e.vars)); return; }\n          if(true) {"],
 
   // ---- the wallet's file
   ["file: a file of version 8 keeps its years", WALLET_FILE, "      delete data.bond_years;\n", ""],
@@ -505,4 +505,35 @@ module.exports = [
   ["gaps: the instruments of the category stand in reverse order", PRICE_HISTORY, "return [...held.filter(x => own.has(x.asset_id)), ", "return [...held.filter(x => own.has(x.asset_id)).reverse(), ", { suite: "gaps" }],
   ["gaps: a category no instrument held is of changes the order", PRICE_HISTORY, "    return [...held.filter(x => own.has(x.asset_id)), ...held.filter(x => !own.has(x.asset_id))];", "    if(!own.size) return [...held].reverse();\n    return [...held.filter(x => own.has(x.asset_id)), ...held.filter(x => !own.has(x.asset_id))];", { suite: "gaps" }],
   ["gaps: the category is matched by the name of a bucket, not by the instrument's category", PRICE_HISTORY, "data.assets.filter(a => a.category === first)", "data.assets.filter(a => a.bucket === first)", { suite: "gaps" }],
+
+  // ---- tranche 27: an account closed, a currency removed, a bond past its day
+  ["cash: an account which holds money is closed", CASH, "if(Base.round2(Number(acc.amount)) !== 0) {", "if(false) {", { suite: "cash" }],
+  ["cash: the balance counts as it is stored, not in cents", CASH, "if(Base.round2(Number(acc.amount)) !== 0) {", "if(Number(acc.amount) !== 0) {", { suite: "cash" }],
+  ["cash: the movements of a closed account stay in the log", CASH, "data.cash_log = data.cash_log.filter(l => l.account_id !== acc.id);", "data.cash_log = data.cash_log;", { suite: "cash" }],
+  ["cash: the whole log goes with a closed account", CASH, "data.cash_log = data.cash_log.filter(l => l.account_id !== acc.id);", "data.cash_log = data.cash_log.filter(l => false);", { suite: "cash" }],
+  ["cash: closing takes out the first account", CASH, "data.cash.splice(data.cash.indexOf(acc), 1);", "data.cash.splice(0, 1);", { suite: "cash" }],
+  ["cash: an account which is none closes the first one", CASH, "const acc = _existing(data, id);\n    if(Base.round2", "const acc = data.cash.find(c => c.id === id) || data.cash[0];\n    if(Base.round2", { suite: "cash" }],
+  ["cash: the refusal of a balance names no balance", CASH, "balance: Texts.amount(data, Number(acc.amount), acc.currency || \"EUR\") });", "balance: \"\" });", { suite: "cash" }],
+  ["cash: a ticked row of the table is read as any row", CASH, "      if(r.delete) return { gone: _closable(data, r.id) };\n", "", { suite: "cash" }],
+  ["cash: a ticked row is closed whatever the wallet holds", CASH, "if(r.delete) return { gone: _closable(data, r.id) };", "if(r.delete) return { gone: _existing(data, r.id) };", { suite: "cash" }],
+  ["cash: a table closes the ticked accounts and forgets the rows after them", CASH, "if(r.gone) { _drop(data, r.gone); continue; }", "if(r.gone) { _drop(data, r.gone); break; }", { suite: "cash" }],
+  ["rates: the euro can be removed", RATES, "if(code === \"EUR\") throw new Rules.RuleError(\"err_currency_euro\");", "", { suite: "rates" }],
+  ["rates: a currency an account is in is removed", RATES, "      ...data.cash.filter(c => (c.currency || \"EUR\") === code).map(c => c.name),\n", "", { suite: "rates" }],
+  ["rates: a currency a price was paid in is removed", RATES, "a.currency === code || a.paid_currency === code).map(a => a.name),", "a.currency === code).map(a => a.name),", { suite: "rates" }],
+  ["rates: a currency an instrument is in is removed", RATES, "a.currency === code || a.paid_currency === code).map(a => a.name),", "a.paid_currency === code).map(a => a.name),", { suite: "rates" }],
+  ["rates: the stored rates stay", RATES, "    for(const rates of Object.values(data.fx_history)) delete rates[code];\n", "", { suite: "rates" }],
+  ["rates: a day left empty is dropped", RATES, "for(const rates of Object.values(data.fx_history)) delete rates[code];", "for(const [day, rates] of Object.entries(data.fx_history)) { delete rates[code]; if(!Object.keys(rates).length) delete data.fx_history[day]; }", { suite: "rates" }],
+  ["rates: the memory of what was asked keeps the code", RATES, "    if(data.fx_asked) data.fx_asked.currencies = data.fx_asked.currencies.filter(c => c !== code);\n", "", { suite: "rates" }],
+  ["rates: the rate stays", RATES, "    delete data.settings.fx[code];\n", "", { suite: "rates" }],
+  ["rates: five holders are named, not four", RATES, "const HOLDERS_SHOWN = 4;", "const HOLDERS_SHOWN = 5;", { suite: "rates" }],
+  ["rates: a name every object has is taken for a currency", RATES, "!Object.hasOwn(data.settings.fx, code)", "!(code in data.settings.fx)", { suite: "rates" }],
+  ["rates: a refusal names none of what holds the currency", RATES, "holders: shown });", "holders: \"\" });", { suite: "rates" }],
+  ["rates: a currency nothing is in is refused as in use", RATES, "if(holders.length) {", "if(true) {", { suite: "rates" }],
+  ["advice: the day of the maturity is already past it", "scripts/core/wallet/advice.js", "if(days < 0) return [_hint(", "if(days <= 0) return [_hint(", { suite: "advice" }],
+  ["advice: a bond past its day is told on the day after only", "scripts/core/wallet/advice.js", "if(days < 0) return [_hint(", "if(days === -1) return [_hint(", { suite: "advice" }],
+  ["advice: the hint of a bond past its day gives the month, not the day", "scripts/core/wallet/advice.js", "date: Dates.dayMonthYear(maturity) })];", "date: Dates.monthYear(maturity) })];", { suite: "advice" }],
+  ["advice: the hint of a bond past its day is information only", "scripts/core/wallet/advice.js", "_hint(data, \"warn\", \"rec_bond_past_t\"", "_hint(data, \"info\", \"rec_bond_past_t\"", { suite: "advice" }],
+  ["advice: a bond past its day is told the old hint", "scripts/core/wallet/advice.js", "\"rec_bond_past_t\", \"rec_bond_past_x\"", "\"rec_bond_t\", \"rec_bond_x\"", { suite: "advice" }],
+  ["advice: a bond is told to be past its day a year before it falls due", "scripts/core/wallet/advice.js", "      if(!(days >= 0 && days <= 365)) return [];\n", "", { suite: "advice" }],
+  ["advice: a hint of a bond held after the day is shown for one with a quantity of 0 too", "scripts/core/wallet/advice.js", "p.category === \"bonds\" && !(p.quantity <= 0)", "p.category === \"bonds\"", { suite: "advice" }],
 ];

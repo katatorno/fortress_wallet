@@ -81,4 +81,107 @@ const { example, opens, refusal } = helpers(core);
     && refusal(x => Instruments.add(x, { name: "Swiss", bucket: Object.keys(x.buckets)[0], currency: "CHF" })) === "err_value_choice");
 }
 
+// ---------------------------------------------------------------- a currency taken out
+{
+  const { PriceHistory, Valuation, WalletHistory } = core;
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  /** The example with CHF added, its rates stored for three days (one of them of nothing else) and remembered as asked about. */
+  const swiss = () => {
+    const d = example();
+    Rates.add(d, "CHF", 0.95);
+    d.fx_history = { "2026-03-02": { USD: 1.1, PLN: 4.5, CHF: 0.94 }, "2026-03-03": { CHF: 0.95 }, "2026-03-04": { USD: 1.12 } };
+    d.fx_asked = { from: "2026-03-02", to: "2026-03-04", currencies: ["USD", "PLN", "CHF"] };
+    return d;
+  };
+  const holders = (make) => { try { make(); } catch(e) { return e.vars?.holders ?? e.key; } return null; };
+  ok("the euro is refused", refusal(d => Rates.remove(d, "EUR")) === "err_currency_euro");
+  ok("a currency the wallet has none of is refused, whatever is given: another code, small letters, nothing, a number, a name every object has",
+    ["GBP", "usd", "", null, undefined, 5, "__proto__", "toString"].every(c => refusal(d => Rates.remove(d, c)) === "err_currency_none"));
+  ok("a currency an instrument is in is refused, and the refusal names the instruments in the file's order",
+    refusal(d => Rates.remove(d, "USD")) === "err_currency_in_use" && holders(() => Rates.remove(example(), "USD")) === "Genuine Parts, Nike, Silver, Gold"
+    && holders(() => Rates.remove(example(), "PLN")) === "EDO0134");
+  {
+    const d = example();
+    Instruments.add(d, { name: "Fifth", bucket: Object.keys(d.buckets)[0], currency: "USD", opening_quantity: 1, price: 1 });
+    ok("with more than four it names four and says how many more", holders(() => Rates.remove(d, "USD")) === "Genuine Parts, Nike, Silver, Gold (+1)");
+  }
+  {
+    const d = example();
+    d.assets.find(a => a.id === "webg").paid_currency = "PLN";
+    ok("a currency a price was paid in holds it too", holders(() => Rates.remove(d, "PLN")) === "Prime All Country World, EDO0134");
+  }
+  {
+    const d = swiss();
+    const made = Cash.open(d, { name: "Swiss", currency: "CHF", amount: 0 });
+    ok("a currency an account is in is refused, the account named, and removed once the account is closed",
+      holders(() => Rates.remove(d, "CHF")) === "Swiss" && (Cash.close(d, made.id), Rates.remove(d, "CHF"), !Object.hasOwn(d.settings.fx, "CHF")));
+  }
+  ok("a refusal changes nothing", ["EUR", "GBP", "USD", "PLN"].every(c => refusal(d => Rates.remove(d, c)) !== "data changed"));
+  {
+    const d = swiss(), was = Valuation.summary(d);
+    const lookups = (x) => ["USD", "PLN"].flatMap(c => ["2026-03-01", "2026-03-02", "2026-03-03", "2026-03-04", "2026-03-05"].map(day => WalletHistory.rateOn(x, c, day, "2026-12-04")));
+    const before = lookups(d);
+    Rates.remove(d, "CHF");
+    ok("a currency nothing is in is taken out: its rate, its stored rates (the day which held only it stays, empty) and its code among those asked about; the wallet opens",
+      !Object.hasOwn(d.settings.fx, "CHF") && same(d.fx_history, { "2026-03-02": { USD: 1.1, PLN: 4.5 }, "2026-03-03": {}, "2026-03-04": { USD: 1.12 } })
+      && same(d.fx_asked, { from: "2026-03-02", to: "2026-03-04", currencies: ["USD", "PLN"] }) && opens(d));
+    ok("what the wallet is worth is what it was, and the rates of the others are looked up on every day as before", same(Valuation.summary(d), was) && same(lookups(d), before));
+  }
+  {
+    const none = example();
+    none.fx_history = { "2026-03-02": { USD: 1.1, PLN: 4.5 }, "2026-03-03": {}, "2026-03-04": { USD: 1.12 } };
+    none.fx_asked = { from: "2026-03-02", to: "2026-03-04", currencies: ["USD", "PLN"] };
+    const asked = (x) => PriceHistory.gaps(x, "2026-12-04").list.find(q => q.kind === "rates");
+    ok("the next download does not ask about it: the wallet which lost the currency is asked about what the one which never had it is",
+      (() => { const lost = swiss(); Rates.remove(lost, "CHF"); return same(PriceHistory.gaps(lost, "2026-12-04"), PriceHistory.gaps(none, "2026-12-04")) && !asked(lost).currencies.includes("CHF"); })());
+    const again = swiss(); Rates.remove(again, "CHF"); Rates.add(again, "CHF", 0.95);
+    const never = structuredClone(none); Rates.add(never, "CHF", 0.95);
+    ok("one added again is the wallet which never had it, to the letter, and the next download asks about it from the start of the period, not from where the rates stopped",
+      same(again, never) && asked(again).currencies.includes("CHF") && asked(again).since < "2026-03-02" && opens(again), JSON.stringify(asked(again)));
+  }
+  // 500 wallets in any of five currencies, with stored rates and a memory of what was asked: what holds a currency by my own count, and what is left when it goes
+  {
+    let n = 5;
+    const rnd = () => (n = n * 48271 % 2147483647) / 2147483647;
+    const pick = (list) => list[Math.floor(rnd() * list.length)];
+    const POOL = ["USD", "PLN", "CHF", "GBP", "SEK"];
+    const wrong = [], seen = { held: 0, gone: 0, paid: 0, accounts: 0, empty: 0 };
+    for(let i = 0; i < 500; i++) {
+      const d = example();
+      const codes = POOL.filter(() => rnd() < 0.6);
+      d.settings.fx = Object.fromEntries(codes.map(c => [c, Math.round((0.5 + rnd() * 5) * 1e4) / 1e4]));
+      const have = ["EUR", ...codes];
+      for(const a of d.assets) { a.currency = rnd() < 0.5 ? "EUR" : pick(have); a.paid_currency = rnd() < 0.25 ? pick(have) : null; if(a.paid_currency === a.currency) a.paid_currency = null; }
+      d.cash = d.cash.map(c => ({ ...c, currency: rnd() < 0.7 ? "EUR" : pick(have) }));
+      d.fx_history = {};
+      for(let k = 1 + Math.floor(rnd() * 4); k > 0; k--) d.fx_history[`2026-02-0${k}`] = Object.fromEntries(codes.filter(() => rnd() < 0.6).map(c => [c, 1 + rnd()]));
+      d.fx_asked = rnd() < 0.7 ? { from: "2026-02-01", to: "2026-02-09", currencies: POOL.filter(() => rnd() < 0.6) } : null;
+      if(!opens(d)) { wrong.push(`${i}: the made wallet does not open`); continue; }
+      for(const code of codes) {
+        const x = structuredClone(d), before = JSON.stringify(x);
+        const mine = [...d.assets.filter(a => a.currency === code || a.paid_currency === code), ...d.cash.filter(c => c.currency === code)];
+        let key = null;
+        try { Rates.remove(x, code); } catch(e) { key = e.key; }
+        if(mine.length) {
+          seen.held++;
+          if(d.assets.some(a => a.paid_currency === code)) seen.paid++;
+          if(d.cash.some(c => c.currency === code)) seen.accounts++;
+          if(key !== "err_currency_in_use" || JSON.stringify(x) !== before) wrong.push(`${i} ${code}: held, and ${key}`);
+        }
+        else {
+          seen.gone++;
+          const shadow = structuredClone(d);
+          delete shadow.settings.fx[code];
+          for(const day of Object.keys(shadow.fx_history)) delete shadow.fx_history[day][code];
+          if(shadow.fx_asked) shadow.fx_asked.currencies = shadow.fx_asked.currencies.filter(c => c !== code);
+          if(Object.values(shadow.fx_history).some(r => !Object.keys(r).length)) seen.empty++;
+          if(key !== null || JSON.stringify(x) !== JSON.stringify(shadow) || !opens(x) || !same(Valuation.summary(x), Valuation.summary(d))) wrong.push(`${i} ${code}: not held, and ${key}`);
+        }
+      }
+    }
+    ok("on 500 random wallets a currency goes exactly when nothing is in it, by my own count, and what is left is the wallet less that currency's rate, stored rates and memory; the wallet opens and is worth what it was",
+      !wrong.length && seen.held > 300 && seen.gone > 150 && seen.paid > 50 && seen.accounts > 50 && seen.empty > 20, JSON.stringify(seen) + " " + wrong.slice(0, 3).join(" | "));
+  }
+}
+
 done();

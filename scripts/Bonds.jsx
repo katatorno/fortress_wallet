@@ -1,9 +1,9 @@
 // scripts/Bonds.jsx
 //
 // The panels of the bonds' tab: for each currency what the bonds put in and are worth, over time; the table of
-// the bonds in the currency each is held in (kind of series, units, price paid, the days of purchase and maturity,
-// the price, which is typed only where it is not counted from the rates; cost, value and gain to read; deleting one)
-// with its sums by currency; for each bond a switch which shows its periods, where the rates are entered; and the
+// the bonds in the currency each is held in (kind of series, units, price paid, the price, which is typed only where it is
+// not counted from the rates; cost, value, gain and value in euros to read; deleting one, which stands where it is seen
+// in a window of 1300 px; then the days of purchase and maturity and the bucket, typed once) with its sums by currency; for each bond a switch which shows its periods, where the rates are entered; and the
 // form which adds a bond. What they show and save is `Bonds`' and `Series`'.
 
 // the keys of the name and of the description of each kind of series, which the form and the table say
@@ -97,21 +97,21 @@ function bondsPanel(app, category) {
   const amount = (v, row) => _bondAmount(data, v, row.currency);
   const grid = (
     <EditGrid rows={list.map(r => ({ ...r, bucket: bucketOf[r.id], delete: false }))} columns={[
-      { key: "name", label: T("col_name"), width: "11rem" },
-      ...(buckets.length > 1 ? [{ key: "bucket", label: T("col_bucket"), type: "select", options: buckets.map(b => [b, b]) }] : []),
+      { key: "name", label: T("col_name"), width: "9rem" },
       { key: "kind", label: T("col_kind"), type: (row) => row.currency === "PLN" ? "select" : "readonly", options: _kindOptions(app, true), fmt: () => "–" },
-      { key: "units", label: T("col_units"), type: (row) => row.fixed ? "readonly" : "number", min: 0, width: "6rem",
+      { key: "units", label: T("col_units"), type: (row) => row.fixed ? "readonly" : "number", min: 0, width: "4.5rem",
         align: "right", fmt: (v) => I18N.number(app.L, v, 4) },
-      { key: "paid", label: T("col_paid"), type: "number", min: 0, step: "0.0001", width: "6rem" },
-      { key: "bought", label: T("col_bought"), type: "date" },
-      { key: "maturity", label: T("col_maturity"), type: "date" },
-      { key: "price", label: T("col_price"), type: (row) => row.counted ? "readonly" : "number", min: 0, step: "0.0001", width: "6rem",
+      { key: "paid", label: T("col_paid"), type: "number", min: 0, step: "0.0001", width: "5.5rem" },
+      { key: "price", label: T("col_price"), type: (row) => row.counted ? "readonly" : "number", min: 0, step: "0.0001", width: "5.5rem",
         align: "right", fmt: (v, row) => amount(v, row) },
       { key: "cost", label: T("col_cost"), type: "readonly", align: "right", fmt: amount },
       { key: "value", label: T("col_value"), type: "readonly", align: "right", fmt: amount },
       { key: "gain", label: T("col_gain"), type: "readonly", align: "right", fmt: (v, row) => _bondGain(app, v, row.cost, row.currency) },
       { key: "value_eur", label: T("col_value_eur"), type: "readonly", align: "right", fmt: (v) => app.money(v, 2) },
       { key: "delete", label: T("col_delete"), type: "check" },
+      { key: "bought", label: T("col_bought"), type: "date" },
+      { key: "maturity", label: T("col_maturity"), type: "date" },
+      ...(buckets.length > 1 ? [{ key: "bucket", label: T("col_bucket"), type: "select", options: buckets.map(b => [b, b]) }] : []),
     ]} />
   );
   const confirm = <Checkbox label={T("confirm_delete_bonds")} />;
