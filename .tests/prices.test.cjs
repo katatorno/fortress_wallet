@@ -5,6 +5,11 @@
 // what goes out, how an answer is read and when the run waits (scripts/core/online.js),
 // and the tool, tools/fetch-prices.cjs, from end to end on prepared answers, with a
 // folder of its own for the answers it keeps. Nothing leaves the machine, nobody waits.
+//
+// In detail, what it holds: The download of prices and rates with the services stood in for: what is asked and sent,
+// past the cache, when it waits, stored answers, the limit and refusals, the key in nothing which comes back, bad rows
+// and rates left out, a session not closed, what a series is compared with, the day a download starts from (the first
+// transaction, or the day an opening quantity was bought), and `fetch-prices` from end to end.
 // Run: tonka test fortress_wallet   (or: node .tests/prices.test.cjs)
 
 const fs = require("node:fs");

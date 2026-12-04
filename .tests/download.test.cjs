@@ -7,6 +7,11 @@
 // closed, a wallet put in place of the open one, no key, that the wallet changes once,
 // at the end, what it remembers as asked about then, and the runs of many days one after
 // another. Nothing leaves the machine, nobody waits.
+//
+// In detail, what it holds: The page's download with the services stood in for: what is said it would send and what goes
+// out, what the caller hears, a stop, a question's time limit, the service's limit, a failure, a refused question asked
+// once more, what the next list asks after a series which was not had, a series of another instrument, another wallet
+// opened meanwhile, no key, one change of the wallet, at the end, what it remembers as asked, and runs over many days.
 // Run: tonka test fortress_wallet   (or: node .tests/download.test.cjs)
 
 const { readFileSync } = require("node:fs");

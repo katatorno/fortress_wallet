@@ -4,6 +4,13 @@
 // categories and every language (their order, their buckets, their targets brought to 100, the budget at 0), that it
 // is the wallet the settings make by bringing the categories into an empty one, what it refuses, the change of the
 // set of categories in place (`Start.keep`), and what `Start.contents` says a wallet holds as it is filled in.
+//
+// In detail, what it holds: A wallet which holds nothing for every set of the known categories, in every language and
+// both orders (the app's order, a bucket of the category's name, the targets brought to 100, a budget of 0), that it is
+// the wallet the settings make by bringing the categories in, its refusals (a language which is no text too), the change
+// of the set of categories in place (from any set to any other: what comes in, what cannot go, what stays, the targets
+// and the order, nothing changed by the set the wallet has, and the same wallet as `fresh` made of none), and what a
+// wallet holds.
 // Run: tonka test fortress_wallet   (or: node .tests/start.test.cjs)
 
 const fs = require("node:fs");

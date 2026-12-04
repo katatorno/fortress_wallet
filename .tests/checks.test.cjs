@@ -5,6 +5,10 @@
 // its list (a name, a walk or a suite which exists to notice a fault of a view, a reason for a fault which changes
 // nothing); no file of the layer names a file of data/ but the example; each file of the layer opens as the project's
 // files do. Each rule is a function of sources, shown to find a breach made up for it.
+//
+// In detail, what it holds: The quick rules of the slow checks (`tools/checks.cjs`, `.checks/`): every place of every
+// list of deliberate breakages is in its file exactly once, each entry has the shape of its list, no file of the layer
+// names a file of `data/` but the example, each opens as the project's files do.
 // Run: tonka test fortress_wallet   (or: node .tests/checks.test.cjs)
 
 const fs = require("node:fs");

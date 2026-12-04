@@ -3,6 +3,11 @@
 // The mortgage: the save of the home and the loan (Mortgage.save), payments and prepayments booked and deleted,
 // the loan's schedule counting every event in full, no booking, save or deletion cutting more off an event, the
 // numbers the loan's view shows, and the schedule with prepayments.
+//
+// In detail, what it holds: The loan: the schedule with prepayments, the changes of it (payments and prepayments booked
+// and deleted, the saves of the parameters), the schedule counting every event booked in full whatever is saved or
+// deleted, no booking, save or deletion cutting more off an event a file already cuts, no capital part below 0 booked,
+// the pot paying its cost in its currency, the numbers the view shows.
 // Run: tonka test fortress_wallet   (or: node .tests/mortgage.test.cjs)
 
 const { loadCore } = require("../tools/wallet.cjs");

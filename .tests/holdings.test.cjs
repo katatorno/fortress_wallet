@@ -4,6 +4,14 @@
 // held, what the opening quantity cost in all, in which currency and in euros at the rate of the day bought, the price and the
 // worth) and its save (every field, every refusal, the amount which becomes a price of a unit, the currency of the purchase,
 // a table saved as it was shown which changes nothing, a deletion, a move). The numbers are counted by hand.
+//
+// In detail, what it holds: The one table of a category's instruments: its rows (the order of the buckets, what is held,
+// what the opening quantity cost in all, in the currency it was paid in and in euros at the rate of the day bought,
+// counted by hand and another way on random wallets), its save (every field and every refusal, the amount which becomes
+// the price of a unit, the currency of the purchase and the instrument's own, the table saved as it was shown which
+// changes nothing, a deletion, a move, a bond counted from rates whose price is not read), what each instrument cost and
+// gained (counted by hand, with a price in another currency, a sale, an instrument no day enters, and on 500 random
+// wallets against a replay of its own, with the costs of a category adding up to the invested of its last day).
 // Run: tonka test fortress_wallet   (or: node .tests/holdings.test.cjs)
 
 const { loadCore } = require("../tools/wallet.cjs");

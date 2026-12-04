@@ -2,6 +2,12 @@
 //
 // Valuation in EUR: the net worth, and the sums of an instrument whose category or bucket is called like
 // something every object has, or of a category or bucket with nothing in it.
+//
+// In detail, what it holds: Valuation in EUR and net worth, on a day (a bond counted from its rates is worth what they
+// give that day); how the investments divide: the categories, the buckets of a category and the instruments of a bucket
+// against their targets (brought to 100, an instrument counted to the bucket it is in whatever its category, a bucket
+// with no targets, a target sum of 0); an instrument whose category or bucket is called like something every object has,
+// and a category or a bucket with nothing in it in the sums.
 // Run: tonka test fortress_wallet   (or: node .tests/valuation.test.cjs)
 
 const { loadCore } = require("../tools/wallet.cjs");

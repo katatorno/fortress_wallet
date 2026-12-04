@@ -3,6 +3,9 @@
 // The settings view's save (Settings.save): its numbers and category targets, the categories of a wallet (taken
 // out and brought in, the rows of their table, a wallet with any set of them), and the price service key
 // (Settings.saveKey).
+//
+// In detail, what it holds: The settings' save, the categories of a wallet (taken out only when no instrument is in
+// them, brought in with a bucket of their name, a wallet with any set of them), the price service key.
 // Run: tonka test fortress_wallet   (or: node .tests/settings.test.cjs)
 
 const { loadCore } = require("../tools/wallet.cjs");

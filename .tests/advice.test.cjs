@@ -3,6 +3,12 @@
 // The hints (Advice.recommendations): their texts in every language, the rules one by one, the order of the
 // hints against advice.golden.json, no sell alerts for equities, and a hint of an instrument in a bucket of
 // another category.
+//
+// In detail, what it holds: The hints in every language, the rules one by one, their order against `advice.golden.json`,
+// no sell alerts for equities, the hint of an instrument in a bucket of another category, the hint of a bond past its
+// day of maturity (on the day, the day after, sold, with no day), the hint of purchases with no stored rate near their
+// day (the seven days, the currency of an opening quantity with a price paid, a transaction, the oldest day and the
+// count).
 // Run: tonka test fortress_wallet   (or: node .tests/advice.test.cjs)
 
 const { readFileSync } = require("node:fs");

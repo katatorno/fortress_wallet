@@ -2,6 +2,12 @@
 //
 // Cash accounts and their movements: the save of the table (Cash.save), a new account (Cash.open), the movement of
 // the form (Cash.record), every balance moves by what its log says, and an account with a movement keeps its currency.
+//
+// In detail, what it holds: The cash accounts: the save of the table, a new account (its place, its id, its balance in
+// cents and no entry in the log, its refusals), a movement of the form, every balance moving by what its log says, an
+// account with a movement keeping its currency, an account closed (every refusal, the table's ticked rows, the wallet
+// which is the one which never had it for each role, the plan and the pot without it, 400 random wallets against a count
+// of its own), a table which names an account twice (refused whole, on 500 random tables against a count of its own).
 // Run: tonka test fortress_wallet   (or: node .tests/cash.test.cjs)
 
 const { loadCore } = require("../tools/wallet.cjs");

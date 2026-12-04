@@ -2,6 +2,12 @@
 //
 // Stored prices, the net-worth history built from them, what was put in against what it is worth, and
 // the ranges and axes of the charts.
+//
+// In detail, what it holds: Stored prices, the history built from them, what was put in against what it is worth (the
+// day and the price of an opening stock, an opening quantity bought after the last day, every instrument, what was put
+// in on each day of the history, a price paid in another currency counted at the rate of the day bought), the rate of a
+// day (the day, before, after, no currency stored, no day, today), the ranges and axes of the charts and how the ticks
+// of an axis are written, by hand and on thousands of axes: each exact, no two alike.
 // Run: tonka test fortress_wallet   (or: node .tests/history.test.cjs)
 
 const { ChartMath, Dates, Series, WalletFile, WalletHistory } = require("../tools/wallet.cjs");

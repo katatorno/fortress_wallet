@@ -7,6 +7,12 @@
 // answers leave remembered (PriceHistory.takeAll), and the life of a wallet asked day
 // after day: after full answers nothing is left to ask. And the arithmetic of days it
 // stands on (Dates.addDays, Dates.countDays).
+//
+// In detail, what it holds: What a wallet lacks as of a day, by what is stored and remembered, the questions which would
+// bring it and what the price window shows of both, on chosen cases and on random wallets held to a count made day by
+// day, and the category which goes first (its questions and entries ahead of the others, each part in its order, the
+// rates last, the totals as they were); what a run's answers leave remembered, and one period made of two; what a
+// service does not have is asked about once, and full answers leave nothing to ask.
 // Run: tonka test fortress_wallet   (or: node .tests/gaps.test.cjs)
 
 const { readFileSync } = require("node:fs");

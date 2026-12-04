@@ -1,0 +1,49 @@
+# The file format
+
+What a wallet file holds, key by key, and the steps of changing the format.
+
+## The wallet file
+
+Plain JSON that you can read, diff and back up. Keep your own file outside the project folder (see [Security](privacy.md#security)).
+
+A file whose values the app cannot use (text where a number belongs, a negative price, an exchange rate of 0, a date the calendar does not have, an id such as `__proto__`) is refused, with the places to correct named; nothing in it is repaired without you. A date is written `YYYY-MM-DD`; a time after it is allowed.
+
+Instruments, transactions, cash accounts and their movements, and events of the mortgage are told apart by their `id`. A transaction, account, movement or event with none, or an empty one, gets it when the file is opened, as an instrument without the key does.
+
+A change made in the app passes the same check of its values: one after which the wallet would not open, or which cannot be checked or written, is undone, with the reasons named, and nothing of it is saved.
+
+The main keys:
+
+| Key | Contents |
+|---|---|
+| `version` | the version of this format (now 11; a file without it is 1) |
+| `settings.price_api_key` | your own [Alpha Vantage](https://www.alphavantage.co/support/#api-key) key, saved from the price window. It is private: keep it in your file only, never in the example |
+| `settings` | language, exchange rates (`fx`: units per 1 EUR), emergency fund target, income, % for prepayment, thresholds |
+| `categories` | any of `equities`, `metals`, `bonds`, or none (a file without the key gets all three): target % and `buy` (false = frozen: never bought, never sold). **Settings** brings one in, as the last one and with a bucket named after it in the wallet's language (none when it has a bucket already or the name is taken), and takes one out with its buckets, only when no instrument is of it or in its buckets, sold-out ones counted; the history keeps its `cat_<id>`. A category other than the three, which a file may hold, can be taken out and not brought in |
+| `buckets` | groups inside a category, each with its share (`target_pct_in_category`) and an optional `max_pct_in_category` limit. Shares in a category must add up to 100% (a category with one bucket may have none). Instrument targets in a bucket must add up to 100%, or be all 0 (you pick the instrument yourself). The calculator splits money by both |
+| `assets` | instruments: currency, opening quantity, price, target within bucket, sell alert. `bought` (the day the opening quantity was bought, or null) and `paid` (the price of one unit of it, 0 or more, or null, in the currency `paid_currency` names, in the instrument's own where that is null) say what it cost, and are typed in the one table of the instrument's tab (the opening stock table of the equities' tab, the bonds' own table for a bond); a bond may also have `maturity` (a day). Where a bond's file has none of the three, its series tells them (see [How it calculates](calculations.md#how-it-calculates)) |
+| `paid_currency` of an instrument | the currency `paid` is in: `null` (the instrument's own) or one of the wallet's currencies, the euro or one with a rate. The one table of a category saves it, as a code only where it is another than the instrument's own |
+| `bond_kind`, `bond_rates` of an instrument | what a bond is: `bond_kind` is `null` or the kind of its series (`OTS`, `ROR`, `DOR`, `TOS`, `COI`, `EDO`, `ROS`, `ROD`), `bond_rates` the list of the percent a year of each of its periods, in order, each a number from 0 to 100, empty by default. Typed in the bonds' tab; with a kind, a day of purchase and a rate the bond is worth what they give, and its `price` is then read by no one |
+| `transactions` | buy / sell / adjust; quantity = opening quantity + transactions. `currency` of a transaction: the currency its `price` is in: `null` (the instrument's own) or one of the wallet's currencies; a file of version 10 opens with `null` in each, a currency equal to the instrument's own is saved as `null`, and the import writes `null`. The `fee` stays in euros, the currency of a price (kept, none and the instrument's own saved as none, a currency the wallet has not refused, the instrument's price brought up to a price in another currency at today's rates) |
+| `cash`, `cash_log` | cash accounts with a role (`emergency`, `prepay`, `home`, `other`) and their movements, each amount in its account's currency |
+| `house`, `mortgage` | the home (price, value, deposit, deed date) and the loan (amount, rate, payments, fee, events) |
+| `history` | stored prices (and what each was on a day), the history built from them (the bonds counted at the prices of each day), what was put in against what it is worth (the day and the price of an opening stock, an opening quantity bought after the last day, every instrument, what was put in on each day of the history, a bond counted from its rates), the ranges and axes of the charts, a purchase priced in the currency it was paid in (the rate of the day, the last before it, the first after it, none; the fee in euros, a sale, the costs `WalletHistory.costs` gives) |
+| `prices`, `fx_history` | stored prices (instrument → date → [opening or null, close], in its currency) and exchange rates by date |
+| `price_asked` of an instrument, `fx_asked` | what the page has asked the services about and had an answer to: for an instrument, by the kind of question (`weekly`, `daily`, `metal`), a first and a last day (`["2026-01-05", "2026-03-10"]`; days without a time, in order); for the rates `null` or `{ "from": …, "to": …, "currencies": ["USD"] }` (see [The download in the page](prices.md#the-download-in-the-page)) |
+
+Older files, including those of the earlier Python version (with Polish category ids), are migrated automatically when opened; a file of version 8 or older loses the years of bonds it holds (`bond_years`), which no price followed, and every instrument gets a kind of series and rates, empty, so that it is worth what it was. A file of a newer version than the app knows is refused rather than guessed at.
+
+**Changing the format** (a key added, removed or given a new meaning):
+
+1. Raise `FORMAT` in `scripts/core/wallet/wallet-file.js`.
+2. Add a step to `MIGRATIONS` that turns the previous version into the new one.
+3. Give the key its default where `normalize` fills in what a file lacks (for a key of an instrument, `_completeAsset`), so that a wallet which has none gets it.
+4. Check its value: `_shapeProblems` holds the parts of a file to their kind, `problems` the values in them. Add a case of a wrong value to the refusals of `.tests/format.test.cjs`.
+5. Update `SHAPE` and `VERSION` in `.tests/format.test.cjs`, and `version` in `data/wallet.example.json`, which holds the key too. The sentence of the table above which names the current version (`now N`) is held to `WalletFile.FORMAT` by the same suite.
+
+A key which a view lets the user edit asks for more than the file:
+
+- its save, in the logic: a function of the module of what it belongs to, which checks first, refuses with `Rules.RuleError` and changes nothing when it does (`Instruments.save` for the instruments' table, `Bonds.save` for the bonds'), and its tests in the suite of that module;
+- its column or field in the view, and the key `col_…` or `field_…` of its text in `locales/translations.toml`, in the three languages;
+- the places which make such an object besides `normalize`: a new instrument (`WalletFile.instrument`, which `Instruments.add` and `Xtb.apply` call), and an example wallet, which holds every key of the version;
+- the sentences of these docs which give the version or name the key, and the suites which list the keys (`SHAPE` of `format.test`, the suite of its module).

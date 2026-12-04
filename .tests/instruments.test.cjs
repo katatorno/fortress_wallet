@@ -2,6 +2,10 @@
 //
 // Instruments: adding one, the save of their table (a move, a deletion, a price symbol, a changed series
 // removing its prices), and the category an instrument takes from its bucket.
+//
+// In detail, what it holds: An instrument added, the save of the table (price symbols, a move, a deletion, a changed
+// series removing its prices and what was asked about it), the category an instrument takes from its bucket, the opening
+// stock (the equities' table): what is listed (a price paid of 0 is a price) and what is refused of its save.
 // Run: tonka test fortress_wallet   (or: node .tests/instruments.test.cjs)
 
 const { loadCore } = require("../tools/wallet.cjs");

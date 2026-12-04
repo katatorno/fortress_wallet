@@ -8,6 +8,11 @@
 // a circle either. No parser and no dependency: text and regular expressions, as core.test
 // reads the logic. Each rule is a function of the sources, and is also shown to find a
 // breach made up for it.
+//
+// In detail, what it holds: What can be read off the text of the views: every component and function they use has a
+// source, a name only its file reads begins with `_`, a view `XView` is in `X.jsx` and gives nothing else, no view file
+// needs another, not round a circle either, no function longer than 100 lines, a refusal caught only where the list
+// says, every `Alert`, `Theme` and `UI` name one the kit gives, the table of levels.
 // Run: tonka test fortress_wallet   (or: node .tests/views.test.cjs)
 
 const { readFileSync, readdirSync } = require("node:fs");

@@ -2,7 +2,14 @@
 //
 // The wallet logic of scripts/core as the page loads it (plain scripts, one global scope): the rules its modules
 // keep, and the files which write the id of a known category, with the known categories themselves. What each
-// module does is held by the suite of its module (see the README's table of suites).
+// module does is held by the suite of its module (see the table of suites in docs/tests.md).
+//
+// In detail, what it holds: The module rules for every file of `scripts/core` (each loads alone, reaches exactly what is
+// listed and only downwards through the layers, no function longer than 100 lines, every `Module.name` exists, every
+// public name has a reader and a public function a comment; a module is reached by its code, not by a name in a text),
+// the names of the browser's stores and of a wallet's file written in one file each, the files which write the id of a
+// known category, and the known categories themselves (their order, targets, which are sold, their names); and that the
+// tree of docs/structure.md names every file of the project but the copies of the kit and no file which is not there.
 // Run: tonka test fortress_wallet   (or: node .tests/core.test.cjs)
 
 const { existsSync, readFileSync, readdirSync } = require("node:fs");
@@ -279,14 +286,14 @@ const { example } = helpers(loaded);
   ok("the search for a known category's id finds it quoted, as a key and after a dot, and not as part of a word or in a comment",
     naming(probe, loaded.Categories.ids).join() === "dot.jsx,key.jsx,quoted.jsx");
 
-  // ---- the README's map: its tree names every file of the project
+  // ---- the map of docs/structure.md: its tree names every file of the project
 
   /**
-   * The paths the README's tree names (its first block after "Project structure"): a line `├── name` or `└── name`, placed
+   * The paths the tree of docs/structure.md names (its first block after "Project structure"): a line `├── name` or `└── name`, placed
    * by how deep it stands. Folders end with a slash; a line which names two folders (`face/ ui/`) names both.
    */
-  const treeNames = (readme) => {
-    const block = /## Project structure[\s\S]*?```\n([\s\S]*?)\n```/.exec(readme)?.[1] ?? "";
+  const treeNames = (doc) => {
+    const block = /## Project structure[\s\S]*?```\n([\s\S]*?)\n```/.exec(doc)?.[1] ?? "";
     const folders = [], named = [];
     for(const line of block.split("\n")) {
       const m = /^((?:│   |    )*)(?:├── |└── )(\S+(?: [^\s#]+\/)?)(?:\s+#.*)?\s*$/.exec(line);
@@ -313,14 +320,14 @@ const { example } = helpers(loaded);
     return [...list(""), ...(existsSync(path.join(APP, "data", "wallet.example.json")) ? ["data/wallet.example.json"] : [])].sort();
   };
 
-  /** The files of `files` the tree of a README has no line for, and the files its tree names which are not among them. */
-  const untreed = (readme, files) => {
-    const named = new Set(treeNames(readme));
+  /** The files of `files` the tree of a document has no line for, and the files its tree names which are not among them. */
+  const untreed = (doc, files) => {
+    const named = new Set(treeNames(doc));
     return [...files.filter(f => !named.has(f)).map(f => `${f}: is no line of the tree`),
       ...[...named].filter(n => !n.endsWith("/") && !files.includes(n)).map(n => `${n}: is a line of the tree and no file`)];
   };
-  check("the README's tree names every file of the project but the copies of the kit, and no file which is not there",
-    untreed(readFileSync(path.join(APP, "README.md"), "utf8"), projectFiles()));
+  check("the tree of docs/structure.md names every file of the project but the copies of the kit, and no file which is not there",
+    untreed(readFileSync(path.join(APP, "docs", "structure.md"), "utf8"), projectFiles()));
   const tree = ["## Project structure", "", "```", "proj/", "├── A.md       # a", "├── src/", "│   ├── a.js   # a", "│   │              #   more of a",
     "│   ├── face/ ui/ # kit", "│   └── in/", "│       └── b.js # b", "└── t/", "    └── x.cjs  # t", "```", "", "```", "other/", "└── z.js", "```", ""].join("\n");
   const there = ["A.md", "src/a.js", "src/in/b.js", "t/x.cjs"];

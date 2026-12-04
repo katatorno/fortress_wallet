@@ -1,0 +1,212 @@
+# Structure
+
+The files of the project, the rules their code keeps, and what a new known category takes.
+
+## Project structure
+
+A standard TonkaJSX project: `.js` files load before `.jsx`, deeper folders first, everything is a global.
+
+```
+fortress_wallet/
+├── AGENTS.md                 # the brief for a language model working in this folder
+├── README.md                 # the page a person reads first: what the app is, how to start it, where the rest is
+├── ROADMAP.md                # the plan of the tranches, kept by whoever builds a tranche: a map, not an instruction
+├── docs/                     # what the README leaves out, a file a subject; the first sentence of each says what it holds
+│   ├── features.md           #   every view of the app and what it does
+│   ├── privacy.md            #   where the wallet lives, what the browser remembers, how the page is kept safe
+│   ├── new-project.md        #   a project begun in the page, step by step, and the logic under it
+│   ├── prices.md             #   the XTB import and the prices: in the page and from the command line
+│   ├── calculations.md       #   how the app counts
+│   ├── format.md             #   the keys of the wallet file and how the format is changed
+│   ├── translations.md       #   where the texts live and how a language is added
+│   ├── structure.md          #   this file: the tree, the rules of the modules and the views, a new known category
+│   └── tests.md              #   the suites, the slow checks, what to look at by hand
+├── .gitignore                # keeps out of git the built page, your own wallet files, the tools' copies, all of data/ but the example
+├── .gitattributes            # line endings
+├── .github/
+│   └── workflows/ci.yml      # the tests on every push, by the workspace's workflow
+├── app.html                  # entry for `tonka serve`, with the page's security policy
+├── app.jsx                   # start-up: texts, wallet, app
+├── app.ini                   # title, version, deploy target
+├── jsconfig.json             # the editor's reading of the scripts
+├── fortress.svg              # icon
+├── locales/
+│   └── translations.toml     # every text in the app, EN / PL / PT side by side
+├── data/
+│   └── wallet.example.json   # example wallet (made-up numbers)
+├── scripts/
+│   ├── core/                 # plain JS, no JSX – the part that never depends on the views
+│   │   ├── wallet/           # the wallet logic, a module a file; touches no DOM
+│   │   │   ├── texts.js      #   texts, numbers and amounts in the wallet's language
+│   │   │   ├── rules.js      #   the refusal of a change and its level, checks of typed numbers and dates
+│   │   │   ├── categories.js #   the categories the app knows: their order, the key of their names, the targets of a new file, which are sold
+│   │   │   ├── rates.js      #   exchange rates and their save, the rate of a day, the currencies, EUR and back
+│   │   │   ├── cash.js       #   cash accounts, their movements in cents and their table
+│   │   │   ├── transactions.js #  buy, sell, adjust, remove; quantities
+│   │   │   ├── buckets.js    #   a category's buckets, their percentages and saves
+│   │   │   ├── series.js     #   the retail treasury series: the eight kinds, what a bond's name tells, its periods and what a unit is
+│   │   │   │                 #     worth on any day, counted from the rates entered for them
+│   │   │   ├── bonds.js      #   what bonds cost, are worth and gained in their own currency, their periods, the saves of their
+│   │   │   │                 #     table and of their rates, a new bond, and what the bonds of a currency cost and were worth, day by day
+│   │   │   ├── holdings.js   #   the one table of a category's instruments: what is held, what the opening quantity cost in the currency it was paid in
+│   │   │   │                 #     and in euros at the rate of the day, its save
+│   │   │   ├── instruments.js #   adding one, their table's save (a changed price series drops its prices and what was
+│   │   │   │                 #     asked about it), sold out ones, the day and the price of the purchase of the opening stock
+│   │   │   ├── mortgage.js   #   the schedule, what prepaying is worth, changes of the loan checked against it
+│   │   │   ├── valuation.js  #   positions, worth in EUR, net worth
+│   │   │   ├── plan.js       #   contribution calculator, recording its plan, every line checked
+│   │   │   ├── settings.js   #   the settings view's save, categories taken out and brought in, the price service key
+│   │   │   ├── wallet-history.js # snapshots, stored prices (and what each was on a day), the rate of a day, the history, what was put in against what it is worth
+│   │   │   ├── price-history.js #  what is missing of prices and rates, what to ask, what is taken of answers and
+│   │   │   │                 #     remembered as asked
+│   │   │   ├── xtb.js        #   the records of an XTB export, its import into a wallet and the preview of it
+│   │   │   ├── start.js      #   a wallet which holds nothing, for a project begun in the page, the change of what it keeps in place,
+│   │   │   │                 #     and what a wallet holds
+│   │   │   ├── advice.js     #   recommendations, a rule a subject
+│   │   │   └── wallet-file.js #   format version, migrations, a new instrument, checks, JSON
+│   │   ├── base.js           # small helpers: rounding, blanks, numbers, ids, the entry of a record on a day
+│   │   ├── dates.js          # ISO dates of the calendar
+│   │   ├── chart-math.js     # ranges of the history charts, steps and runs of a line, axes of the charts
+│   │   ├── i18n.js           # translations + number formats
+│   │   ├── links.js          # where a link in the wallet's notes may lead
+│   │   ├── xlsx.js           # the .xlsx reader (a zip by hand, DecompressionStream), the same in the page and in Node
+│   │   ├── config.js         # values from app.ini
+│   │   ├── store.js          # the open wallet: source, checked changes, saving, a file changed elsewhere
+│   │   ├── local-file.js     # local files (File System Access API / download)
+│   │   ├── remember.js       # the only place that keeps anything in the browser
+│   │   └── online.js         # the outside services and their addresses: ECB rates, the downloads of the tool and the page
+│   ├── ui/                   # TonkaUI kit (copy, never edited here)
+│   ├── App.jsx               # shell, navigation, file status, banners, the context a view is given (`commit`, `say`, `attempt`)
+│   ├── Dashboard.jsx         # the view of the dashboard
+│   ├── Market.jsx            # the view of the equities
+│   ├── Category.jsx          # the view of any other category
+│   ├── Cash.jsx              # the view of the cash accounts
+│   ├── NewProject.jsx        # the view of a new project: its steps, put together of the panels the tabs use
+│   ├── Transactions.jsx      # the view of buying, selling and cash movements
+│   ├── Calculator.jsx        # the view of the contribution calculator
+│   ├── Mortgage.jsx          # the view of the home and the mortgage: the panels of Loan.jsx one under another
+│   ├── Loan.jsx              # the panels of the home and the mortgage, shared by that view and by the step of a new project
+│   ├── Recommendations.jsx   # the view of the hints and the notes
+│   ├── Settings.jsx          # the view of the settings
+│   ├── Privacy.jsx           # the view of data & privacy
+│   ├── Holdings.jsx          # the one table of the instruments of a category with no view of its own, and its save
+│   ├── Instruments.jsx       # the instrument table and the add form of the equities' and bonds' tabs (the form of the others too, and of the steps), and the table of the equities' opening stock
+│   ├── Buckets.jsx           # a category's buckets: their shares and the instruments' targets, and the editors of both
+│   ├── Bonds.jsx             # the panels of the bonds' tab: what they put in and are worth, their table, their periods, the form of a new bond
+│   ├── Portfolio.jsx         # what was put into a category's instruments against what they are worth, over time
+│   ├── Import.jsx            # the import of an XTB export: the field for the file, the preview, the button
+│   ├── Rates.jsx             # the exchange rates panel, at the bottom of every category's tab, with the way to remove a currency, and the form of a new currency
+│   ├── Accounts.jsx          # the accounts' table (with the tick which closes one) and the form of a new account: of the cash view and of the steps
+│   ├── Basics.jsx            # the choice of the language and the fields of the budget: of the settings view and of the steps
+│   ├── Plan.jsx              # a contribution plan as a table
+│   ├── FileDialog.jsx        # the Project window: open, new, example; save as, download a copy
+│   ├── PriceDialog.jsx       # the download of prices: the key, what is sent, the run, its result, the button which opens it, and the note under a chart with days of no quotes
+│   ├── Charts.jsx            # SVG charts, no library; the line chart writes amounts in euros, or as it is told, draws steps and breaks a line where a day has no value
+│   └── Widgets.jsx           # metric, editable table, expander, note, slider; how the known categories look
+├── styles/
+│   ├── face/ ui/             # TonkaUI kit styles
+│   └── app.css               # app styles and chart colours
+├── tools/                    # Node scripts, run on your computer
+│   ├── wallet.cjs            #   the app's scripts loaded into Node (with what the browser gives them: the text decoder and
+│   │                         #     the unpacking of a zip), reading and writing a wallet file
+│   ├── import-xtb.cjs        #   the XTB import from the command line: the file, the arguments, what is printed
+│   ├── fetch-prices.cjs      #   price history and exchange rates
+│   └── checks.cjs            #   the slow checks from the command line: the arguments, what is printed, the exit code (see tests.md)
+├── .checks/                  # the slow checks beside `tonka test` (see tests.md): walks of the page, random probes, deliberate breakages
+│   ├── .cache/               #   Babel and `jsx.js`, which the page takes from the network in development mode (`--fetch-libs` fetches them; git ignores it)
+│   ├── harness.cjs           #   what a walk stands on: the page served on 127.0.0.1, a headless Edge or Chrome over the DevTools protocol, both services stood in for
+│   ├── world.cjs             #   the world of the walks: today, the sessions before it, the made-up answers of the two services
+│   ├── walk.cjs              #   one walk in one language, in a process of its own
+│   ├── probe.cjs             #   what a random probe stands on: its options, a generator with a seed, the lines it prints
+│   ├── layer.cjs             #   runs the walks, the probes and the breakages, several at a time, and says what came of each
+│   ├── walks/                #   one walk a feature, each run in English, Polish and Portuguese
+│   │   ├── prices.cjs        #     the download of prices and rates, and the category which goes first in the price window
+│   │   ├── tabs.cjs          #     the tabs of the categories and the settings which take a category in or out
+│   │   ├── invested.cjs      #     what was put in against the worth in every category, in steps, and the days with no worth
+│   │   ├── xtb.cjs           #     the XTB import in the page
+│   │   ├── project.cjs       #     a new project: the window, the steps, the save, the theme it keeps
+│   │   ├── bonds.cjs         #     the bonds' tab: kinds, rates, the form, the chart (steps, days with no worth)
+│   │   ├── holdings.cjs      #     the one table of a category
+│   │   ├── categories.cjs    #     a wallet with more in it: the axes of the charts, the poorer bonds' tab (and what the details of a bond lack), the one table in all its cases, the steps of a new project
+│   │   ├── removals.cjs      #     an account closed and a currency removed, with the refusals
+│   │   ├── transactions.cjs  #     a transaction in another currency: the form, the table, what was put in, the hint, the currency held
+│   │   └── refusals.cjs      #     the colour of a refusal at every place which saves
+│   ├── probes/               #   random wallets from a seeded generator held to a second count written apart from the logic
+│   │   ├── series.cjs        #     the retail bonds: the kinds, the price of a day, the table, the history
+│   │   ├── holdings.cjs      #     the one table, the rate of a day, what was put in, the axes of the charts
+│   │   ├── project.cjs       #     a wallet begun from nothing: the categories, an account, a currency, the store
+│   │   ├── invested.cjs      #     what was put in against the worth, the opening stock, the days with no worth
+│   │   └── settings.cjs      #     the settings which take a category in or out
+│   └── breakages/            #   faults made on purpose, `[what is broken, file, from, to, options]`
+│       ├── places.cjs        #     the shape of an entry and the reading of its places, shared by the tool and by `checks.test.cjs`
+│       ├── logic.cjs         #     faults of the wallet logic and of the rules about the code, each run against every suite
+│       └── views.cjs         #     faults of the views, each run against the walk or the suite which is to notice it
+└── .tests/                   # `tonka test fortress_wallet`: a suite is a `.test.cjs` file here (see tests.md)
+    ├── .gitignore            #   the scratch folder of a test run
+    ├── check.cjs             #   what every suite shares: `ok`, the summary line, the guard, a few helpers (no suite)
+    ├── source.cjs            #   how the suites read the scripts as text (no suite)
+    ├── export.cjs            #   how the suites make a made-up zip, .xlsx and XTB export to read (no suite)
+    ├── advice.golden.json    #   the hints as the app gave them, for advice.test
+    ├── core.test.cjs         #   the module rules, the files which name a category, the known categories
+    ├── checks.test.cjs       #   the quick rules of the slow checks: every place of every breakage in its file once, no private file named
+    ├── docs.test.cjs         #   the README and `docs/`: the length of the README, the links, the opening of each file, the table of suites
+    ├── valuation.test.cjs    #   valuation in EUR, how the investments divide against their targets
+    ├── plan.test.cjs         #   the contribution calculator, the purchases of one category
+    ├── mortgage.test.cjs     #   the loan: its schedule, the saves and bookings, what the view shows
+    ├── advice.test.cjs       #   the hints, their texts and order
+    ├── cash.test.cjs         #   the cash accounts and their movements
+    ├── transactions.test.cjs #   buying, selling, adjusting, removing, quantities
+    ├── holdings.test.cjs     #   the one table of a category's instruments: its rows (the cost of each from the replay of its own category, not of the whole wallet), its save, the amount and the currency of the purchase
+    ├── instruments.test.cjs  #   adding an instrument, the save of their table
+    ├── buckets.test.cjs      #   the buckets, their shares and the targets inside them
+    ├── settings.test.cjs     #   the settings' save, the categories of a wallet, the price service key
+    ├── rates.test.cjs        #   the exchange rates and their save
+    ├── dates.test.cjs        #   the dates of the calendar, and those the services answer
+    ├── rules.test.cjs        #   the level a refusal is shown at
+    ├── format.test.cjs       #   the file's version, keys, migrations and refusals
+    ├── series.test.cjs       #   the kinds of series, what is known of a bond, its periods and what a unit is worth on a day, by hand
+    ├── bonds.test.cjs        #   the series of a name, cost, gain, the periods, the saves, a new bond, the history day by day
+    ├── history.test.cjs      #   stored prices, the history, what was put in against what it is worth, the charts' ranges
+    ├── xlsx.test.cjs         #   the .xlsx reader: a zip, one in a zip, broken and oversized files
+    ├── xtb.test.cjs          #   the XTB export's records, its import, the preview, the refusals
+    ├── start.test.cjs        #   a wallet which holds nothing: every set of categories, the change of the set in place, its refusals, what a wallet holds
+    ├── store.test.cjs        #   saving the open wallet
+    ├── online.test.cjs       #   the exchange rates, asked of the service
+    ├── prices.test.cjs       #   the download of prices and rates, the services stood in for
+    ├── gaps.test.cjs         #   what the wallet lacks, and what a run leaves remembered
+    ├── download.test.cjs     #   the page's download
+    ├── links.test.cjs        #   which links in the notes keep their address
+    ├── remember.test.cjs     #   what the app keeps in the browser
+    ├── privacy.test.cjs      #   a lint of the sources, and the page's policy
+    ├── tools.test.cjs        #   the copies the tools keep, the import tool end to end, the date `fetch-prices` starts from
+    ├── translations.test.cjs #   the keys, their languages, and their use in the code
+    ├── views.test.cjs        #   what can be read off the text of the views
+    └── build.test.cjs        #   the built index.html
+```
+
+`scripts/core` has no JSX, and its files lie in three layers, each reaching only its own and the ones below: the plain files (`base.js`, `dates.js`, `chart-math.js`, `i18n.js`, `links.js`, `xlsx.js`, `config.js`) know nothing of the wallet; `wallet/` is the wallet logic, which touches no DOM; the rest (`store.js`, `local-file.js`, `remember.js`, `online.js`) reaches outside the wallet: files, the browser's storage, the services. The wallet logic with the plain files it needs runs in Node too (the tools and the tests load it, `CORE_FILES` in `tools/wallet.cjs` lists them), and would move to another framework with the `I18N` texts.
+
+Each of those files is one **module**:
+
+- After its header comment a file is a single declaration, `const Name = (() => { … return { … }; })();`, and the global is named after the file: `wallet-file.js` makes `WalletFile`, `local-file.js` makes `LocalFile`, `config.js` makes `Config` (`i18n.js` makes `I18N`).
+- A module names another one, `I18N` included, only inside a function. Every file therefore loads on its own, and the order of loading does not matter.
+- No local aliases of another module's functions: a call shows where it goes, as in `Dates.parse(x)`.
+- A module reaches only its own layer and those below, and there is no cycle among them: the plain files reach no module of `wallet/`, and `wallet/` none of the outer layer.
+- A module gives only what something outside its file reads: the app, the tools or the tests.
+- A function declared directly in a module is no longer than 100 lines, and every function a module gives has a comment right above its declaration. The shape of a value which many places pass on (a position, the summary, a contribution plan, a row of the schedule) is described once, where it is made, as a `@typedef` or in an `@returns` with its fields; any other comment names it and does not repeat them.
+
+A new module goes into the layer it belongs to (`wallet/` for the wallet logic, beside it for the others; `CORE_FILES` in `tools/wallet.cjs` too, if the tools need it) and into `.tests/core.test.cjs` with the modules it reaches. The suite holds every file of `scripts/core` to these rules, the list and the sources to each other, every `Module.name` written in the app and the tools to a name the module gives, and every name a module gives to a reader; the length of the functions and the comments of the ones a module gives; and that the names of the browser's stores and the default name of a wallet's file stand between quotes in one file each (`remember.js`, `local-file.js`). It also lists the files in which the id of a known category (`equities`, `metals`, `bonds`) stands between quotes, as a key or after a dot, each with its reason: what the app knows of the categories is in `Categories` and in the table of their looks (`CATEGORY_LOOKS` in `Widgets.jsx`), and a file which names one of them besides is a place more to change.
+
+A view changes the wallet through a function of the logic: it collects the fields and calls it through `app.attempt`, which shows a refusal and tells the view whether the change was made. The function checks everything first; refusing, it throws `Rules.RuleError(key, vars)` and leaves the wallet as it was. `Rules.level` says how the refusal is shown, as a warning for a key which starts with `warn_`, as an error for any other. Only the language, the theme and the strategy notes are assigned by their views. Two places of `Loan.jsx` show a refusal otherwise, by writing its text into the page: the note which says a loan has no schedule, and the preview of a prepayment; `views.test` lists them, and a view which catches a refusal anywhere else fails it. What a view shows of the numbers (the shares of the categories, of the buckets and of the instruments against their targets, what a plan spends) it takes from `Valuation` and `Plan`, which count them, and not from its own sums. A file which cannot be read is no refusal of a change: the import panel (`Import.jsx`) meets `Xlsx.Unreadable` itself and shows its text with `app.say`, while what the sheets say and what the import does are refused with `Rules.RuleError` and shown through `app.attempt`.
+
+The views are the `.jsx` files of `scripts/` and `app.jsx`, loaded by name, so they share one global scope as the modules do. A view `XView` lives in `X.jsx`, and its file gives the other files nothing else. What several views use lies in a file with no view of its own. A name at the top level of a file which only that file reads begins with `_`, and one which another file reads does not; no view file needs another, not even round a circle. No function at the top level of a view's file is longer than 100 lines: a view is put together from panels, each a function of its own at the top of the file (`_xPanel(app, …)`), and what the panels share, such as `change` in the mortgage view, is given to them as an argument. One table in `Widgets.jsx` (`LEVELS`) says how each level of a message looks, its colour (a toast of the kit) and its icon; `Note` and `say` read it. The steps of a new project (`NewProject.jsx`) are put together of panels of other files, none of them a copy; the one table of what a known category's step shows beyond the common panels is there, and `core.test` lists that file with its reason. The views run in no suite, but `.tests/views.test.cjs` reads their text for these rules, for every component and function they use having a source, for every `Alert`, `Theme` and `UI` name they write being one the kit gives, and for the places where they meet a refusal.
+
+### Adding a known category
+
+A category the app knows is a row in `Categories` (`scripts/core/wallet/categories.js`: its id, the key of its name, the target and the buying of a new file, whether it is sold) and a row in `CATEGORY_LOOKS` (`scripts/Widgets.jsx`: the icon of its tab, its colour class and, if it has a line in the history of the net worth, the colour of that). Besides them:
+
+- a key `cat_<id>` in `locales/translations.toml`, in three languages;
+- the colour class in `styles/app.css`: its variable `--cN` and every rule the classes of the others have, the fill of a chart and the key of its legend (`.chart .cN, …`), the line of a series (`.s-cN`, and its place in the `.chart-line` rule) and the bar of the target chart (`.tbar-plot.cN`);
+- the tests which list the categories: `core.test` (the list of known ones, which holds their order, targets and names) and every file `core.test` lists as naming one, which a new one may join with its reason.
+
+A category the app does not know can be in a wallet file all the same: it is named by its id and drawn grey.

@@ -6,6 +6,16 @@
 // the rows and the sums by currency, a bond's price and periods counted from its rates, the save of the table
 // (the kind, a deletion, the price of a bond counted from rates) and of the rates, a new bond, what the bonds of
 // a currency cost and were worth day by day, and the hint of a maturity within a year for any series.
+//
+// In detail, what it holds: The series of a name (its eight kinds, where it is searched and where not), what is known of
+// a bond (the file before the name, a day with a time as a day), what the bonds held cost, the rows and the sums by
+// currency, a bond's price and periods counted from its rates (what each gave and is worth, the periods without a rate),
+// the save of the table and the words of its refusals (the name, the bucket and a move, the kind, the rates kept by a
+// kind which changes, the price which a bond counted from rates is not read for, a deletion), the save of the rates, a
+// new bond (its name, its units or its amount, every refusal), what the bonds of a currency cost and were worth day by
+// day (counted by hand, and against the table on random wallets), the hint of a maturity for any series and the one of
+// an old price, which a bond counted from rates has none of, a purchase priced in another currency counted into the
+// bond's own at the rate of its day.
 // Run: tonka test fortress_wallet   (or: node .tests/bonds.test.cjs)
 
 const { loadCore } = require("../tools/wallet.cjs");

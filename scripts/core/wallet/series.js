@@ -145,7 +145,7 @@ const Series = (() => {
    * day it begins (the day of the purchase plus the months of the periods before it) and `to` the first day after it,
    * `rate` the percent a year which holds in it (the first of the file's for a kind with a fixed rate), null where none is
    * entered, `running` while `on` is before `to`, `interest` what a unit gave in it up to `on` and `price` what a unit is
-   * worth at its end, or on `on` in one running (see the README for how). Empty for an instrument which is no bond, has
+   * worth at its end, or on `on` in one running (see docs/calculations.md for how). Empty for an instrument which is no bond, has
    * no kind or no day of purchase, and before the day of purchase.
    * @param {object} asset
    * @param {?string} [on]

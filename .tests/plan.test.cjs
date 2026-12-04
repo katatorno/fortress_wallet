@@ -2,6 +2,10 @@
 //
 // The contribution calculator (Plan): waterfill, the plan of an amount, recording it, the "what to buy" plan
 // of the market view, and a bucket which waits.
+//
+// In detail, what it holds: The contribution calculator (waterfill, emergency fund, prepayment pot, purchases by target,
+// recording the plan, every line checked), the purchases of one category (the market's "what to buy"), what a plan
+// spends, and a bucket which waits.
 // Run: tonka test fortress_wallet   (or: node .tests/plan.test.cjs)
 
 const { loadCore } = require("../tools/wallet.cjs");

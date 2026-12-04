@@ -1,7 +1,7 @@
 // .tests/rules.test.cjs
 //
 // What every refusal of a change has in common (Rules): the level it is shown at, warning or error. The refusals
-// of each change are held by the suite of its module (see the README's table of suites).
+// of each change are held by the suite of its module (see the table of suites in docs/tests.md).
 // Run: tonka test fortress_wallet   (or: node .tests/rules.test.cjs)
 
 const { loadCore } = require("../tools/wallet.cjs");

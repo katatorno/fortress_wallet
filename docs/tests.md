@@ -1,0 +1,111 @@
+# Tests and checks
+
+The suites of `tonka test`, the slow checks of the page in a browser, and what to look at by hand.
+
+## Tests
+
+```bash
+tonka test fortress_wallet          # or one suite: node .tests/<name>.test.cjs
+```
+
+| Suite | What it holds |
+|---|---|
+| `core` | the rules of the modules of `scripts/core`, the files which name a known category, the known categories, and that the tree of `structure.md` names every file of the project |
+| `valuation` | valuation in EUR and net worth, and how the investments divide into categories, buckets and instruments against their targets |
+| `plan` | the contribution calculator: waterfill, the emergency fund, the prepayment pot, purchases by target, recording a plan, the purchases of one category |
+| `mortgage` | the loan: its schedule, payments and prepayments booked and deleted, the saves of its parameters, what the view shows |
+| `advice` | the hints in every language, each rule one by one, and their order against `advice.golden.json` |
+| `cash` | cash accounts: the save of the table, a new account, closing one, a movement, every balance moving by what its log says |
+| `transactions` | a transaction recorded, what it does to a quantity, what is left of a quantity below a millionth of a unit, transactions removed |
+| `holdings` | the one table of a category's instruments: its rows, what each cost and gained, its save, and the amount and the currency of a purchase |
+| `instruments` | adding an instrument, the save of their table, the category an instrument takes from its bucket, and the opening stock |
+| `buckets` | percentages inside a bucket (100% or all 0%), bucket shares (100%), moves and deletions keeping that, the bucket table of the settings, one save of the buckets for both views |
+| `settings` | the settings' save, the categories of a wallet taken out and brought in, and the price service key |
+| `rates` | exchange rates: their save, a new currency, a currency removed, EUR and back |
+| `dates` | dates the calendar has and has not, in every form which takes one, and the rate service's date |
+| `rules` | the level a refusal is shown at |
+| `format` | the file's version and keys, the migrations, and the files refused for values the app cannot use |
+| `series` | the retail treasury series: the eight kinds, what is known of a bond, its periods and what a unit is worth on a day |
+| `bonds` | the bonds' cost, gain and rows, the save of their table and rates, a new bond, and what the bonds of a currency cost and were worth day by day |
+| `history` | stored prices, the history built from them, what was put in against what it is worth, the rate of a day, and the ranges and axes of the charts |
+| `xlsx` | the .xlsx reader on a small export made up here: a zip, broken, cut and oversized files, all of which end in a refusal of the reader |
+| `xtb` | the records of an XTB export, its import, the preview of it, every refusal, and the bucket of a new instrument |
+| `start` | a wallet which holds nothing, for every set of known categories, the change of the set in place, its refusals, and what a wallet holds |
+| `store` | saving the open wallet: autosave, a file changed elsewhere, downloads, a refused change undone, and a project made in the page |
+| `online` | the exchange rates: what is sent, past the browser's cache, what of the answer is taken, and that a wallet replaced meanwhile gets nothing |
+| `prices` | the download of prices and rates with the services stood in for, and `fetch-prices` from end to end |
+| `gaps` | what a wallet lacks as of a day, the questions which would bring it, the category which goes first, and what a run leaves remembered |
+| `download` | the page's download with the services stood in for: what is sent, a stop, a limit, a failure, a refused question asked again, what it remembers |
+| `links` | which links in the notes keep their address |
+| `remember` | what the app keeps in the browser |
+| `privacy` | a lint of the sources, the services' addresses and hosts in `online.js` alone and no HTML written from text in the app's own files among them, and the page's policy |
+| `tools` | the copies the tools keep, the import tool end to end, and the day `fetch-prices` starts from |
+| `translations` | every key in every language, placeholders, every key written whole in the code and every text the code names as a key a key, number formats |
+| `views` | what can be read off the text of the views: sources, names, the size of a function, where a refusal is caught, and the kit's names |
+| `build` | the built `index.html`, when there is one |
+| `checks` | the quick rules of the slow checks: every place of every breakage is in its file once, the shape of each entry, no private file named |
+| `docs` | the README and `docs/`: the length of the README, every link and anchor, the opening of each file and of each suite, the table of suites |
+
+Where the tests of a module are:
+
+| Module | Suite |
+|---|---|
+| `Valuation` | `valuation` (the sums, the price of a day), `plan`, `advice` and `history` through the wallets they build |
+| `Plan` | `plan` |
+| `Mortgage` | `mortgage` |
+| `Advice` | `advice` |
+| `Cash`, `Transactions`, `Instruments`, `Buckets`, `Settings`, `Rates`, `Dates`, `Rules`, `Series`, `Holdings` | the suite of the same name |
+| `Categories`, and the module rules of all | `core` |
+| `Bonds` | `bonds` (and `advice` through its hint of a maturity) |
+| `WalletFile` | `format` |
+| `WalletHistory`, `ChartMath` | `history` |
+| `Xlsx` | `xlsx` |
+| `Xtb` | `xtb` (and `tools` for the script) |
+| `Start` | `start` |
+| `PriceHistory` | `prices`, `gaps` and `download` |
+| `Online` | `online`, `prices`, `download` |
+| `Store`, `LocalFile` | `store` (`Store.openNew` too) |
+| `Remember` | `remember` |
+| `Links` | `links` |
+| `Texts`, `I18N` | `translations` (and every suite which reads a text) |
+| `tools/checks.cjs`, `.checks/` | `checks` (the rules which need no browser); the rest is the slow layer below |
+| `README.md`, `docs/` | `docs` |
+| `Base`, `Config` | through the others |
+
+Two suites write temporary files, always in the system's folder for them, and run the tools: `prices` (`fetch-prices` from end to end, with the services stood in for) and `tools`. Every other suite runs in memory, and none of them reaches a network.
+
+### The slow checks
+
+Beside `tonka test` stands a second, slower layer, which the suites cannot be: the views run in no suite, and what a person sees is held by walks of the page in a browser. It is no part of `tonka test` (it needs a browser and a long time, and CI does not run it). The whole of it is run at the very end of a series of tranches, or when the owner asks, not after each one; a tranche runs only what it touched (the walk of a view it changed, by name: about a minute; the breakages it added, by name) and adds to the layer: a tranche which changes a view changes its walk, one which adds logic adds the breakages of it.
+
+```bash
+node tools/checks.cjs <walks|probes|breakages|all> [name] [--lang en|pl|pt] [--runs N] [--jobs N]
+node tools/checks.cjs --fetch-libs      # once: the page's libraries into .checks/.cache
+```
+
+A line a check (`  ok   name` or `  FAIL name`, a failed one with what failed under it), a summary of each layer with its time, and an exit code: 0 when everything passed, 1 when anything failed or broke off (a walk which stops is a failure, not silence), 2 when it cannot run (no browser, no libraries). `name` picks one walk or probe, or the breakages whose name holds the text, or one of several texts parted by `|` (`logic` and `views` pick a list); `--lang` one language of the walks.
+
+- **Walks** (`.checks/walks/`, one a feature, each run in English, Polish and Portuguese): the page is served on 127.0.0.1 as `tonka serve` gives it and driven in a headless Edge or Chrome over the DevTools protocol (Node's WebSocket, nothing installed). Both services, the prices and the rates, are stood in for with made-up answers, and every other request is answered in the browser or refused: a walk fails when the console logged an error, when a request tried to leave the machine or when a host nobody gave leave to was asked. Texts are asked of the page by their key, so one walk serves all three languages; days and expected numbers are counted from today, apart from the logic; a walk waits for the page to be still, never for a time; the "Project" window which the page opens by itself at its start is closed by the harness, as a person closes it, except in the walk which is about it (`project`). Walks: the download of prices and rates (`prices`), the tabs of the categories and the settings (`tabs`), what was put in against the worth (`invested`), the XTB import (`xtb`), a new project (`project`), the bonds (`bonds`), the one table of a category (`holdings`), the colour of a refusal (`refusals`), an account closed and a currency removed (`removals`), a transaction in another currency (`transactions`), and the cases of the last tranches on a wallet with more in it than the example: the axes of the charts, the poorer bonds' tab, the one table of a category in every case, the steps of a new project (`categories`).
+- **Probes** (`.checks/probes/`): random wallets from a generator with a seed (the same run for the same seed; 1000 runs by default, `--runs` changes it), held to a second count written apart from the logic, with a table of the cases each met so that it shows what it measures.
+- **Breakages** (`.checks/breakages/`): lists of faults made on purpose, `[name, file, from, to, options]`. The tool copies the tree to the system's temporary folder (of `data/` the example alone), first sees that the copy without a fault passes, then makes one fault at a time: a fault of the logic must fail some suite of `.tests`, a fault of a view the walk or the suite its entry names. A fault nothing notices fails the list, unless it is listed as equivalent, with the reason; a place which is not in its file exactly once fails it too, so the lists follow the code (`checks.test.cjs` holds that quickly).
+
+What it needs: Node with a WebSocket (22 or newer), Edge or Chrome (the usual places, or the path in `FORTRESS_BROWSER`; none found: one sentence and exit code 2), and the two libraries the page takes from the network in its development mode, Babel and `jsx.js`, from `.checks/.cache/` (git ignores it). `--fetch-libs` fetches what is missing from the addresses `app.html` names: the one moment this layer touches the network; the walks never do. Everything it writes (the browser's profiles, the copies of the tree) goes to the system's temporary folder. It reads nothing of `data/` but the example. The comparison of two trees, an old and a new, is no part of it. Time on the machine it was written on (16 cores, `--jobs` 4): the walks 3 to 4 minutes (each of the eleven in three languages), the probes 8 seconds, the breakages of the logic 11 minutes and those of the views 24 minutes, so `all` takes about 40.
+
+### Manual checks
+
+What the suites cannot reach, as they run in Node: worth a look before a release, in Chrome or Edge and in Firefox.
+
+1. **Permission:** open your file, remember it in **Data & privacy**, reload the page, click **Open …**: the browser asks once or on every visit; both open the file.
+2. **Two tabs:** open the same file in two tabs, change something in one, then in the other: the second shows *Changed on disk* and writes nothing until you choose.
+3. **A tool meanwhile:** with the file open, run `fetch-prices` on it, then change something in the app: the same.
+4. **Firefox:** change something, download, cancel the download: the message says nothing was saved; download again.
+5. **Notes:** a note with `[x](javascript:alert(1))` shows *x* as plain text, and a note with `[x](https://example.com)` as a link.
+6. **Built page:** after `tonka build … -i -f`, `tonka test` checks `index.html`; open it from the server and look in **Data & privacy** at the servers fetched from: this page's own and nothing else.
+7. **Prices:** with your own key and one price symbol, **Download prices** at the top of a category's tab (the window says that this category's prices are asked first: open it from the metals' tab and from the market, and look at the order of the questions in **What is missing**): **Stop** during the first pause and look in the network panel that nothing goes out after it. Download again: the browser reaches both services and shows what came (no suite asks a real service), and asks only for what had no answer. After that the window has nothing to send that day. Click **ECB rates** at the bottom of that tab twice: both requests reach the service, neither is answered from the cache.
+8. **What was put in:** in the market's tab enter in **Opening stock**, in the metals' tab in the one table, the day and the price (the amount) of a purchase and save: the chart of what was put in against what it is worth begins on that day, and a day after today is refused with the instrument and the column named. In the bonds' tab, the chart at the top has two lines in the bonds' currency, and on the dashboard the net-worth history has a line for the metals, one for the bonds and a dashed one for what was put in; the dashed sign of a legend is dashed; what was put in is a staircase, not a slope. Where an instrument was bought on a day before its first stored price, the line of the worth begins at that price (or is broken between two) and a sentence with the button of the price window stands under the chart. Look at each in the three languages and in the dark theme; the suites read none of the views.
+9. **The import:** in the market's tab open **Import an XTB export** and drop a real export in it (the zip as XTB gives it, then its .xlsx): the preview lists the tickers, a new instrument has a bucket to choose, **Import** changes the wallet, and the network panel shows that nothing goes out. Drop a file which is no export, and a text file: each is refused in the language of the wallet. Look in the three languages and in the dark theme; the suites read none of the views.
+10. **A new project:** open the page with nothing remembered (the **Project** window opens over the example by itself; close it and the example stays; reload the page and it opens again), choose **New project**, tick a category, go through the steps, import an export in the first step of the shares, enter an instrument, an account and a currency by hand, enter the loan in its step (or go on with it empty), go back to the first step and change the choice (what you entered stays; a category which holds an instrument cannot be unticked), then **Save as a file**: the steps go and the dashboard shows. In Firefox the same ends in a download, and the steps go too. Look in the three languages and in the dark theme; the network panel shows that nothing goes out. The suites read none of the views.
+11. **The bonds:** in the bonds' tab add a bond from the folded form (each kind, by units and by amount), switch on **Show details**, enter the rate of each period and save: the price, the value and the chart at the top follow, and the switch stays on after the save. Choose another kind in the table (the rates it has no period for go), delete a bond (it asks to be confirmed), look at a bond with no rate and one with no kind. Look in the three languages and in the dark theme; the network panel shows that nothing goes out. The suites read none of the views.
+12. **The one table:** in the metals' tab (and in the metals' step of a new project) type the quantity, the day and the amount of what you held at the start, and choose the currency you paid in; save, and the amount in euros appears, at the rate of that day (stored rates come with a download of prices; look at an amount paid in zlotys before and after one). Save again with nothing changed: nothing changes. Change the quantity of an instrument which has transactions: it is read, not typed, and says how much was there at the start. Delete an instrument (it asks to be confirmed), add one from the form, rename and move one to another bucket. Look at every axis of the charts: no tick is written alike with another, and 1 250 is not 1k. Look in the three languages and in the dark theme; the network panel shows that nothing goes out. The suites read none of the views.
+13. **Closing an account, removing a currency:** in the cash view bring an account to 0, tick it, tick the confirmation under the table and save: it is gone, with its movements, and the dashboard, the calculator and the loan still draw; ticked with money in it it is refused and says how much. In the rates panel (the bottom of a category's tab) remove a currency nothing is in: it asks first; one an instrument or an account is in is refused and names them. Add it again: it works, and the next download of prices asks about its rates from the start. Look in the three languages. **The loan in a new project:** the step after the accounts shows the same panels as the tab *Mortgage & home*; go on with it empty.
+14. **A purchase in another currency:** in the Transactions tab buy an instrument for a price in a currency other than its own (the select beside the price): the table shows the price as typed with its currency, the chart of what was put in in the instrument's tab counts it in euros at the rate of that day (stored rates come with a download of prices; look at the figure before and after one), and until a rate of that day is stored the Recommendations tab says how many purchases lack one and from which day. In the one table of a category the columns **Cost** and **Gain** follow the worth and are seen without scrolling in a window of 1300 px; an instrument with no day of purchase shows dashes there. A currency a transaction is in cannot be removed from the rates. Look in the three languages.
