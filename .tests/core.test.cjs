@@ -300,11 +300,11 @@ const { example } = helpers(loaded);
 
   /**
    * The files of the project folder, as paths with slashes, but the copies of the kit, what git keeps out (the built page,
-   * the scratch of the tests, the copies of the tools, an editor's folder) and the private data: of `data/` the folder is not
+   * the scratch of the tests, the libraries the slow checks keep, the copies of the tools, an editor's folder) and the private data: of `data/` the folder is not
    * read at all, only the example is looked for.
    */
   const projectFiles = () => {
-    const skipped = (p) => ["scripts/ui", "styles/ui", "styles/face", ".git", "node_modules", "data", ".tests/.run", ".vscode", ".idea", ".env"].includes(p)
+    const skipped = (p) => ["scripts/ui", "styles/ui", "styles/face", ".git", "node_modules", "data", ".tests/.run", ".checks/.cache", ".vscode", ".idea", ".env"].includes(p)
       || /^index\.html(\.gz|\.br)?$/.test(p) || /\.(backup|tmp)-/.test(p) || p.endsWith(".DS_Store");
     const list = (dir) => readdirSync(path.join(APP, dir), { withFileTypes: true }).flatMap(e => {
       const p = dir ? `${dir}/${e.name}` : e.name;

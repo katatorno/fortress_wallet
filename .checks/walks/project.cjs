@@ -1,0 +1,492 @@
+// .checks/walks/project.cjs
+//
+// A project begun in the page: the window Project and its three ways in, a new project led through its steps (what is kept, the
+// broker's export, an instrument, a bond, an account, a currency, the budget), back to the first step, a copy downloaded,
+// saved as a file (the browser's file functions stood in) and written by itself after, the metals alone, the refusals.
+
+"use strict";
+
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+// the repo's export maker (.tests/export.cjs), in the shape this walk is written in
+const { zip, workbook: book, xtbSheets } = require("../../.tests/export.cjs");
+const exportOf = (spec) => xtbSheets({ day: spec.report,
+  names: Object.fromEntries(spec.lots.map(l => [l.ticker, l.name])),
+  lots: spec.lots.map(l => ({ id: l.id, ticker: l.ticker, volume: l.volume, openPrice: l.open, openDay: l.day, price: l.price, side: l.side })),
+  closed: spec.closed.map(c => ({ name: c.name, ticker: c.ticker, volume: c.volume, openPrice: c.open, openDay: c.day, closePrice: c.close, closeDay: c.closed, id: c.id, comment: c.comment })),
+  cash: spec.cash.map(c => ({ type: c.type, ticker: c.ticker, day: c.day, amount: c.amount, id: c.id })) });
+
+module.exports = async function walk(h) {
+  const { lang, core, js, send, sleep, shot, waitFor, quiet, check, see, state, net, errors, bare, wallet } = h;
+  // The window "Project" and its three ways in; a new project led through its steps as a person would: what is kept,
+  // the broker's export dropped into the step of the shares, an instrument, a bond, an account and a currency typed
+  // by hand, the budget; back to the first step (the same choice, another one refused, another one taken); a copy
+  // downloaded; saved as a file (the browser's file functions stood in), after which the file is written by itself.
+  // Then the two folded forms in the old tabs, and the import's refusal for the lack of a rate mended in the page.
+  state.phase = "new24";
+  const LG = lang;
+  const q = JSON.stringify;
+  // the files given to the page are made here, in a folder of the system's, and taken away at the end
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "fw-project-"));
+  process.once("exit", () => { try { fs.rmSync(scratch, { recursive: true, force: true }); } catch(e) { /* left behind */ } });
+  await js(`window.rail = () => [...document.querySelectorAll('.sidebar button')].map(b => b.getAttribute('aria-label'));
+    window.openTab = (label) => { const b = [...document.querySelectorAll('.sidebar button')].find(b => b.getAttribute('aria-label') === label); if(!b) return false; b.click(); return true; };
+    window.lang = () => Texts.lang(Store.get());
+    window.asks = () => [...document.querySelectorAll('.alert')].filter(shown).filter(a => a.querySelector('.alert-confirm'));
+    window.shownToasts = () => [...document.querySelectorAll('.alert')].filter(shown).filter(a => !a.querySelector('.alert-confirm')).map(a => a.getAttribute('color') + ' | ' + a.querySelector('.alert-msg').textContent);
+    window.question = () => { const a = asks()[0]; return a ? a.getAttribute('color') + ' | ' + a.querySelector('.alert-msg').textContent : null; };
+    window.answer = (yes) => { const a = asks()[0]; if(!a) return false; a.querySelector(yes ? '.alert-confirm' : '.alert-close').click(); return true; };
+    window.headOf = (d) => [...d.querySelectorAll('summary span')].filter(s => !s.classList.contains('icon')).map(s => s.textContent.trim()).join('');
+    window.fold = (key) => [...document.querySelectorAll('.view details')].find(d => headOf(d) === t(key)) || null;
+    window.panel = (key) => [...document.querySelectorAll('.view .panel')].find(p => p.querySelector('.panel-title')?.textContent.trim() === t(key)) || null;
+    window.order = () => [...document.querySelector('.view').querySelectorAll('.panel-title, details')].map(x => x.matches('details') ? headOf(x) + (x.open ? ' (open)' : ' (folded)') : x.textContent.trim());
+    window.stepLine = () => { const s = document.querySelector('.view small[tone="meta"]'); return s ? [s.textContent.trim(), s.parentElement.querySelector('strong')?.textContent.trim() ?? null] : null; };
+    window.ticks = () => [...document.querySelectorAll('.view label.checkbox')].map(l => [l.querySelector('.checkbox-label')?.textContent.trim(), l.querySelector('input').checked]);
+    window.tick = (label, on) => { const l = [...document.querySelectorAll('.view label.checkbox')].find(l => l.querySelector('.checkbox-label')?.textContent.trim() === label); if(!l) return 'no box'; const i = l.querySelector('input'); if(i.checked !== on) i.click(); return i.checked; };
+    window.rowIn = (within, label) => [...within.querySelectorAll('row')].find(r => r.querySelector(':scope > strong')?.textContent.trim() === label) || null;
+    window.ctrls = (within, label) => { const r = rowIn(within, label); return r ? [...r.querySelectorAll('input, select')] : []; };
+    window.setVal = (el, v) => { el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); return el.value; };
+    window.fill = (within, label, values) => { if(!within) return 'no such part'; const c = ctrls(within, label); if(c.length !== values.length) return c.length + ' controls under ' + label; values.forEach((v, i) => { if(v !== null) setVal(c[i], v); }); return c.map(x => x.value); };
+    window.gridRow = (within, name) => [...within.querySelectorAll('.edit-grid tbody tr')].find(r => r.children[0].textContent.trim() === name || r.querySelector('input')?.value === name) || null;
+    window.gridNames = (within) => within ? [...within.querySelectorAll('.edit-grid tbody tr')].map(r => r.children[0].querySelector('input')?.value ?? r.children[0].textContent.trim()) : null;
+    window.imp = () => fold('import_title');
+    window.zone = () => imp()?.querySelector('.file-drop') || null;
+    window.tableOf = () => { const tb = imp()?.querySelector('.table table'); if(!tb) return null;
+      return [...tb.querySelectorAll('tbody tr')].map(r => [...r.children].map(c => { const s = c.querySelector('select'); return s ? { select: s.value, options: [...s.options].map(o => o.value) } : c.textContent.trim(); })); };
+    window.num = (v) => I18N.number(lang(), v, 4);
+    window.bytesOf = (b64) => Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+    window.bare = (text) => { const w = JSON.parse(text); delete w.history; return JSON.stringify(w); };
+    window.freshText = (cats) => { const w = Start.fresh(lang(), cats); w.settings.theme = Theme.choice(); return WalletFile.serialize(w); };
+    window.leaving = () => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; };
+    window.st = () => { const s = Store.state(); return { kind: s.source.kind, name: s.source.name, status: s.status, unsaved: s.unsaved, inPlace: s.canSaveInPlace }; };
+    window.said = () => ({ badge: document.querySelector('.status-badge')?.textContent ?? '', footer: document.querySelector('footer, .footer')?.textContent ?? '', banner: document.querySelector('.banner-slot')?.textContent ?? '' });
+    // the browser's file functions, stood in: what is asked, downloaded and written is kept here
+    window.disk = { file: null, writes: [], downloads: [], asked: [], mode: 'none', modified: 0 };
+    (() => { const stampNow = () => ({ modified: disk.modified, size: (disk.file || '').length });
+      LocalFile.download = (text, name) => { disk.downloads.push({ text, name }); };
+      LocalFile.saveAs = async (text, name) => { disk.asked.push(name); if(disk.mode === 'none') return null; disk.file = text; disk.modified++;
+        return disk.mode === 'handle' ? { name: 'mine.json', handle: { name: 'mine.json' }, stamp: stampNow() } : { name: name || 'copy.json', handle: null, stamp: null }; };
+      LocalFile.permit = async () => true;
+      LocalFile.stamp = async () => stampNow();
+      LocalFile.write = async (h, text) => { disk.writes.push(text); disk.file = text; disk.modified++; return stampNow(); }; })();
+    true`);
+  const T = async (key, vars) => js(`t(${q(key)}${vars ? ", " + q(vars) : ""})`);
+  const N = async (v) => js(`num(${v})`);
+  const tab = async (label) => { const ok = await js(`openTab(${q(label)})`); await quiet(); if(!ok) throw new Error("no tab " + label); };
+  const toasts = async () => { await quiet(); const list = await js("shownToasts()"); await js("(() => { for(const a of [...document.querySelectorAll('.alert')]) if(!a.querySelector('.alert-confirm')) a.querySelector('.alert-close')?.click(); })()"); await quiet(); return list; };
+  const press = async (code) => { const r = await js(code); await quiet(); return r; };
+  const view = "document.querySelector('.view')";
+  const next = () => press(`(() => { const b = button(t('btn_next'), ${view}); if(!b) return false; b.click(); return true; })()`, 750);
+  const back = () => press(`(() => { const b = button(t('btn_back'), ${view}); if(!b) return false; b.click(); return true; })()`, 600);
+  const step = () => js("stepLine()");
+  const stepIs = async (n, total, title) => { const s = await step(); return !!s && s[0] === await T("new_step_of", { step: n, total }) && s[1] === title; };
+  const put = (name, bytes) => { const f = path.join(scratch, name); fs.writeFileSync(f, bytes); return f; };
+  const give = async (file) => {
+    const m = await send("Runtime.evaluate", { expression: "zone().querySelector('input[type=file]')" });
+    const r = await send("DOM.setFileInputFiles", { files: [file], objectId: m.result.result.objectId });
+    if(r.error) throw new Error("the file could not be given to the field: " + JSON.stringify(r.error));
+    await waitFor("!!tableOf() || shownToasts().length > 0", 12000);
+    await waitFor("!zone() || !zone().classList.contains('file-drop-loading')", 12000);
+    await quiet();
+  };
+  const openProject = async () => { await press("button(t('btn_file'), document.querySelector('.topbar, header')).click()", 650); return js("!!dlg()"); };
+  const closeProject = () => press("(() => { const b = dlg() && (button(t('btn_close'), dlg()) || dlg().querySelector('button')); if(b) b.click(); })()", 400);
+  const inProject = (key) => press(`(() => { const b = dlg() && button(t(${q(key)}), dlg()); if(!b) return false; b.click(); return true; })()`, 800);
+
+  const GOOD = { report: "2026-11-28",
+    lots: [{ id: 1001, ticker: "WEBN.DE", name: "Prime All Country World", volume: 3, open: 10.5, day: "2024-03-01", price: 12.34 },
+      { id: 1002, ticker: "WEBN.DE", name: "Prime All Country World", volume: 2, open: 11, day: "2025-02-03", price: 12.34 },
+      { id: 1003, ticker: "NKE.US", name: "Nike Inc", volume: 4, open: 70, day: "2025-06-30", price: 75.5 },
+      { id: 1004, ticker: "NEW.DE", name: "New Fund", volume: 10, open: 20, day: "2025-11-11", price: 21 },
+      { id: 1005, ticker: "LYQ2.DE", name: "Euro Bond Fund", volume: 5, open: 100, day: "2024-07-19", price: 101 }],
+    closed: [{ id: 900, ticker: "GALP.PT", name: "Galp Energia", volume: 6, open: 15, day: "2024-01-15", close: 16.5, closed: "2025-02-03" }],
+    cash: [{ type: "Deposit", day: "2024-01-15", amount: 1000, id: 5001 }, { type: "Stock purchase", ticker: "WEBN.DE", day: "2024-03-01", amount: -31.5, id: 5002 },
+      { type: "Dividend", ticker: "NKE.US", day: "2025-11-11", amount: 3.21, id: 5003 }, { type: "Withholding tax", ticker: "NKE.US", day: "2025-11-11", amount: -0.48, id: 5004 }] };
+  const goodBytes = book(exportOf(GOOD));
+  const fGood = put("export.xlsx", goodBytes);
+  const sharesOnly = { ...GOOD, lots: GOOD.lots.filter(l => l.ticker !== "LYQ2.DE") };
+  const francBytes = book(exportOf({ ...sharesOnly, lots: [...sharesOnly.lots, { id: 1012, ticker: "NOVN.CH", name: "Novartis", volume: 2, open: 90, day: "2025-07-01", price: 95 }] }));
+  const fFranc = put("franc.xlsx", francBytes);
+
+  // ---------------------------------------------------------------- 1. the window "Project"
+  const WORDS = { en: ["Project", "Open a project", "New project", "Open the example"], pl: ["Projekt", "Otwórz projekt", "Nowy projekt", "Otwórz przykład"], pt: ["Projeto", "Abrir projeto", "Novo projeto", "Abrir o exemplo"] }[LG];
+  const words = [await T("btn_file"), await T("btn_open_local"), await T("btn_new_project"), await T("btn_load_example")];
+  see("1. the words of the window", words);
+  check("1. the button of the top bar and the window are called Project, and the three ways in: open a project, new project, open the example (the owner's words in Polish)",
+    JSON.stringify(words) === JSON.stringify(WORDS) && await T("file_title") === WORDS[0] && await js("!!button(t('btn_file'), document.querySelector('.topbar, header'))"), words);
+  check("1. the window opens from the top bar", await openProject() === true);
+  const win = await js(`(() => { const d = dlg(); const b = [...d.querySelectorAll('.modal-body button')]; const label = (x) => x.textContent.trim();
+    const three = [t('btn_open_local'), t('btn_new_project'), t('btn_load_example')].map(l => b.find(x => label(x).endsWith(l)));
+    const rest = [t('btn_save_as'), t('btn_download_copy')].map(l => b.find(x => label(x).endsWith(l)));
+    const top = (x) => Math.round(x.getBoundingClientRect().top), left = (x) => Math.round(x.getBoundingClientRect().left);
+    return { title: d.querySelector('.modal-title, .modal-head, header')?.textContent.trim() ?? '', all: b.map(label).length, three: three.map(x => !!x), sameLine: new Set(three.map(x => x && top(x))).size === 1,
+      inOrder: three.every((x, i) => i === 0 || left(x) > left(three[i - 1])), sameParent: new Set(three.map(x => x?.parentElement)).size === 1,
+      before: three.every(x => rest.every(r => r && x && (x.compareDocumentPosition(r) & Node.DOCUMENT_POSITION_FOLLOWING))),
+      noteAfter: !!d.querySelector('.modal-body .note, .modal-body [level]') , text: d.querySelector('.modal-body').innerText }; })()`);
+  see("1. the window", { ...win, text: win.text.replace(/\s+/g, " ").slice(0, 300) });
+  check("1. at its top the three ways in stand side by side in that order; under them the state of the save, Save as and the download of a copy",
+    win.title.includes(WORDS[0]) && win.three.every(Boolean) && win.sameLine && win.inOrder && win.sameParent && win.before && win.all === 5
+    && win.text.includes(await T("source_example")) && win.text.indexOf(await T("source_example")) > win.text.indexOf(WORDS[3]), win);
+
+  // ---------------------------------------------------------------- 2. a new project
+  const exampleText = await wallet();
+  check("2. the example asks nothing before it is left: it has no unsaved change", await js("!Store.unsaved() && !leaving()"));
+  await inProject("btn_new_project");
+  const tNew = await T("tab_new_project");
+  const s2 = await js(`({ dlg: !!dlg(), ask: question(), rail: rail(), heading: document.querySelector('.view-title').textContent, st: st(), same: WalletFile.serialize(Store.get()) === freshText([]), cats: Object.keys(Store.get().categories), lang: lang() })`);
+  see("2. after New project", s2);
+  check("2. New project asks nothing over the saved example, closes the window and opens a wallet which holds nothing, in the page's language and with no category: Start.fresh's, to the letter",
+    !s2.dlg && s2.ask === null && s2.same && s2.cats.length === 0 && s2.lang === LG && await wallet() !== exampleText, s2);
+  check("2. its source is new, without a name; it is unsaved from the start and saved nowhere by itself", JSON.stringify(s2.st) === q({ kind: "new", name: "", status: "dirty", unsaved: true, inPlace: false }), s2.st);
+  check("2. the view New project is the first of the rail and the one open, at step 1 of 3 (hello, accounts, done)", s2.rail[0] === tNew && s2.heading === tNew && await stepIs(1, 3, await T("new_hello_title")), [s2.rail, s2.heading, await step()]);
+  const where = await js("said()");
+  await openProject();
+  const noteNew = await js("dlg().querySelector('.modal-body').innerText");
+  await closeProject();
+  see("2. where the page says where the wallet is from", where);
+  check("2. the top bar, the footer and the window say it is a new project, not saved yet; the banner offers the download; leaving the page asks",
+    where.badge.includes(await T("source_new")) && where.footer.includes(await T("source_new")) && noteNew.includes(await T("source_new")) && where.banner.includes(await T("banner_download_needed")) && await js("leaving()") === true, [where, noteNew.slice(0, 200)]);
+
+  // ---------------------------------------------------------------- 3. the first step
+  const labels = await js("Categories.ids.map(c => Texts.categoryLabel(Store.get(), c))");
+  const [EQ, ME, BO] = labels;
+  const s3 = await js(`({ text: ${view}.innerText, ticks: ticks(), select: [...${view}.querySelectorAll('select')].map(s => [s.value, [...s.options].map(o => o.value).sort().join()]), back: !!button(t('btn_back'), ${view}), next: !!button(t('btn_next'), ${view}), order: order() })`);
+  see("3. the first step", { ticks: s3.ticks, select: s3.select, order: s3.order });
+  check("3. it says what the app is, offers the language (the page's is chosen) and a switch for each category the app knows, by its name, none set; Next and no Back",
+    s3.text.includes(await T("new_hello_text")) && s3.text.includes(await T("new_keep_help")) && JSON.stringify(s3.ticks) === q(labels.map(l => [l, false]))
+    && s3.select.length === 1 && s3.select[0][0] === LG && s3.select[0][1] === "en,pl,pt" && !s3.back && s3.next, s3);
+  // the language chosen in the step: the page is built again in it, the step and what was ticked stay
+  await js(`tick(${q(EQ)}, true)`);
+  const other = { en: "pl", pl: "pt", pt: "en" }[LG];
+  await press(`setVal(${view}.querySelector('select'), ${q(other)})`, 900); await toasts();
+  const inOther = await js(`({ lang: lang(), step: stepLine(), ticks: ticks().map(x => x[1]), heading: document.querySelector('.view-title').textContent, rail0: rail()[0], st: st().kind })`);
+  await press(`setVal(${view}.querySelector('select'), ${q(LG)})`, 900); await toasts();
+  const backIn = await js(`({ lang: lang(), ticks: ticks().map(x => x[1]) })`);
+  see("3. with another language chosen in the step", inOther);
+  check("3. another language chosen in the step builds the page again in it, at the same step and with the switch which was set; chosen back, the same",
+    inOther.lang === other && inOther.st === "new" && inOther.step[0] === core.I18N.t(other, "new_step_of", { step: 1, total: 3 }) && inOther.rail0 === core.I18N.t(other, "tab_new_project")
+    && JSON.stringify(inOther.ticks) === "[true,false,false]" && backIn.lang === LG && JSON.stringify(backIn.ticks) === "[true,false,false]", [inOther, backIn]);
+
+  // ---------------------------------------------------------------- 4. what is kept: shares and bonds
+  await js(`tick(${q(BO)}, true)`);
+  await next();
+  const s4 = await js(`({ ask: question(), same: bare(WalletFile.serialize(Store.get())) === bare(freshText(['equities', 'bonds'])), cats: Object.keys(Store.get().categories), rail: rail(), st: st(), buckets: Object.keys(Store.get().buckets), targets: Object.values(Store.get().categories).map(c => c.target_pct) })`);
+  see("4. after Next", s4);
+  check("4. Next makes the project again with the two categories chosen (Start.fresh's wallet, to the letter: a bucket of each one's name, targets 88 and 12), asking nothing as it held nothing",
+    s4.ask === null && s4.same && JSON.stringify(s4.cats) === q(["equities", "bonds"]) && JSON.stringify(s4.buckets) === q([EQ, BO]) && JSON.stringify(s4.targets) === "[88,12]" && s4.st.kind === "new" && s4.st.unsaved, s4);
+  check("4. the page shows step 2 of 5, the shares', and each category has its tab", await stepIs(2, 5, EQ) && s4.rail[0] === tNew && s4.rail.includes(await T("tab_market")) && s4.rail.includes(BO) && !s4.rail.includes(ME), [await step(), s4.rail]);
+
+  // ---------------------------------------------------------------- 5. the step of the shares
+  const s5 = await js(`({ text: ${view}.innerText, order: order(), zone: !!zone(), stock: !!panel('stock_title') })`);
+  see("5. the step of the shares", s5.order);
+  check("5. it asks about an account at XTB with the import panel open, then 'or enter by hand' with the form of a new instrument open; no table of what is held while there is nothing",
+    s5.text.includes(await T("new_xtb_question")) && s5.text.includes(await T("new_by_hand")) && s5.text.indexOf(await T("new_xtb_question")) < s5.text.indexOf(await T("new_by_hand"))
+    && JSON.stringify(s5.order) === q([`${await T("import_title")} (open)`, `${await T("add_instrument_title")} (open)`, await T("instruments_title")]) && s5.zone && !s5.stock && JSON.stringify(await js("gridNames(panel('instruments_title'))")) === "[]", s5);
+  await give(fGood);
+  const preview = await js("tableOf()");
+  const isNew = await T("import_new");
+  const eq = { select: EQ, options: [EQ] }, bo = { select: BO, options: [BO] };
+  const rowsWanted = [
+    ["WEBN.DE", "Prime All Country World", isNew, eq, await N(0), await N(5), `${await N(12.34)} EUR`],
+    ["NKE.US", "Nike Inc", isNew, eq, await N(0), await N(4), `${await N(75.5)} USD`],
+    ["NEW.DE", "New Fund", isNew, eq, await N(0), await N(10), `${await N(21)} EUR`],
+    ["LYQ2.DE", "Euro Bond Fund", isNew, bo, await N(0), await N(5), `${await N(101)} EUR`],
+    ["GALP.PT", "Galp Energia", isNew, eq, await N(0), await N(0), `${await N(16.5)} EUR`],
+  ];
+  see("5. the preview in the step", preview);
+  check("5. an export given to the panel in the step is previewed: every instrument new, the shares in the shares' bucket, the bond fund in the bonds', before 0", JSON.stringify(preview) === JSON.stringify(rowsWanted) && (await toasts()).length === 0, [preview, rowsWanted]);
+  const expected = await js(`(async () => { const copy = WalletFile.parse(WalletFile.serialize(Store.get()));
+    const x = Xtb.read(await Xlsx.read(bytesOf(${q(goodBytes.toString("base64"))}))); Xtb.apply(copy, x); return WalletFile.serialize(copy); })()`);
+  await press("button(t('btn_import'), imp()).click()", 700);
+  const said5 = await toasts();
+  const after5 = await wallet();
+  check("5. the import is made and said in green (5 instruments, 4 cash operations); the wallet is what Xtb.apply leaves of a copy, the day's snapshot added",
+    said5.length === 1 && said5[0] === "ok | " + await T("flash_import_done", { instruments: 5, operations: 4 }) && await js(`bare(${q(after5)}) === bare(${q(expected)})`), said5);
+  const s5b = await js(`({ order: order(), stock: gridNames(panel('stock_title')), held: gridNames(panel('instruments_title')), st: st().kind, table: !!tableOf() })`);
+  see("5. the step after the import", s5b);
+  // the step lists what the category holds in the tab's own table, so what the import brought is seen
+  check("5. the step is drawn again and stays the shares' (2 of 5): the panel open and empty, and under the form the instruments' table lists the three shares the import brought which are held",
+    await stepIs(2, 5, EQ) && s5b.st === "new" && !s5b.table && JSON.stringify(s5b.order) === q([`${await T("import_title")} (open)`, `${await T("add_instrument_title")} (open)`, await T("instruments_title")])
+    && s5b.stock === null && JSON.stringify([...(s5b.held || [])].sort()) === q(["New Fund", "Nike Inc", "Prime All Country World"]), s5b);
+  // an instrument by hand
+  const form = "fold('add_instrument_title')";
+  const typed = [await js(`fill(${form}, t('col_name'), ['Hand Fund'])`), await js(`fill(${form}, t('col_bucket'), [${q(EQ)}, 'EUR'])`), await js(`fill(${form}, t('field_opening_quantity'), ['3', null])`), await js(`fill(${form}, t('field_unit_price'), ['10'])`)];
+  await press(`button(t('btn_add'), ${form}).click()`);
+  const said5c = await toasts();
+  const hand = await js("(() => { const a = Store.get().assets.find(x => x.name === 'Hand Fund'); return a ? [a.category, a.bucket, a.currency, a.opening_quantity, a.price] : null; })()");
+  see("5. an instrument typed by hand", [typed, said5c, hand]);
+  check("5. an instrument typed into the form is added (said in green) and the step stays", said5c.length === 1 && said5c[0].startsWith("ok | " + await T("flash_instrument_added", { name: "Hand Fund" }))
+    && JSON.stringify(hand) === q(["equities", EQ, "EUR", 3, 10]) && await stepIs(2, 5, EQ) && JSON.stringify(await js("gridNames(panel('stock_title'))")) === q(["Hand Fund"]), [said5c, hand]);
+  // its day and price, in the table of what is held
+  const dayTyped = await js(`(() => { const r = gridRow(panel('stock_title'), 'Hand Fund'); if(!r) return 'no row'; const d = r.querySelector('input[type=date]'); const n = [...r.querySelectorAll('input[type=number]')]; setVal(d, '2025-03-03'); setVal(n[n.length - 1], '9.5'); return [d.value, n.length]; })()`);
+  await press("button(t('btn_save'), panel('stock_title')).click()");
+  const said5d = await toasts();
+  const handDay = await js("(() => { const a = Store.get().assets.find(x => x.name === 'Hand Fund'); return [a.bought ?? null, a.paid ?? null]; })()");
+  check("5. the day and the price of its purchase are saved from the table of what is held (the tab's own table)", said5d.length === 1 && said5d[0] === "ok | " + await T("flash_stock_saved") && JSON.stringify(handDay) === q(["2025-03-03", 9.5]) && await stepIs(2, 5, EQ), [dayTyped, said5d, handDay]);
+  await js(`${view}.scrollIntoView({ block: 'start' })`); await quiet();
+  await shot(`new23-shares-${LG}.png`);
+
+  // ---------------------------------------------------------------- 6. the step of the bonds
+  await next();
+  const s6 = await js(`({ text: ${view}.innerText, order: order(), zone: !!zone(), bonds: gridNames(panel('bonds_title')), stock: !!panel('stock_title'), details: [...panel('bond_details_title').querySelectorAll('row > strong')].map(x => x.textContent.trim()) })`);
+  see("6. the step of the bonds", s6);
+  // the step is put together of the bonds' own panels
+  check("6. step 3 of 5 is the bonds': the form of a new bond open, the bonds' own table (with the fund the import brought) and their details; no import, no form of an instrument, no opening stock",
+    await stepIs(3, 5, BO) && s6.text.includes(await T("new_bonds_help")) && JSON.stringify(s6.order) === q([`${await T("add_bond_title")} (open)`, await T("bonds_title"), await T("bond_details_title")]) && !s6.zone && !s6.stock
+    && JSON.stringify(s6.bonds) === q(["Euro Bond Fund"]) && JSON.stringify(s6.details) === q(["Euro Bond Fund"]), s6);
+  const bform = "fold('add_bond_title')";
+  await js(`fill(${bform}, t('col_bought'), ['2024-01-12'])`); await js(`fill(${bform}, t('col_units'), ['10'])`);
+  await press(`button(t('btn_add'), ${bform}).click()`);
+  const said6 = await toasts();
+  const bondRow = await js(`(() => { const r = gridRow(panel('bonds_title'), 'EDO0134'); return r ? [r.querySelector('select').value, ...[...r.querySelectorAll('input[type=date]')].map(i => i.value)] : null; })()`);
+  see("6. a bond added by the form: its kind and days", [said6, bondRow]);
+  check("6. a ten-year bond added by the form (EDO, 12 January 2024, 10 units) is named after its series, EDO0134, and stands in the bonds' table with its kind and its days; the form is open again and the step stays",
+    said6.length === 1 && said6[0].startsWith("ok | " + await T("flash_bond_added", { name: "EDO0134" })) && JSON.stringify(bondRow) === q(["EDO", "2024-01-12", "2034-01-12"]) && await stepIs(3, 5, BO) && await js(`${bform}.open`), [said6, bondRow]);
+
+  // ---------------------------------------------------------------- 7. accounts, budget and a currency
+  await next();
+  const tAccounts = await T("new_accounts_title");
+  const s7 = await js(`({ order: order(), accounts: gridNames(panel('cash_title')), budget: panel('settings_budget_title') ? [...panel('settings_budget_title').querySelectorAll('row > strong')].map(x => x.textContent.trim()) : null,
+    fields: panel('settings_budget_title')?.querySelectorAll('input').length, save: !!button(t('btn_save'), panel('settings_budget_title')) })`);
+  see("7. the step of the accounts", s7);
+  check("7. step 4 of 5: the table of the accounts (the broker's is there), the form of a new account open, three fields of the budget with a save of their own, the form of a new currency open",
+    await stepIs(4, 5, tAccounts) && JSON.stringify(s7.order) === q([await T("cash_title"), `${await T("add_account_title")} (open)`, await T("settings_budget_title"), `${await T("add_currency_title")} (open)`])
+    && JSON.stringify(s7.accounts) === q(["XTB"]) && JSON.stringify(s7.budget) === q([await T("set_emergency_target"), await T("set_monthly_expenses"), await T("set_net_income")]) && s7.fields === 3 && s7.save, s7);
+  const acc = "fold('add_account_title')";
+  const before7 = await wallet();
+  await js(`fill(${acc}, t('col_account'), [''])`);
+  await press(`button(t('btn_add'), ${acc}).click()`);
+  const said7a = await toasts();
+  check("7. an account without a name is refused in yellow and the wallet stays", said7a.length === 1 && said7a[0] === "wrn | " + await T("warn_name_required") && await wallet() === before7, said7a);
+  await js(`fill(${acc}, t('col_account'), ['  Poduszka '])`); await js(`fill(${acc}, t('col_role'), ['emergency', 'PLN'])`); await js(`fill(${acc}, t('col_amount'), ['1500.129'])`);
+  await press(`button(t('btn_add'), ${acc}).click()`);
+  const said7b = await toasts();
+  const made7 = await js("(() => { const w = Store.get(), a = w.cash.at(-1); return { acc: [a.name, a.role, a.currency, a.amount], log: w.cash_log.filter(l => l.account_id === a.id).length, count: w.cash.length, names: gridNames(panel('cash_title')) }; })()");
+  see("7. an account typed by hand", [said7b, made7]);
+  check("7. an account typed into the form is opened: the last one, its name trimmed, its balance in cents, no movement logged; said in green, listed in the table, the step stays",
+    said7b.length === 1 && said7b[0] === "ok | " + await T("flash_account_added", { name: "Poduszka" }) && JSON.stringify(made7.acc) === q(["Poduszka", "emergency", "PLN", 1500.13]) && made7.log === 0 && made7.count === 2
+    && JSON.stringify(made7.names) === q(["XTB", "Poduszka"]) && await stepIs(4, 5, tAccounts), [said7b, made7]);
+  const bud = "panel('settings_budget_title')";
+  const kept = await js("(() => { const s = Store.get().settings; return [s.prepay_share_pct, s.min_prepayment, s.alt_safe_yield_pct, s.drift_alert_pp, s.stale_days]; })()");
+  await js(`fill(${bud}, t('set_emergency_target'), ['6000'])`); await js(`fill(${bud}, t('set_monthly_expenses'), ['1500'])`); await js(`fill(${bud}, t('set_net_income'), ['2500'])`);
+  await press(`button(t('btn_save'), ${bud}).click()`);
+  const said7c = await toasts();
+  const budget = await js("(() => { const s = Store.get().settings; return { three: [s.emergency_target, s.monthly_expenses, s.net_income], rest: [s.prepay_share_pct, s.min_prepayment, s.alt_safe_yield_pct, s.drift_alert_pp, s.stale_days] }; })()");
+  check("7. the three numbers of the budget are saved by their own button, the other settings as they were", said7c.length === 1 && said7c[0] === "ok | " + await T("flash_settings_saved") && JSON.stringify(budget.three) === "[6000,1500,2500]" && JSON.stringify(budget.rest) === JSON.stringify(kept) && await stepIs(4, 5, tAccounts), [said7c, budget]);
+  const cur = "fold('add_currency_title')";
+  const before7d = await wallet();
+  const refusals = [];
+  for(const [code, rate, text] of [["EUR", "1", await T("err_currency_held", { currency: "EUR" })], ["pln", "4", await T("err_currency_held", { currency: "PLN" })], ["C1", "1", await T("err_currency_code", { code: "C1" })], ["GBP", "0", await T("err_rate", { currency: "GBP" })]]) {
+    await js(`fill(${cur}, t('field_currency_code'), [${q(code)}])`); await js(`fill(${cur}, t('field_currency_rate'), [${q(rate)}])`);
+    await press(`button(t('btn_add'), ${cur}).click()`);
+    const said = await toasts();
+    refusals.push({ code, said, good: said.length === 1 && said[0] === "err | " + text && await wallet() === before7d });
+  }
+  see("7. currencies refused", refusals.map(r => r.said[0]));
+  check("7. a currency the wallet has, a code which is none and a rate of 0 are refused in red with their own words, the wallet as it was", refusals.every(r => r.good), refusals);
+  await js(`fill(${cur}, t('field_currency_code'), [' chf '])`); await js(`fill(${cur}, t('field_currency_rate'), ['0.94'])`);
+  await press(`button(t('btn_add'), ${cur}).click()`);
+  const said7e = await toasts();
+  const s7e = await js(`({ fx: Store.get().settings.fx.CHF ?? null, offered: [...ctrls(${acc}, t('col_role'))[1].options].map(o => o.value) })`);
+  check("7. a code typed in small letters with spaces is added in capitals with its rate (said in green), and the form of an account offers it at once",
+    said7e.length === 1 && said7e[0] === "ok | " + await T("flash_currency_added", { currency: "CHF" }) && s7e.fx === 0.94 && s7e.offered.includes("CHF") && await stepIs(4, 5, tAccounts), [said7e, s7e]);
+
+  // ---------------------------------------------------------------- 8. done
+  await next();
+  const s8 = await js(`(() => { const v = ${view}; const tb = v.querySelector('.table table'); return { text: v.innerText, rows: tb ? [...tb.querySelectorAll('tbody tr')].map(r => [...r.children].map(c => c.textContent.trim())) : null,
+    worth: I18N.money(lang(), Valuation.summary(Store.get()).net_worth), footer: document.querySelector('footer, .footer').textContent, save: !!button(t('btn_save_as_file'), v), down: !!button(t('btn_download_file'), v), next: !!button(t('btn_next'), v), back: !!button(t('btn_back'), v) }; })()`);
+  see("8. the last step", { rows: s8.rows, worth: s8.worth });
+  check("8. step 5 of 5 says what the project holds: the instruments of each category by my count (5 shares with the one sold and the one typed, 2 bonds), 2 accounts, and the net worth the footer shows",
+    await stepIs(5, 5, await T("new_done_title")) && JSON.stringify(s8.rows) === q([[EQ, "5"], [BO, "2"]]) && s8.text.includes(await T("new_done_accounts", { count: 2 })) && s8.text.includes(`${await T("net_worth")}: ${s8.worth}`) && s8.footer.includes(s8.worth), s8);
+  check("8. with the buttons Save as a file and Download, a sentence on where prices are downloaded and where the loan is, Back and no Next", s8.save && s8.down && s8.back && !s8.next && s8.text.includes(await T("new_done_next")) && s8.text.includes(await T("new_save_help")), s8);
+  await shot(`new23-done-${LG}.png`);
+
+  // ---------------------------------------------------------------- 9. back to the first step
+  for(let k = 0; k < 4; k++) await back();
+  const full = await wallet();
+  const s9 = await js("({ ticks: ticks(), step: stepLine() })");
+  check("9. Back four times is the first step again, with the two switches of the project set", await stepIs(1, 5, await T("new_hello_title")) && JSON.stringify(s9.ticks) === q([[EQ, true], [ME, false], [BO, true]]), s9);
+  await next();
+  check("9. Next with the same choice asks nothing, changes nothing of the wallet and goes on to step 2", await js("question()") === null && await wallet() === full && await stepIs(2, 5, EQ), [await js("question()"), await step()]);
+  await back();
+  // another choice changes the set of categories in place, asks nothing and loses nothing
+  const restOf = (text) => { const w = JSON.parse(text); delete w.categories; delete w.buckets; delete w.history; return JSON.stringify(w); };
+  await js(`tick(${q(ME)}, true)`);
+  await next();
+  const s9b = await js(`({ ask: question(), cats: Object.keys(Store.get().categories), targets: Object.values(Store.get().categories).map(c => c.target_pct), buckets: Object.keys(Store.get().buckets), rail: rail(), st: st().kind })`);
+  see("9. with another choice, over a project which holds something", { ...s9b, step: await step() });
+  check("9. Next with the metals ticked too asks nothing and brings the metals into the project as it is: three categories in the app's order with the known targets brought to 100 (75, 15, 10), a bucket of the metals' name, a tab for them, and everything entered so far as it was",
+    s9b.ask === null && JSON.stringify(s9b.cats) === q(["equities", "metals", "bonds"]) && JSON.stringify(s9b.targets) === "[75,15,10]" && s9b.buckets.includes(ME) && s9b.rail.includes(ME) && s9b.st === "new"
+    && restOf(await wallet()) === restOf(full) && await stepIs(2, 6, EQ), [s9b, await step()]);
+  await back();
+  await js(`tick(${q(EQ)}, false)`);
+  const before9c = await wallet();
+  await next();
+  const refused9 = await toasts();
+  see("9. the shares unticked", refused9);
+  check("9. Next with the shares unticked is refused in red, as the shares hold instruments, in words which name them; the wallet stays, and so does the step",
+    refused9.length === 1 && refused9[0].startsWith("err | ") && refused9[0].includes(EQ) && await wallet() === before9c && await stepIs(1, 6, await T("new_hello_title")), [refused9, await step()]);
+  await js(`tick(${q(EQ)}, true)`); await js(`tick(${q(ME)}, false)`);
+  await next();
+  const s9d = await js(`({ cats: Object.keys(Store.get().categories), targets: Object.values(Store.get().categories).map(c => c.target_pct), rail: rail() })`);
+  check("9. the metals unticked again (they hold nothing) go out in place: the two categories with 88 and 12 as before, their tab gone, the rest of the wallet as it was",
+    JSON.stringify(s9d.cats) === q(["equities", "bonds"]) && JSON.stringify(s9d.targets) === "[88,12]" && !s9d.rail.includes(ME) && restOf(await wallet()) === restOf(full) && await stepIs(2, 5, EQ), [s9d, await step()]);
+  await back();
+
+  // ---------------------------------------------------------------- 10. a copy downloaded
+  for(let k = 0; k < 4; k++) await next();
+  check("10. Next four times is the last step again, the wallet untouched", await stepIs(5, 5, await T("new_done_title")) && restOf(await wallet()) === restOf(full), await step());
+  await press(`button(t('btn_download_file'), ${view}).click()`);
+  const said10 = await toasts();
+  const s10 = await js("({ downloads: disk.downloads.length, same: disk.downloads[0]?.text === WalletFile.serialize(Store.get()), st: st(), rail0: rail()[0], leaving: leaving(), step: stepLine() })");
+  see("10. after Download", [said10, s10]);
+  check("10. Download hands the wallet over and it counts as saved, so leaving asks no more; it stays a new project at its last step",
+    said10.length === 1 && said10[0] === "ok | " + await T("flash_downloaded") && s10.downloads === 1 && s10.same && JSON.stringify(s10.st) === q({ kind: "new", name: "", status: "saved", unsaved: false, inPlace: false }) && s10.rail0 === tNew && s10.leaving === false
+    && await stepIs(5, 5, await T("new_done_title")), s10);
+  await back();
+  await js(`fill(${acc}, t('col_account'), ['Druga'])`); await js(`fill(${acc}, t('col_amount'), ['5'])`);
+  await press(`button(t('btn_add'), ${acc}).click()`); await toasts();
+  check("10. a change after it is unsaved again, and nothing is written by itself", JSON.stringify(await js("st()")) === q({ kind: "new", name: "", status: "dirty", unsaved: true, inPlace: false }) && await js("leaving() && disk.writes.length === 0"), await js("st()"));
+  await next();
+
+  // ---------------------------------------------------------------- 11. saved as a file
+  await press(`button(t('btn_save_as_file'), ${view}).click()`);
+  const said11 = await toasts();
+  check("11. Save as a file given up (no file chosen) says nothing and leaves the project new and unsaved, at its last step",
+    said11.length === 0 && await js("disk.asked.length") === 1 && JSON.stringify(await js("st()")) === q({ kind: "new", name: "", status: "dirty", unsaved: true, inPlace: false }) && await stepIs(5, 5, await T("new_done_title")), [said11, await js("st()")]);
+  await js("disk.mode = 'handle'");
+  await press(`button(t('btn_save_as_file'), ${view}).click()`, 900);
+  const said12 = await toasts();
+  const s12 = await js("({ st: st(), file: disk.file === WalletFile.serialize(Store.get()), rail: rail(), heading: document.querySelector('.view-title').textContent, said: said(), leaving: leaving() })");
+  see("11. after Save as a file", [said12, s12.st, s12.rail, s12.heading]);
+  check("11. Save as a file with a file chosen: said in green, the file holds the wallet, and the project is a file of this device, saved",
+    said12.length === 1 && said12[0] === "ok | " + await T("flash_saved") && s12.file && JSON.stringify(s12.st) === q({ kind: "local", name: "mine.json", status: "saved", unsaved: false, inPlace: true }) && !s12.leaving, [said12, s12]);
+  check("11. the view New project is gone from the rail and the page shows the dashboard; the top bar names the file",
+    !s12.rail.includes(tNew) && s12.rail[0] === await T("tab_dashboard") && s12.heading === await T("tab_dashboard") && s12.said.badge.includes(await T("source_local", { name: "mine.json" })) && !s12.said.banner.trim(), s12);
+  // from now on a change is written by itself: an account added in the cash tab, by the folded form there
+  await tab(await T("tab_cash"));
+  const cashTab = await js("order()");
+  see("11. the cash tab", cashTab);
+  check("11. the cash tab has the table of the accounts and under it the form of a new one, folded (and no rates: the wallet has categories)", JSON.stringify(cashTab) === q([await T("cash_title"), `${await T("add_account_title")} (folded)`]), cashTab);
+  await press(`${acc}.querySelector('summary').click()`, 300);
+  await js(`fill(${acc}, t('col_account'), ['Trzecie'])`); await js(`fill(${acc}, t('col_role'), ['other', 'CHF'])`); await js(`fill(${acc}, t('col_amount'), ['-20'])`);
+  await press(`button(t('btn_add'), ${acc}).click()`);
+  const said13 = await toasts();
+  const savedSelf = await waitFor("Store.state().status === 'saved' && disk.writes.length > 0", 6000);
+  const s13 = await js("({ writes: disk.writes.length, same: disk.writes.at(-1) === WalletFile.serialize(Store.get()), last: (() => { const a = Store.get().cash.at(-1); return [a.name, a.role, a.currency, a.amount]; })(), names: gridNames(panel('cash_title')), folded: fold('add_account_title').open === false })");
+  check("11. an account added by that form (in the currency added before, with a balance below 0) is listed, and the file is written by itself with it",
+    said13.length === 1 && said13[0] === "ok | " + await T("flash_account_added", { name: "Trzecie" }) && savedSelf && s13.same && JSON.stringify(s13.last) === q(["Trzecie", "other", "CHF", -20]) && s13.names.includes("Trzecie") && s13.folded, [said13, s13]);
+
+  // ---------------------------------------------------------------- 12. a second project: the metals, another choice taken, the refusal mended
+  await openProject();
+  await inProject("btn_new_project");
+  const s14 = await js(`({ ask: question(), dlg: !!dlg(), st: st(), same: WalletFile.serialize(Store.get()) === freshText([]), rail0: rail()[0], ticks: ticks() })`);
+  check("12. New project over the saved file asks nothing and begins a second project at its first step, with no switch set (not where the first one ended)",
+    s14.ask === null && !s14.dlg && s14.same && s14.st.kind === "new" && s14.rail0 === tNew && await stepIs(1, 3, await T("new_hello_title")) && JSON.stringify(s14.ticks) === q(labels.map(l => [l, false])), [s14, await step()]);
+  await js(`tick(${q(ME)}, true)`);
+  await next();
+  const s15 = await js(`({ order: order(), zone: !!zone(), bonds: !!panel('bonds_title'), same: bare(WalletFile.serialize(Store.get())) === bare(freshText(['metals'])) })`);
+  check("12. with the metals alone the project has four steps, and the metals' has the form of a new instrument and the instruments' table, and nothing of the shares or the bonds", await stepIs(2, 4, ME) && s15.same && JSON.stringify(s15.order) === q([`${await T("add_instrument_title")} (open)`, await T("instruments_title")]) && !s15.zone && !s15.bonds, [await step(), s15]);
+  await js(`fill(${form}, t('col_name'), ['Gold coin'])`); await js(`fill(${form}, t('col_bucket'), [${q(ME)}, 'USD'])`); await js(`fill(${form}, t('field_opening_quantity'), ['2', 'oz'])`); await js(`fill(${form}, t('field_unit_price'), ['3000'])`);
+  await press(`button(t('btn_add'), ${form}).click()`);
+  const said15 = await toasts();
+  check("12. a metal typed by hand is added, and the table of what is held appears with it", said15.length === 1 && said15[0].startsWith("ok | ") && JSON.stringify(await js("gridNames(panel('instruments_title'))")) === q(["Gold coin"]) && !(await js("!!panel('stock_title')")) && await stepIs(2, 4, ME), said15);
+  const withGold = await wallet();
+  await back();
+  await js(`tick(${q(EQ)}, true)`);
+  await next();
+  const s16 = await js(`({ ask: question(), cats: Object.keys(Store.get().categories), st: st(), assets: Store.get().assets.map(a => a.name), rail: rail() })`);
+  see("12. another choice taken", s16);
+  check("12. the shares ticked beside the metals come into the project, which keeps its gold coin: no question, still new, at the step of the shares (2 of 5)",
+    s16.ask === null && JSON.stringify(s16.cats) === q(["equities", "metals"]) && JSON.stringify(s16.assets) === q(["Gold coin"]) && s16.st.kind === "new" && s16.st.unsaved && await stepIs(2, 5, EQ) && s16.rail.includes(await T("tab_market")) && s16.rail.includes(ME)
+    && restOf(await wallet()) === restOf(withGold), [s16, await step()]);
+  // the export with a bond fund, into a project which keeps no bonds
+  const before17 = await wallet();
+  await give(fGood);
+  const said17 = await toasts();
+  check("12. the export with a bond fund is refused in a project which keeps no bonds, in red, naming the fund and the category; the wallet stays",
+    said17.length === 1 && said17[0] === "err | " + await T("err_xtb_no_bucket", { ticker: "LYQ2.DE", category: BO }) && await js("!tableOf()") && await wallet() === before17, said17);
+  // the export with a share in francs: refused for the lack of a rate, mended by a currency added in the page
+  await give(fFranc);
+  const said18 = await toasts();
+  const lead = (await T("err_xtb_result", { problems: "§" })).split("§")[0];
+  check("12. an export with a share in francs is refused while the wallet has no rate for them, in red, saying so", said18.length === 1 && said18[0].startsWith("err | " + lead) && said18[0].includes("CHF") && await js("!tableOf()") && await wallet() === before17, said18);
+  await next(); await next();
+  await js(`fill(${cur}, t('field_currency_code'), ['chf'])`); await js(`fill(${cur}, t('field_currency_rate'), ['0.94'])`);
+  await press(`button(t('btn_add'), ${cur}).click()`); await toasts();
+  await back(); await back();
+  await give(fFranc);
+  const p19 = await js("tableOf()");
+  await press("button(t('btn_import'), imp()).click()", 700);
+  const said19 = await toasts();
+  const s19 = await js("(() => { const w = Store.get(), a = w.assets.find(x => x.ticker === 'NOVN.CH'); return { franc: a ? [a.currency, Transactions.quantities(w)[a.id]] : null, assets: w.assets.length, opens: WalletFile.check(w).length }; })()");
+  see("12. the same export after the currency was added", [p19?.map(r => r[0]), said19, s19]);
+  check("12. with the franc added in the step of the accounts the same export is previewed and imported: the refusal is mended in the page",
+    !!p19 && p19.length === 5 && said19.length === 1 && said19[0] === "ok | " + await T("flash_import_done", { instruments: 5, operations: 4 }) && JSON.stringify(s19.franc) === q(["CHF", 2]) && s19.assets === 6 && s19.opens === 0, [p19, said19, s19]);
+
+  // ---------------------------------------------------------------- 13. out of the project
+  const held13 = await wallet();
+  await openProject();
+  await inProject("btn_new_project");
+  const asked0 = await js("question()");
+  await press("answer(false)", 500);
+  check("13. New project over the unsaved project asks about the changes which would be lost; answered no, the project stays as it is, at its step",
+    asked0 === "wrn | " + await T("ask_discard") && await js("st().kind") === "new" && await wallet() === held13, [asked0, await js("st()")]);
+  if(await js("!!dlg()")) await closeProject();
+  check("13. and the step is the one it was at (the shares', 2 of 5)", await stepIs(2, 5, EQ), await step());
+  await openProject();
+  await inProject("btn_load_example");
+  const asked3 = await js("question()");
+  await press("answer(false)", 500);
+  const stay = await js("({ st: st().kind, dlg: !!dlg() })");
+  check("13. Open the example over the unsaved project asks about the changes which would be lost; answered no, the project stays", asked3 === "wrn | " + await T("ask_discard") && stay.st === "new", [asked3, stay]);
+  if(!stay.dlg) await openProject();
+  await inProject("btn_load_example");
+  await press("answer(true)", 1100);
+  const s20 = await js("({ st: st(), rail: rail(), heading: document.querySelector('.view-title').textContent, leaving: leaving() })");
+  check("13. answered yes, the example opens: no view New project, the dashboard shown, nothing unsaved", s20.st.kind === "example" && !s20.rail.includes(tNew) && s20.heading === await T("tab_dashboard") && !s20.leaving && !s20.st.unsaved, s20);
+
+  // ---------------------------------------------------------------- 14. the folded forms in the tabs of the example
+  await toasts();
+  await tab(await T("tab_market"));
+  const market = await js("order()");
+  see("14. the market's tab", market);
+  const tFx = await T("fx_title"), tCur = await T("add_currency_title");
+  check("14. the panel of the rates ends with the form of a new currency, folded", market.indexOf(`${tCur} (folded)`) === market.indexOf(tFx) + 1 && market.indexOf(tFx) >= 0 && await js(`!!panel('fx_title').contains(${cur})`), market);
+  await press(`${cur}.querySelector('summary').click()`, 300);
+  await js(`fill(${cur}, t('field_currency_code'), ['sek'])`); await js(`fill(${cur}, t('field_currency_rate'), ['11.2'])`);
+  await press(`button(t('btn_add'), ${cur}).click()`);
+  const said21 = await toasts();
+  const s21 = await js("({ fx: Store.get().settings.fx.SEK ?? null, shown: panel('fx_title').innerText.includes('SEK'), st: st() })");
+  check("14. a currency added there is said in green and stands among the rates at once", said21.length === 1 && said21[0] === "ok | " + await T("flash_currency_added", { currency: "SEK" }) && s21.fx === 11.2 && s21.shown, [said21, s21]);
+
+  // ---------------------------------------------------------------- 15. a new project saved as a file where the browser only downloads
+  await openProject();
+  await inProject("btn_new_project");
+  if(await js("!!question()")) await press("answer(true)", 900);
+  await js("disk.mode = 'download'");
+  const writes0 = await js("disk.writes.length");
+  await next(); await next();
+  const s22 = await js("({ step: stepLine(), st: st() })");
+  await press(`button(t('btn_save_as_file'), ${view}).click()`, 900);
+  const said22 = await toasts();
+  const s23 = await js("({ st: st(), asked: disk.asked.at(-1), rail: rail(), heading: document.querySelector('.view-title').textContent, said: said(), leaving: leaving(), file: disk.file === WalletFile.serialize(Store.get()) })");
+  see("15. saved as a file by a download", [s22, said22, s23.st, s23.asked, s23.rail[0]]);
+  check("15. a new project saved as a file where the browser gives no handle is a file of this device from then on: named as the downloaded file, saved, not written in place; the view New project is gone and the dashboard shown",
+    s22.st.kind === "new" && said22.length === 1 && said22[0].startsWith("ok | ") && s23.st.kind === "local" && s23.st.name === (s23.asked || "copy.json") && s23.st.status === "saved" && !s23.st.unsaved && !s23.st.inPlace && s23.file
+    && !s23.rail.includes(tNew) && s23.heading === await T("tab_dashboard") && !s23.leaving, [said22, s23]);
+  await tab(await T("tab_cash"));
+  await press(`${acc}.querySelector('summary').click()`, 300);
+  await js(`fill(${acc}, t('col_account'), ['Konto'])`); await js(`fill(${acc}, t('col_amount'), ['10'])`);
+  await press(`button(t('btn_add'), ${acc}).click()`); await toasts();
+  await sleep(2500);
+  const s24 = await js("({ st: st(), writes: disk.writes.length, banner: said().banner, leaving: leaving() })");
+  see("15. after a change", s24);
+  check("15. a change after it is unsaved again and written nowhere by itself: the banner offers the download, as for any file the page cannot write",
+    s24.st.kind === "local" && s24.st.status === "dirty" && s24.st.unsaved && s24.writes === writes0 && s24.banner.includes(await T("banner_download_needed")) && s24.leaving, s24);
+
+  check("nothing of this was sent to either service", net.filter(x => x.phase !== "probe").length === 0, net.filter(x => x.phase !== "probe").map(bare));
+  check("no error was logged", !errors.length, errors.slice(0, 5));
+
+};

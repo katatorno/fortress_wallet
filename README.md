@@ -212,7 +212,35 @@ fortress_wallet/
 │   ├── wallet.cjs            #   the app's scripts loaded into Node (with what the browser gives them: the text decoder and
 │   │                         #     the unpacking of a zip), reading and writing a wallet file
 │   ├── import-xtb.cjs        #   the XTB import from the command line: the file, the arguments, what is printed
-│   └── fetch-prices.cjs      #   price history and exchange rates
+│   ├── fetch-prices.cjs      #   price history and exchange rates
+│   └── checks.cjs            #   the slow checks from the command line: the arguments, what is printed, the exit code (see Tests)
+├── .checks/                  # the slow checks beside `tonka test` (see Tests): walks of the page, random probes, deliberate breakages
+│   ├── .cache/               #   Babel and `jsx.js`, which the page takes from the network in development mode (`--fetch-libs` fetches them; git ignores it)
+│   ├── harness.cjs           #   what a walk stands on: the page served on 127.0.0.1, a headless Edge or Chrome over the DevTools protocol, both services stood in for
+│   ├── world.cjs             #   the world of the walks: today, the sessions before it, the made-up answers of the two services
+│   ├── walk.cjs              #   one walk in one language, in a process of its own
+│   ├── probe.cjs             #   what a random probe stands on: its options, a generator with a seed, the lines it prints
+│   ├── layer.cjs             #   runs the walks, the probes and the breakages, several at a time, and says what came of each
+│   ├── walks/                #   one walk a feature, each run in English, Polish and Portuguese
+│   │   ├── prices.cjs        #     the download of prices and rates, and the category which goes first in the price window
+│   │   ├── tabs.cjs          #     the tabs of the categories and the settings which take a category in or out
+│   │   ├── invested.cjs      #     what was put in against the worth in every category
+│   │   ├── xtb.cjs           #     the XTB import in the page
+│   │   ├── project.cjs       #     a new project: the window, the steps, the save
+│   │   ├── bonds.cjs         #     the bonds' tab: kinds, rates, the form, the chart
+│   │   ├── holdings.cjs      #     the one table of a category
+│   │   ├── categories.cjs    #     a wallet with more in it: the axes of the charts, the poorer bonds' tab, the one table in all its cases, the steps of a new project
+│   │   └── refusals.cjs      #     the colour of a refusal at every place which saves
+│   ├── probes/               #   random wallets from a seeded generator held to a second count written apart from the logic
+│   │   ├── series.cjs        #     the retail bonds: the kinds, the price of a day, the table, the history
+│   │   ├── holdings.cjs      #     the one table, the rate of a day, what was put in, the axes of the charts
+│   │   ├── project.cjs       #     a wallet begun from nothing: the categories, an account, a currency, the store
+│   │   ├── invested.cjs      #     what was put in against the worth, the opening stock
+│   │   └── settings.cjs      #     the settings which take a category in or out
+│   └── breakages/            #   faults made on purpose, `[what is broken, file, from, to, options]`
+│       ├── places.cjs        #     the shape of an entry and the reading of its places, shared by the tool and by `checks.test.cjs`
+│       ├── logic.cjs         #     faults of the wallet logic and of the rules about the code, each run against every suite
+│       └── views.cjs         #     faults of the views, each run against the walk or the suite which is to notice it
 └── .tests/                   # `tonka test fortress_wallet`: a suite is a `.test.cjs` file here (see Tests)
     ├── .gitignore            #   the scratch folder of a test run
     ├── check.cjs             #   what every suite shares: `ok`, the summary line, the guard, a few helpers (no suite)
@@ -220,6 +248,7 @@ fortress_wallet/
     ├── export.cjs            #   how the suites make a made-up zip, .xlsx and XTB export to read (no suite)
     ├── advice.golden.json    #   the hints as the app gave them, for advice.test
     ├── core.test.cjs         #   the module rules, the files which name a category, the known categories
+    ├── checks.test.cjs       #   the quick rules of the slow checks: every place of every breakage in its file once, no private file named
     ├── valuation.test.cjs    #   valuation in EUR, how the investments divide against their targets
     ├── plan.test.cjs         #   the contribution calculator, the purchases of one category
     ├── mortgage.test.cjs     #   the loan: its schedule, the saves and bookings, what the view shows
@@ -411,7 +440,7 @@ The questions and the requests are in `scripts/core/online.js`, what the wallet 
 
 ### The download in the page
 
-**Download prices**, at the top of every category's tab (**Market** is the equities'), asks for what the wallet lacks, of every category, from the browser. Opening the window sends nothing. Without a key it says what one is for and where to get it, and saves it into the wallet (8 to 128 letters, digits, dots, dashes and underscores). With one it shows what a download would send and to whom, what is missing instrument by instrument, who is not asked about and why, how many questions go to the price service (a free key allows 25 a day) and about how long they take. A question a service refuses goes out once more at the end, so more may go out than that. **Download** is the one thing which sends them.
+**Download prices**, at the top of every category's tab (**Market** is the equities'), asks for what the wallet lacks, of every category, from the browser. The window opened from a category's tab asks about the instruments of that category first (`PriceHistory.gaps(data, today, first)` leads the questions and the entries of what is missing with that category's, each part in the order it had, the rates last, and nothing else of the result changes), and says whose prices go first, in the category's name, when that category has something to ask; the price service answers a limited number of questions a day and waits between two, so what stands first is what comes. Opening the window sends nothing. Without a key it says what one is for and where to get it, and saves it into the wallet (8 to 128 letters, digits, dots, dashes and underscores). With one it shows what a download would send and to whom, what is missing instrument by instrument, who is not asked about and why, how many questions go to the price service (a free key allows 25 a day) and about how long they take. A question a service refuses goes out once more at the end, so more may go out than that. **Download** is the one thing which sends them.
 
 - **What is missing** is counted as of today, from what is stored and what is remembered. The last session is the weekday before today (holidays are not known), and the daily series reaches 100 weekdays back. A series lacks a week or a day of its period which is neither stored nor remembered as asked about:
 
@@ -502,7 +531,7 @@ tonka test fortress_wallet          # or one suite: node .tests/<name>.test.cjs
 | `store` | saving: the autosave, changes during a save, a file changed elsewhere, downloads; a change the wallet would not open with, or one that throws, is refused and undone; a project made in the page, in no file yet (unsaved from the start, its own copy, saved as a file by the picker or by a download, which is a file of that name the page cannot write, or given up) |
 | `online` | the exchange rates: what is sent, past the browser's cache, what of the answer is taken, and that a wallet replaced meanwhile gets nothing |
 | `prices` | the download of prices and rates with the services stood in for: what is asked and sent, past the cache, when it waits, stored answers, the limit and refusals, the key in nothing which comes back, bad rows and rates left out, a session not closed, what a series is compared with, the day a download starts from (the first transaction, or the day an opening quantity was bought), and `fetch-prices` from end to end |
-| `gaps` | what a wallet lacks as of a day, by what is stored and remembered, the questions which would bring it and what the price window shows of both, on chosen cases and on random wallets held to a count made day by day; what a run's answers leave remembered, and one period made of two; what a service does not have is asked about once, and full answers leave nothing to ask |
+| `gaps` | what a wallet lacks as of a day, by what is stored and remembered, the questions which would bring it and what the price window shows of both, on chosen cases and on random wallets held to a count made day by day, and the category which goes first (its questions and entries ahead of the others, each part in its order, the rates last, the totals as they were); what a run's answers leave remembered, and one period made of two; what a service does not have is asked about once, and full answers leave nothing to ask |
 | `download` | the page's download with the services stood in for: what is said it would send and what goes out, what the caller hears, a stop, a question's time limit, the service's limit, a failure, a refused question asked once more, what the next list asks after a series which was not had, a series of another instrument, another wallet opened meanwhile, no key, one change of the wallet, at the end, what it remembers as asked, and runs over many days |
 | `links` | which links in the notes keep their address |
 | `remember` | what the app keeps in the browser |
@@ -511,6 +540,7 @@ tonka test fortress_wallet          # or one suite: node .tests/<name>.test.cjs
 | `translations` | every key in every language, placeholders, every key written whole in the code and every text the code names as a key a key, number formats |
 | `views` | what can be read off the text of the views: every component and function they use has a source, a name only its file reads begins with `_`, a view `XView` is in `X.jsx` and gives nothing else, no view file needs another, not round a circle either, no function longer than 100 lines, a refusal caught only where the list says, every `Alert`, `Theme` and `UI` name one the kit gives, the table of levels |
 | `build` | the built `index.html`, when there is one |
+| `checks` | the quick rules of the slow checks (`tools/checks.cjs`, `.checks/`): every place of every list of deliberate breakages is in its file exactly once, each entry has the shape of its list, no file of the layer names a file of `data/` but the example, each opens as the project's files do |
 
 Where the tests of a module are:
 
@@ -534,9 +564,27 @@ Where the tests of a module are:
 | `Remember` | `remember` |
 | `Links` | `links` |
 | `Texts`, `I18N` | `translations` (and every suite which reads a text) |
+| `tools/checks.cjs`, `.checks/` | `checks` (the rules which need no browser); the rest is the slow layer below |
 | `Base`, `Config` | through the others |
 
 Two suites write temporary files, always in the system's folder for them, and run the tools: `prices` (`fetch-prices` from end to end, with the services stood in for) and `tools`. Every other suite runs in memory, and none of them reaches a network.
+
+### The slow checks
+
+Beside `tonka test` stands a second, slower layer, which the suites cannot be: the views run in no suite, and what a person sees is held by walks of the page in a browser. It is no part of `tonka test` (it needs a browser and a long time, and CI does not run it). The whole of it is run at the very end of a series of tranches, or when the owner asks, not after each one; a tranche runs only what it touched (the walk of a view it changed, by name: about a minute; the breakages it added, by name) and adds to the layer: a tranche which changes a view changes its walk, one which adds logic adds the breakages of it.
+
+```bash
+node tools/checks.cjs <walks|probes|breakages|all> [name] [--lang en|pl|pt] [--runs N] [--jobs N]
+node tools/checks.cjs --fetch-libs      # once: the page's libraries into .checks/.cache
+```
+
+A line a check (`  ok   name` or `  FAIL name`, a failed one with what failed under it), a summary of each layer with its time, and an exit code: 0 when everything passed, 1 when anything failed or broke off (a walk which stops is a failure, not silence), 2 when it cannot run (no browser, no libraries). `name` picks one walk or probe, or the breakages whose name holds the text (`logic` and `views` pick a list); `--lang` one language of the walks.
+
+- **Walks** (`.checks/walks/`, one a feature, each run in English, Polish and Portuguese): the page is served on 127.0.0.1 as `tonka serve` gives it and driven in a headless Edge or Chrome over the DevTools protocol (Node's WebSocket, nothing installed). Both services, the prices and the rates, are stood in for with made-up answers, and every other request is answered in the browser or refused: a walk fails when the console logged an error, when a request tried to leave the machine or when a host nobody gave leave to was asked. Texts are asked of the page by their key, so one walk serves all three languages; days and expected numbers are counted from today, apart from the logic; a walk waits for the page to be still, never for a time. Walks: the download of prices and rates (`prices`), the tabs of the categories and the settings (`tabs`), what was put in against the worth (`invested`), the XTB import (`xtb`), a new project (`project`), the bonds (`bonds`), the one table of a category (`holdings`), the colour of a refusal (`refusals`), and the cases of the last tranches on a wallet with more in it than the example: the axes of the charts, the poorer bonds' tab, the one table of a category in every case, the steps of a new project (`categories`).
+- **Probes** (`.checks/probes/`): random wallets from a generator with a seed (the same run for the same seed; 1000 runs by default, `--runs` changes it), held to a second count written apart from the logic, with a table of the cases each met so that it shows what it measures.
+- **Breakages** (`.checks/breakages/`): lists of faults made on purpose, `[name, file, from, to, options]`. The tool copies the tree to the system's temporary folder (of `data/` the example alone), first sees that the copy without a fault passes, then makes one fault at a time: a fault of the logic must fail some suite of `.tests`, a fault of a view the walk or the suite its entry names. A fault nothing notices fails the list, unless it is listed as equivalent, with the reason; a place which is not in its file exactly once fails it too, so the lists follow the code (`checks.test.cjs` holds that quickly).
+
+What it needs: Node with a WebSocket (22 or newer), Edge or Chrome (the usual places, or the path in `FORTRESS_BROWSER`; none found: one sentence and exit code 2), and the two libraries the page takes from the network in its development mode, Babel and `jsx.js`, from `.checks/.cache/` (git ignores it). `--fetch-libs` fetches what is missing from the addresses `app.html` names: the one moment this layer touches the network; the walks never do. Everything it writes (the browser's profiles, the copies of the tree) goes to the system's temporary folder. It reads nothing of `data/` but the example. The comparison of two trees, an old and a new, is no part of it. Time on the machine it was written on (16 cores, `--jobs` 4): the walks 3 to 4 minutes (each of the nine in three languages), the probes 8 seconds, the breakages of the logic 11 minutes and those of the views 24 minutes, so `all` takes about 40.
 
 ### Manual checks
 
@@ -548,7 +596,7 @@ What the suites cannot reach, as they run in Node: worth a look before a release
 4. **Firefox:** change something, download, cancel the download: the message says nothing was saved; download again.
 5. **Notes:** a note with `[x](javascript:alert(1))` shows *x* as plain text, and a note with `[x](https://example.com)` as a link.
 6. **Built page:** after `tonka build … -i -f`, `tonka test` checks `index.html`; open it from the server and look in **Data & privacy** at the servers fetched from: this page's own and nothing else.
-7. **Prices:** with your own key and one price symbol, **Download prices** at the top of a category's tab: **Stop** during the first pause and look in the network panel that nothing goes out after it. Download again: the browser reaches both services and shows what came (no suite asks a real service), and asks only for what had no answer. After that the window has nothing to send that day. Click **ECB rates** at the bottom of that tab twice: both requests reach the service, neither is answered from the cache.
+7. **Prices:** with your own key and one price symbol, **Download prices** at the top of a category's tab (the window says that this category's prices are asked first: open it from the metals' tab and from the market, and look at the order of the questions in **What is missing**): **Stop** during the first pause and look in the network panel that nothing goes out after it. Download again: the browser reaches both services and shows what came (no suite asks a real service), and asks only for what had no answer. After that the window has nothing to send that day. Click **ECB rates** at the bottom of that tab twice: both requests reach the service, neither is answered from the cache.
 8. **What was put in:** in the market's tab enter in **Opening stock**, in the metals' tab in the one table, the day and the price (the amount) of a purchase and save: the chart of what was put in against what it is worth begins on that day, and a day after today is refused with the instrument and the column named. In the bonds' tab, the chart at the top has two lines in the bonds' currency, and on the dashboard the net-worth history has a line for the metals, one for the bonds and a dashed one for what was put in; the dashed sign of a legend is dashed. Look at each in the three languages and in the dark theme; the suites read none of the views.
 9. **The import:** in the market's tab open **Import an XTB export** and drop a real export in it (the zip as XTB gives it, then its .xlsx): the preview lists the tickers, a new instrument has a bucket to choose, **Import** changes the wallet, and the network panel shows that nothing goes out. Drop a file which is no export, and a text file: each is refused in the language of the wallet. Look in the three languages and in the dark theme; the suites read none of the views.
 10. **A new project:** in the **Project** window choose **New project**, tick a category, go through the steps, import an export in the first step of the shares, enter an instrument, an account and a currency by hand, go back to the first step and change the choice (what you entered stays; a category which holds an instrument cannot be unticked), then **Save as a file**: the steps go and the dashboard shows. In Firefox the same ends in a download, and the steps go too. Look in the three languages and in the dark theme; the network panel shows that nothing goes out. The suites read none of the views.

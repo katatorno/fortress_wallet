@@ -1,6 +1,7 @@
 // scripts/PriceDialog.jsx
 //
-// The price window, opened by the button at the top of a category's view (`pricesButton`).
+// The price window, opened by the button at the top of a category's view (`pricesButton`), which gives it its category:
+// what that category's instruments lack is asked first, and the window says so.
 // Without a key: what one is for, where
 // it is had, and the field which saves it. With one: what a download would send and to
 // whom, and the button which starts it. Under either, what the wallet lacks, instrument
@@ -99,9 +100,13 @@ function _priceSent(app, sent) {
   );
 }
 
-/** What the wallet lacks (`PriceHistory.gaps`): who is asked about, who is not and why, and the totals. */
-function _priceMissing(app, found) {
-  const { T } = app;
+/**
+ * What the wallet lacks (`PriceHistory.gaps`): who is asked about, who is not and why, and the totals; above them, with
+ * a category which goes first and has something to ask, whose prices are asked first.
+ */
+function _priceMissing(app, found, first) {
+  const { T, data } = app;
+  const ahead = first !== null && found.list.some(q => !q.skip && q.kind !== "rates" && data.assets.find(a => a.id === q.asset_id)?.category === first);
   const asked = found.missing.filter(m => m.requests);
   const idle = found.list.filter(q => q.skip && q.kind !== "rates");
   const rates = found.missing.find(m => m.kind === "rates");
@@ -113,6 +118,7 @@ function _priceMissing(app, found) {
   return (
     <Panel title={T("prices_missing_title")} icon="rule">
       <stack gap="sm">
+        {ahead ? <span>{T("prices_first", { category: Texts.categoryLabel(data, first) })}</span> : null}
         {asked.length
           ? <Table class="facts"
             columns={[T("col_name"), T("col_price_symbol"), T("prices_col_missing"), T("prices_col_questions")]}
@@ -311,14 +317,14 @@ function _priceRender(w) {
     w.foot.replaceChildren(_priceClose(w));
     return;
   }
-  const found = PriceHistory.gaps(data);
+  const found = PriceHistory.gaps(data, Dates.today(), w.first);
   const sent = Online.outline(found.list);
   const keyed = !!Settings.shownKey(data);
   const ready = keyed && !w.changingKey;
   w.body.replaceChildren(...[
     ready ? _priceSent(app, sent) : _priceKeyForm(w, keyed),
     w.result ? _priceResult(app, w.result) : null,
-    _priceMissing(app, found),
+    _priceMissing(app, found, w.first),
     ready ? _priceKeyPanel(w) : null,
   ].filter(Boolean));
   w.foot.replaceChildren(...[
@@ -329,9 +335,9 @@ function _priceRender(w) {
   if(w.body.parentElement) w.body.parentElement.scrollTop = 0;
 }
 
-function _openPriceDialog(app) {
+function _openPriceDialog(app, first) {
   const { T, data } = app;
-  const w = { app, data, body: <stack gap="md"></stack>, foot: <row gap="sm"></row>, stop: null, result: null, changingKey: false,
+  const w = { app, data, first, body: <stack gap="md"></stack>, foot: <row gap="sm"></row>, stop: null, result: null, changingKey: false,
     modal: null, render: () => _priceRender(w) };
   w.modal = (
     <Modal title={T("prices_title")} size="lg" once noClickAway footer={w.foot}
@@ -352,8 +358,8 @@ function _openPriceDialog(app) {
   w.modal.open();
 }
 
-/** The way to the price window, at the top of every category's view. */
-const pricesButton = (app) => (
+/** The way to the price window, at the top of every category's view: the window asks about the instruments of `category` first. */
+const pricesButton = (app, category) => (
   <row><Button icon="cloud_download" title={app.T("btn_prices_help")}
-    onClick={() => _openPriceDialog(app)}>{app.T("btn_prices")}</Button></row>
+    onClick={() => _openPriceDialog(app, category)}>{app.T("btn_prices")}</Button></row>
 );

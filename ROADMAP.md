@@ -1,41 +1,26 @@
 # Fortress Wallet: roadmap
 
-What comes next, in short and then in detail, and what the earlier tranches did. The reviewer keeps this file: it is brought up to date when a tranche is accepted. It is a map, not an instruction: what a tranche builds is what its prompt says. Nothing of anybody's own wallet stands here.
+What comes next, in short and then in detail, and what the earlier tranches did. Whoever builds a tranche keeps this file: the tranche moves to Done, with the commit of the one before it, and what comes next is brought up to date. It is a map, not an instruction: what a tranche builds is what its prompt says. Nothing of anybody's own wallet stands here.
 
 ## Next, in short
 
 | # | Tranche | What you get |
 |---|---|---|
-| 26 | **The checks in the open** (prompt written 3 Dec 2026) | The browser walks, the random probes and the lists of deliberate breakages which the reviewer ran outside the repository become part of it: a second, slower layer beside `tonka test`, which every later tranche runs before its report and adds to. |
 | 27 | **Housekeeping** (prompt written) | The one table of a category and the bonds' table show what is read without scrolling. An account and a currency can be taken out. A new project has a step for the loan and the home. The Project window opens by itself where no project is remembered. A hint for a bond held past its maturity. |
 | 28 | **Any purchase in its own currency** (prompt written) | A transaction names the currency its price is in, as an opening quantity does since tranche 25. The one table says what each instrument cost and gained. A hint where the rate of the day of a purchase is not stored. |
 | 29 | **Truer charts** (prompt written; the owner has not confirmed that he wants it) | What was put in drawn as steps, and no line of worth over the days for which an instrument's prices are missing, with the way to download them. |
 
-Later, in no order yet: the prices of an instrument asked from its own first day, not from the wallet's (the download's logic: to be done with a review); the tax on a bond's interest and the fee of an early redemption (the owner does not want them); a rate for every month of the bonds which pay by the month (the owner agreed to one a year); whether the XTB import in the page should be allowed on an empty project only.
+Later, in no order yet: the slow checks run by the continuous integration (they need a browser on the machine); the prices of an instrument asked from its own first day, not from the wallet's (the download's logic: to be done with a review); the tax on a bond's interest and the fee of an early redemption (the owner does not want them); a rate for every month of the bonds which pay by the month (the owner agreed to one a year); whether the XTB import in the page should be allowed on an empty project only.
 
 The order is the owner's to change.
 
 ## How the work goes
 
-Three take part. The **owner** says what he wants and commits. The **reviewer** (a model session) writes the prompt of each tranche and tries its definitions first on a prototype outside the repository. The **implementer** (another model session) builds the tranche in the working tree and reports. The reviewer then measures the result itself, without taking the report's word: the suites, the name of every check against the last commit, random probes against a count of its own, walks through the page in a headless browser in the three languages, and the code broken on purpose to see whether a suite notices. The answer is a verdict with those numbers, a commit message, and the next prompt.
+Three take part. The **owner** says what he wants and commits. The **reviewer** (a model session), when there is one, writes the prompt of each tranche and tries its definitions first on a prototype outside the repository. The **implementer** (another model session) builds the tranche in the working tree, accepts it itself and reports. Its acceptance is `tonka test fortress_wallet`, the walk or the breakages it touched from the slow checks (`node tools/checks.cjs walks <name>`: the page in a headless browser in the three languages; `breakages <name>`: the code broken on purpose to see whether a suite or a walk notices), the name of every check against the last commit, and the old tree against the new one on random wallets, which stays outside the repository. The whole slow layer takes about 40 minutes, so it is run at the very end of a series of tranches, or when the owner asks. The implementer keeps this file too. A reviewer who measures the result afterwards does it outside the repository and says what the numbers are.
 
-The reviewer changes no file of the repository but this one.
-
-The prompts of tranches 26 to 29 were written ahead, on 3 December 2026, for a time without the reviewer, and are not tried on prototypes. They make the implementer accept its own work (the names of the checks against the last commit, the old tree against the new one on random wallets, deliberate breakages, walks in a browser) and keep this file. A tranche built that way says so in its commit message.
+The prompts of tranches 27 to 29 were written ahead, on 3 December 2026, for a time without the reviewer, and are not tried on prototypes. A tranche built that way says so in its commit message.
 
 ## The plan in detail
-
-### 26. The checks in the open
-
-Today the views run in no suite, and what holds them is the reviewer's walks, kept outside the repository. The plan:
-
-- one tool, `tools/checks.cjs`, for walks, probes and breakages, with a line a check and an exit code; no part of `tonka test`, as it needs a browser and time;
-- a harness which serves the page, drives a headless browser with nothing installed, stands both services in and lets nothing else out; walks written for it, one a feature, each in the three languages;
-- the random probes which count the logic a second way;
-- the lists of deliberate breakages of the logic (each against every suite) and of the views (each against its walk); a breakage whose place is gone fails its list, so the lists follow the code;
-- quick rules in `tonka test`: every place of every breakage is there, and no file of the layer names a private file.
-
-Nothing of the app's behaviour changes in this tranche.
 
 ### 27. Housekeeping
 
@@ -85,4 +70,5 @@ Tranches are numbered here from 11, where the reviewer's notes are firm; the fir
 | 22 | `f3e695f` | The XTB export imported in the page: one reader of `.xlsx` and one import for the page and the tool, a preview, the bucket of a new instrument chosen; the bonds' chart counts every year's entry. |
 | 23 | `80b39f7` | A project begun in the page: the window **Project** (open a project, new project, open the example), the view **New project** which leads through what is kept, the shares with the XTB import, the metals, the bonds, the accounts and the budget, and ends with the save as a file; a new account and a new currency added in the page; "before" in the import's preview is what the wallet holds. |
 | 24 | `720c3b7` | Bonds by their own rules: the eight kinds of retail treasury bonds, the rate of each period of a bond typed in its details, and its worth counted from them day by day (before tax, nothing taken off; the typed price holds while a bond has no rate); at the top of the bonds' tab what was put in against the worth, by the day, with the choice of dates; one table of the bonds and a form which adds a bond by its kind; version 9 of the file, the yearly entries gone. The first step of a new project changes what is kept in place, and a new project saved by a download is a file. |
-| 25 | accepted 4 Dec 2026 | One table in the tab of a category other than the shares and the bonds, in place of three: each instrument with what is held, the day it was bought, what was paid as an amount in the currency it was paid in, that amount in euros by the rate of the day, its price and its worth; version 10 of the file. The follow-ups of tranche 24: the ticks of a chart's axis written exactly, the sentence of a bond with a fixed rate, a bond's name a field again, a currency with no known cost saying so. |
+| 25 | `5eb2986` | One table in the tab of a category other than the shares and the bonds, in place of three: each instrument with what is held, the day it was bought, what was paid as an amount in the currency it was paid in, that amount in euros by the rate of the day, its price and its worth; version 10 of the file. The follow-ups of tranche 24: the ticks of a chart's axis written exactly, the sentence of a bond with a fixed rate, a bond's name a field again, a currency with no known cost saying so. |
+| 26 | built 4 Dec 2026, not committed when this was written | The slow checks in the repository: `tools/checks.cjs` runs the walks of the page in a headless browser (each in English, Polish and Portuguese), the random probes and the lists of faults made on purpose, beside `tonka test`; `tonka test` holds that every place of every list is still in its file. One change of behaviour for the owner: the price window opened from a category's tab (the market's too) asks about that category's instruments first, and says so. |
