@@ -28,6 +28,7 @@ const { example } = helpers(loaded);
   // each file of scripts/core with the modules it reaches: what stands here is what the source takes
   const REACHES = {
     "base.js": [],
+    "browser.js": [],
     "chart-math.js": ["Base", "Dates"],
     "config.js": [],
     "dates.js": ["Base"],
@@ -64,7 +65,7 @@ const { example } = helpers(loaded);
   };
   // three layers, each reaching its own and the ones below: the plain ones, the wallet logic
   // (wallet/), and what reaches outside the wallet: the browser's files and storage, the services
-  const PLAIN = ["base.js", "chart-math.js", "config.js", "dates.js", "i18n.js", "links.js", "xlsx.js"];
+  const PLAIN = ["base.js", "browser.js", "chart-math.js", "config.js", "dates.js", "i18n.js", "links.js", "xlsx.js"];
   const OUTER = ["local-file.js", "online.js", "remember.js", "store.js"];
   const LAYERS = ["the plain ones", "the wallet logic", "what reaches outside the wallet"];
   /** The layer of a file of scripts/core, 0 for the lowest; -1 for one in none. */
@@ -374,6 +375,18 @@ const { example } = helpers(loaded);
   ok("a known category is named in the wallet's language, any other by its id",
     ["en", "pl", "pt"].every(l => Categories.ids.every(c => named(l, c) === I18N.t(l, `cat_${c}`) && named(l, c) !== c))
     && ["gems", "toString", "__proto__", "cat_metals"].every(c => named("pl", c) === c));
+}
+
+// ---------------------------------------------------------------- what the browser can do
+{
+  const source = readFileSync(path.join(APP, "scripts", "core", "browser.js"), "utf8");
+  /** `Browser` made in a context whose `window` is `window` (none where it is undefined): what a page, or Node, gives it. */
+  const browser = (window) => vm.runInContext(`${source}\nBrowser`, vm.createContext(window === undefined ? {} : { window }));
+  ok("Browser.can says yes where nothing was checked: with no window, and with a window which was not checked",
+    browser().can("xtb") && browser({}).can("xtb") && browser({ FortressCaps: null }).can("files"));
+  const found = browser({ FortressCaps: { xtb: false, files: true } });
+  ok("Browser.can says no to what the check found missing and yes to what it found, to what it did not name and to a key it does not know",
+    !found.can("xtb") && found.can("files") && found.can("prices") && found.can("nothing"));
 }
 
 done();

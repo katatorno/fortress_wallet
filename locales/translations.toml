@@ -3629,3 +3629,103 @@ pt = "Se tem um crédito ou uma casa a registar, faça-o aqui, como no separador
 en = "Download"
 pl = "Pobierz"
 pt = "Descarregar"
+
+[browser_title]
+en = "What this browser can do"
+pl = "Co umie ta przeglądarka"
+pt = "O que este navegador consegue fazer"
+
+[browser_col_what]
+en = "What"
+pl = "Co"
+pt = "O quê"
+
+[browser_col_can]
+en = "Can it?"
+pl = "Czy umie?"
+pt = "Consegue?"
+
+[browser_col_means]
+en = "What it means for you"
+pl = "Co to dla ciebie znaczy"
+pt = "O que isto significa para si"
+
+[browser_yes]
+en = "Yes"
+pl = "Tak"
+pt = "Sim"
+
+[browser_no]
+en = "No"
+pl = "Nie"
+pt = "Não"
+
+[browser_note]
+en = "The page asks the browser what it can do each time it opens, and keeps nothing of the answer."
+pl = "Strona pyta przeglądarkę, co potrafi, przy każdym otwarciu i nic z odpowiedzi nie zachowuje."
+pt = "A página pergunta ao navegador o que ele consegue fazer de cada vez que abre e não guarda nada da resposta."
+
+[browser_files_name]
+en = "Saving into the file you opened"
+pl = "Zapis w otwartym pliku"
+pt = "Guardar no ficheiro aberto"
+
+[browser_files_means]
+en = "With yes, every change is written back into your file; with no, you download the updated file."
+pl = "Przy „tak” każda zmiana trafia z powrotem do twojego pliku; przy „nie” pobierasz zaktualizowany plik."
+pt = "Com sim, cada alteração é gravada de volta no seu ficheiro; com não, descarrega o ficheiro atualizado."
+
+[browser_xtb_name]
+en = "Importing an XTB export"
+pl = "Import eksportu XTB"
+pt = "Importar uma exportação da XTB"
+
+[browser_xtb_means]
+en = "With no, the field for the file is replaced by a note; import in a newer browser or with tools/import-xtb.cjs."
+pl = "Przy „nie” pole na plik zastępuje uwaga; zaimportuj w nowszej przeglądarce albo przez tools/import-xtb.cjs."
+pt = "Com não, o campo do ficheiro é substituído por uma nota; importe num navegador mais recente ou com tools/import-xtb.cjs."
+
+[browser_rates_name]
+en = "Fetching today's ECB rates"
+pl = "Pobieranie dzisiejszych kursów EBC"
+pt = "Obter as taxas do BCE de hoje"
+
+[browser_rates_means]
+en = "With no, the button for the ECB rates is off; type the rates in by hand."
+pl = "Przy „nie” przycisk kursów EBC jest wyłączony; wpisz kursy ręcznie."
+pt = "Com não, o botão das taxas do BCE está desligado; escreva as taxas à mão."
+
+[browser_prices_name]
+en = "Downloading prices, with a stop"
+pl = "Pobieranie notowań z możliwością zatrzymania"
+pt = "Descarregar cotações, com paragem"
+
+[browser_prices_means]
+en = "With no, the price window cannot download; use a newer browser or tools/fetch-prices.cjs."
+pl = "Przy „nie” okno notowań niczego nie pobierze; użyj nowszej przeglądarki albo tools/fetch-prices.cjs."
+pt = "Com não, a janela das cotações não descarrega nada; use um navegador mais recente ou tools/fetch-prices.cjs."
+
+[browser_remember_name]
+en = "Remembering the file"
+pl = "Zapamiętanie pliku"
+pt = "Lembrar o ficheiro"
+
+[browser_remember_means]
+en = "With no, the file is not offered again on the next visit; you open it from Project each time."
+pl = "Przy „nie” plik nie jest proponowany przy następnej wizycie; otwierasz go z okna Projekt za każdym razem."
+pt = "Com não, o ficheiro não é oferecido na visita seguinte; abre-o a partir de Projeto de cada vez."
+
+[browser_xtb_unsupported]
+en = "This browser cannot unpack the files of an XTB export, so the import works in a newer browser or from the command line with tools/import-xtb.cjs."
+pl = "Ta przeglądarka nie rozpakowuje plików eksportu XTB, więc import działa w nowszej przeglądarce albo z wiersza poleceń przez tools/import-xtb.cjs."
+pt = "Este navegador não consegue descompactar os ficheiros de uma exportação da XTB, por isso a importação funciona num navegador mais recente ou na linha de comandos com tools/import-xtb.cjs."
+
+[browser_prices_unsupported]
+en = "Downloading prices needs a newer browser than this one, so it is switched off here."
+pl = "Pobieranie notowań wymaga nowszej przeglądarki niż ta, więc jest tu wyłączone."
+pt = "Descarregar cotações exige um navegador mais recente do que este, por isso está desligado aqui."
+
+[browser_rates_unsupported]
+en = "This browser cannot give a request a time limit, so the ECB rates cannot be fetched here; type the rates in."
+pl = "Ta przeglądarka nie umie nałożyć na zapytanie limitu czasu, więc kursów EBC nie da się tu pobrać; wpisz kursy ręcznie."
+pt = "Este navegador não consegue dar um limite de tempo a um pedido, por isso as taxas do BCE não podem ser obtidas aqui; escreva-as à mão."

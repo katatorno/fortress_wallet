@@ -10,6 +10,7 @@
 
 const ACCOUNTS_JSX = "scripts/Accounts.jsx";
 const APP_JSX = "scripts/App.jsx";
+const APP_ROOT_JSX = "app.jsx";
 const BONDS = "scripts/core/wallet/bonds.js";
 const BONDS_JSX = "scripts/Bonds.jsx";
 const CASH = "scripts/core/wallet/cash.js";
@@ -22,9 +23,11 @@ const DASHBOARD_JSX = "scripts/Dashboard.jsx";
 const FILEDIALOG_JSX = "scripts/FileDialog.jsx";
 const HOLDINGS = "scripts/core/wallet/holdings.js";
 const HOLDINGS_JSX = "scripts/Holdings.jsx";
+const IMPORT_JSX = "scripts/Import.jsx";
 const NEWPROJECT_JSX = "scripts/NewProject.jsx";
 const PRICE_HISTORY = "scripts/core/wallet/price-history.js";
 const PRICEDIALOG_JSX = "scripts/PriceDialog.jsx";
+const PRIVACY_JSX = "scripts/Privacy.jsx";
 const RATES = "scripts/core/wallet/rates.js";
 const RATES_JSX = "scripts/Rates.jsx";
 const RULES = "scripts/core/wallet/rules.js";
@@ -344,4 +347,14 @@ module.exports = [
   ["the category's worth is drawn across the days with none", "scripts/Portfolio.jsx", "{ name: T(\"legend_value\"), cls: \"c1\", points: days.map(d => [d.date, d.value]) },", "{ name: T(\"legend_value\"), cls: \"c1\", points: days.filter(d => d.value !== null).map(d => [d.date, d.value]) },", { walk: "invested" }],
   ["the bonds' worth is drawn across the days with none", BONDS_JSX, "{ name: T(\"legend_value\"), cls: \"c1\", points: days.map(d => [d.date, d.value]) },", "{ name: T(\"legend_value\"), cls: \"c1\", points: days.filter(d => d.value !== null).map(d => [d.date, d.value]) },", { walk: "bonds" }],
   ["the category's numbers are those of the first day with a worth", "scripts/Portfolio.jsx", "const last = days[days.length - 1];", "const last = days.find(d => d.value !== null) ?? days[days.length - 1];", { walk: "invested" }],
+
+  // ---- tranche 32: what is drawn without a thing the browser lacks (the walk `browser`)
+  ["browser: the app starts although the check blocked it", APP_ROOT_JSX, "if(!window.FortressBlocked) boot();", "boot();", { walk: "browser" }],
+  ["browser: the import panel has its field in a browser which cannot unpack the export", IMPORT_JSX, '{Browser.can("xtb")', "{true", { walk: "browser" }],
+  ["browser: the price window does not say that downloading needs a newer browser", PRICEDIALOG_JSX, 'can ? null : <Note level="warn">{app.T("browser_prices_unsupported")}</Note>,', "null,", { walk: "browser" }],
+  ["browser: the button of the price window is not off in a browser which cannot download", PRICEDIALOG_JSX, "disabled={!can || (!sent.prices && !sent.rates)}", "disabled={!sent.prices && !sent.rates}", { walk: "browser" }],
+  ["browser: the ECB rates button is not off in a browser which cannot give a request a time limit", RATES_JSX, "disabled={!asks} title=", "title=", { walk: "browser" }],
+  ["browser: the exchange rates panel does not say why the ECB rates are off", RATES_JSX, '{asks ? null : <small tone="note">{T("browser_rates_unsupported")}</small>}', "{null}", { walk: "browser" }],
+  ["browser: the table of Data & privacy says yes whatever the browser can do", PRIVACY_JSX, 'T(Browser.can(c.key) ? "browser_yes" : "browser_no")', 'T("browser_yes")', { walk: "browser" }],
+  ["browser: a thing is left out of the table of Data & privacy", PRIVACY_JSX, '  { key: "remember", name: "browser_remember_name", means: "browser_remember_means" },\n', "", { suite: "browser" }],
 ];

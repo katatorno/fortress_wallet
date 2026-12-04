@@ -7,13 +7,15 @@ Kept short on purpose: what a change has to keep, and what holds it.
 
 **Docs**: the README is for a person who has never seen the code, at most 200 lines; every detail lives in a file of `docs/`, one subject a file, linked from the README. `.tests/docs.test.cjs` holds the length, the links and the table of suites.
 
-**Layers** of `scripts/core`, each reaching only downwards: plain helpers (`base`, `dates`, `chart-math`, `i18n`, `links`, `xlsx`, `config`), the wallet logic in `wallet/`, which runs in Node, and what reaches outside the wallet (`store`, `local-file`, `remember`, `online`). The views are `scripts/*.jsx`; `scripts/ui/` is the kit's copy.
+**Layers** of `scripts/core`, each reaching only downwards: plain helpers (`base`, `browser`, `dates`, `chart-math`, `i18n`, `links`, `xlsx`, `config`), the wallet logic in `wallet/`, which runs in Node, and what reaches outside the wallet (`store`, `local-file`, `remember`, `online`). The views are `scripts/*.jsx`; `scripts/ui/` is the kit's copy.
 
 **Modules**: a file of `scripts/core` is one `const Name = (() => { … })();` named after it (`i18n.js` makes `I18N`), listed in `.tests/core.test.cjs` with what it reaches, giving only what another file reads. No function in it is over 100 lines, a function it gives has a comment above it, and a shape is described once, where it is made.
 
 **Changes** of the wallet are functions of the logic (a wallet begun in the page, `Start.fresh` and `Store.openNew`, the categories it keeps, `Start.keep`, an account, `Cash.open` and `Cash.close`, a currency, `Rates.add` and `Rates.remove`, a bond, `Bonds.add`, and its rates, `Bonds.saveRates`, the one table of a category, `Holdings.save`, too): each checks first, refuses with `Rules.RuleError(key, vars)` and then has changed nothing. A view collects the fields, calls through `app.attempt` and shows what comes back; the numbers it shows come from `Valuation`, `Plan` and `Bonds` (what a bond is worth on a day is `Series`'), not from its own sums. The page and the tools share one reader and one import (`Xlsx`, `Xtb`): a tool is the file, the arguments and what is printed, nothing of the logic.
 
 **Views**: `XView` lives in `X.jsx`, what views share in a file without a view (the steps of a new project are put together of the panels the tabs use, never copies of them); a top-level name only its file reads starts with `_`. A function at the top of a view's file is no longer than 100 lines: a view is put together from panels. `.tests/views.test.cjs` holds this.
+
+**Browser**: the first script of `app.html` checks what the browser has, from one list (`docs/browsers.md`): a browser without the core gets a message in place of the app, one without an extra gets that feature drawn without it, through `Browser.can`. A thing the code starts to need goes into that list, and `.tests/browser.test.cjs` fails until it does.
 
 **Categories**: what the app knows of each is in `Categories` and in one table of the views; `.tests/core.test.cjs` lists the files which name one. `docs/structure.md` says what a new one takes.
 

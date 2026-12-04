@@ -285,7 +285,7 @@ const _priceKeyPanel = (w) => (
 async function _priceDownload(w, list) {
   const { app, data } = w;
   const { T } = app;
-  if(_pricesRunning) { app.say("warn_prices_running"); return; }
+  if(!Browser.can("prices") || _pricesRunning) { if(_pricesRunning) app.say("warn_prices_running"); return; }
   _pricesRunning = true;
   const run = w.stop = new AbortController();
   const progress = _priceProgress(app, list);
@@ -322,14 +322,16 @@ function _priceRender(w) {
   const sent = Online.outline(found.list);
   const keyed = !!Settings.shownKey(data);
   const ready = keyed && !w.changingKey;
+  const can = Browser.can("prices"); // a browser which cannot stop a download, or give a request a time limit, starts none
   w.body.replaceChildren(...[
+    can ? null : <Note level="warn">{app.T("browser_prices_unsupported")}</Note>,
     ready ? _priceSent(app, sent) : _priceKeyForm(w, keyed),
     w.result ? _priceResult(app, w.result) : null,
     _priceMissing(app, found, w.first),
     ready ? _priceKeyPanel(w) : null,
   ].filter(Boolean));
   w.foot.replaceChildren(...[
-    ready ? <Button variant="primary" icon="cloud_download" disabled={!sent.prices && !sent.rates}
+    ready ? <Button variant="primary" icon="cloud_download" disabled={!can || (!sent.prices && !sent.rates)}
       onClick={() => _priceDownload(w, found.list)}>{app.T("btn_prices_download")}</Button> : null,
     _priceClose(w),
   ].filter(Boolean));

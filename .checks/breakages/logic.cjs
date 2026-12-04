@@ -12,10 +12,12 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const ACCOUNTS_JSX = "scripts/Accounts.jsx";
+const APP_HTML = "app.html";
 const APP_JSX = "scripts/App.jsx";
 const BASE = "scripts/core/base.js";
 const BONDS = "scripts/core/wallet/bonds.js";
 const BONDS_JSX = "scripts/Bonds.jsx";
+const BROWSER = "scripts/core/browser.js";
 const CASH = "scripts/core/wallet/cash.js";
 const CASH_JSX = "scripts/Cash.jsx";
 const CATEGORIES = "scripts/core/wallet/categories.js";
@@ -640,4 +642,39 @@ module.exports = [
   ["docs: the table of suites loses the row of a suite", DOCS_TESTS, /\| `docs` \| .*\n/, "", { suite: "docs" }],
   ["docs: a row of the table of suites is one character too wide", DOCS_TESTS, RULES_ROW, RULES_ROW.slice(0, -2) + " " + "x".repeat(201 - RULES_ROW.length - 1) + " |", { suite: "docs" }],
   ["docs: a suite opens with another path than its own", ".tests/rules.test.cjs", "// .tests/rules.test.cjs\n", "// .tests/rule.test.cjs\n", { suite: "docs" }],
+
+  // ---- tranche 32: the check of the browser (app.html), Browser.can and what the sources hold it to
+  ["browser: a thing of the core is cut out of the list of the check", APP_HTML, '        { key: "hasOwn", core: CORE, label: "Object.hasOwn", v: [93, 92, 15.4], test: function () { return typeof Object.hasOwn === "function"; } },\n', "", { suite: "browser" }],
+  ["browser: a thing is put in the list of the check which the code does not use", APP_HTML, '        { key: "remember", core: EXTRA,', '        { key: "ghost", core: EXTRA, label: "ghost", v: [1, 1, 1], test: function () { return true; } },\n        { key: "remember", core: EXTRA,', { suite: "browser" }],
+  ["browser: the Polish message names no version of Chrome", APP_HTML, "Chrome lub Edge {chrome}", "Chrome lub Edge", { suite: "browser" }],
+  ["browser: the Portuguese message loses its last part", APP_HTML, 'safe: "Os seus dados estão no seu próprio ficheiro e nada foi alterado."', 'safe: ""', { suite: "browser" }],
+  ["browser: a browser which lacks a thing of the core is not blocked", APP_HTML, "w.FortressBlocked = missing.length > 0;", "w.FortressBlocked = false;", { suite: "browser" }],
+  ["browser: the piece of syntax of look-behind is none", APP_HTML, 'code: "var r = /(?<![a-z])x(?<=x)/;"', 'code: "var r = /x/;"', { suite: "browser" }],
+  ["browser: a question of the check always says yes", APP_HTML, 'test: function () { return typeof Object.hasOwn === "function"; } }', 'test: function () { return true; } }', { suite: "browser" }],
+  ["browser: the check holds a stale version", APP_HTML, "v: [93, 92, 15.4]", "v: [92, 92, 15.4]", { suite: "browser" }],
+  ["browser: remembering the file does not need the file", APP_HTML, "caps.files && !!w.indexedDB", "!!w.indexedDB", { suite: "browser" }],
+  ["browser: a download does not need the time limit", APP_HTML, "caps.rates && typeof w.AbortSignal.any", "typeof w.AbortSignal.any", { suite: "browser" }],
+  ["browser: the decompression stream is not asked for the format of a zip", APP_HTML, '            new w.DecompressionStream("deflate-raw");\n', "", { suite: "browser" }],
+  ["browser: the message is not moved into the body when there is one", APP_HTML, 'd.addEventListener("DOMContentLoaded", function () { if (d.body && box.parentNode !== d.body) d.body.appendChild(box); });', "", { suite: "browser" }],
+  ["browser: the check is written with an arrow", APP_HTML, "w.FortressProbe = function (key) { seen[key] = true; };", "w.FortressProbe = (key) => { seen[key] = true; };", { suite: "browser" }],
+  ["browser: the check keeps something in the browser", APP_HTML, "w.FortressCaps = caps;\n", 'w.FortressCaps = caps; try { w.localStorage.setItem("fortress", "1"); } catch (e) { }\n', { suite: "browser" }],
+  ["browser: the code starts to use structuredClone, which the check does not know", "scripts/core/links.js", "  return { isSafe, defuse };", "  const _copy = (x) => structuredClone(x);\n  return { isSafe, defuse };", { suite: "browser" }],
+  ["browser: Browser.can says yes to everything", BROWSER, "return !caps || caps[key] !== false;", "return true;", { suite: "core" }],
+  ["browser: Browser.can says no to a key the check did not name", BROWSER, "return !caps || caps[key] !== false;", "return !caps || caps[key] === true;", { suite: "core" }],
+  ["browser: a text of the table of Data & privacy lacks its Portuguese", TRANSLATIONS, /(?<=\[browser_rates_means\]\nen = .*\npl = .*\n)pt = .*\n/, "", { suite: "translations" }],
+
+  // ---- tranche 32, the corrections: the CSS the page is drawn with is in the check
+  ["browser: a thing of CSS is cut out of the list of the check", APP_HTML, '        { key: "lightDark", core: CORE, label: "light-dark()", v: [123, 120, 17.5], test: function () { return supports("color", "light-dark(red, blue)"); } },\n', "", { suite: "browser" }],
+  ["browser: a pattern of CSS finds nothing in the styles", ".tests/needs.cjs", "pattern: /@layer\\b/,", "pattern: /@layers\\b/,", { suite: "browser" }],
+  ["browser: a browser with no CSS is taken to have what CSS.supports asks after", APP_HTML, 'if (!w.CSS || typeof w.CSS.supports !== "function") return false;', 'if (!w.CSS || typeof w.CSS.supports !== "function") return true;', { suite: "browser" }],
+  ["browser: @layer is asked as an object which is always there", APP_HTML, 'test: function () { return typeof w.CSSLayerBlockRule === "function"; }', "test: function () { return true; }", { suite: "browser" }],
+  ["browser: :has() is asked as another selector", APP_HTML, 'supports("selector(:has(*))")', 'supports("selector(:is(*))")', { suite: "browser" }],
+  ["browser: the README gives the old lowest versions", "README.md", "Chrome or Edge 123, Firefox 121 or Safari 17.5", "Chrome or Edge 93, Firefox 92 or Safari 16.4", { suite: "browser" }],
+  ["browser: the docs give a cosmetic thing other versions", "docs/browsers.md", "(Chrome and Edge 94, Firefox 97, Safari 18.2)", "(Chrome and Edge 94, Firefox 97, Safari 18)", { suite: "browser" }],
+  ["browser: a cosmetic thing is listed which the styles do not use", ".tests/needs.cjs", "pattern: /accent-color/,", "pattern: /accent-colour/,", { suite: "browser" }],
+  ["browser: the styles start to use CSS nesting, which the check does not know", "styles/app.css", null, "\n.fault { &:hover { color: red; } }\n", { suite: "browser" }],
+
+  // ---- tranche 32, the corrections: the page's policy is read whole
+  ["build: the reader of a page's policy stops at the first quote in it, as the old pattern did", ".tests/page.cjs", "    const value = /\\bcontent\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)')/i.exec(tag);\n    if(value) return value[1] ?? value[2];", "    const value = /\\bcontent\\s*=\\s*[\"']([^\"']+)[\"']/i.exec(tag);\n    if(value) return value[1];", { suite: "build" }],
+  ["build: a page without its connect-src is taken to keep the policy", ".tests/build.test.cjs", "rule[\"default-src\"] === \"'none'\" && rule[\"connect-src\"] === \"'self' https://api.frankfurter.dev https://www.alphavantage.co\" && rule[\"base-uri\"]", "rule[\"default-src\"] === \"'none'\" && rule[\"base-uri\"]", { suite: "build" }],
 ];

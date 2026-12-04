@@ -45,4 +45,5 @@ async function boot() {
   if(problem) Alert.err(I18N.t(lang, "err_remembered", problem));
 }
 
-boot();
+// the check of the browser in app.html has put a message in place of the app: a browser which lacks what the page stands on starts nothing
+if(!window.FortressBlocked) boot();
