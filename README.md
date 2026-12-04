@@ -98,6 +98,10 @@ tonka serve fortress_wallet   # http://localhost:3000
 
 The app opens with example data (made-up numbers) and, over it, the **Project** window (where nothing is remembered). Use **Project** to open your own, to begin a new one (see [A new project](docs/new-project.md#a-new-project)) or to save what you edit.
 
+The page checks the browser before it starts. It needs at least Chrome or Edge 123, Firefox 121 or Safari 17.5. An older browser is told so in plain words, and the app does not start.
+
+A few features need more: saving into the file opened, the XTB import, the ECB rates and downloading prices. Where one is missing, it is switched off with a sentence. The list is in [docs/browsers.md](docs/browsers.md).
+
 ### Build and deploy
 
 ```bash
@@ -122,6 +126,7 @@ Any static hosting works: your own server, Cloudflare, GitHub Pages. Serve it ov
 | File | What it holds |
 |---|---|
 | [docs/features.md](docs/features.md) | Every view of the app and what it does, in full. |
+| [docs/browsers.md](docs/browsers.md) | What the page needs of a browser, how it checks, and what it does where something is missing. |
 | [docs/privacy.md](docs/privacy.md) | Where your data lives, what the browser remembers, and how the page is kept safe. |
 | [docs/new-project.md](docs/new-project.md) | How a project is begun in the page, step by step, and the logic under it. |
 | [docs/prices.md](docs/prices.md) | The XTB import and the prices: how they come into a wallet, in the page and from the command line. |

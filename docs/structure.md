@@ -14,6 +14,7 @@ fortress_wallet/
 ├── docs/                     # what the README leaves out, a file a subject; the first sentence of each says what it holds
 │   ├── features.md           #   every view of the app and what it does
 │   ├── privacy.md            #   where the wallet lives, what the browser remembers, how the page is kept safe
+│   ├── browsers.md           #   what the page needs of a browser, the check which finds it out, and what is drawn without an extra
 │   ├── new-project.md        #   a project begun in the page, step by step, and the logic under it
 │   ├── prices.md             #   the XTB import and the prices: in the page and from the command line
 │   ├── calculations.md       #   how the app counts
@@ -25,7 +26,7 @@ fortress_wallet/
 ├── .gitattributes            # line endings
 ├── .github/
 │   └── workflows/ci.yml      # the tests on every push, by the workspace's workflow
-├── app.html                  # entry for `tonka serve`, with the page's security policy
+├── app.html                  # entry for `tonka serve`, with the page's security policy and, as its first script, the check of the browser
 ├── app.jsx                   # start-up: texts, wallet, app
 ├── app.ini                   # title, version, deploy target
 ├── jsconfig.json             # the editor's reading of the scripts
@@ -65,6 +66,7 @@ fortress_wallet/
 │   │   │   ├── advice.js     #   recommendations, a rule a subject
 │   │   │   └── wallet-file.js #   format version, migrations, a new instrument, checks, JSON
 │   │   ├── base.js           # small helpers: rounding, blanks, numbers, ids, the entry of a record on a day
+│   │   ├── browser.js        # what this browser can do, as the check in app.html found out (`Browser.can`)
 │   │   ├── dates.js          # ISO dates of the calendar
 │   │   ├── chart-math.js     # ranges of the history charts, steps and runs of a line, axes of the charts
 │   │   ├── i18n.js           # translations + number formats
@@ -129,6 +131,7 @@ fortress_wallet/
 │   │   ├── holdings.cjs      #     the one table of a category
 │   │   ├── categories.cjs    #     a wallet with more in it: the axes of the charts, the poorer bonds' tab (and what the details of a bond lack), the one table in all its cases, the steps of a new project
 │   │   ├── removals.cjs      #     an account closed and a currency removed, with the refusals
+│   │   ├── browser.cjs       #     a browser which lacks a thing: the message in place of the app, the panels drawn without an extra, the table of Data & privacy
 │   │   ├── transactions.cjs  #     a transaction in another currency: the form, the table, what was put in, the hint, the currency held
 │   │   └── refusals.cjs      #     the colour of a refusal at every place which saves
 │   ├── probes/               #   random wallets from a seeded generator held to a second count written apart from the logic
@@ -146,10 +149,13 @@ fortress_wallet/
     ├── check.cjs             #   what every suite shares: `ok`, the summary line, the guard, a few helpers (no suite)
     ├── source.cjs            #   how the suites read the scripts as text (no suite)
     ├── export.cjs            #   how the suites make a made-up zip, .xlsx and XTB export to read (no suite)
+    ├── page.cjs              #   how the suites read a page: the scripts of its head in their order, and its policy whole (no suite)
+    ├── needs.cjs             #   what the page's code and styles need of a browser as patterns, one for each thing of the check, the cosmetic CSS, and the newer things watched for (no suite)
     ├── advice.golden.json    #   the hints as the app gave them, for advice.test
     ├── core.test.cjs         #   the module rules, the files which name a category, the known categories
     ├── checks.test.cjs       #   the quick rules of the slow checks: every place of every breakage in its file once, no private file named
     ├── docs.test.cjs         #   the README and `docs/`: the length of the README, the links, the opening of each file, the table of suites
+    ├── browser.test.cjs      #   the check of the browser in app.html run in made-up browsers, and the sources held to its list
     ├── valuation.test.cjs    #   valuation in EUR, how the investments divide against their targets
     ├── plan.test.cjs         #   the contribution calculator, the purchases of one category
     ├── mortgage.test.cjs     #   the loan: its schedule, the saves and bookings, what the view shows
@@ -184,7 +190,7 @@ fortress_wallet/
     └── build.test.cjs        #   the built index.html
 ```
 
-`scripts/core` has no JSX, and its files lie in three layers, each reaching only its own and the ones below: the plain files (`base.js`, `dates.js`, `chart-math.js`, `i18n.js`, `links.js`, `xlsx.js`, `config.js`) know nothing of the wallet; `wallet/` is the wallet logic, which touches no DOM; the rest (`store.js`, `local-file.js`, `remember.js`, `online.js`) reaches outside the wallet: files, the browser's storage, the services. The wallet logic with the plain files it needs runs in Node too (the tools and the tests load it, `CORE_FILES` in `tools/wallet.cjs` lists them), and would move to another framework with the `I18N` texts.
+`scripts/core` has no JSX, and its files lie in three layers, each reaching only its own and the ones below: the plain files (`base.js`, `browser.js`, `dates.js`, `chart-math.js`, `i18n.js`, `links.js`, `xlsx.js`, `config.js`) know nothing of the wallet; `wallet/` is the wallet logic, which touches no DOM; the rest (`store.js`, `local-file.js`, `remember.js`, `online.js`) reaches outside the wallet: files, the browser's storage, the services. The wallet logic with the plain files it needs runs in Node too (the tools and the tests load it, `CORE_FILES` in `tools/wallet.cjs` lists them), and would move to another framework with the `I18N` texts.
 
 Each of those files is one **module**:
 
@@ -199,7 +205,7 @@ A new module goes into the layer it belongs to (`wallet/` for the wallet logic, 
 
 A view changes the wallet through a function of the logic: it collects the fields and calls it through `app.attempt`, which shows a refusal and tells the view whether the change was made. The function checks everything first; refusing, it throws `Rules.RuleError(key, vars)` and leaves the wallet as it was. `Rules.level` says how the refusal is shown, as a warning for a key which starts with `warn_`, as an error for any other. Only the language, the theme and the strategy notes are assigned by their views. Two places of `Loan.jsx` show a refusal otherwise, by writing its text into the page: the note which says a loan has no schedule, and the preview of a prepayment; `views.test` lists them, and a view which catches a refusal anywhere else fails it. What a view shows of the numbers (the shares of the categories, of the buckets and of the instruments against their targets, what a plan spends) it takes from `Valuation` and `Plan`, which count them, and not from its own sums. A file which cannot be read is no refusal of a change: the import panel (`Import.jsx`) meets `Xlsx.Unreadable` itself and shows its text with `app.say`, while what the sheets say and what the import does are refused with `Rules.RuleError` and shown through `app.attempt`.
 
-The views are the `.jsx` files of `scripts/` and `app.jsx`, loaded by name, so they share one global scope as the modules do. A view `XView` lives in `X.jsx`, and its file gives the other files nothing else. What several views use lies in a file with no view of its own. A name at the top level of a file which only that file reads begins with `_`, and one which another file reads does not; no view file needs another, not even round a circle. No function at the top level of a view's file is longer than 100 lines: a view is put together from panels, each a function of its own at the top of the file (`_xPanel(app, …)`), and what the panels share, such as `change` in the mortgage view, is given to them as an argument. One table in `Widgets.jsx` (`LEVELS`) says how each level of a message looks, its colour (a toast of the kit) and its icon; `Note` and `say` read it. The steps of a new project (`NewProject.jsx`) are put together of panels of other files, none of them a copy; the one table of what a known category's step shows beyond the common panels is there, and `core.test` lists that file with its reason. The views run in no suite, but `.tests/views.test.cjs` reads their text for these rules, for every component and function they use having a source, for every `Alert`, `Theme` and `UI` name they write being one the kit gives, and for the places where they meet a refusal.
+The views are the `.jsx` files of `scripts/` and `app.jsx`, loaded by name, so they share one global scope as the modules do. A view `XView` lives in `X.jsx`, and its file gives the other files nothing else. What several views use lies in a file with no view of its own. A name at the top level of a file which only that file reads begins with `_`, and one which another file reads does not; no view file needs another, not even round a circle. No function at the top level of a view's file is longer than 100 lines: a view is put together from panels, each a function of its own at the top of the file (`_xPanel(app, …)`), and what the panels share, such as `change` in the mortgage view, is given to them as an argument. One table in `Widgets.jsx` (`LEVELS`) says how each level of a message looks, its colour (a toast of the kit) and its icon; `Note` and `say` read it. The steps of a new project (`NewProject.jsx`) are put together of panels of other files, none of them a copy; the one table of what a known category's step shows beyond the common panels is there, and `core.test` lists that file with its reason. The views run in no suite, but `.tests/views.test.cjs` reads their text for these rules, for every component and function they use having a source, for every `Alert`, `Theme` and `UI` name they write being one the kit gives, and for the places where they meet a refusal. What a view draws differently where the browser lacks a feature, it asks `Browser.can` (the extras of the check of the browser, see browsers.md); a missing feature is no refusal of a change, so it is no `Rules.RuleError`.
 
 ### Adding a known category
 

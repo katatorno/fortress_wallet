@@ -116,6 +116,26 @@ const _howPanel = (T) => (
   </Panel>
 );
 
+/** The things a feature of the page needs of the browser (the extras of the check in app.html), each with the keys of its name and of what it means. */
+const _CAPS = [
+  { key: "files", name: "browser_files_name", means: "browser_files_means" },
+  { key: "xtb", name: "browser_xtb_name", means: "browser_xtb_means" },
+  { key: "rates", name: "browser_rates_name", means: "browser_rates_means" },
+  { key: "prices", name: "browser_prices_name", means: "browser_prices_means" },
+  { key: "remember", name: "browser_remember_name", means: "browser_remember_means" },
+];
+
+/** What this browser can do (`Browser.can`): a row for each of those things, whether it can and what that means for the person. */
+const _browserPanel = (T) => (
+  <Panel title={T("browser_title")} icon="devices">
+    <stack gap="sm">
+      {_factTable([T("browser_col_what"), T("browser_col_can"), T("browser_col_means")],
+        _CAPS.map(c => [T(c.name), T(Browser.can(c.key) ? "browser_yes" : "browser_no"), T(c.means)]))}
+      <small tone="note">{T("browser_note")}</small>
+    </stack>
+  </Panel>
+);
+
 /** What to be aware of. */
 const _bewarePanel = (T) => (
   <Panel title={T("privacy_beware_title")} icon="warning">
@@ -150,5 +170,5 @@ const PrivacyView = (app) => {
     const inv = await Remember.inventory();
     live.replaceChildren(await _filePanel(app, inv.file), _storedPanel(app, inv));
   })().catch(e => live.replaceChildren(<Note level="err">{T("err_storage", { error: e.message })}</Note>));
-  return <stack gap="md">{_howPanel(T)}{live}{_bewarePanel(T)}{_talksPanel(T)}</stack>;
+  return <stack gap="md">{_howPanel(T)}{_browserPanel(T)}{live}{_bewarePanel(T)}{_talksPanel(T)}</stack>;
 };

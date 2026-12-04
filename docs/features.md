@@ -18,7 +18,7 @@ Every view of the app and what it does, in full; the README gives one sentence f
 | **Recommendations** | Automatic hints (emergency fund, limits, drift, stale prices, bond maturities, price alerts, purchases without a stored rate) + your strategy notes in Markdown |
 | **Settings** | Language, which categories the wallet has and their allocation targets, buckets, budget |
 | **Project** (the button at the top, a window) | Open a project (a file on this device), begin a new one or open the example, side by side; under them the state of the save, **Save as** and the download of a copy |
-| **Data & privacy** | How the app works in plain words, remembering the wallet file (off by default), what the browser holds now with a button that removes it, and whom the page talks to |
+| **Data & privacy** | How the app works in plain words, remembering the wallet file (off by default), what the browser holds now with a button that removes it, what this browser can do (the table of the things a feature of the page needs of it) and whom the page talks to |
 
 Also:
 - 🌐 English / Polish / Portuguese, switchable at any time, remembered in your wallet file,

@@ -135,6 +135,7 @@ async function open({ app = APP, lang = "en", scratch = os.tmpdir(), keepProject
   const others = [];       // requests to hosts nobody gave leave to
   const loadFailed = [];   // requests which tried to leave the machine or failed
   const errors = [];       // what the console logged as an error
+  const errorWhere = [];   // the script each of them came from (its address, empty where none is told), one for each of `errors`
   const state = { phase: "start", respond: () => ({}) };
   let failed = 0, checks = 0;
   const seen = {};
@@ -200,8 +201,15 @@ async function open({ app = APP, lang = "en", scratch = os.tmpdir(), keepProject
       const url = urlOf.get(m.params.requestId) || "?";
       if(!url.startsWith("http://127.0.0.1")) loadFailed.push(`${url.slice(0, 90)} : ${m.params.errorText}${m.params.blockedReason ? " (" + m.params.blockedReason + ")" : ""}`);
     }
-    else if(m.method === "Runtime.exceptionThrown") errors.push(m.params.exceptionDetails.exception?.description?.split("\n")[0] || m.params.exceptionDetails.text);
-    else if(m.method === "Runtime.consoleAPICalled" && m.params.type === "error") errors.push(m.params.args.map(a => a.value ?? a.description ?? "").join(" ").split("\n")[0]);
+    else if(m.method === "Runtime.exceptionThrown") {
+      const d = m.params.exceptionDetails;
+      errors.push(d.exception?.description?.split("\n")[0] || d.text);
+      errorWhere.push(d.url || d.stackTrace?.callFrames?.[0]?.url || "");
+    }
+    else if(m.method === "Runtime.consoleAPICalled" && m.params.type === "error") {
+      errors.push(m.params.args.map(a => a.value ?? a.description ?? "").join(" ").split("\n")[0]);
+      errorWhere.push(m.params.stackTrace?.callFrames?.[0]?.url || "");
+    }
   };
   const js = async (code) => {
     const m = await send("Runtime.evaluate", { expression: code, awaitPromise: true, returnByValue: true });
@@ -298,7 +306,7 @@ async function open({ app = APP, lang = "en", scratch = os.tmpdir(), keepProject
     return { checks, failed };
   }
 
-  return { ...W, core, js, send, sleep, shot, waitFor, quiet, check, see, seen, state, net, others, errors, loadFailed, inPhase, bare, KEY, lang, base, app,
+  return { ...W, core, js, send, sleep, shot, waitFor, quiet, check, see, seen, state, net, others, errors, errorWhere, loadFailed, inPhase, bare, KEY, lang, base, app,
     clear: async () => { await js("Alert.clear()"); await sleep(450); },
     wallet: () => js("WalletFile.serialize(Store.get())"),
     counts: () => ({ checks, failed }), finish, closeAll, setLanguage, reload, closeProjectWindow };

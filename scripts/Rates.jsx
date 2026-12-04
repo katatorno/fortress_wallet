@@ -34,9 +34,10 @@ function ratesPanel(app) {
   const { data, T } = app;
   const fxInputs = Object.entries(data.settings.fx)
     .map(([cur, rate]) => [cur, <NumberInput value={rate} step="0.0001" min="0.0001" />]);
+  const asks = Browser.can("rates"); // a browser which cannot give a request a time limit cannot fetch the rates
   return (
     <Panel title={T("fx_title")} icon="currency_exchange"
-      actions={<Button size="sm" icon="cloud_download" title={T("btn_update_fx_help")} onClick={async (e) => {
+      actions={<Button size="sm" icon="cloud_download" disabled={!asks} title={asks ? T("btn_update_fx_help") : T("browser_rates_unsupported")} onClick={async (e) => {
         const btn = e.currentTarget;
         btn.loading = true;
         try {
@@ -49,6 +50,7 @@ function ratesPanel(app) {
         finally { btn.loading = false; }
       }}>{T("btn_update_fx")}</Button>}>
       <stack gap="sm">
+        {asks ? null : <small tone="note">{T("browser_rates_unsupported")}</small>}
         <row gap="md">
           {fxInputs.map(([cur, input]) => (
             <inline gap="sm"><strong>EUR/{cur}</strong>{input}

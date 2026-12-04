@@ -102,13 +102,14 @@ function importPanel(app, open = false) {
       description={T("import_drop_description")} onFiles={(files) => load(files[0])}
       onError={() => app.say("err_import_file", { size: Kind.sizeText(_IMPORT_MAX) })} />
   );
+  // a browser which cannot unpack the files of an export has no field for one: a note says where the import works
   return (
     <Expander title={T("import_title")} icon="upload_file" open={open}>
       <stack gap="sm">
         <small tone="note">{T("import_help")}</small>
-        <small tone="note">{T("import_again_help")}</small>
-        {drop}
-        {preview}
+        {Browser.can("xtb")
+          ? [<small tone="note">{T("import_again_help")}</small>, drop, preview]
+          : <Note level="info">{T("browser_xtb_unsupported")}</Note>}
       </stack>
     </Expander>
   );
