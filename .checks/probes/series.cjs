@@ -476,10 +476,10 @@ function addSection() {
 /** G. The history of the bonds of a currency, day by day, against my replay. */
 function historySection() {
   const off = { day: [], last: [], shape: [] };
-  let histories = 0, daysSeen = 0, none = 0, lasts = 0;
+  let histories = 0, daysSeen = 0, none = 0, lasts = 0, blind = 0;
   /** What the bonds of a currency cost and are worth on a day, by my replay. */
   function mineDay(w, currency, day, last) {
-    let invested = 0, value = 0;
+    let invested = 0, value = 0, unknown = false;
     for(const a of w.assets.filter(x => x.category === "bonds" && x.currency === currency)) {
       const known = Series.known(a); // the day and the price of the purchase as the tree tells them (held to my count in A)
       const moves = w.transactions.filter(t => t.asset_id === a.id).map(t => ({ ...t, day: t.date.slice(0, 10) })).sort((x, y) => (x.day < y.day ? -1 : x.day > y.day ? 1 : 0) || (x.type === "sell" ? 1 : 0) - (y.type === "sell" ? 1 : 0));
@@ -496,10 +496,13 @@ function historySection() {
       if(cost === null || !units) continue;
       const stored = Object.keys(w.prices[a.id] || {}).sort();
       const asOf = stored.length ? (stored.filter(d => d <= day).pop() ?? stored[0]) : null;
-      const price = minePriceOf(a, day) ?? (day < last && asOf ? (w.prices[a.id][asOf][1] ?? w.prices[a.id][asOf][0]) : Number(a.price || 0));
+      const counted = minePriceOf(a, day);
+      // held, no rates to count it from, stored prices none of which is of that day or before: its worth that day is not known
+      if(counted === null && day < last && stored.length && stored[0].slice(0, 10) > day) unknown = true;
+      const price = counted ?? (day < last && asOf ? (w.prices[a.id][asOf][1] ?? w.prices[a.id][asOf][0]) : Number(a.price || 0));
       invested += cost; value += units * price;
     }
-    return { invested: r2(invested), value: r2(value) };
+    return { invested: r2(invested), value: unknown ? null : r2(value) };
   }
   for(let i = 0; i < Math.ceil(RUNS / 3); i++) {
     const w = randomWallet(i), currency = pick(["PLN", "PLN", "EUR"]), to = pick([TODAY, "2025-03-01", "2021-01-01"]);
@@ -520,6 +523,7 @@ function historySection() {
     for(const k of [0, h.length - 1, ...Array.from({ length: 12 }, () => upTo(h.length))]) {
       const mine = mineDay(w, currency, h[k].date, to);
       daysSeen++;
+      if(mine.value === null) blind++;
       if(h[k].invested !== mine.invested || h[k].value !== mine.value) off.day.push(`wallet ${i}, ${currency} on ${h[k].date}: ${J([h[k].invested, h[k].value])}, mine ${J([mine.invested, mine.value])}`);
     }
     const rows = Bonds.rows(w, to).filter(r => r.currency === currency && r.cost !== null);
@@ -531,7 +535,7 @@ function historySection() {
   }
   const min = Math.max(1, Math.floor(RUNS / 100));
   say(!off.shape.length && histories >= min && none >= min, `Bonds.history has a point for every day from the first day a bond of the currency is held to the last, and none where no such day is known (${histories} histories, ${none} without one)` + show(off.shape));
-  say(!off.day.length && daysSeen >= min, `each day is my replay: the cost of what is held, and its worth at the price counted from the rates, or at the stored price of the day, or at the typed one (${daysSeen} days)` + show(off.day));
+  say(!off.day.length && daysSeen >= min && blind >= min, `each day is my replay: the cost of what is held, and its worth at the price counted from the rates, or at the stored price of the day, or at the typed one, and none (null) where it is held with stored prices of later days alone (${daysSeen} days, ${blind} of them with no worth)` + show(off.day));
   say(!off.last.length && lasts >= min, `the last day is what the rows of that day say: their cost and their worth (${lasts} histories up to today)` + show(off.last));
 }
 

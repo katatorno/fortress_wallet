@@ -236,9 +236,12 @@ const _StackedBars = ({ xs, series, lang }, W) => {
 
 /**
  * Lines over time with a crosshair read-out that follows the pointer.
- * @param {{series:Array<{name:string, cls:string, dash?:boolean, points:Array<[string, number]>}>,
+ * @param {{series:Array<{name:string, cls:string, dash?:boolean, steps?:boolean, points:Array<[string, ?number]>}>,
  *   lang:string, marker?:string, height?:number, markers?:boolean, zoom?:boolean, money?:(v:number) => string}} props
- *   points are [isoDate, value]; `marker` an ISO date drawn as a dotted line (today);
+ *   points are [isoDate, value], a value of null for a day with none: the line is broken there, it is not drawn across
+ *   the gap, and the read-out names no value for it; a series with `steps` holds each value until the next point's day
+ *   and then jumps (a sum put in, which arrives on a day), its points, read-out and legend being those of any other;
+ *   `marker` an ISO date drawn as a dotted line (today);
  *   `zoom` fits the value axis around the points instead of starting at zero; `money` writes an
  *   amount in the read-out, where it is not in euros, which the axis is then given without a sign
  */
@@ -308,14 +311,14 @@ function _followPointer(svg, { cursor, dots, tip }, g) {
     cursor.setAttribute("x2", cx);
     cursor.setAttribute("visibility", "visible");
     hits.forEach((p, i) => {
-      if(!p) return;
+      if(!p || p[1] === null) { dots[i].setAttribute("visibility", "hidden"); return; } // a day with no value has no dot
       dots[i].setAttribute("cx", X(_ts(p[0])));
       dots[i].setAttribute("cy", Y(p[1]));
       dots[i].setAttribute("visibility", "visible");
     });
     tip.replaceChildren(
       <strong>{byDay ? Dates.dayMonthYear(ref[0]) : Dates.monthYear(ref[0])}</strong>,
-      ...series.map((s, i) => hits[i] ? <inline gap="xs"><span class={["chart-key", s.cls]}></span>{s.name}: <b>{amount(hits[i][1])}</b></inline> : null).filter(Boolean),
+      ...series.map((s, i) => hits[i] && hits[i][1] !== null ? <inline gap="xs"><span class={["chart-key", s.cls]}></span>{s.name}: <b>{amount(hits[i][1])}</b></inline> : null).filter(Boolean),
     );
     tip.hidden = false;
     const px = cx / W * box.width;
@@ -336,11 +339,14 @@ const _LineChart = ({ series, lang, marker, height = 260, markers, zoom, money }
   if(!pts.length) return <Empty icon="show_chart" />;
   const xs = pts.map(p => _ts(p[0]));
   const x0 = Math.min(...xs), x1 = Math.max(...xs, x0 + 86400000);
-  const { axis, label } = _valueAxis(pts.map(p => p[1]), zoom, lang, money);
+  const valued = pts.map(p => p[1]).filter(v => v !== null && v !== undefined); // a day with no value is no point of the axis
+  const { axis, label } = _valueAxis(valued.length ? valued : [0], zoom, lang, money);
   const amount = money || ((v) => I18N.money(lang, v));
   const X = (t) => left + (t - x0) / (x1 - x0) * (W - left - right);
   const Y = (v) => top + (1 - (v - axis.lo) / (axis.hi - axis.lo)) * (h - top - bottom);
-  const path = (points) => points.map((p, i) => `${i ? "L" : "M"}${X(_ts(p[0])).toFixed(1)} ${Y(p[1]).toFixed(1)}`).join(" ");
+  const draw = (points) => points.map((p, i) => `${i ? "L" : "M"}${X(_ts(p[0])).toFixed(1)} ${Y(p[1]).toFixed(1)}`).join(" ");
+  // a line through each run of days with a value, none across a gap; a series of steps holds each value until the next day
+  const path = (s) => ChartMath.runs(s.points).map(run => draw(s.steps ? ChartMath.stepPoints(run) : run)).join(" ");
   const { years, months, showDays, byMonth } = _timeTicks(x0, x1, W, left, right);
   const monthLabel = (t) => Dates.monthYear(new Date(t).toISOString().slice(0, 10));
 
@@ -361,8 +367,11 @@ const _LineChart = ({ series, lang, marker, height = 260, markers, zoom, money }
           : years.map(y => <text x={X(Date.UTC(y, 0, 1))} y={h - 8} text-anchor="middle" class="chart-axis">{y}</text>)}
       {marker && _ts(marker) >= x0 && _ts(marker) <= x1
         ? <line x1={X(_ts(marker))} x2={X(_ts(marker))} y1={top} y2={h - bottom} class="chart-marker" /> : null}
-      {series.map(s => <path d={path(s.points)} class={["chart-line", "s-" + s.cls, s.dash && "chart-dash"]} />)}
-      {markers ? series.map(s => s.points.map(p => <circle cx={X(_ts(p[0]))} cy={Y(p[1])} r="4" class={["chart-dot", "s-" + s.cls]} />)) : null}
+      {series.map(s => <path d={path(s)} class={["chart-line", "s-" + s.cls, s.dash && "chart-dash"]} />)}
+      {series.map(s => ChartMath.runs(s.points).filter(run => run.length === 1)
+        .map(([p]) => <circle cx={X(_ts(p[0]))} cy={Y(p[1])} r="2.5" class={["chart-dot", "s-" + s.cls]} />))}
+      {markers ? series.map(s => s.points.filter(p => p[1] !== null && p[1] !== undefined)
+        .map(p => <circle cx={X(_ts(p[0]))} cy={Y(p[1])} r="4" class={["chart-dot", "s-" + s.cls]} />)) : null}
       {cursor}
       {dots}
       <rect x={left} y={top} width={W - left - right} height={h - top - bottom} class="chart-hit" />
@@ -386,8 +395,8 @@ const _RANGE_KEYS = { all: "range_all", year: "range_year", quarter: "range_quar
 /**
  * A history chart with the choice of how far back it looks: the whole history to
  * start with, or the last year, three months, month or week. Its amounts are in euros, or written as `money` says.
- * @param {{app:object, id:string, series:Array<{name:string, cls:string, dash?:boolean,
- *   points:Array<[string, number]>}>, money?:(v:number) => string}} props
+ * @param {{app:object, id:string, series:Array<{name:string, cls:string, dash?:boolean, steps?:boolean,
+ *   points:Array<[string, ?number]>}>, money?:(v:number) => string}} props  the series as `LineChart` takes them
  */
 const RangeChart = ({ app, id, series, money }) => {
   const slot = <div></div>;

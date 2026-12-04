@@ -57,7 +57,7 @@ const DashboardView = (app) => {
           { name: T("net_worth"), cls: "c1", points: line("net_worth") },
           { name: T("investments"), cls: "c2", points: line("investments") },
           ...(invested.some(d => d.invested > 0)
-            ? [{ name: T("legend_invested"), cls: "cn", dash: true, points: invested.map(d => [d.date, d.invested]) }] : []),
+            ? [{ name: T("legend_invested"), cls: "cn", dash: true, steps: true, points: invested.map(d => [d.date, d.invested]) }] : []),
           { name: T("cash"), cls: "c3", points: line("cash") },
           ...Object.entries(CATEGORY_LOOKS).filter(([c, look]) => look.line && hist.some(h => h[`cat_${c}`]))
             .map(([c, look]) => ({ name: Texts.categoryLabel(data, c), cls: look.line, points: line(`cat_${c}`) })),

@@ -2,7 +2,8 @@
 //
 // The bonds' tab: the history at the top, one table, the details of each bond to unfold, its rates typed and what the page then
 // says of its worth, a bond added by the form (by the amount, by the units, a second lot), a kind with a fixed rate and one
-// which pays by the month, an instrument with no kind, a deletion, the choice of dates, the kind changed in the table.
+// which pays by the month, an instrument with no kind, a deletion, the choice of dates, the kind changed in the table; what was put in is
+// drawn in steps, and where some days have no worth (a bond whose prices stored begin after the day it is held) the line of the worth is broken.
 
 "use strict";
 
@@ -41,7 +42,7 @@ module.exports = async function walk(h) {
     window.rateInputs = (name) => [...block(name).querySelectorAll('.edit-grid tbody tr')].map(r => r.querySelector('input[type=number]'));
     window.hist = (currency) => { const p = panel('bond_history_title', { currency }); if(!p) return null; const svg = p.querySelector('svg.chart');
       return { metrics: [...p.querySelectorAll('.metric-value')].map(x => x.textContent.trim()), empty: !svg && !p.querySelector('.metric-value') ? p.querySelector('.panel-body').innerText.trim() : null,
-        paths: svg ? [...svg.querySelectorAll('path.chart-line')].map(x => ({ dash: x.classList.contains('chart-dash'), points: (x.getAttribute('d').match(/[ML]/g) || []).length })) : null,
+        paths: svg ? [...svg.querySelectorAll('path.chart-line')].map(x => { const runs = x.getAttribute('d').split('M').filter(Boolean).map(seg => seg.split('L').map(p => p.trim().split(' ').map(Number))); const flat = (a, b) => Math.abs(a - b) < 0.06; let level = 0, rise = 0, slanted = 0; for(const run of runs) run.forEach((p, k) => { if(!k) return; const o = run[k - 1]; if(flat(p[1], o[1])) level++; else if(flat(p[0], o[0])) rise++; else slanted++; }); return { dash: x.classList.contains('chart-dash'), points: runs.flat().length, runs: runs.length, lone: runs.filter(r => r.length === 1).length, level, rise, slanted }; }) : null,
         legend: [...p.querySelectorAll('.chart-swatch line')].map(l => ({ dash: l.classList.contains('chart-dash'), drawn: getComputedStyle(l).strokeDasharray })),
         names: [...p.querySelectorAll('.chart-legend span[tone]')].map(s => s.textContent.trim()),
         ranges: [...p.querySelectorAll('.range-pick button')].map(b => b.dataset.value), range: p.querySelector('.range-pick button.active')?.dataset.value ?? null }; };
@@ -99,9 +100,12 @@ module.exports = async function walk(h) {
   see("2. the history's panel", { metrics: h2.metrics, paths: h2.paths, legend: h2.legend, names: h2.names, ranges: h2.ranges, range: h2.range, days: list2.length, from: list2[0]?.date });
   check("2. three numbers of today: 1 000 put in (10 units bought for 100), worth 1 100 at the typed price of 110, gain +100 (+10%), in zlotys",
     q(h2.metrics) === q([await amt(1000), await amt(1100), await gainText(100, 1000)]), h2.metrics);
-  check("2. a chart of two lines, the worth drawn through and what was put in dashed, a point for every day from the day the name of the series tells (1 January 2024) to today",
-    h2.paths.length === 2 && !h2.paths[0].dash && h2.paths[1].dash && list2.length === days("2024-01-01", TODAY) + 1 && list2[0].date === "2024-01-01" && list2[list2.length - 1].date === TODAY && h2.paths.every(p => p.points === list2.length)
+  check("2. a chart of two lines, the worth drawn through and what was put in dashed, a point for every day from the day the name of the series tells (1 January 2024) to today (the dashed line, in steps, has two for each day but the first)",
+    h2.paths.length === 2 && !h2.paths[0].dash && h2.paths[1].dash && list2.length === days("2024-01-01", TODAY) + 1 && list2[0].date === "2024-01-01" && list2[list2.length - 1].date === TODAY && h2.paths[0].points === list2.length && h2.paths[1].points === 2 * list2.length - 1
     && q(h2.names) === q([await T("legend_value"), await T("legend_invested")]), [h2.paths, list2.length]);
+  check("2. what was put in is drawn in steps (all level, with no slanting stretch: one purchase, 1000 all along), both lines in one run of points with no single day set apart",
+    h2.paths[1].slanted === 0 && h2.paths[1].level === h2.paths[1].points - 1 && h2.paths[1].runs === 1 && h2.paths[0].runs === 1 && h2.paths.every(p => p.lone === 0), h2.paths);
+  check("2. with a worth on every day (the bond is counted from its rates) there is no sentence of missing quotes and no button of the prices in the panel", await js("!button(t('btn_prices'), panel('bond_history_title', { currency: 'PLN' }))"));
   check("2. the legend's mark of the dashed line is dashed (3 2), the other's is not", h2.legend.length === 2 && !h2.legend[0].dash && h2.legend[0].drawn === "none" && h2.legend[1].dash && h2.legend[1].drawn.replace(/px/g, "").replace(/,\s*/g, " ") === "3 2", h2.legend);
   check("2. the chart's axis writes no euro: the amounts are zlotys", await js("!panel('bond_history_title', { currency: 'PLN' }).querySelector('svg.chart').textContent.includes('€')"));
   check("2. with the choice of dates the shares have: all (chosen), a year, three months, a month, a week", q(h2.ranges) === q(["all", "year", "quarter", "month", "week"]) && h2.range === "all", [h2.ranges, h2.range]);
@@ -360,7 +364,7 @@ module.exports = async function walk(h) {
   const kept14 = await js("hist('PLN')");
   see("14. the ranges", { all: all14.paths, year: year14.paths, kept: kept14.range });
   check("14. 'a year' chosen draws the last year alone (a point a day, from the whole history's " + all14.paths[0].points + "), and stays chosen when the page is drawn again after a save",
-    all14.range === "all" && all14.paths[0].points === days(TB, TODAY) + 1 && year14.range === "year" && year14.paths[0].points >= 365 && year14.paths[0].points <= 368 && year14.paths[1].points === year14.paths[0].points && kept14.range === "year" && kept14.paths[0].points === year14.paths[0].points, [all14.paths, year14.paths, kept14.range]);
+    all14.range === "all" && all14.paths[0].points === days(TB, TODAY) + 1 && year14.range === "year" && year14.paths[0].points >= 365 && year14.paths[0].points <= 368 && year14.paths[1].points === 2 * year14.paths[0].points - 1 && kept14.range === "year" && kept14.paths[0].points === year14.paths[0].points, [all14.paths, year14.paths, kept14.range]);
   await press("panel('bond_history_title', { currency: 'PLN' }).querySelector('.range-pick button[data-value=all]').click()", 400);
 
   // ---------------------------------------------------------------- 15. the kind changed in the table
@@ -391,6 +395,38 @@ module.exports = async function walk(h) {
   await shot(`bonds24-end-${LG}.png`);
   await js("panel('bond_details_title').scrollIntoView({ block: 'start' })"); await quiet();
   await shot(`bonds24-details-${LG}.png`);
+
+  // ---------------------------------------------------------------- 15a. days with no worth: bonds with no rates whose stored prices begin later
+  // a bond Plain pa bought on 1.2.2024 whose first price stored is of 1.4.2024, and Plain pb bought on 2.4.2024 whose first is of 20.4.2024: the days from
+  // 1 February to 31 March and from 2 to 19 April have no worth (78 of them); 1 April is a day with one between the two, a run of one day
+  const gap = JSON.parse(await wallet());
+  const plain = (id, bought) => ({ id, name: "Plain " + id, ticker: "", category: "bonds", bucket: BUCKET, currency: "PLN", opening_quantity: 4, bought, paid: 100, price: 105, price_updated: "2026-11-25", target_in_bucket: 0 });
+  gap.assets.push(plain("pa", "2024-02-01"), plain("pb", "2024-04-02"));
+  gap.prices = { ...gap.prices, pa: { "2024-04-01": [null, 102], "2024-05-01": [null, 103] }, pb: { "2024-04-20": [null, 104] } };
+  await js("(async () => { LocalFile.open = async () => ({ text: " + q(JSON.stringify(gap)) + ", name: 'gap.json' }); const ok = await Store.openLocal(); mountApp(); return ok; })()");
+  await quiet();
+  await tab(BO);
+  const days15 = await js("Bonds.history(Store.get(), 'PLN')");
+  const blind15 = days15.filter(d => d.value === null).map(d => d.date);
+  see("15a. the days of the zlotys with no worth", [days15.length, blind15.length, blind15[0], blind15[blind15.length - 1], days15.find(d => d.date === "2024-04-01"), days15[days15.length - 1]]);
+  check("15a. 78 days have no worth, from 1 February to 31 March and from 2 to 19 April 2024; 1 April has one (a price stored of that day), so has the last day, and what was put in is a number on every day",
+    blind15.length === 78 && blind15[0] === "2024-02-01" && blind15[blind15.length - 1] === "2024-04-19" && blind15.includes("2024-03-31") && !blind15.includes("2024-04-01") && !blind15.includes("2024-04-20")
+    && days15.find(d => d.date === "2024-04-01").value > 0 && days15[days15.length - 1].value > 0 && days15.every(d => typeof d.invested === "number"), [blind15.length, blind15[0], blind15[blind15.length - 1]]);
+  const h15 = await js("hist('PLN')");
+  see("15a. the chart of the zlotys with days of no worth", h15.paths);
+  check("15a. the line of the worth is in three runs, the middle one a single day (1 April), which is drawn as a dot of its own; what was put in is one run in steps, rising on the day of each of the two purchases",
+    h15.paths.length === 2 && h15.paths[0].runs === 3 && h15.paths[0].lone === 1 && h15.paths[0].points === days15.length - 78 && h15.paths[1].dash && h15.paths[1].runs === 1 && h15.paths[1].points === 2 * days15.length - 1
+    && h15.paths[1].slanted === 0 && h15.paths[1].rise >= 2 && await js("panel('bond_history_title', { currency: 'PLN' }).querySelectorAll('svg.chart circle.chart-dot[r=\"2.5\"]').length") === 1, h15.paths);
+  const text15 = await T("gap_quotes", { from: dmy("2024-02-01"), to: dmy("2024-04-19") });
+  const note15 = await js("(() => { const p = panel('bond_history_title', { currency: 'PLN' }), n = [...p.querySelectorAll('small')].find(x => x.textContent.trim() === " + q(text15) + "); if(!n) return null; return { below: !!(p.querySelector('svg.chart').compareDocumentPosition(n) & Node.DOCUMENT_POSITION_FOLLOWING), button: [...n.parentElement.querySelectorAll('button')].map(b => b.textContent.trim()), metrics: [...p.querySelectorAll('.metric-value')].map(x => x.textContent.trim()) }; })()");
+  see("15a. the sentence under the chart", [text15, note15]);
+  check("15a. under the chart the sentence says from 1 February to 19 April 2024 the wallet has no quotes, and that they are downloaded in the price window, with the button of it; the numbers above are those of the last day",
+    !!note15 && note15.below && note15.button.length === 1 && note15.button[0].endsWith(await T("btn_prices")) && note15.metrics.length === 3 && note15.metrics.every(x => /[0-9]/.test(x) && !/null|NaN|undefined/.test(x)), note15);
+  await js("(() => { const n = [...panel('bond_history_title', { currency: 'PLN' }).querySelectorAll('small')].find(x => x.textContent.trim() === " + q(text15) + "); button(t('btn_prices'), n.parentElement).click(); })()");
+  await quiet();
+  const window15 = await js("dlg() ? dlgText() : null");
+  check("15a. its button opens the price window, and nothing is sent until it is confirmed there", !!window15 && window15.includes(await T("prices_title")) && net.filter(x => x.phase !== "probe").length === 0, window15 && window15.slice(0, 200));
+  await js("dlg() && button(t('btn_close'), dlg()) && button(t('btn_close'), dlg()).click()"); await quiet();
 
   // ---------------------------------------------------------------- 16. elsewhere
   const marks = [];

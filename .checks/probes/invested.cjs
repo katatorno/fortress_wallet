@@ -118,7 +118,7 @@ function myPortfolio(d, category, to) {
     return close ?? open;
   };
   return dates.map(date => {
-    let invested = 0, value = 0;
+    let invested = 0, value = 0, unknown = false;
     for(const a of assets) {
       const own = movesOf(d, a.id).filter(t => t.date <= to);
       const opening = Number(a.opening_quantity || 0);
@@ -139,9 +139,12 @@ function myPortfolio(d, category, to) {
       }
       if(!quantity) continue;
       invested += cost;
+      // held with stored prices none of which is of that day or before: what it was worth that day is not known
+      const quoted = Object.keys(d.prices[a.id] || {}).sort();
+      if(date < to && quoted.length && quoted[0].slice(0, 10) > date.slice(0, 10)) unknown = true;
       value += quantity * priceAt(a, date) / rateAt(a.currency, date);
     }
-    return { date, invested: round2(invested), value: round2(value) };
+    return { date, invested: round2(invested), value: unknown ? null : round2(value) };
   });
 }
 /** Two histories: null when the same (money within a cent, for a sum taken in another order), else where they part. */
@@ -149,7 +152,10 @@ function historyDiff(got, mine) {
   if(got.length !== mine.length) return `${got.length} days against my ${mine.length} (${got.map(x => x.date).join(",").slice(0, 80)} | ${mine.map(x => x.date).join(",").slice(0, 80)})`;
   for(let k = 0; k < mine.length; k++) {
     if(got[k].date !== mine[k].date) return `day ${k}: ${got[k].date} against my ${mine[k].date}`;
-    for(const f of ["invested", "value"]) if(!near(got[k][f], mine[k][f], 0.011)) return `${mine[k].date}.${f}: ${got[k][f]} against my ${mine[k][f]}`;
+    for(const f of ["invested", "value"]) {
+      const a = got[k][f], b = mine[k][f]; // a day of no worth (null) is one in both
+      if(a === null || b === null ? a !== b : !near(a, b, 0.011)) return `${mine[k].date}.${f}: ${a} against my ${b}`;
+    }
   }
   return null;
 }
@@ -174,7 +180,7 @@ const refusal = (core, fn) => { try { fn(); return null; } catch(e) { if(!(e ins
 
 const off = { portfolio: [], all: [], invested: [], start: [], opening: [], save: [], kept: [], sound: [], named: [], crash: [] };
 const seen = {};
-let wallets = 0, refusedFiles = 0, histories = 0, days = 0, nullHistories = 0, investedDays = 0, startCompared = 0, paidElsewhere = 0;
+let wallets = 0, refusedFiles = 0, histories = 0, days = 0, blindDays = 0, nullHistories = 0, investedDays = 0, startCompared = 0, paidElsewhere = 0;
 let openingRows = 0, openingLetter = 0, openingOther = 0, saves = 0, saved = 0, refusals = 0, timedWallets = 0;
 
 for(let i = 0; i < RUNS; i++) {
@@ -199,6 +205,11 @@ for(let i = 0; i < RUNS; i++) {
       histories++; days += mine.length;
       if(!mine.length) nullHistories++;
       else {
+        // a day with no worth (null) is one the wallet's prices do not reach back to; the last day has a worth, and `invested` is a number on every day
+        const blind = got.filter(x => x.value === null).length;
+        blindDays += blind;
+        if(blind) bump(seen, "history: a day with no worth");
+        if(got.at(-1).value === null || got.some(x => typeof x.invested !== "number")) off.portfolio.push(`run ${i}: portfolio(${c}): the last day has no worth, or a day no cost`);
         const counted = d.assets.filter(a => c === null || a.category === c);
         const hasMoves = d.transactions.some(t => counted.some(a => a.id === t.asset_id));
         bump(seen, `history: ${hasMoves ? "with transactions" : "from a day bought alone"}`);
@@ -302,13 +313,13 @@ for(let i = 0; i < RUNS; i++) {
 console.log(`${RUNS} wallets made, ${wallets} open (${refusedFiles} refused by the file's check); ${timedWallets} of them with times after some days`);
 list(seen);
 const min = Math.max(1, Math.floor(RUNS / 100));
-const lackHistory = thin(seen, ["history: with transactions", "history: from a day bought alone", "history: a transaction before the day bought", "history: an opening quantity with a price paid", "history: a price paid in another currency", "history: a day bought after the last day"], min);
+const lackHistory = thin(seen, ["history: with transactions", "history: from a day bought alone", "history: a transaction before the day bought", "history: an opening quantity with a price paid", "history: a price paid in another currency", "history: a day bought after the last day", "history: a day with no worth"], min);
 const lackInvested = thin(seen, ["invested: a day inside the history", "invested: a day before the history, or none"], min);
 const lackStart = thin(seen, ["start: a year back", "start: the first transaction", "start: a day bought"], min);
 const lackSave = thin(seen, ["save: saved", "save: refused, err_value_number", "save: refused, err_value_min", "save: refused, err_date", "save: refused, err_day_future", "save: refused, err_value_choice"], min);
 const too = (lack) => (lack.length ? "; TOO FEW: " + lack.join(", ") : "");
 say(!off.crash.length, "nothing threw" + show(off.crash));
-say(!off.portfolio.length && !off.all.length && days > 0 && !lackHistory.length, `WalletHistory.portfolio is my count, for each category and for all instruments (${histories} histories, ${nullHistories} of them empty, ${days} days; ${paidElsewhere} wallets with a price paid in another currency${too(lackHistory)})` + show([...off.portfolio, ...off.all]));
+say(!off.portfolio.length && !off.all.length && days > 0 && !lackHistory.length, `WalletHistory.portfolio is my count, for each category and for all instruments (${histories} histories, ${nullHistories} of them empty, ${days} days, ${blindDays} of them with no worth; ${paidElsewhere} wallets with a price paid in another currency${too(lackHistory)})` + show([...off.portfolio, ...off.all]));
 say(!off.invested.length && investedDays > 0 && !lackInvested.length, `WalletHistory.invested is my count (${investedDays} days of snapshots${too(lackInvested)})` + show(off.invested));
 say(!off.start.length && startCompared > 0 && !lackStart.length, `PriceHistory.startDay is my count (${startCompared} wallets${too(lackStart)})` + show(off.start));
 say(!off.opening.length && openingRows > 0, `Instruments.opening is my count (${openingLetter + openingOther} lists, ${openingRows} rows; ${openingOther} lists differ from the prompt's words only by an instrument sold to nothing which still has a target)` + show(off.opening));

@@ -94,6 +94,23 @@ const wallet = () => WalletFile.normalize({
   ok("a range opens with the value of its first day", week.length === 3 && week[0][0] === "2026-11-20" && week[0][1] === 2);
   ok("a point on the first day is not doubled", ChartMath.clipPoints(points, "2026-11-15").length === 3);
   ok("a history shorter than the range stays whole", ChartMath.clipPoints(points, "2025-01-01").length === 4);
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  ok("a line of steps holds each value until the next day and then jumps: three points make five, level and then straight",
+    same(ChartMath.stepPoints([["d1", 1], ["d2", 3], ["d3", 2]]), [["d1", 1], ["d2", 1], ["d2", 3], ["d3", 3], ["d3", 2]]));
+  ok("one point is one, none are none, and a point of the same value as the one before it still gets its own corner",
+    same(ChartMath.stepPoints([["d1", 5]]), [["d1", 5]]) && same(ChartMath.stepPoints([]), []) && same(ChartMath.stepPoints([["d1", 4], ["d2", 4]]), [["d1", 4], ["d2", 4], ["d2", 4]]));
+  ok("steps leave the points they are made of as they were", (() => {
+    const own = [["d1", 1], ["d2", 3]], was = JSON.stringify(own);
+    ChartMath.stepPoints(own);
+    return JSON.stringify(own) === was;
+  })());
+  ok("the runs of a series are the pieces which have a value: a gap ends one and a point after it begins another",
+    same(ChartMath.runs([["d1", 1], ["d2", null], ["d3", 2], ["d4", 3], ["d5", null], ["d6", null], ["d7", 0]]), [[["d1", 1]], [["d3", 2], ["d4", 3]], [["d7", 0]]]));
+  ok("a series with no gap is one run (a 0 is a value), one with nothing but gaps has none, an empty one none",
+    same(ChartMath.runs([["d1", 0], ["d2", 2]]), [[["d1", 0], ["d2", 2]]]) && same(ChartMath.runs([["d1", null], ["d2", undefined]]), []) && same(ChartMath.runs([]), []));
+  ok("a range opens with a gap where the value before its first day was unknown, and with the value known where it was",
+    same(ChartMath.clipPoints([["2026-11-01", null], ["2026-11-15", 2]], "2026-11-10"), [["2026-11-10", null], ["2026-11-15", 2]])
+    && same(ChartMath.clipPoints([["2026-11-01", 1], ["2026-11-15", null]], "2026-11-10"), [["2026-11-10", 1], ["2026-11-15", null]]));
   const axis = ChartMath.axisRange(18966, 20350);
   ok("a zoomed axis holds the values closely", axis.lo <= 18966 && axis.hi >= 20350 && axis.lo > 18000 && axis.hi < 21500);
   ok("its steps are even and end at the limits", axis.ticks[0] === axis.lo && axis.ticks.at(-1) === axis.hi
@@ -136,7 +153,43 @@ const wallet = () => WalletFile.normalize({
   buy(early, "a", "2026-01-03", 1, 20);
   const first = WalletHistory.portfolio(early, "equities", TO);
   ok("a transaction before the day bought makes the quantity enter on the day of that transaction",
-    first[0].date === "2026-01-03" && first[0].invested === 50 && first[0].value === 48 && first.length === 4);
+    first[0].date === "2026-01-03" && first[0].invested === 50 && first[0].value === null && first[1].value === 48 && first.length === 4);
+  // the days before the first price stored: held, and worth nothing known (null); the cost is a number all the same
+  const late = priced(make([stock({ bought: "2026-01-03" })]), "a", { "2026-01-08": 15, "2026-01-09": 16 });
+  ok("by hand: 3 units bought on the 3rd at 10 have no worth on the 3rd, a day before the first price stored (the 8th), and 45, 48 and, on the last day, the price entered 99, 297, from then on; what was put in is 30 on every day",
+    same(rows(WalletHistory.portfolio(late, "equities", TO)), [["2026-01-03", 30, null], ["2026-01-08", 30, 45], ["2026-01-09", 30, 48], ["2026-01-10", 30, 297]]));
+  ok("the day of the first price stored has its worth, that price being of that day", WalletHistory.portfolio(late, "equities", TO)[1].value === 45);
+  ok("the last day has a worth, though the only price stored is of a day after it: the price entered, as the table counts it, 297", (() => {
+    const w = priced(make([stock({ bought: "2026-01-03" })]), "a", { "2026-01-11": 15 });
+    const days = WalletHistory.portfolio(w, "equities", TO);
+    return same(rows(days), [["2026-01-03", 30, null], ["2026-01-10", 30, 297]]);
+  })());
+  ok("an instrument with no price stored is worth the price entered on every day, as before: 3 at 99 are 297 on the 3rd and on the last",
+    same(rows(WalletHistory.portfolio(make([stock({ bought: "2026-01-03" })]), "equities", TO)), [["2026-01-03", 30, 297], ["2026-01-10", 30, 297]]));
+  ok("what was put in is the same with or without the prices stored, a price paid being a price and a cost counted at the price known too: the cost of an opening quantity of no price paid is the first price stored, 3 * 15",
+    (() => {
+      const w = priced(make([stock({ bought: "2026-01-03", paid: null })]), "a", { "2026-01-08": 15 });
+      return same(rows(WalletHistory.portfolio(w, "equities", TO)), [["2026-01-03", 45, null], ["2026-01-08", 45, 45], ["2026-01-10", 45, 297]]);
+    })());
+  ok("one instrument with no worth known makes the day one with none, whatever the others are worth: a second with no price stored and 297 does not make 297 of it",
+    (() => {
+      const w = priced(make([stock({ bought: "2026-01-03" }), { id: "b", opening_quantity: 1, price: 50, bought: "2026-01-03", paid: 40 }]), "a", { "2026-01-08": 15 });
+      return same(rows(WalletHistory.portfolio(w, "equities", TO)), [["2026-01-03", 70, null], ["2026-01-08", 70, 95], ["2026-01-10", 70, 347]]);
+    })());
+  ok("an instrument sold before its first price stored has a worth of what is held on the days after the sale: 0 of it", (() => {
+    const w = priced(make([stock({ opening_quantity: 0, bought: null, paid: null })]), "a", { "2026-01-08": 15 });
+    buy(w, "a", "2026-01-03", 2, 20);
+    buy(w, "a", "2026-01-04", 2, 21, "sell");
+    return same(rows(WalletHistory.portfolio(w, "equities", TO)), [["2026-01-03", 40, null], ["2026-01-04", 0, 0], ["2026-01-08", 0, 0], ["2026-01-10", 0, 0]]);
+  })());
+  ok("a category's history says nothing of another's instruments: the instrument of another category with no price stored before the day does not make a day of this one's null", (() => {
+    const w = priced(make([stock({ bought: "2026-01-03", category: "metals", bucket: "m" }), { id: "c", opening_quantity: 1, price: 70, bought: "2026-01-03", paid: 60 }]), "a", { "2026-01-08": 15 });
+    return WalletHistory.portfolio(w, "equities", TO)[0].value === 70 && WalletHistory.portfolio(w, "metals", TO)[0].value === null && WalletHistory.portfolio(w, null, TO)[0].value === null;
+  })());
+  ok("what was put in, of the history of the whole wallet, is 30 with the prices stored or without them", (() => {
+    const a = WalletHistory.portfolio(late, null, TO).map(x => x.invested), b = WalletHistory.portfolio(make([stock({ bought: "2026-01-03" })]), null, TO).map(x => x.invested);
+    return a[0] === 30 && a.at(-1) === 30 && b[0] === 30 && b.at(-1) === 30;
+  })());
   const sold = priced(make([stock({ opening_quantity: 4 })]), "a", { "2026-01-05": 12, "2026-01-08": 15 });
   buy(sold, "a", "2026-01-08", 1, 20, "sell");
   ok("a sale takes its share of what the opening quantity cost out, and the sale of all of it all",

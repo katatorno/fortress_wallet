@@ -2,8 +2,8 @@
 //
 // Exchange rates, in units of currency per 1 EUR (USD: 1.0943, PLN: 4.48): what counts
 // as one and which may be taken from outside, their save, a new currency, the currencies
-// they give the wallet and which of them have a code, a currency taken out again, and an
-// amount from a currency into EUR and back.
+// they give the wallet and which of them have a code, a currency taken out again, the rate
+// of a day (the one stored for it) and an amount from a currency into EUR and back.
 
 const Rates = (() => {
   // what the rate service may say a rate is: beyond these no currency is worth a euro's like
@@ -32,6 +32,35 @@ const Rates = (() => {
     if(!rate) throw new Error(Texts.tr(data, "err_fx_missing", { currency }));
     return Number(rate);
   }
+
+  /**
+   * How a currency's rate on a day is found, the days of the stored rates sorted once: 1 for the euro; else the rate
+   * stored for the day, or for the last day before it, or, where none comes before, for the first after it; the rate
+   * of today (`of`) where the stored rates (those of the day found) lack the currency, where there is no day, and
+   * for `today` and any day after it. Many days of one wallet are asked of the one it gives.
+   * @returns {(currency:string, day:?string, today?:string) => number}
+   */
+  function rater(data) {
+    const fxDates = Object.keys(data.fx_history).sort();
+    return (currency, day, today = Dates.today()) => {
+      if(currency === "EUR") return 1;
+      const on = Base.isBlank(day) ? null : Dates.parse(day);
+      const stored = on !== null && on < today && fxDates.length ? Base.asOf(data.fx_history, fxDates, on) : null;
+      return Number(stored?.[currency]) || of(data, currency);
+    };
+  }
+
+  /**
+   * How many units of a currency a euro cost on a day: 1 for the euro; the rate stored (`fx_history`) for the day or for
+   * the last day before it, and where none comes before, for the first after it; the current rate (`of`) where the
+   * stored rates have no such currency, where no day is given, and for `today` (the day of today without one) and every
+   * day after it. An error where the currency has no rate at all, as `of`.
+   * @param {string} currency
+   * @param {?string} day
+   * @param {string} [today]
+   * @returns {number}
+   */
+  const on = (data, currency, day, today = Dates.today()) => rater(data)(currency, day, today);
 
   /** An amount in a currency as an amount in EUR. */
   const toEur = (data, amount, currency) => Number(amount) / of(data, currency);
@@ -100,5 +129,5 @@ const Rates = (() => {
     if(data.fx_asked) data.fx_asked.currencies = data.fx_asked.currencies.filter(c => c !== code);
   }
 
-  return { currencies, isCode, isRate, isQuote, of, toEur, fromEur, save, add, remove };
+  return { currencies, isCode, isRate, isQuote, of, rater, on, toEur, fromEur, save, add, remove };
 })();

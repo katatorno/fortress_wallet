@@ -40,21 +40,22 @@ const Transactions = (() => {
   }
 
   /**
-   * The price of an instrument's unit that a price in another currency comes to, at today's rates: the price as it is for the
-   * instrument's own currency; null where either currency has no rate, which is no price to take.
+   * The price of an instrument's unit that a price in another currency comes to, at the rates of the day of the transaction
+   * (`Rates.on`, as every other reader of the price of a transaction counts it): the price as it is for the instrument's own
+   * currency; null where either currency has no rate, which is no price to take.
    */
-  function _priceIn(data, a, price, currency) {
+  function _priceIn(data, a, price, currency, day) {
     if(currency === null) return Number(price);
     const known = (c) => c === "EUR" || Object.hasOwn(data.settings.fx, c);
     if(!known(a.currency) || !known(currency)) return null;
-    return Number((Number(price) * Rates.of(data, a.currency) / Rates.of(data, currency)).toPrecision(12));
+    return Number((Number(price) * Rates.on(data, a.currency, day) / Rates.on(data, currency, day)).toPrecision(12));
   }
 
   /**
    * A transaction as it comes: only the instrument and the date are checked. `currency` is the one `price` is in: none, or the
    * instrument's own, is saved as null (the price is in the instrument's currency). A purchase or a sale with a price brings the
    * instrument's price up to it when it is the latest, and a price in another currency is first counted into the instrument's at
-   * today's rates (and is no price of the instrument where a rate is lacking).
+   * the rates of the day of the transaction (and is no price of the instrument where a rate is lacking).
    */
   function add(data, assetId, type, quantity, price, fee = 0, on = null, note = "", updatePrice = true, currency = null) {
     const a = data.assets.find(x => x.id === assetId);
@@ -65,7 +66,7 @@ const Transactions = (() => {
       quantity: Number(quantity), price: Number(price), currency: own, fee: Number(fee), note });
     if(updatePrice && price && (type === "buy" || type === "sell")) {
       const last = Dates.parse(a.price_updated);
-      const counted = _priceIn(data, a, price, own);
+      const counted = _priceIn(data, a, price, own, date);
       if((!last || date >= last) && counted !== null) { a.price = counted; a.price_updated = date; }
     }
   }

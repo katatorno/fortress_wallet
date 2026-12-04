@@ -1,7 +1,8 @@
 // scripts/core/chart-math.js
 //
 // The numbers behind the charts: the ranges of a history chart, the points a range
-// shows, the limits of an axis, from zero or close around the values, and how its ticks are written.
+// shows, the points of a line which runs in steps, the runs of a series which has gaps, the
+// limits of an axis, from zero or close around the values, and how its ticks are written.
 
 const ChartMath = (() => {
   /** How far back a history chart looks. */
@@ -26,6 +27,33 @@ const ChartMath = (() => {
     const inside = points.filter(p => p[0] >= from);
     const before = points.filter(p => p[0] < from).pop();
     return before && inside[0]?.[0] !== from ? [[from, before[1]], ...inside] : inside;
+  }
+
+  /**
+   * The points of a line which holds each value until the next point's day and then jumps: each point after the first is
+   * preceded by one on its own day at the value before, so the line runs level and then straight up or down.
+   * [[a, 1], [b, 3], [c, 2]] gives [[a, 1], [b, 1], [b, 3], [c, 3], [c, 2]].
+   * @param {Array<[string, number]>} points  by date, oldest first
+   * @returns {Array<[string, number]>}
+   */
+  function stepPoints(points) {
+    return points.flatMap((p, i) => i ? [[p[0], points[i - 1][1]], p] : [p]);
+  }
+
+  /**
+   * The runs of points which have a value: a point with none (null) ends the run before it and the next begins a new one,
+   * so that a line is drawn through each run and not across the gap between two.
+   * @param {Array<[string, ?number]>} points  by date, oldest first
+   * @returns {Array<Array<[string, number]>>}
+   */
+  function runs(points) {
+    const out = [];
+    let run = null;
+    for(const p of points) {
+      if(p[1] === null || p[1] === undefined) run = null;
+      else { if(!run) out.push(run = []); run.push(p); }
+    }
+    return out;
   }
 
   /** A round upper limit of an axis which starts at zero; 1 for nothing above it. */
@@ -67,5 +95,5 @@ const ChartMath = (() => {
     return { unit, decimals };
   }
 
-  return { RANGES, rangeStart, clipPoints, niceMax, axisRange, tickLabels };
+  return { RANGES, rangeStart, clipPoints, stepPoints, runs, niceMax, axisRange, tickLabels };
 })();

@@ -28,8 +28,9 @@ function portfolioPanel(app, category) {
           </div>
           <RangeChart app={app} id={`portfolio:${category}`} series={[
             { name: T("legend_value"), cls: "c1", points: days.map(d => [d.date, d.value]) },
-            { name: T("legend_invested"), cls: "cn", dash: true, points: days.map(d => [d.date, d.invested]) },
+            { name: T("legend_invested"), cls: "cn", dash: true, steps: true, points: days.map(d => [d.date, d.invested]) },
           ]} />
+          {missingQuotesNote(app, category, days)}
           <small tone="note">{T("market_history_help")}</small>
         </stack>
         : <Empty icon="show_chart" description={T("market_history_empty")} />}
