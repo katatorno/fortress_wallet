@@ -29,7 +29,7 @@ const targets = (d, bucket, given) => Object.fromEntries(
     ok("an instrument is added complete, in its bucket's category, at 0%", !!id && !redone.length
       && JSON.stringify(rest) === JSON.stringify({ name: "Platinum", ticker: "XPT", category: "metals", bucket: "metals",
         currency: "USD", opening_quantity: 2, price: 31.5, unit: "oz", price_updated: "2026-11-27", price_symbol: "",
-        price_asked: {}, bought: null, paid: null, bond_kind: null, bond_rates: [], target_in_bucket: 0, alert_price: null }), JSON.stringify(rest));
+        price_asked: {}, bought: null, paid: null, paid_currency: null, bond_kind: null, bond_rates: [], target_in_bucket: 0, alert_price: null }), JSON.stringify(rest));
     ok("the wallet with it opens", opens(d), WalletFile.check(d).join("; "));
   }
   {

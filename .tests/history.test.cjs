@@ -288,4 +288,125 @@ const wallet = () => WalletFile.normalize({
     && (() => { const f = WalletHistory.closes(c); WalletHistory.addPrice(c, "x", "2025-01-01", null, 77); return f("x", "2025-02-01") === 77; })());
 }
 
+// ---------------------------------------------------------------- the rate of a day, and what was put in where a price was paid in another currency
+{
+  const FX = { "2022-03-10": { PLN: 4.5 }, "2022-03-14": { USD: 1.18, PLN: 4.5559 }, "2022-03-20": { PLN: 4.6 } };
+  /** An ounce of gold held in dollars, bought on 14.03.2022 for 5000 in the currency given; the rates now 1.1 dollars and 4.3 zlotys to the euro, those of three days of 2022 stored (or `rates`). */
+  const gold = (more = {}, rates = FX, paid = 5000) => WalletFile.normalize({ version: WalletFile.FORMAT, settings: { emergency_target: 0, fx: { USD: 1.1, PLN: 4.3 } },
+    categories: { metals: { target_pct: 100, buy: false } }, buckets: { m: { category: "metals", target_pct_in_category: 100 } }, fx_history: rates,
+    assets: [{ id: "g", name: "Gold", category: "metals", bucket: "m", currency: "USD", price: 1900, opening_quantity: 1, bought: "2022-03-14", paid, paid_currency: "PLN", price_updated: "2026-01-02", ...more }] });
+  const first = (d) => WalletHistory.portfolio(d, "metals", "2026-01-10")[0].invested;
+
+  ok("what was put in on the first day is the amount paid over the rate of the day bought of the currency it was paid in: 5000 zlotys at 4.5559 are 1097.48 euros", first(gold()) === 1097.48);
+  ok("with no rate stored the rate of today is used: 5000 at 4.3 are 1162.79", first(gold({}, {})) === 1162.79);
+  ok("with rates of the 10th and of the 20th the last before the day is the rate: 4.5, 1111.11", first(gold({}, { "2022-03-10": { PLN: 4.5 }, "2022-03-20": { PLN: 4.6 } })) === 1111.11);
+  ok("with one rate only, of a day after the day bought, that one is: 4.6, 1086.96", first(gold({}, { "2023-01-03": { PLN: 4.6 } })) === 1086.96);
+  ok("with the rates of the day bought lacking the zloty, today's rate is used: 1162.79", first(gold({}, { "2022-03-14": { USD: 1.18 } })) === 1162.79);
+  ok("a price paid in the instrument's own currency (the file names none) is over the rate of the day of that one: 1500 at 1.18 is 1271.19",
+    first(gold({ paid_currency: null }, FX, 1500)) === 1271.19);
+  ok("the currency of the purchase may be the euro, which costs 1, or the instrument's own named", first(gold({ paid_currency: "EUR" }, FX, 1500)) === 1500 && first(gold({ paid_currency: "USD" }, FX, 1500)) === 1271.19);
+  ok("with no price paid the price known on the day is the cost, in the instrument's currency, whatever currency the file names for the purchase: 1900 dollars at 1.18",
+    (() => { const d = gold({ paid: null, paid_currency: "PLN" }); WalletHistory.addPrice(d, "g", "2022-03-14", null, 1900); return first(d) === 1610.17; })());
+  ok("the amount counts as many units as are held: 3 ounces for 5000 a unit are three times as much", first(gold({ opening_quantity: 3 })) === 3292.43);
+  ok("the last day of the history is today for the rate: a purchase on it is at the current rate though a rate is stored for the day, one the day before is at the stored one: 5000 at 4.3, at 4.5559",
+    WalletHistory.portfolio(gold(), "metals", "2022-03-14")[0].invested === 1162.79 && WalletHistory.portfolio(gold(), "metals", "2022-03-15")[0].invested === 1097.48);
+  ok("a purchase among the transactions is in the instrument's currency at the rate of its day, as before: 2 ounces at 1900 dollars on 14.03.2022, at 1.18",
+    (() => { const d = gold({ opening_quantity: 0, bought: null, paid: null, paid_currency: null }); d.transactions.push({ id: "t", asset_id: "g", date: "2022-03-14", type: "buy", quantity: 2, price: 1900, fee: 0 }); return first(d) === 3220.34; })());
+  ok("a wallet in which no instrument has a currency of the purchase counts as it did: the price paid in the instrument's own, at the rate of the day", (() => {
+    const d = gold({ paid_currency: null }, FX, 1500);
+    return first(d) === 1271.19 && first({ ...d, assets: d.assets.map(({ paid_currency, ...a }) => a) }) === 1271.19;
+  })());
+
+  // the rate of a day
+  const w = gold();
+  ok("the euro costs 1 euro, whatever the day, and a day which is none for it does not matter", WalletHistory.rateOn(w, "EUR", "2022-03-14") === 1 && WalletHistory.rateOn(w, "EUR", null) === 1 && WalletHistory.rateOn(w, "EUR", "never") === 1);
+  ok("the rate stored for the day is the rate of it", WalletHistory.rateOn(w, "PLN", "2022-03-14") === 4.5559 && WalletHistory.rateOn(w, "USD", "2022-03-14") === 1.18 && WalletHistory.rateOn(w, "PLN", "2022-03-10") === 4.5);
+  ok("between two days the last before, before the first the first after, after the last the last stored", WalletHistory.rateOn(w, "PLN", "2022-03-12") === 4.5 && WalletHistory.rateOn(w, "PLN", "2022-03-17") === 4.5559
+    && WalletHistory.rateOn(w, "PLN", "2022-03-01") === 4.5 && WalletHistory.rateOn(w, "PLN", "1999-01-01") === 4.5 && WalletHistory.rateOn(w, "PLN", "2022-05-05") === 4.6);
+  ok("the rate stored of a day which lacks the currency is not looked for in another day: the current rate (the record of the day found is the one asked)", WalletHistory.rateOn(w, "USD", "2022-03-10") === 1.1
+    && WalletHistory.rateOn(w, "USD", "2022-03-12") === 1.1 && WalletHistory.rateOn(w, "USD", "2022-03-30") === 1.1 && WalletHistory.rateOn(w, "USD", "2022-03-14") === 1.18);
+  ok("with no day, and for a day which is not one, the current rate", WalletHistory.rateOn(w, "PLN", null) === 4.3 && WalletHistory.rateOn(w, "PLN", undefined) === 4.3 && WalletHistory.rateOn(w, "PLN", "") === 4.3
+    && WalletHistory.rateOn(w, "USD") === 1.1);
+  ok("today and the days after it have the current rate, though a rate is stored for them: the day of today is the one given", WalletHistory.rateOn(w, "PLN", "2022-03-20", "2022-03-20") === 4.3
+    && WalletHistory.rateOn(w, "PLN", "2022-03-20", "2022-03-21") === 4.6 && WalletHistory.rateOn(w, "PLN", "2022-03-20", "2022-03-19") === 4.3 && WalletHistory.rateOn(w, "PLN", "2999-01-01") === 4.3
+    && WalletHistory.rateOn(w, "PLN", Dates.today()) === 4.3 && WalletHistory.rateOn(w, "PLN", Dates.addDays(Dates.today(), -1)) === 4.6);
+  ok("a day with a time is the day", WalletHistory.rateOn(w, "PLN", "2022-03-14T23:59:00") === 4.5559 && WalletHistory.rateOn(w, "PLN", "2022-03-13T10:00") === 4.5);
+  ok("with no rates stored it is the current rate, and the stored ones of other days do not make a rate for a currency they lack", WalletHistory.rateOn(gold({}, {}), "PLN", "2022-03-14") === 4.3
+    && WalletHistory.rateOn(gold({}, { "2022-03-14": { USD: 1.18 } }), "PLN", "2022-03-14") === 4.3);
+  ok("a currency the wallet has no rate for is an error where nothing is stored for it, a day which is none is refused", (() => {
+    const bad = (f) => { try { f(); return false; } catch { return true; } };
+    return bad(() => WalletHistory.rateOn(w, "CHF", "2022-03-14")) && bad(() => WalletHistory.rateOn(w, "PLN", "2021-02-30")) && WalletHistory.rateOn(gold({}, { "2022-03-14": { CHF: 0.9 } }), "CHF", "2022-03-14") === 0.9;
+  })());
+  ok("the rates stored are read from the wallet as it stands now: another stored afterwards counts", (() => {
+    const d = gold();
+    const before = WalletHistory.rateOn(d, "PLN", "2022-03-15");
+    d.fx_history["2022-03-15"] = { PLN: 4.7 };
+    return before === 4.5559 && WalletHistory.rateOn(d, "PLN", "2022-03-15") === 4.7;
+  })());
+}
+
+// ---------------------------------------------------------------- how the ticks of an axis are written
+{
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const labels = (ticks) => ChartMath.tickLabels(ticks);
+  ok("ticks which are not whole thousands are written whole, in one unit: 0 1250 2500 3750 5000 stay 1, 0 decimals", same(labels([0, 1250, 2500, 3750, 5000]), { unit: 1, decimals: 0 }));
+  ok("whole thousands are written in thousands: 0 2000 4000 6000 8000 are 1000, 0 decimals", same(labels([0, 2000, 4000, 6000, 8000]), { unit: 1000, decimals: 0 }));
+  ok("a run of ticks close to one another, none a whole thousand, stays 1: 4400 4450 4500 4550 4600", same(labels([4400, 4450, 4500, 4550, 4600]), { unit: 1, decimals: 0 }));
+  ok("a million is not the unit where a tick is not a whole number of hundreds of thousands: 0 250000 500000 750000 1000000 are 1000, 0", same(labels([0, 250000, 500000, 750000, 1000000]), { unit: 1000, decimals: 0 }));
+  ok("a million is the unit with one decimal where the ticks are hundreds of thousands: 0 500000 1000000 1500000 2000000 are 1000000, 1", same(labels([0, 500000, 1000000, 1500000, 2000000]), { unit: 1000000, decimals: 1 }));
+  ok("a decimal is added where the ticks need it: 99.5 100 100.5 101 are 1, 1; 0 0.25 0.5 0.75 1 are 1, 2", same(labels([99.5, 100, 100.5, 101]), { unit: 1, decimals: 1 }) && same(labels([0, 0.25, 0.5, 0.75, 1]), { unit: 1, decimals: 2 }));
+  ok("more of the same: whole millions are 1000000 with 0 decimals, hundreds of thousands in a range under a million are 1000", same(labels([0, 1e6, 2e6, 3e6]), { unit: 1000000, decimals: 0 })
+    && same(labels([0, 100000, 200000, 300000, 400000]), { unit: 1000, decimals: 0 }) && same(labels([0, 100, 200, 300]), { unit: 1, decimals: 0 }) && same(labels([0, 250, 500, 750, 1000]), { unit: 1, decimals: 0 }));
+  ok("the unit is that of the largest tick by size, a negative one too: -2000 0 2000 are 1000; -1500 0 1500 are 1", same(labels([-2000, 0, 2000]), { unit: 1000, decimals: 0 })
+    && same(labels([-1500, 0, 1500]), { unit: 1, decimals: 0 }) && same(labels([-2500000, -1000000, 0]), { unit: 1000000, decimals: 1 }));
+  ok("a tick of 0 alone is 1, 0", same(labels([0]), { unit: 1, decimals: 0 }));
+  ok("floating errors are no reason for a decimal: 0.1 + 0.2 over 3 ticks, thousands made by sums", same(labels([0, 0.1 + 0.2, 0.6, 0.9]), { unit: 1, decimals: 1 }) && same(labels([0, 1000 * 1.1 * 1.1 / 1.21, 2000, 3000]), { unit: 1000, decimals: 0 }));
+
+  // the axes the charts make: from zero (niceMax) and close around the values (axisRange): every tick exactly, no two alike
+  const exact = (ticks) => {
+    const { unit, decimals } = ChartMath.tickLabels(ticks);
+    const texts = ticks.map(t => (t / unit).toFixed(decimals));
+    return { ok: texts.every((x, i) => Math.abs(Number(x) - ticks[i] / unit) < 1e-9) && new Set(texts).size === texts.length, texts, decimals };
+  };
+  let seed = 99;
+  const random = () => (seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296;
+  const wrong = [], tight = [];
+  let axes = 0;
+  for(let i = 0; i < 4000; i++) {
+    const v = Math.pow(10, random() * 8) * (1 + random());   // from 1 to 2e8
+    const full = ChartMath.niceMax(Math.max(v, 1));
+    const zero = [0, 0.25, 0.5, 0.75, 1].map(f => f * full);
+    const r = exact(zero);
+    axes++;
+    // the only axes from zero which are no exact in two decimals are those which end at 1.5 and 2.5: a chart of values that small is none
+    if(!r.ok) (full === 1.5 || full === 2.5 ? tight : wrong).push(`zero ${v}: ${r.texts}`);
+    const lo = random() * Math.pow(10, random() * 7), hi = lo + (random() < 0.1 ? 0 : random() * Math.pow(10, random() * 6));
+    const zoom = ChartMath.axisRange(lo, hi);
+    const z = exact(zoom.ticks);
+    axes++;
+    if(!z.ok) wrong.push(`zoom ${lo}..${hi}: ${z.texts}`);
+  }
+  ok(`${axes} axes from zero and close around the values: every tick written exactly and no two alike`, !wrong.length, wrong.slice(0, 4).join(" | "));
+  ok("the axes from zero which the charts make, by their top (the ticks are the quarters of it): 2000 3000 5000 10000 25000 stay whole, 4000 8000 12000 20000 60000 are in thousands, 2e6 4e6 1e7 in millions",
+    [[2000, 1, 0], [3000, 1, 0], [5000, 1, 0], [10000, 1, 0], [25000, 1, 0], [4000, 1000, 0], [8000, 1000, 0], [12000, 1000, 0], [20000, 1000, 0], [60000, 1000, 0], [2e6, 1e6, 1], [4e6, 1e6, 0], [1e7, 1e6, 1]]
+      .every(([top, unit, decimals]) => same(labels([0, 0.25, 0.5, 0.75, 1].map(f => f * top)), { unit, decimals })));
+  ok("the ticks of an axis from zero which end at 1.5 or 2.5 (a chart of a euro or two) take two decimals, the most", ChartMath.tickLabels([0, 0.25, 0.5, 0.75, 1].map(f => f * 1.5)).decimals === 2
+    && ChartMath.tickLabels([0, 0.25, 0.5, 0.75, 1].map(f => f * 2.5)).decimals === 2);
+  ok("a narrow range of values has an axis of steps of a grosz at the least: the worth of a bond which moved by 0.01 over a month, or 4e-3", (() => {
+    const a = ChartMath.axisRange(1498.79, 1498.8);
+    const b = ChartMath.axisRange(1498.79, 1498.794);
+    return a.step >= 0.01 && b.step >= 0.01 && a.lo <= 1498.79 && a.hi >= 1498.8 && b.lo <= 1498.79 && b.hi >= 1498.794 && exact(a.ticks).ok && exact(b.ticks).ok && new Set(a.ticks).size === a.ticks.length;
+  })());
+  ok("an axis of values a tenth apart has the steps of a quarter of a tenth too: 0.25, not 0.025 at two decimals", ChartMath.axisRange(1.1, 1.9).ticks.every(t => Math.abs(t * 100 - Math.round(t * 100)) < 1e-9));
+  ok("a step of 2.5 units is taken from a unit of a tenth and not below it: 1 to 1.96 steps by 0.25, 0 to 0.1 by 0.05 (not by 0.025), and the ticks of both are lo and its steps, no more no less", (() => {
+    const quarter = ChartMath.axisRange(1, 1.96), small = ChartMath.axisRange(0, 0.1);
+    const onSteps = (r) => r.ticks.every((t, i) => Math.abs(t - (r.lo + i * r.step)) < 1e-9) && Math.abs(r.ticks.at(-1) - r.hi) < 1e-9;
+    return quarter.step === 0.25 && small.step === 0.05 && onSteps(quarter) && onSteps(small) && same(small.ticks, [0, 0.05, 0.1]) && same(quarter.ticks, [1, 1.25, 1.5, 1.75, 2]);
+  })());
+  ok("the axes of a wallet's worth: 1250 and 2500 and 5000 are written whole, never as 1k, 3k, 5k, and no two are alike", (() => {
+    const t = ChartMath.tickLabels([0, 1250, 2500, 3750, 5000]);
+    return t.unit === 1 && [1250, 2500, 3750].every(x => (x / t.unit).toFixed(t.decimals) === String(x));
+  })());
+}
+
 done();

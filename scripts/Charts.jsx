@@ -42,7 +42,7 @@ function _responsiveChart(draw) {
   return box;
 }
 
-/** 123456 → "123k €" for axis labels. */
+/** 123456 → "123k €": a short amount for a tip, where an axis writes its ticks by `_tickWriter`. */
 function _compactMoney(lang, v) {
   const a = Math.abs(v);
   if(a >= 1e6) return I18N.number(lang, v / 1e6, 1) + "M €";
@@ -50,12 +50,18 @@ function _compactMoney(lang, v) {
   return I18N.number(lang, v, 0) + " €";
 }
 
-/** 123456 → "123k" for the axis of a chart which writes its amounts another way than in euros. */
-function _compactNumber(lang, v) {
-  const a = Math.abs(v);
-  if(a >= 1e6) return I18N.number(lang, v / 1e6, 1) + "M";
-  if(a >= 1e3) return I18N.number(lang, v / 1e3, 0) + "k";
-  return I18N.number(lang, v, 0);
+/**
+ * How the ticks of a value axis are written: all in the unit (nothing, k or M) and with the decimals `ChartMath.tickLabels`
+ * gives them, so that each is exact and no two are alike; in euros, or as numbers for a chart which writes its amounts another way.
+ * @param {string} lang
+ * @param {number[]} ticks
+ * @param {boolean} euro
+ * @returns {(v:number) => string}
+ */
+function _tickWriter(lang, ticks, euro) {
+  const { unit, decimals } = ChartMath.tickLabels(ticks);
+  const mark = unit === 1e6 ? "M" : unit === 1e3 ? "k" : "";
+  return (v) => I18N.number(lang, v / unit, decimals) + mark + (euro ? " €" : "");
 }
 
 /** Cuts a label to about `px` pixels of 12px text. */
@@ -152,6 +158,7 @@ const _GroupedBars = ({ cats, series, targets, targetName, lang, suffix = "%" },
   const barW = Math.min(46, (groupW - 24) / series.length);
   const ticks = [0, 0.25, 0.5, 0.75, 1].map(f => f * max);
   const fmt = (v) => suffix === "%" ? I18N.percent(lang, v) : _compactMoney(lang, v);
+  const axis = suffix === "%" ? fmt : _tickWriter(lang, ticks, true);
   return (
     <stack gap="sm">
       <_ChartLegend items={[...series.map(s => ({ name: s.name, cls: s.cls })),
@@ -159,7 +166,7 @@ const _GroupedBars = ({ cats, series, targets, targetName, lang, suffix = "%" },
       <svg viewBox={`0 0 ${W} ${h}`} class="chart" role="img">
         {ticks.map(t => <g>
           <line x1={left} x2={W - right} y1={y(t)} y2={y(t)} class="chart-grid" />
-          <text x={left - 6} y={y(t) + 4} text-anchor="end" class="chart-axis">{fmt(t)}</text>
+          <text x={left - 6} y={y(t) + 4} text-anchor="end" class="chart-axis">{axis(t)}</text>
         </g>)}
         {cats.map((c, ci) => {
           const gx = left + ci * groupW + (groupW - barW * series.length - 4 * (series.length - 1)) / 2;
@@ -196,13 +203,14 @@ const _StackedBars = ({ xs, series, lang }, W) => {
   const step = (W - left - right) / Math.max(1, xs.length);
   const barW = Math.max(2, step - 2);
   const every = Math.ceil(xs.length / 10);
+  const axis = _tickWriter(lang, [0, 0.5, 1].map(f => f * max), true);
   return (
     <stack gap="sm">
       <_ChartLegend items={series.map(s => ({ name: s.name, cls: s.cls }))} />
       <svg viewBox={`0 0 ${W} ${h}`} class="chart" role="img">
         {[0, 0.5, 1].map(f => <g>
           <line x1={left} x2={W - right} y1={y(f * max)} y2={y(f * max)} class="chart-grid" />
-          <text x={left - 6} y={y(f * max) + 4} text-anchor="end" class="chart-axis">{_compactMoney(lang, f * max)}</text>
+          <text x={left - 6} y={y(f * max) + 4} text-anchor="end" class="chart-axis">{axis(f * max)}</text>
         </g>)}
         {xs.map((xv, i) => {
           let acc = 0;
@@ -256,15 +264,16 @@ function _timeTicks(x0, x1, W, left, right) {
   return { years, months, showDays, byMonth };
 }
 
-/** The value axis of a line chart, from 0 up to a round number or, zoomed, around the values, and how a tick is written. */
+/**
+ * The value axis of a line chart, from 0 up to a round number or, zoomed, around the values, and how a tick is written:
+ * every tick exactly, in one unit (`ChartMath.tickLabels`), in euros or, where the chart writes its amounts another way
+ * (`money`), as numbers.
+ */
 function _valueAxis(values, zoom, lang, money) {
   const full = ChartMath.niceMax(Math.max(...values, 1));
   const axis = zoom ? ChartMath.axisRange(Math.min(...values), Math.max(...values))
     : { lo: 0, hi: full, ticks: [0, 0.25, 0.5, 0.75, 1].map(f => f * full) };
-  // short money ("19k") only where the steps are whole thousands; amounts written another way than in euros are numbers alone
-  const label = (v) => money ? _compactNumber(lang, v)
-    : !zoom || axis.step % 1000 === 0 ? _compactMoney(lang, v) : I18N.number(lang, v, 0) + " €";
-  return { axis, label };
+  return { axis, label: _tickWriter(lang, axis.ticks, !money) };
 }
 
 /**

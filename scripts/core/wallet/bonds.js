@@ -147,24 +147,47 @@ const Bonds = (() => {
     return value;
   }
 
+  /** The name a row gives a bond, trimmed: the bond's own where the row has none. Throws Rules.RuleError for an empty one. */
+  function _name(value, asset) {
+    if(value === undefined || value === asset.name) return asset.name;
+    if(typeof value !== "string" || value.trim() === "") throw new Rules.RuleError("warn_name_required");
+    return value.trim();
+  }
+
+  /**
+   * The bucket a row puts a bond in: its own where the row has none, else one of the buckets of the bonds. Throws
+   * Rules.RuleError for one there is none of and for one of another category.
+   */
+  function _bucket(data, value, buckets, asset) {
+    if(value === undefined || value === asset.bucket) return asset.bucket;
+    if(typeof value !== "string" || !Object.hasOwn(data.buckets, value)) throw new Rules.RuleError("warn_bucket_required");
+    if(!buckets.includes(value)) throw new Rules.RuleError("err_value_choice", { field: Texts.tr(data, "col_bucket") });
+    return value;
+  }
+
   /**
    * Saves the table of bonds. Every row is checked before any is saved: `id` names a bond; a row with `delete` takes
    * the bond away as the instruments' table does (`Instruments.save`: its transactions and its prices go too, the
-   * percentages of its bucket are brought back to 100) and is looked at no further; `units` (0 or more, empty is 0) is
-   * the opening quantity, of a bond without transactions only, and of another it is not read; `paid` is empty or 0 or
-   * more; `bought` and `maturity` are empty or days of the calendar, the maturity not before the purchase; `kind` is
-   * empty or one of the kinds, for a bond in zlotys only, and a row without it leaves the kind as it is; a bond whose
-   * kind changes keeps as many of its rates as the new kind has (an empty kind keeps them all); `price` is 0 or more,
-   * empty is 0, and a changed one dates the price `on`, but of a bond counted from its rates (`Series.price`, as the
-   * save finds it) it is not read. Bonds not among the rows stay as they are. Throws Rules.RuleError and leaves the
-   * data as it was.
-   * @param {Array<{id:string, delete?:boolean, units:any, paid:any, bought:any, maturity:any, kind?:any, price:any}>} rows
+   * percentages of its bucket are brought back to 100) and is looked at no further; `name` is a text, not empty once
+   * trimmed, and is saved trimmed; `bucket` is one of the buckets of the bonds, and a bond moved to it starts there at 0
+   * as in the instruments' table, with the percentages of both buckets brought back to 100 (a row without either leaves
+   * it as it is); `units` (0 or more, empty is 0) is the opening quantity, of a bond without transactions only, and of
+   * another it is not read; `paid` is empty or 0 or more, in the currency of the bond (a bond has no other currency of
+   * its purchase: its `paid_currency` is saved as null); `bought` and `maturity` are empty
+   * or days of the calendar, the maturity not before the purchase; `kind` is empty or one of the kinds, for a bond in
+   * zlotys only, and a row without it leaves the kind as it is; a bond whose kind changes keeps as many of its rates as
+   * the new kind has (an empty kind keeps them all); `price` is 0 or more, empty is 0, and a changed one dates the price
+   * `on`, but of a bond counted from its rates (`Series.price`, as the save finds it) it is not read. Bonds not among
+   * the rows stay as they are. Throws Rules.RuleError and leaves the data as it was.
+   * @param {Array<{id:string, delete?:boolean, name?:any, bucket?:any, units:any, paid:any, bought:any, maturity:any, kind?:any,
+   *   price:any}>} rows
    * @param {?string} [on]  the day of a changed price, today by default
-   * @returns {{buckets:string[]}} the buckets whose percentages were brought back to 100 by a deletion
+   * @returns {{buckets:string[]}} the buckets whose percentages were brought back to 100 by a deletion or a move
    */
   function save(data, rows, on = null) {
     const date = Rules.date(data, on, "field_date") || Dates.today();
     const bonds = new Map(data.assets.filter(a => a.category === "bonds").map(a => [a.id, a]));
+    const buckets = Buckets.of(data, "bonds");
     const fixed = new Set(data.transactions.map(t => t.asset_id));
     const checked = rows.map(r => {
       const a = bonds.get(r.id);
@@ -180,23 +203,26 @@ const Bonds = (() => {
       if(bought && until && until < bought) {
         throw new Rules.RuleError("err_bond_maturity", { name: row, bought: Dates.dayMonthYear(bought), maturity: Dates.dayMonthYear(until) });
       }
-      return { a, units, paid, price, bought, maturity: until, kind: _kind(data, a, r.kind, row) };
+      return { a, units, paid, price, bought, maturity: until, kind: _kind(data, a, r.kind, row),
+        name: _name(r.name, a), bucket: _bucket(data, r.bucket, buckets, a) };
     });
-    for(const { a, gone, units, paid, price, bought, maturity: until, kind } of checked) {
-      if(gone) continue;
+    const sent = [];
+    for(const { a, gone, units, paid, price, bought, maturity: until, kind, name, bucket } of checked) {
+      if(gone) { sent.push({ id: a.id, delete: true }); continue; }
       if(units !== null) a.opening_quantity = units;
       if(price !== null) {
         if(Math.abs(price - Number(a.price)) > 1e-9) a.price_updated = date;
         a.price = price;
       }
-      Object.assign(a, { paid, bought, maturity: until });
+      Object.assign(a, { paid, bought, maturity: until, paid_currency: null, name });
       if(kind !== undefined) {
         if(kind !== null && kind !== Series.known(a).kind) a.bond_rates = Series.rates(a).slice(0, Series.count(kind));
         a.bond_kind = kind;
       }
+      // moved as the instruments' table moves one: it starts at 0 in the new bucket, and the buckets are brought back to 100
+      if(bucket !== a.bucket) sent.push({ ...a, bucket, delete: false });
     }
-    const away = checked.filter(c => c.gone).map(c => ({ id: c.a.id, delete: true }));
-    return { buckets: away.length ? Instruments.save(data, away, date).buckets : [] };
+    return { buckets: sent.length ? Instruments.save(data, sent, date).buckets : [] };
   }
 
   /**

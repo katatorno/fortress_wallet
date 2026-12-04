@@ -1,7 +1,7 @@
 // scripts/core/chart-math.js
 //
 // The numbers behind the charts: the ranges of a history chart, the points a range
-// shows, and the limits of an axis, from zero or close around the values.
+// shows, the limits of an axis, from zero or close around the values, and how its ticks are written.
 
 const ChartMath = (() => {
   /** How far back a history chart looks. */
@@ -36,16 +36,36 @@ const ChartMath = (() => {
     return 10 * p;
   }
 
-  /** An axis close around the values: round limits and four or so even steps. */
+  /**
+   * An axis close around the values: round limits and four or so even steps, none below a grosz (the ticks are kept to two
+   * decimals, so that no two of them are alike): a range narrower than four of them gets fewer.
+   */
   function axisRange(min, max) {
-    const raw = (max - min) / 4 || Math.max(Math.abs(max) / 100, 1);
+    const raw = Math.max((max - min) / 4 || Math.max(Math.abs(max) / 100, 1), 0.01);
     const unit = Math.pow(10, Math.floor(Math.log10(raw)));
-    const step = [1, 2, 2.5, 5, 10].map(m => m * unit).find(s => s >= raw);
+    // a step of 2.5 units is a step of two decimals only from a unit of a tenth
+    const step = [1, 2, 2.5, 5, 10].filter(m => m !== 2.5 || unit >= 0.1).map(m => m * unit).find(s => s >= raw);
     const lo = Math.floor(min / step) * step;
     const hi = Math.max(Math.ceil(max / step) * step, lo + step);
     const ticks = Array.from({ length: Math.round((hi - lo) / step) + 1 }, (_, i) => Base.round2(lo + i * step));
     return { lo, hi, step, ticks };
   }
 
-  return { RANGES, rangeStart, clipPoints, niceMax, axisRange };
+  /**
+   * How the ticks of a value axis are written, all alike and each exactly: in one `unit`, a million where the largest tick
+   * is a million or more and every tick a whole number of hundreds of thousands, a thousand where the largest is a thousand
+   * or more and every tick a whole number of thousands, else 1; and with the fewest `decimals` (0, 1 or 2) with which every
+   * tick over the unit is written as it is (two where none does). Two ticks are therefore never written alike.
+   * @param {number[]} ticks
+   * @returns {{unit:number, decimals:number}}
+   */
+  function tickLabels(ticks) {
+    const top = Math.max(...ticks.map(Math.abs));
+    const whole = (t, step) => Math.abs(t / step - Math.round(t / step)) < 1e-9;
+    const unit = top >= 1e6 && ticks.every(t => whole(t, 1e5)) ? 1e6 : top >= 1e3 && ticks.every(t => whole(t, 1e3)) ? 1e3 : 1;
+    const decimals = [0, 1, 2].find(d => ticks.every(t => Math.abs(t / unit - Number((t / unit).toFixed(d))) < 1e-9)) ?? 2;
+    return { unit, decimals };
+  }
+
+  return { RANGES, rangeStart, clipPoints, niceMax, axisRange, tickLabels };
 })();

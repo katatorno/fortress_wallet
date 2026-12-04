@@ -44,13 +44,13 @@ function openingPanel(app, category) {
 }
 
 /**
- * Makes a change of the instruments, commits it and says in which buckets the percentages were recalculated, and
+ * Makes a change of the instruments (of the table, the form, and the one table of a category), commits it and says in which buckets the percentages were recalculated, and
  * whose stored prices were removed; a refusal is shown and nothing changes.
  * @param {object} app
  * @param {() => {buckets:string[], cleared?:string[]}} make
  * @param {string} message
  */
-function _instrumentChange(app, make, message) {
+function instrumentChange(app, make, message) {
   const { T } = app;
   let done;
   if(!app.attempt(() => { done = make(); })) return;
@@ -114,7 +114,7 @@ function instrumentTable(app, categories, only = () => true) {
         {confirm}
         <row><Button variant="primary" icon="save" onClick={() => {
           if(grid.rows.some(r => r.delete) && !confirm.checked) { app.say("warn_confirm_delete"); return; }
-          _instrumentChange(app, () => Instruments.save(data, grid.rows), T("flash_instruments_saved"));
+          instrumentChange(app, () => Instruments.save(data, grid.rows), T("flash_instruments_saved"));
         }}>{T("btn_save_instruments")}</Button></row>
       </stack>
     </Panel>
@@ -149,7 +149,7 @@ function addInstrumentPanel(app, categories, open = false) {
         {formRow(T("col_bucket"), f.bucket, f.currency)}
         {formRow(T("field_opening_quantity"), f.qty, f.unit)}
         {formRow(T("field_unit_price"), f.price)}
-        <row><Button variant="primary" icon="add" onClick={() => _instrumentChange(app, () => ({ buckets: Instruments.add(data, {
+        <row><Button variant="primary" icon="add" onClick={() => instrumentChange(app, () => ({ buckets: Instruments.add(data, {
           name: f.name.value, ticker: f.ticker.value, bucket: f.bucket.value, currency: f.currency.value,
           opening_quantity: f.qty.value, price: f.price.value, unit: f.unit.value,
         }) }), T("flash_instrument_added", { name: f.name.value.trim() }))}>{T("btn_add")}</Button></row>

@@ -75,6 +75,35 @@ const WalletHistory = (() => {
   }
 
   /**
+   * How a currency's rate on a day is found, the days of the stored rates sorted once: 1 for the euro; else the rate
+   * stored for the day, or for the last day before it, or, where none comes before, for the first after it; the rate
+   * of today (`Rates.of`) where the stored rates (those of the day found) lack the currency, where there is no day, and
+   * for `today` and any day after it.
+   * @returns {(currency:string, day:?string, today?:string) => number}
+   */
+  function _rater(data) {
+    const fxDates = Object.keys(data.fx_history).sort();
+    return (currency, day, today = Dates.today()) => {
+      if(currency === "EUR") return 1;
+      const on = Base.isBlank(day) ? null : Dates.parse(day);
+      const stored = on !== null && on < today && fxDates.length ? _asOf(data.fx_history, fxDates, on) : null;
+      return Number(stored?.[currency]) || Rates.of(data, currency);
+    };
+  }
+
+  /**
+   * How many units of a currency a euro cost on a day: 1 for the euro; the rate stored (`fx_history`) for the day or for
+   * the last day before it, and where none comes before, for the first after it; the current rate (`Rates.of`) where the
+   * stored rates have no such currency, where no day is given, and for `today` (the day of today without one) and every
+   * day after it.
+   * @param {string} currency
+   * @param {?string} day
+   * @param {string} [today]
+   * @returns {number}
+   */
+  const rateOn = (data, currency, day, today = Dates.today()) => _rater(data)(currency, day, today);
+
+  /**
    * Writes a snapshot for every day from `from` that has a stored price: quantities
    * and cash as they were then (by the transactions and the cash log), prices and
    * rates of that day or the last one known, the bonds counted from their rates at
@@ -107,8 +136,9 @@ const WalletHistory = (() => {
    * them where `category` is null. `invested` is the purchase cost (with fees, at the day's rate) of what is still
    * held: a sale takes its share of the cost out, so realised gains are not in it. An opening quantity enters on
    * the day it was bought (`bought`), or on the day of the instrument's first transaction where that is earlier,
-   * and costs its quantity at the price paid (`paid`, in the instrument's currency), or, where none is known, at
-   * the price known on the day it enters; one with no such day enters on the first day of the history. One
+   * and costs its quantity at the price paid (`paid`, in the currency `paid_currency` names, the instrument's own where
+   * it names none), at the rate of that day (`rateOn`), or, where none is known, at the price known on the day it
+   * enters, in the instrument's currency; one with no such day enters on the first day of the history. One
    * bought after `to`, with no transaction of the instrument by then, is not in the history up to `to`. A bond counted
    * from its rates is worth what they give on each day (`Series.price`), not a price stored or entered.
    * @returns {Array<{date:string, invested:number, value:number}>} from the first transaction or the first day an
@@ -126,15 +156,11 @@ const WalletHistory = (() => {
     const start = [moves[0]?.date, ...Object.values(bought)].filter(Boolean).sort()[0];
     const known = Object.fromEntries(assets.map(a => [a.id, Object.keys(data.prices[a.id] || {}).sort()]));
     const stored = closes(data);
-    const fxDates = Object.keys(data.fx_history).sort();
     const dates = [...new Set([...Object.values(known).flat(), ...moves.map(t => t.date), ...Object.values(bought), to])]
       .filter(d => d >= start && d <= to).sort();
 
-    const rate = (currency, date) => {
-      if(currency === "EUR") return 1;
-      const day = date < to && fxDates.length ? _asOf(data.fx_history, fxDates, date) : null;
-      return Number(day?.[currency]) || Rates.of(data, currency);
-    };
+    const rater = _rater(data);
+    const rate = (currency, date) => rater(currency, date, to);
     const price = (a, date) => {
       const counted = Series.price(a, date);
       if(counted !== null) return counted;
@@ -153,10 +179,12 @@ const WalletHistory = (() => {
     return dates.map(date => {
       for(const e of entering.filter(x => !x.entered && x.day <= date)) {
         const quantity = Number(e.a.opening_quantity), h = held[e.a.id];
-        const paid = Base.isBlank(e.a.paid) ? price(e.a, e.day) : Number(e.a.paid);
+        const priced = !Base.isBlank(e.a.paid);
+        const paid = priced ? Number(e.a.paid) : price(e.a, e.day);
         e.entered = true;
         h.quantity = quantity;
-        h.cost = quantity * paid / rate(e.a.currency, e.day);
+        // a price paid is in the currency it was paid in, at the rate of the day; a price known on the day is the instrument's
+        h.cost = quantity * paid / rate(priced ? (e.a.paid_currency ?? e.a.currency) : e.a.currency, e.day);
       }
       for(; next < moves.length && moves[next].date <= date; next++) {
         const t = moves[next], a = byId[t.asset_id], h = held[t.asset_id];
@@ -194,5 +222,5 @@ const WalletHistory = (() => {
     });
   }
 
-  return { upsertSnapshot, addPrice, closes, rebuild, portfolio, invested };
+  return { upsertSnapshot, addPrice, closes, rateOn, rebuild, portfolio, invested };
 })();

@@ -41,5 +41,24 @@ const Rules = (() => {
     catch { throw new RuleError("err_date", { field: Texts.tr(data, key) }); }
   }
 
-  return { RuleError, level, number, percent, date };
+  /**
+   * A day typed into a row of a table: empty (null), or a day of the calendar no later than `today`; a refusal names the
+   * row and the column (`key` is the label's key).
+   * @param {?string} today  "YYYY-MM-DD"
+   * @param {string} row  the name of the row
+   * @returns {?string}
+   */
+  function pastDay(data, v, key, today, row) {
+    const field = `${row} · ${Texts.tr(data, key)}`;
+    let day;
+    try { day = date(data, v, key); }
+    catch(e) {
+      if(e instanceof RuleError) throw new RuleError(e.key, { field });
+      throw e;
+    }
+    if(day && day > today) throw new RuleError("err_day_future", { field });
+    return day;
+  }
+
+  return { RuleError, level, number, percent, date, pastDay };
 })();

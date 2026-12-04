@@ -11,11 +11,11 @@ let _newSource = null;   // the source of the project the steps are for: another
 let _newStep = "hello";  // the step open: "hello", a category's id, "accounts" or "done"
 let _newKept = null;     // the categories ticked at the first step, until "Next" brings the wallet to them
 
-// What the step of a known category shows besides the common panels (the form which adds an instrument, the table of
-// what the category holds and the table of its opening stock): `before` the panels which come first (the import of the
-// broker's export, for the equities); `panels` the panels which take the place of the common ones (the bonds' own: the form
-// of a new bond, the table of the bonds and their periods); `help` the key of a sentence under the first one. A category
-// with no entry shows the common panels alone.
+// What the step of a known category shows besides the common panels (the form which adds an instrument, open, and the one
+// table of the category's instruments): `before` the panels which come first (the import of the broker's export, for the
+// equities); `panels` the panels which take the place of the common ones (the equities' tab has its instrument table and the
+// table of its opening stock, the bonds their own: the form of a new bond, the table of the bonds and their periods); `help`
+// the key of a sentence under the first one. A category with no entry shows the common panels alone.
 const _STEP_EXTRAS = {
   equities: {
     before: (app) => [
@@ -23,8 +23,9 @@ const _STEP_EXTRAS = {
       importPanel(app, true),
       <strong>{app.T("new_by_hand")}</strong>,
     ],
+    panels: (app, category) => [addInstrumentPanel(app, [category], true), instrumentTable(app, [category]), openingPanel(app, category)],
   },
-  bonds: { panels: (app, category) => [addBondPanel(app, category, true), bondsPanel(app), bondDetailsPanel(app)], help: "new_bonds_help" },
+  bonds: { panels: (app, category) => [addBondPanel(app, category, true), bondsPanel(app, category), bondDetailsPanel(app)], help: "new_bonds_help" },
 };
 
 /** The steps of a project in order: the greeting, a step for each known category the wallet has, the accounts and the budget, the end. */
@@ -58,8 +59,9 @@ function _helloStep(app) {
 }
 
 /**
- * The step of a category: its help, what the category has besides (see `_STEP_EXTRAS`), the form which adds an instrument, the
- * table of the instruments it holds (the one of the tab) and the table of its opening stock; the bonds have their own panels.
+ * The step of a category: its help, what the category has besides (see `_STEP_EXTRAS`), the form which adds an instrument and
+ * the one table of the instruments it holds (the one of the tab); the equities have the tables of their tab and the bonds
+ * their own panels.
  */
 function _categoryStep(app, category) {
   const { data, T } = app;
@@ -71,7 +73,7 @@ function _categoryStep(app, category) {
       {extra.help ? <small tone="note">{T(extra.help)}</small> : null}
       {extra.before ? extra.before(app) : null}
       {extra.panels ? extra.panels(app, category)
-        : [addInstrumentPanel(app, [category], true), instrumentTable(app, [category]), openingPanel(app, category)]}
+        : [addInstrumentPanel(app, [category], true), holdingsPanel(app, category)]}
     </stack>
   );
 }
