@@ -21,7 +21,7 @@ function _bondsTab(app, category) {
   return (
     <stack gap="md">
       {bondHistoryPanels(app)}
-      {pricesButton(app)}
+      {pricesButton(app, category)}
       {Buckets.of(app.data, category)
         .filter(b => pos.some(p => p.bucket === b))
         .map(b => <BucketPanel app={app} positions={pos} bucket={b} footer={targetEditor(app, b)} />)}
@@ -50,7 +50,7 @@ const CategoryView = (app, category) => {
   const held = Buckets.of(app.data, category).filter(b => pos.some(p => p.bucket === b)); // the buckets which hold something
   return (
     <stack gap="md">
-      {pricesButton(app)}
+      {pricesButton(app, category)}
       {portfolioPanel(app, category)}
       {holdingsPanel(app, category)}
       {addInstrumentPanel(app, [category])}

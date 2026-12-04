@@ -2576,6 +2576,11 @@ en = "Missing entries: {entries}. Questions to the price service: {requests} (a 
 pl = "Brakujące wpisy: {entries}. Pytania do serwisu cen: {requests} (darmowy klucz pozwala na {perDay} dziennie). Czas: około {seconds} s."
 pt = "Registos em falta: {entries}. Perguntas ao serviço de preços: {requests} (uma chave gratuita permite {perDay} por dia). Duração: cerca de {seconds} s."
 
+[prices_first]
+en = "Asked first: the prices of {category}."
+pl = "Najpierw pytamy o notowania: {category}."
+pt = "Perguntadas primeiro: as cotações de {category}."
+
 [prices_again]
 en = "A question the service refuses is asked once more at the end, so more questions may go out."
 pl = "Pytanie, któremu serwis odmówi, idzie na końcu jeszcze raz, więc pytań może wyjść więcej."

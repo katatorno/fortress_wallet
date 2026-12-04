@@ -55,5 +55,5 @@ const MarketView = (app) => {
     </Panel>
   );
 
-  return <stack gap="md">{pricesButton(app)}{shares}{buy}{openingPanel(app, "equities")}{instrumentPanels(app, ["equities"])}{importPanel(app)}{ratesPanel(app)}</stack>;
+  return <stack gap="md">{pricesButton(app, "equities")}{shares}{buy}{openingPanel(app, "equities")}{instrumentPanels(app, ["equities"])}{importPanel(app)}{ratesPanel(app)}</stack>;
 };

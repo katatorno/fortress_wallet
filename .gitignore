@@ -17,6 +17,9 @@ data/*
 # tests
 .tests/.run/
 
+# the slow checks: the page's libraries, fetched by tools/checks.cjs --fetch-libs
+.checks/.cache/
+
 # editors / OS
 .vscode/
 .idea/

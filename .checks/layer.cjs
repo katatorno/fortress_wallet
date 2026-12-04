@@ -1,0 +1,249 @@
+// .checks/layer.cjs
+//
+// The slow layer of checks, beside `tonka test`: what `tools/checks.cjs` runs. Walks (the page in a headless browser, one
+// process a walk and language), probes (random wallets held to a second count) and deliberate breakages (a copy of the
+// tree with one fault made, run against every suite or against the walk which is to notice it). Each function reports
+// its lines through `emit(status, name, details)` as they come, runs `jobs` of its processes at a time, and returns what
+// it counted. Everything it writes (the copies of the tree, the browser's profiles) goes to the temporary folder of the system.
+
+"use strict";
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { spawn } = require("node:child_process");
+const harness = require("./harness.cjs");
+const places = require("./breakages/places.cjs");
+
+const ROOT = path.resolve(__dirname, "..");
+const LANGS = ["en", "pl", "pt"];
+const WALK_LIMIT = 300;                 // seconds a walk may take before it is held to have broken
+const SUITE_LIMIT = 240000;             // milliseconds a suite may take in a copy
+// suites which take long: tried last when a breakage is run against them one after another
+const SLOW = ["prices", "tools", "build", "download", "online", "privacy", "remember", "store"];
+// the suite about the lists of breakages themselves: a fault made in a copy always breaks it (its place is no longer there), so it can notice nothing
+const NOT_TRIED = ["checks"];
+// the one check of the suites which asks git, which a copy of the tree is no repository of
+const GIT_CHECK = /wallet files and their copies stay out of git/;
+
+/** A thing the machine lacks for what was asked (a browser, the libraries): said in a sentence, not as a stack. */
+class Missing extends Error {}
+
+const names = (dir, ext) => fs.readdirSync(path.join(__dirname, dir)).filter(f => f.endsWith(ext)).map(f => f.slice(0, -ext.length)).sort();
+const walkNames = () => names("walks", ".cjs");
+const probeNames = () => names("probes", ".cjs");
+const suiteNames = (tree) => fs.readdirSync(path.join(tree, ".tests")).filter(f => f.endsWith(".test.cjs")).map(f => f.slice(0, -".test.cjs".length)).sort();
+const breakageLists = () => ({ logic: require("./breakages/logic.cjs"), views: require("./breakages/views.cjs") });
+
+/** Runs `work` over `items`, `jobs` at a time; the results come back in the order of the items. */
+async function pool(items, jobs, work) {
+  const results = new Array(items.length);
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(Math.max(jobs, 1), items.length) }, async () => {
+    while(next < items.length) { const i = next++; results[i] = await work(items[i], i); }
+  }));
+  return results;
+}
+
+/** Runs a script of Node and gathers what it prints. */
+const exec = (args, { cwd = ROOT, timeout = 600000, env = process.env } = {}) => new Promise(resolve => {
+  const t0 = Date.now();
+  const child = spawn(process.execPath, args, { cwd, env });
+  let out = "", timedOut = false;
+  child.stdout.on("data", d => { out += d; });
+  child.stderr.on("data", d => { out += d; });
+  const timer = setTimeout(() => { timedOut = true; child.kill(); }, timeout);
+  child.on("close", code => { clearTimeout(timer); resolve({ code, out, ms: Date.now() - t0, timedOut }); });
+});
+
+const lastLine = (out) => out.trim().split("\n").at(-1).trim();
+const failLines = (out) => (out.match(/^ *FAIL .*$/gm) || []).map(l => l.trim());
+const seconds = (ms) => ms >= 60000 ? `${Math.floor(Math.round(ms / 1000) / 60)} min ${Math.round(ms / 1000) % 60} s` : `${(ms / 1000).toFixed(1)} s`;
+
+/** Sees to it that the browser and the libraries the walks need are there. */
+function needBrowser() {
+  if(!harness.findBrowser()) throw new Missing("no browser found: the walks need Edge or Chrome (give its path in FORTRESS_BROWSER)");
+  const gone = harness.missingLibraries();
+  if(gone.length) {
+    throw new Missing(`the page's libraries are not in .checks/.cache: ${gone.map(l => `${l.file} (from ${l.url})`).join(", ")}; fetch them with: node tools/checks.cjs --fetch-libs`);
+  }
+}
+
+// ---------------------------------------------------------------- walks
+
+/** One walk in one language, as a result: ok, how many checks, what failed. */
+async function walkOnce(name, lang, tree = ROOT) {
+  const r = await exec([path.join(__dirname, "walk.cjs"), name, "--lang", lang, "--app", tree, "--limit", String(WALK_LIMIT)], { timeout: (WALK_LIMIT + 60) * 1000 });
+  const good = r.code === 0 && lastLine(r.out) === "all good";
+  const checks = (r.out.match(/^ok {2}/gm) || []).length;
+  const bad = failLines(r.out);
+  const broke = r.out.split("\n").filter(l => l.startsWith("THE WALK BROKE")).map(l => l.slice(0, 300));
+  return { good, checks, details: [...bad, ...broke, ...(r.timedOut ? ["killed: it ran too long"] : [])], ms: r.ms, out: r.out };
+}
+
+/**
+ * Runs the walks, each in each language (or the one given).
+ * @param {{name?: string, lang?: string, jobs: number, emit: function}} options
+ */
+async function walks({ name, lang, jobs, emit }) {
+  needBrowser();
+  const chosen = name ? walkNames().filter(w => w === name) : walkNames();
+  if(!chosen.length) throw new Missing(`no such walk: ${name}; there are ${walkNames().join(", ")}`);
+  const tasks = chosen.flatMap(w => (lang ? [lang] : LANGS).map(l => [w, l]));
+  const t0 = Date.now();
+  const results = await pool(tasks, jobs, async ([w, l]) => {
+    const r = await walkOnce(w, l);
+    emit(r.good ? "ok" : "FAIL", `walk ${w} [${l}] (${r.checks} checks, ${seconds(r.ms)})`, r.good ? [] : r.details);
+    return r;
+  });
+  return { passed: results.filter(r => r.good).length, failed: results.filter(r => !r.good).length, ms: Date.now() - t0 };
+}
+
+// ---------------------------------------------------------------- probes
+
+/** Runs the probes (random wallets held to a second count). */
+async function probes({ name, runs, jobs, emit }) {
+  const chosen = name ? probeNames().filter(p => p === name) : probeNames();
+  if(!chosen.length) throw new Missing(`no such probe: ${name}; there are ${probeNames().join(", ")}`);
+  const t0 = Date.now();
+  const results = await pool(chosen, jobs, async (p) => {
+    const r = await exec([path.join(__dirname, "probes", `${p}.cjs`), ...(runs ? ["--runs", String(runs)] : [])], { timeout: 900000 });
+    const good = r.code === 0 && lastLine(r.out) === "all good";
+    const lines = (r.out.match(/^ {2}ok {2}/gm) || []).length;
+    emit(good ? "ok" : "FAIL", `probe ${p} (${lines} lines, ${seconds(r.ms)})`, good ? [] : [...failLines(r.out), ...(lastLine(r.out) !== "all good" ? [lastLine(r.out)] : [])]);
+    return { good };
+  });
+  return { passed: results.filter(r => r.good).length, failed: results.filter(r => !r.good).length, ms: Date.now() - t0 };
+}
+
+// ---------------------------------------------------------------- breakages
+
+/** A copy of the tree for a breakage: the project but its git folder, the libraries' cache and the owner's data (the example stays). */
+function copyTree(dest) {
+  fs.rmSync(dest, { recursive: true, force: true, maxRetries: 8, retryDelay: 300 });
+  fs.cpSync(ROOT, dest, { recursive: true, filter: (src) => {
+    const rel = path.relative(ROOT, src).split(path.sep).join("/");
+    return !(rel === ".git" || rel === "data" || rel === ".checks/.cache" || rel === ".tests/.run" || rel === "node_modules");
+  } });
+  fs.mkdirSync(path.join(dest, "data"), { recursive: true });
+  fs.copyFileSync(path.join(ROOT, "data", "wallet.example.json"), path.join(dest, "data", "wallet.example.json"));
+}
+
+/** Removes a folder a browser may still hold for a moment. */
+const remove = (dir) => { try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 400 }); } catch(e) { /* left behind, in the temporary folder */ } };
+
+/** One suite of a tree: whether it passed, and the lines which failed. */
+async function suiteOnce(tree, suite) {
+  const r = await exec([path.join(tree, ".tests", `${suite}.test.cjs`)], { cwd: tree, timeout: SUITE_LIMIT, env: { ...process.env, FORTRESS_PRICE_CACHE: path.join(tree, ".tests", ".run", "cache") } });
+  const fails = failLines(r.out).filter(l => !GIT_CHECK.test(l));
+  const crashed = !/[0-9]+ passed, [0-9]+ failed/.test(r.out);
+  return { suite, good: !fails.length && !crashed, fails, crashed, timedOut: r.timedOut, tail: crashed ? r.out.trim().split("\n").slice(-3).join(" / ").slice(0, 200) : "" };
+}
+
+/** The order in which the suites are tried on a breakage: the one named for it, then those about the text of the code, then the rest. */
+function suiteOrder(tree, entry) {
+  const base = path.basename(entry.places[0].file).replace(/\.(js|jsx|cjs)$/, "");
+  const all = suiteNames(tree);
+  const first = [entry.suite, ...all.filter(s => s === base || base.startsWith(s) || s.startsWith(base.split("-")[0])), "core", "views", "translations"].filter(s => s && all.includes(s));
+  return [...new Set([...first, ...all.filter(s => !SLOW.includes(s)), ...all])].filter(s => !NOT_TRIED.includes(s));
+}
+
+/** The tree before any fault: every suite of the copy must pass, one after another in parallel (the control). */
+async function controlSuites(tree) {
+  const all = await Promise.all(suiteNames(tree).map(s => suiteOnce(tree, s)));
+  return all.filter(r => !r.good);
+}
+
+/** Makes the places of an entry in a copy; the names of those which are not there exactly once. */
+function make(tree, entry) {
+  const lost = [];
+  for(const place of entry.places) {
+    const file = path.join(tree, place.file);
+    const source = fs.existsSync(file) ? fs.readFileSync(file, "utf8").replace(/\r\n/g, "\n") : "";
+    const next = places.apply(source, place);
+    if(next === null) { lost.push(`${place.file}: ${places.count(source, place.from)} places`); continue; }
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, next);
+  }
+  return lost;
+}
+
+/** What noticed a breakage, or null: the suites one after another to the first which fails, or the walk. */
+async function noticedBy(tree, entry, kind) {
+  if(kind === "logic" || entry.suite) {
+    const order = kind === "logic" ? suiteOrder(tree, entry) : [entry.suite];
+    for(const s of order) {
+      const r = await suiteOnce(tree, s);
+      if(!r.good) return { by: `suite ${s}`, what: r.crashed ? `crashed (${r.tail})` : r.timedOut ? "hangs" : r.fails[0]?.slice(0, 120) };
+    }
+  }
+  if(kind === "views" && entry.walk) {
+    const r = await walkOnce(entry.walk, entry.lang, tree);
+    if(!r.good) return { by: `walk ${entry.walk}`, what: r.details[0]?.slice(0, 120) || "it did not end well" };
+  }
+  return null;
+}
+
+/** The entries of the lists a name selects: a list's name (`logic`, `views`), else every entry whose name holds the text. */
+function selectEntries(name) {
+  const lists = breakageLists();
+  const out = [];
+  for(const kind of ["logic", "views"]) {
+    for(const raw of lists[kind]) {
+      const entry = places.normalize(raw);
+      if(!name || name === kind || entry.name.includes(name)) out.push({ ...entry, kind });
+    }
+  }
+  return out;
+}
+
+/**
+ * Runs the lists of breakages. First the tree as it is must pass (every suite; each walk the views list names); then each
+ * breakage alone, in a copy: noticed is good; not noticed is a failure of the list unless it is listed as equivalent, with
+ * its reason; a place which is not in its file exactly once is a failure of the list, which has to follow the code.
+ */
+async function breakages({ name, lang, jobs, emit }) {
+  const entries = selectEntries(name);
+  if(!entries.length) throw new Missing(`no breakage of that name: ${name} (the lists are logic and views; a part of a breakage's name selects it)`);
+  if(entries.some(e => e.kind === "views" && e.walk)) needBrowser();
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), "fw-break-"));
+  const t0 = Date.now();
+  const tally = { passed: 0, failed: 0 };
+  const count = (good) => { tally[good ? "passed" : "failed"]++; };
+  try {
+    // the controls: a tree without a fault which does not pass is no ground to break
+    const control = path.join(work, "control");
+    copyTree(control);
+    const broken = new Set();
+    if(entries.some(e => e.kind === "logic")) {
+      const bad = await controlSuites(control);
+      for(const b of bad) emit("FAIL", `control: the tree without a fault fails the suite ${b.suite}`, [...b.fails, b.tail].filter(Boolean));
+      if(bad.length) { broken.add("logic"); count(false); }
+    }
+    const views = [...new Map(entries.filter(e => e.kind === "views" && e.walk).map(e => [`${e.walk} ${e.lang}`, { walk: e.walk, lang: e.lang }])).values()];
+    await pool(views, jobs, async (w) => {
+      const r = await walkOnce(w.walk, w.lang, control);
+      if(!r.good) { broken.add(`walk ${w.walk} ${w.lang}`); emit("FAIL", `control: the tree without a fault fails the walk ${w.walk} [${w.lang}]`, r.details); count(false); }
+    });
+    remove(control);
+
+    await pool(entries, jobs, async (entry, i) => {
+      const label = `[${entry.kind}] ${entry.name}`;
+      if(entry.kind === "logic" ? broken.has("logic") : entry.walk && broken.has(`walk ${entry.walk} ${entry.lang}`)) return; // the control said it
+      const tree = path.join(work, `b${i}`);
+      copyTree(tree);
+      const lost = make(tree, entry);
+      if(lost.length) { emit("FAIL", `${label}: its place is not in its file exactly once`, lost); count(false); remove(tree); return; }
+      const seen = await noticedBy(tree, entry, entry.kind);
+      remove(tree);
+      if(entry.equivalent) {
+        emit(seen ? "FAIL" : "ok", `${label}: ${seen ? "listed as equivalent, yet noticed (" + seen.by + "): take the reason away" : "equivalent: " + entry.equivalent}`, []);
+        count(!seen);
+      }
+      else if(seen) { emit("ok", `${label}: noticed by ${seen.by}`, []); count(true); }
+      else { emit("FAIL", `${label}: nothing noticed it`, []); count(false); }
+    });
+  } finally { remove(work); }
+  return { ...tally, ms: Date.now() - t0 };
+}
+
+module.exports = { walks, probes, breakages, Missing, needBrowser, walkNames, probeNames, seconds, LANGS };

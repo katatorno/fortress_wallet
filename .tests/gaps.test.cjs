@@ -370,6 +370,37 @@ ok("the weekdays of a span are counted, both ends among them", Dates.countDays("
   ok("the questions of the price service are counted, the rates' not", found.requests === 3, found.requests);
 }
 
+// ---------------------------------------------------------------- the category which goes first
+{
+  const d = wallet({ shares: { one: "ONE.DEX", hand: "", two: "TWO" }, metals: ["XAU", "XAG"], fx: { USD: 1.1 },
+    prices: { two: { ...weeks("2025-01-06", "2025-10-17"), ...opened(...between("2025-10-22", "2026-03-10")) } }, from: "2025-01-06" });
+  const was = PriceHistory.gaps(d, "2026-03-11");
+  const ofShares = "one:weekly@2025-01-06 one:daily@2025-10-22 hand:none two:complete";
+  const ofMetals = "xau:metal@2025-01-06 xag:metal@2025-01-06";
+  ok("with no category to go first, as with null, the list and what is missing are as they were",
+    words(was) === `${ofShares} ${ofMetals} rates:2025-01-06` && same(PriceHistory.gaps(d, "2026-03-11", null), was)
+    && same(was.missing.map(m => m.asset_id || m.kind), ["one", "two", "xau", "xag", "rates"]), words(was));
+  const metals = PriceHistory.gaps(d, "2026-03-11", "metals");
+  ok("with a category, the questions of its instruments stand first, each part in the order it had, the rates last",
+    words(metals) === `${ofMetals} ${ofShares} rates:2025-01-06`, words(metals));
+  ok("and the entries of what is missing go the same way", same(metals.missing.map(m => m.asset_id || m.kind), ["xau", "xag", "one", "two", "rates"]),
+    metals.missing.map(m => m.asset_id || m.kind).join(" "));
+  const sorted = (items) => items.map(x => JSON.stringify(x)).sort();
+  ok("nothing else of the result changes: the same questions, the same entries, the same totals",
+    same(sorted(metals.list), sorted(was.list)) && same(sorted(metals.missing), sorted(was.missing))
+    && same([metals.entries, metals.requests, metals.seconds], [was.entries, was.requests, was.seconds]), JSON.stringify(metals));
+  ok("the category which already stands first changes nothing, nor does one no instrument held is of",
+    same(PriceHistory.gaps(d, "2026-03-11", "equities"), was) && same(PriceHistory.gaps(d, "2026-03-11", "bonds"), was));
+  const bare = structuredClone(d);
+  bare.assets.find(a => a.id === "xau").ticker = "";
+  ok("an instrument of the category with no question to ask stands first with the others, with its reason",
+    words(PriceHistory.gaps(bare, "2026-03-11", "metals")) === `xau:none xag:metal@2025-01-06 ${ofShares} rates:2025-01-06`,
+    words(PriceHistory.gaps(bare, "2026-03-11", "metals")));
+  const before = JSON.stringify(d);
+  PriceHistory.gaps(d, "2026-03-11", "metals");
+  ok("counting with a category changes nothing of the wallet", JSON.stringify(d) === before);
+}
+
 // ---------------------------------------------------------------- what the price window shows
 {
   /** Of an entry of `missing`, what stands beside its counts. */
@@ -930,6 +961,32 @@ function short(q, last) {
   ok("so it is when each weekly answer lacks one week between two which it brings", !holes.length, holes.slice(0, 3).join(" | "));
   ok("so is what stands beside the counts, the totals and the last session of each question", !shown.length,
     shown.slice(0, 2).join(" | "));
+}
+
+// ---------------------------------------------------------------- the category which goes first, on random wallets
+{
+  const wrong = [];
+  const seen = { wallets: 0, asked: 0, moved: 0, rates: 0 };
+  for(let i = 0; i < 300; i++) {
+    const one = random();
+    const was = PriceHistory.gaps(one.d, one.today);
+    seen.wallets++;
+    if(!same(PriceHistory.gaps(one.d, one.today, null), was)) wrong.push(`${i}: with null the result is another`);
+    for(const first of ["metals", "equities", "bonds"]) {
+      const got = PriceHistory.gaps(one.d, one.today, first);
+      const own = new Set(one.d.assets.filter(a => a.category === first).map(a => a.id));
+      const lead = (items) => [...items.filter(x => own.has(x.asset_id)), ...items.filter(x => !own.has(x.asset_id))];
+      seen.asked++;
+      if(!same(lead(was.list), was.list)) seen.moved++;
+      if(was.list.some(q => q.kind === "rates")) seen.rates++;
+      const rest = (g) => ({ entries: g.entries, requests: g.requests, seconds: g.seconds });
+      if(!same(got.list, lead(was.list)) || !same(got.missing, lead(was.missing))) wrong.push(`${i} ${first}: ${words(got)} against ${words(was)}`);
+      if(!same(rest(got), rest(was))) wrong.push(`${i} ${first}: the totals changed`);
+      if(was.list.some(q => q.kind === "rates") && got.list.at(-1).kind !== "rates") wrong.push(`${i} ${first}: the rates are not last`);
+    }
+  }
+  ok("on random wallets a category goes first the way a count of its own says: its questions and entries first, each part in its order, the rates last, the totals as they were",
+    !wrong.length && seen.moved > 100 && seen.rates > 300, `${JSON.stringify(seen)} ${wrong.slice(0, 2).join(" | ")}`);
 }
 
 done();

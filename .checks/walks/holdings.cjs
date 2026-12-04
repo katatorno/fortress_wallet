@@ -1,0 +1,173 @@
+// .checks/walks/holdings.cjs
+//
+// The one table of a category (the metals' tab): what is held, the day bought, the amount paid in the currency it was paid in and its worth in euros by the rate of that day, an untouched save, the refusals, a deletion, a new instrument, an instrument with transactions.
+
+"use strict";
+
+module.exports = async function walk(h) {
+  const { lang, core, js, send, sleep, shot, waitFor, check, see, seen, state, net, others, errors, loadFailed, inPhase, bare, KEY, clear, wallet, ms, add, TODAY, TOMORROW, weekdayOf, isWeekday, L, SESSIONS, LEVEL, bar, weeklyBody, dailyBody, metalBody, ratesBody, bodyFor, rowsOf, FUNCTIONS, nameOf } = h;
+  // ================================================================ tranche 25, stage II: the one table of a category (the metals' tab)
+  // The tab as it opens, the table's columns and rows, what was paid typed as an amount in another currency and what
+  // the page then says of it in euros, an untouched save, the refusals, the currency back to the instrument's own, an
+  // empty amount, the folded panels of the buckets, a deletion, a new instrument. Numbers are counted here.
+  state.phase = "metals25";
+  const LANG = lang === "en" ? undefined : lang;
+    const LG = LANG || "en";
+  const q = JSON.stringify;
+  await js(`window.rail = () => [...document.querySelectorAll('.sidebar button')].map(b => b.getAttribute('aria-label'));
+    window.openTab = (label) => { const b = [...document.querySelectorAll('.sidebar button')].find(b => b.getAttribute('aria-label') === label); if(!b) return false; b.click(); return true; };
+    window.lang = () => Texts.lang(Store.get());
+    window.shownToasts = () => [...document.querySelectorAll('.alert')].filter(shown).filter(a => !a.querySelector('.alert-confirm')).map(a => a.getAttribute('color') + ' | ' + a.querySelector('.alert-msg').textContent);
+    window.headOf = (d) => [...d.querySelectorAll(':scope > summary span')].filter(s => !s.classList.contains('icon')).map(s => s.textContent.trim()).join('');
+    window.fold = (key) => [...document.querySelectorAll('.view details')].find(d => headOf(d) === t(key)) || null;
+    window.panel = (key, vars) => [...document.querySelectorAll('.view .panel')].find(p => p.querySelector('.panel-title')?.textContent.trim() === t(key, vars)) || null;
+    window.order = () => [...document.querySelector('.view').querySelectorAll('.panel-title, details')].map(x => x.matches('details') ? headOf(x) + (x.open ? ' (open)' : ' (folded)') : x.textContent.trim());
+    window.rowIn = (within, label) => [...within.querySelectorAll('row')].find(r => r.querySelector(':scope > strong')?.textContent.trim() === label) || null;
+    window.ctrls = (within, label) => { const r = rowIn(within, label); return r ? [...r.querySelectorAll('input, select')] : []; };
+    window.setVal = (el, v) => { el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); return el.value; };
+    window.fill = (within, label, values) => { if(!within) return 'no such part'; const c = ctrls(within, label); if(c.length !== values.length) return c.length + ' controls under ' + label; values.forEach((v, i) => { if(v !== null) setVal(c[i], v); }); return c.map(x => x.value); };
+    window.table = () => panel('instruments_title');
+    window.gridRow = (name) => [...table().querySelectorAll('.edit-grid tbody tr')].find(r => r.children[0].querySelector('input')?.value === name || r.children[0].textContent.trim() === name) || null;
+    window.names = () => table() ? [...table().querySelectorAll('.edit-grid tbody tr')].map(r => r.children[0].querySelector('input')?.value ?? r.children[0].textContent.trim()) : null;
+    window.head = () => [...table().querySelectorAll('.edit-grid thead th')].map(x => x.textContent.trim());
+    window.cellsOf = (r) => [...r.children].map(c => { const s = c.querySelector('select'), i = c.querySelector('input'); return s ? { select: s.value } : i ? (i.type === 'checkbox' ? { check: i.checked } : { input: i.value }) : c.textContent.trim(); });
+    window.rowState = (name) => { const r = gridRow(name); return r ? cellsOf(r) : null; };
+    window.cell = (name, k) => gridRow(name).children[k].querySelector('input, select');
+    window.asset = (name) => { const a = Store.get().assets.find(x => x.name === name); return a ? { currency: a.currency, opening: a.opening_quantity, bought: a.bought, paid: a.paid, paid_currency: a.paid_currency, price: a.price, category: a.category } : null; };
+    window.bare = (text) => { const w = JSON.parse(text); delete w.history; return JSON.stringify(w); };
+    window.rates = () => ({ now: Store.get().settings.fx, stored: Store.get().fx_history });
+    true`);
+  const T = async (key, vars) => js(`t(${q(key)}${vars ? ", " + q(vars) : ""})`);
+  const tab = async (label) => { const ok = await js(`openTab(${q(label)})`); await sleep(650); if(!ok) throw new Error("no tab " + label); };
+  const toasts = async () => { await sleep(350); const list = await js("shownToasts()"); await js("(() => { for(const a of [...document.querySelectorAll('.alert')]) if(!a.querySelector('.alert-confirm')) a.querySelector('.alert-close')?.click(); })()"); await sleep(300); return list; };
+  const press = async (code, ms = 650) => { const r = await js(code); await sleep(ms); return r; };
+  const money = (x) => js(`I18N.money(lang(), ${x}, 2)`);
+  const r2 = (x) => Math.round((x + Math.sign(x) * 1e-9) * 100) / 100;
+  const save = "button(t('btn_save_instruments'), table())";
+  /** My own lookup of the rate of a day: stored for it or the last before it, the first after it where none is before; today's otherwise. */
+  const rateOf = async (currency, day) => { if(currency === "EUR") return 1; const { now, stored } = await js("rates()"); const days = Object.keys(stored).sort();
+    const before = days.filter(d => d <= day), rec = day < TODAY && days.length ? stored[before.length ? before[before.length - 1] : days[0]] : null;
+    return rec && Number(rec[currency]) > 0 ? Number(rec[currency]) : now[currency]; };
+  const ME = await js("Texts.categoryLabel(Store.get(), 'metals')");
+  const metals = await js("Store.get().assets.filter(a => a.category === 'metals').map(a => ({ name: a.name, currency: a.currency, opening: a.opening_quantity, price: a.price, traded: Store.get().transactions.some(t => t.asset_id === a.id) }))");
+  const start = await wallet();
+  see("the example's metals", metals);
+  const [M1, M2] = metals; // two metals without transactions, as the example has them
+
+  // ---------------------------------------------------------------- 1. the tab
+  await tab(ME);
+  const o1 = await js("order()");
+  const at = (text) => o1.indexOf(text);
+  const tTable = await T("instruments_title"), tAdd = `${await T("add_instrument_title")} (folded)`, tBuckets = `${await T("bucket_panels_title")} (folded)`, tFx = await T("fx_title");
+  const grids = await js("[...document.querySelector('.view').querySelectorAll('.edit-grid')].map(g => !!g.closest('details'))");
+  see("1. the tab", [o1, grids]);
+  check("1. the metals' tab has one table to be seen: under the chart of what was put in the table of the instruments, then folded the form of a new instrument and, under one heading, the panels of the buckets, then the rates; no table of the opening stock",
+    metals.length === 2 && at(tTable) >= 0 && at(tAdd) > at(tTable) && at(tBuckets) > at(tAdd) && at(tFx) > at(tBuckets) && await js("!panel('stock_title')") && grids.filter(inFold => !inFold).length === 1 && grids.filter(Boolean).length >= 1, [o1, grids]);
+
+  // ---------------------------------------------------------------- 2. the table
+  const head = await js("head()");
+  const wantHead = [await T("col_name"), await T("col_ticker"), await T("col_price_symbol"), await T("col_quantity"), await T("col_unit"), await T("col_bought"), await T("col_paid_amount"), await T("col_paid_currency"), await T("col_paid_eur"),
+    await T("col_price"), await T("col_currency"), await T("col_value_eur"), await T("col_alert"), await T("col_price_date"), await T("col_delete")];
+  see("2. the columns", head);
+  check("2. its columns: name, ticker, price symbol, quantity, unit, the day bought, paid, paid in, in euros, price, currency, worth in euros, sell alert, the day of the price, delete (no bucket to choose while there is one)", q(head) === q(wantHead), [head, wantHead]);
+  const K = { name: 0, units: 3, bought: 5, paid: 6, paidIn: 7, eur: 8, price: 9, currency: 10, del: head.length - 1 };
+  const rows2 = [await js(`rowState(${q(M1.name)})`), await js(`rowState(${q(M2.name)})`)];
+  see("2. the rows", rows2);
+  check("2. each metal of the example is a row: its quantity a field (it has no transactions), no day and no amount yet, paid in its own currency, a dash for the euros",
+    rows2.every((r, i) => !!r && r[K.name].input === metals[i].name && Number(r[K.units].input) === metals[i].opening && r[K.bought].input === "" && r[K.paid].input === "" && r[K.paidIn].select === metals[i].currency && r[K.eur] === "–"
+      && Number(r[K.price].input) === metals[i].price && r[K.currency].select === metals[i].currency && r[K.del].check === false), rows2);
+  const texts2 = await js("table().innerText");
+  check("2. under and over it the sentences say that the day and the amount are of what there was at the start, and that the amount is typed in the currency paid in and counted into euros by the rate of that day", texts2.includes(await T("holdings_start_help")) && texts2.includes(await T("holdings_paid_help")));
+
+  // ---------------------------------------------------------------- 3. an amount in another currency (made-up numbers)
+  const DAY = "2022-03-12", AMOUNT = 5000;
+  await js(`(() => { setVal(cell(${q(M2.name)}, ${K.bought}), ${q(DAY)}); setVal(cell(${q(M2.name)}, ${K.paid}), '${AMOUNT}'); setVal(cell(${q(M2.name)}, ${K.paidIn}), 'PLN'); })()`);
+  await press(`${save}.click()`);
+  const said3 = await toasts();
+  const rate3 = await rateOf("PLN", DAY), eur3 = r2(AMOUNT / rate3);
+  const s3 = await js(`({ a: asset(${q(M2.name)}), row: rowState(${q(M2.name)}), other: asset(${q(M1.name)}), first: WalletHistory.portfolio(Store.get(), 'metals')[0], opens: WalletFile.check(Store.get()).length })`);
+  see("3. paid in zlotys", { said3, rate3, eur3, a: s3.a, row: s3.row, first: s3.first });
+  check(`3. ${AMOUNT} zlotys typed for the ${M2.opening} ${M2.name} bought on ${DAY} are saved (said in green) as the price of a unit in zlotys: the file names the currency, the other metal is untouched, the wallet opens`,
+    said3.length === 1 && said3[0].startsWith("ok | " + await T("flash_instruments_saved")) && s3.a.bought === DAY && s3.a.paid_currency === "PLN" && Math.abs(s3.a.paid * s3.a.opening - AMOUNT) < 1e-6 && s3.other.paid == null && s3.other.paid_currency === null && s3.opens === 0, [said3, s3.a, s3.other]);
+  // the other metal has no day and no price paid: it enters on the first day of the history at the price known then, in its own currency
+  const other3 = M1.opening * M1.price / await rateOf(M1.currency, DAY);
+  check(`3. the table shows the amount as typed and the zloty chosen, and beside it the euros by the rate of that day by my lookup (${rate3}): ${eur3}; what was put in into the metals begins on that day with that much and what the other metal is worth (${r2(other3)})`,
+    Number(s3.row[K.paid].input) === AMOUNT && s3.row[K.paidIn].select === "PLN" && s3.row[K.eur] === await money(eur3) && s3.first?.date === DAY && Math.abs(s3.first.invested - r2(eur3 + other3)) <= 0.011, [s3.row, s3.first, eur3, other3]);
+  await js("document.querySelector('.view').scrollIntoView({ block: 'start' })"); await sleep(200);
+  await shot(`metals25-${LG}.png`);
+  await js("table().scrollIntoView({ block: 'start' })"); await sleep(250);
+  await shot(`metals25-table-${LG}.png`);
+
+  // ---------------------------------------------------------------- 4. saved as it is shown
+  const before4 = await wallet();
+  await press(`${save}.click()`);
+  const said4 = await toasts();
+  check("4. the table saved as it is shown changes nothing of the wallet: the price of a unit is not written again from its rounded amount", said4.length === 1 && said4[0].startsWith("ok | ") && await js(`bare(${q(await wallet())}) === bare(${q(before4)})`), said4);
+
+  // ---------------------------------------------------------------- 5. refusals
+  const before5 = await wallet();
+  await js(`(() => { setVal(cell(${q(M1.name)}, ${K.units}), '0'); setVal(cell(${q(M1.name)}, ${K.paid}), '100'); })()`);
+  await press(`${save}.click()`);
+  const none5 = await toasts();
+  await js(`(() => { setVal(cell(${q(M1.name)}, ${K.units}), '${M1.opening}'); setVal(cell(${q(M1.name)}, ${K.paid}), ''); setVal(cell(${q(M1.name)}, ${K.bought}), ${q(TOMORROW)}); })()`);
+  await press(`${save}.click()`);
+  const future5 = await toasts();
+  see("5. refused", [none5, future5]);
+  check("5. an amount for a quantity of 0 and a day after today are refused in red, naming the metal and the column; the wallet stays as it was",
+    none5.length === 1 && none5[0].startsWith("err | ") && none5[0].includes(M1.name) && none5[0].includes(await T("col_paid_amount")) && future5.length === 1 && future5[0].startsWith("err | ") && future5[0].includes(M1.name) && future5[0].includes(await T("col_bought")) && await wallet() === before5, [none5, future5]);
+  await js("mountApp()"); await sleep(700); await tab(ME);
+
+  // ---------------------------------------------------------------- 6. the currency back to the instrument's own, then no amount
+  const unit6 = await js(`asset(${q(M2.name)}).paid`);
+  await js(`setVal(cell(${q(M2.name)}, ${K.paidIn}), ${q(M2.currency)})`);
+  await press(`${save}.click()`); await toasts();
+  const rateOwn = await rateOf(M2.currency, DAY);
+  const s6 = await js(`({ a: asset(${q(M2.name)}), row: rowState(${q(M2.name)}) })`);
+  check(`6. the instrument's own currency chosen again: the file names none, the price of a unit is as it was, and the euros are now the same amount by the rate of ${M2.currency} of that day`,
+    s6.a.paid_currency === null && s6.a.paid === unit6 && s6.row[K.paidIn].select === M2.currency && s6.row[K.eur] === await money(r2(AMOUNT / rateOwn)), [s6, rateOwn]);
+  await js(`setVal(cell(${q(M2.name)}, ${K.paid}), '')`);
+  await press(`${save}.click()`); await toasts();
+  const s6b = await js(`({ a: asset(${q(M2.name)}), row: rowState(${q(M2.name)}) })`);
+  check("6. the amount emptied: the file has no price paid, the day stays, and the euros are a dash again", s6b.a.paid === null && s6b.a.bought === DAY && s6b.row[K.paid].input === "" && s6b.row[K.eur] === "–", s6b);
+
+  // ---------------------------------------------------------------- 7. the panels of the buckets, folded
+  const f7 = await js("(() => { const f = fold('bucket_panels_title'); return f ? { open: f.open, panels: f.querySelectorAll('.panel').length, editors: f.querySelectorAll('.edit-grid').length, bars: f.querySelectorAll('svg, .bar, .target-bars, .chart').length } : null; })()");
+  see("7. the folded panels", f7);
+  check("7. the panels of the buckets (share against target, with the editor of the percentages) are there, folded under one heading", !!f7 && f7.open === false && f7.panels >= 1 && f7.editors >= 1, f7);
+
+  // ---------------------------------------------------------------- 8. a deletion, a new instrument
+  const before8 = await wallet();
+  await js(`cell(${q(M1.name)}, ${K.del}).click()`);
+  await press(`${save}.click()`);
+  const said8 = await toasts();
+  check("8. a metal ticked for deletion is not deleted without the confirmation: a warning in yellow, the wallet as it was", said8.length === 1 && said8[0] === "wrn | " + await T("warn_confirm_delete") && await wallet() === before8, said8);
+  await js(`(() => { const c = cell(${q(M1.name)}, ${K.del}); if(!c.checked) c.click(); table().querySelector('label.checkbox input').click(); })()`);
+  await press(`${save}.click()`);
+  const said8b = await toasts();
+  const s8 = await js(`({ gone: !asset(${q(M1.name)}), names: names(), opens: WalletFile.check(Store.get()).length })`);
+  check("8. confirmed, it is deleted (said in green) and gone from the table; the wallet opens", said8b.length === 1 && said8b[0].startsWith("ok | ") && s8.gone && q(s8.names) === q([M2.name]) && s8.opens === 0, [said8b, s8]);
+  const form = "fold('add_instrument_title')";
+  await press(`${form}.querySelector(':scope > summary').click()`, 300);
+  const bucket = await js("Buckets.of(Store.get(), 'metals')[0]");
+  await js(`fill(${form}, t('col_name'), ['Platinum bar'])`); await js(`fill(${form}, t('col_bucket'), [${q(bucket)}, 'EUR'])`); await js(`fill(${form}, t('field_opening_quantity'), ['2', 'oz'])`); await js(`fill(${form}, t('field_unit_price'), ['900'])`);
+  await press(`button(t('btn_add'), ${form}).click()`);
+  const said8c = await toasts();
+  const s8c = await js("({ names: names(), row: rowState('Platinum bar') })");
+  check("8. an instrument added by the folded form stands in the table at once, its quantity a field and paid in its own currency", said8c.length === 1 && said8c[0].startsWith("ok | ") && s8c.names.includes("Platinum bar") && Number(s8c.row?.[K.units].input) === 2 && s8c.row[K.paidIn].select === "EUR", [said8c, s8c]);
+
+  // ---------------------------------------------------------------- 9. instruments with transactions (put into the wallet past the page)
+  await js(`(() => { const w = Store.get(); const g = w.assets.find(a => a.name === ${q(M2.name)}), p = w.assets.find(a => a.name === 'Platinum bar');
+    p.opening_quantity = 0;
+    w.transactions.push({ id: 'walk1', date: '2024-05-06', asset_id: g.id, type: 'buy', quantity: 1, price: 2000, fee: 0, note: '' }, { id: 'walk2', date: '2024-05-07', asset_id: p.id, type: 'buy', quantity: 3, price: 900, fee: 0, note: '' });
+    mountApp(); })()`); await sleep(800);
+  await tab(ME);
+  const s9 = await js(`({ gold: rowState(${q(M2.name)}), bar: rowState('Platinum bar'), text: t('holdings_at_start', { quantity: I18N.number(lang(), ${M2.opening} + 1, 4), units: I18N.number(lang(), ${M2.opening}, 4) }), three: I18N.number(lang(), 3, 4), opens: WalletFile.check(Store.get()).length })`);
+  see("9. with transactions", s9);
+  check("9. a metal with a purchase among the transactions has its quantity to read, what is held and how much of it was there at the start, and keeps the fields of the day and the amount of that start; one with transactions and nothing at the start has dashes there",
+    s9.opens === 0 && s9.gold[K.units] === s9.text && typeof s9.gold[K.bought] === "object" && typeof s9.gold[K.paid] === "object" && s9.bar[K.units] === s9.three && s9.bar[K.bought] === "–" && s9.bar[K.paid] === "–" && s9.bar[K.paidIn] === "–", s9);
+
+  check("the wallet at the end would open, and differs from the one at the start", await js("WalletFile.check(Store.get()).length === 0") && await wallet() !== start);
+  check("nothing of this was sent to either service", net.filter(x => x.phase !== "probe").length === 0, net.filter(x => x.phase !== "probe").map(bare));
+  check("no error was logged", !errors.length, errors.slice(0, 5));
+
+};

@@ -62,6 +62,16 @@ const PriceHistory = (() => {
   });
 
   /**
+   * The instruments of `held` (each with an `asset_id`) with those of the category `first` ahead of the others, each part
+   * in the order it had; with none, or with a category no instrument held is of, as they were.
+   */
+  function _lead(data, first, held) {
+    if(first === null) return held;
+    const own = new Set(data.assets.filter(a => a.category === first).map(a => a.id));
+    return [...held.filter(x => own.has(x.asset_id)), ...held.filter(x => !own.has(x.asset_id))];
+  }
+
+  /**
    * What there is to ask from `since` on, in the order it is asked: for every instrument
    * held its questions of the price service (a metal by its ticker, anything else by
    * its `price_symbol`), or why it has none (`skip`: "none" without a symbol, "symbol"
@@ -260,13 +270,19 @@ const PriceHistory = (() => {
    * `entries` is the sum of every `daily` and `older`; `requests` counts the questions
    * of the price service; `seconds` is about how long a run over the list takes: the
    * pauses between those, and a second a question.
+   *
+   * With a category in `first` the instruments of that category stand ahead of the others, in `list` (their questions) and
+   * in `missing` (their entries), each part in the order it had: a download goes through the list in order, and the price
+   * service answers a limited number of questions a day, so what stands first is asked first. The rates stay last, and
+   * nothing else of the result changes. With none, or with a category no instrument held is of, the result is the same.
    * @param {object} data
    * @param {string} [today]  "YYYY-MM-DD"
+   * @param {?string} [first]  the id of the category whose instruments are asked first
    * @returns {{missing: Array<{asset_id?:string, name?:string, symbol?:string, kind?:"rates", daily:number,
    *   dailyFrom:?string, older:number, olderFrom:?string, requests?:number}>, list: object[], entries: number,
    *   requests: number, seconds: number}}
    */
-  function gaps(data, today = Dates.today()) {
+  function gaps(data, today = Dates.today(), first = null) {
     const last = _weekday(Dates.addDays(today, -1), -1);
     let reach = last;
     for(let n = 1; n < SESSIONS; n++) reach = _weekday(Dates.addDays(reach, -1), -1);
@@ -286,7 +302,7 @@ const PriceHistory = (() => {
     const daysOf = ({ entries, since }) => ({ daily: entries, dailyFrom: entries ? _weekday(since) : null });
 
     const missing = [];
-    const list = _held(data).flatMap(({ metal, symbol, ...asset }) => {
+    const list = _lead(data, first, _held(data)).flatMap(({ metal, symbol, ...asset }) => {
       if(asset.skip) return [asset];
       const days = daysOf(gap(metal ? "metal" : "daily", asset));
       const weeks = metal ? { entries: 0, since: null } : gap("weekly", asset);

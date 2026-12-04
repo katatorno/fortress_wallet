@@ -21,8 +21,10 @@ Kept short on purpose: what a change has to keep, and what holds it.
 
 **Style**: English; a file opens with its path, an empty comment line and what it holds; a test's name is a sentence.
 
-**Checks** are `tonka test fortress_wallet` from one level up, one suite `node .tests/<name>.test.cjs`. A suite is named after the module it tests (the README's table), takes `ok` from `.tests/check.cjs` (a made-up zip, .xlsx or XTB export from `.tests/export.cjs`), and a rule about the text of the code is a function of sources, shown to find a breach made up for it. Only `prices` and `tools` write temporary files; the rest run in memory. No check is removed or weakened. The views run in no suite, only what can be read off their text is checked: a change of what a view shows needs a look in the browser.
+**Checks** are `tonka test fortress_wallet` from one level up, one suite `node .tests/<name>.test.cjs`. A suite is named after the module it tests (the README's table), takes `ok` from `.tests/check.cjs` (a made-up zip, .xlsx or XTB export from `.tests/export.cjs`), and a rule about the text of the code is a function of sources, shown to find a breach made up for it. Only `prices` and `tools` write temporary files; the rest run in memory. No check is removed or weakened. The views run in no suite, only what can be read off their text is checked there; what they show is held by the walks of the slow checks, and a change of it needs a look in the browser too.
 
-**Plan** is `ROADMAP.md`, kept by the reviewer: a map of the tranches, not an instruction; what a tranche builds is what its prompt says.
+**Slow checks** are `node tools/checks.cjs all` from this folder (the README's "The slow checks"): the walks of the page in a headless browser, random probes, deliberate breakages, in `.checks/`; no part of `tonka test`. A tranche which changes a view changes its walk in `.checks/walks`; one which adds logic adds its breakages to `.checks/breakages` (and a probe where the rule is a count). The whole layer takes about 40 minutes: it is run at the very end of a series of tranches, or when the owner asks, not after each one; a tranche runs only the walk or the breakages it touched, by name. The layer reads nothing of `data/` but the example.
+
+**Plan** is `ROADMAP.md`, kept by whoever builds a tranche: it moves the tranche to Done with the commit of the one before and brings the rest up to date; a map of the tranches, not an instruction; what a tranche builds is what its prompt says.
 
 **Private** is everything in `data/` but `wallet.example.json`.
