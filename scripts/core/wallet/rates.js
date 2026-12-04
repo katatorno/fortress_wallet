@@ -2,12 +2,13 @@
 //
 // Exchange rates, in units of currency per 1 EUR (USD: 1.0943, PLN: 4.48): what counts
 // as one and which may be taken from outside, their save, a new currency, the currencies
-// they give the wallet and which of them have a code, and an amount from a currency into
-// EUR and back.
+// they give the wallet and which of them have a code, a currency taken out again, and an
+// amount from a currency into EUR and back.
 
 const Rates = (() => {
   // what the rate service may say a rate is: beyond these no currency is worth a euro's like
   const LEAST_QUOTE = 0.000001, MOST_QUOTE = 1000000;
+  const HOLDERS_SHOWN = 4; // how many of what holds a currency a refusal to take it out names
 
   /** The wallet's currencies: the euro, and those with a rate. */
   const currencies = (data) => ["EUR", ...Object.keys(data.settings.fx)];
@@ -73,5 +74,30 @@ const Rates = (() => {
     return currency;
   }
 
-  return { currencies, isCode, isRate, isQuote, of, toEur, fromEur, save, add };
+  /**
+   * A currency taken out of the wallet: its rate, the rates of it stored for past days (`fx_history`), and its code among the
+   * currencies `fx_asked` remembers asking about, so that the next download does not ask for it and one added again is asked
+   * about from the start. A day of `fx_history` which held only that currency stays, empty: the rates of the others are
+   * looked up as before. Refused for the euro, for a currency the wallet does not have, and for one something is in: an
+   * instrument (its own currency or the one its price was paid in) or an account; the refusal names what holds it. Throws
+   * Rules.RuleError and leaves the data as it was.
+   * @param {string} code
+   */
+  function remove(data, code) {
+    if(code === "EUR") throw new Rules.RuleError("err_currency_euro");
+    if(typeof code !== "string" || !Object.hasOwn(data.settings.fx, code)) throw new Rules.RuleError("err_currency_none", { currency: String(code) });
+    const holders = [...new Set([
+      ...data.assets.filter(a => a.currency === code || a.paid_currency === code).map(a => a.name),
+      ...data.cash.filter(c => (c.currency || "EUR") === code).map(c => c.name),
+    ])];
+    if(holders.length) {
+      const shown = holders.slice(0, HOLDERS_SHOWN).join(", ") + (holders.length > HOLDERS_SHOWN ? ` (+${holders.length - HOLDERS_SHOWN})` : "");
+      throw new Rules.RuleError("err_currency_in_use", { currency: code, holders: shown });
+    }
+    delete data.settings.fx[code];
+    for(const rates of Object.values(data.fx_history)) delete rates[code];
+    if(data.fx_asked) data.fx_asked.currencies = data.fx_asked.currencies.filter(c => c !== code);
+  }
+
+  return { currencies, isCode, isRate, isQuote, of, toEur, fromEur, save, add, remove };
 })();

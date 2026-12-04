@@ -761,6 +761,41 @@ en = "Tick the confirmation to delete instruments. Other changes were not saved.
 pl = "Zaznacz potwierdzenie, żeby usunąć instrumenty. Pozostałe zmiany nie zostały zapisane."
 pt = "Marque a confirmação para eliminar instrumentos. As outras alterações não foram guardadas."
 
+[warn_confirm_close_accounts]
+en = "Tick the confirmation to close accounts. Other changes were not saved."
+pl = "Zaznacz potwierdzenie, żeby zamknąć konta. Pozostałe zmiany nie zostały zapisane."
+pt = "Marque a confirmação para fechar contas. As outras alterações não foram guardadas."
+
+[confirm_close_accounts]
+en = "I confirm closing the ticked accounts (their cash movements go with them)"
+pl = "Potwierdzam zamknięcie zaznaczonych kont (razem z ich ruchami gotówki)"
+pt = "Confirmo o fecho das contas marcadas (os seus movimentos de dinheiro vão com elas)"
+
+[flash_accounts_closed]
+en = "Closed: {names}."
+pl = "Zamknięto: {names}."
+pt = "Fechadas: {names}."
+
+[close_account_help]
+en = "To close an account, bring its balance to 0 first, then tick it, confirm and save. Its cash movements go with it."
+pl = "Żeby zamknąć konto, najpierw doprowadź jego saldo do 0, potem zaznacz je, potwierdź i zapisz. Jego ruchy gotówki znikają razem z nim."
+pt = "Para fechar uma conta, leve primeiro o saldo a 0, depois marque-a, confirme e guarde. Os seus movimentos de dinheiro vão com ela."
+
+[btn_remove_currency]
+en = "Remove {currency}"
+pl = "Usuń {currency}"
+pt = "Remover {currency}"
+
+[ask_remove_currency]
+en = "Remove {currency} from the wallet? Its rate and the rates stored for it go too."
+pl = "Usunąć {currency} z portfela? Znika jej kurs i zapisane kursy tej waluty."
+pt = "Remover {currency} da carteira? A sua taxa e as taxas guardadas dela vão também."
+
+[flash_currency_removed]
+en = "{currency} removed from the wallet."
+pl = "Usunięto walutę {currency} z portfela."
+pt = "A moeda {currency} foi removida da carteira."
+
 [add_instrument_title]
 en = "Add a new instrument"
 pl = "Dodaj nowy instrument"
@@ -1531,6 +1566,16 @@ pt = "{name} vence em {date}"
 en = "Decide in advance: reinvest in EUR (ETF) or prepay the mortgage."
 pl = "Zdecyduj wcześniej: reinwestycja w EUR (ETF) czy nadpłata kredytu."
 pt = "Decida com antecedência: reinvestir em EUR (ETF) ou amortizar o crédito."
+
+[rec_bond_past_t]
+en = "{name} matured on {date} and is still held"
+pl = "{name} zapadła {date}, a wciąż jest trzymana"
+pt = "{name} venceu em {date} e ainda está na carteira"
+
+[rec_bond_past_x]
+en = "Record the redemption as a sale, or correct the maturity day if it is wrong."
+pl = "Zapisz wykup jako sprzedaż albo popraw dzień wykupu, jeśli jest błędny."
+pt = "Registe o reembolso como uma venda, ou corrija o dia de vencimento se estiver errado."
 
 [strategy_title]
 en = "My strategy"
@@ -3365,6 +3410,26 @@ en = "“{code}” is no currency code: a code is three letters, such as CHF."
 pl = "„{code}” nie jest kodem waluty: kod to trzy litery, na przykład CHF."
 pt = "“{code}” não é um código de moeda: um código tem três letras, por exemplo CHF."
 
+[err_account_balance]
+en = "{name}: the balance is {balance}. Bring it to 0 first (a movement or a correction), then the account can be closed."
+pl = "{name}: saldo wynosi {balance}. Najpierw doprowadź je do 0 (ruchem albo korektą), wtedy konto można zamknąć."
+pt = "{name}: o saldo é {balance}. Leve-o primeiro a 0 (um movimento ou uma correção), depois a conta pode ser fechada."
+
+[err_currency_euro]
+en = "The euro is the wallet's own currency and cannot be removed."
+pl = "Euro jest walutą własną portfela i nie można jej usunąć."
+pt = "O euro é a moeda própria da carteira e não pode ser removido."
+
+[err_currency_none]
+en = "{currency} is no currency of this wallet."
+pl = "{currency} nie jest walutą tego portfela."
+pt = "{currency} não é uma moeda desta carteira."
+
+[err_currency_in_use]
+en = "{currency} cannot be removed while the wallet holds something in it: {holders}."
+pl = "Waluty {currency} nie można usunąć, dopóki portfel coś w niej trzyma: {holders}."
+pt = "A moeda {currency} não pode ser removida enquanto a carteira tiver algo nela: {holders}."
+
 [err_currency_held]
 en = "{currency} is one of the wallet's currencies already."
 pl = "{currency} jest już walutą tego portfela."
@@ -3536,9 +3601,14 @@ pl = "Zapisz jako plik"
 pt = "Guardar como ficheiro"
 
 [new_done_next]
-en = "Prices come with the Download prices button at the top of a category's tab; the loan is entered in the Mortgage & home tab."
-pl = "Ceny pobierzesz przyciskiem Pobierz notowania na górze zakładki kategorii; kredyt wpisujesz w zakładce Kredyt i dom."
-pt = "Os preços vêm com o botão Descarregar cotações no topo do separador de uma categoria; o crédito introduz-se no separador Crédito e casa."
+en = "Prices come with the Download prices button at the top of a category's tab."
+pl = "Ceny pobierzesz przyciskiem Pobierz notowania na górze zakładki kategorii."
+pt = "Os preços vêm com o botão Descarregar cotações no topo do separador de uma categoria."
+
+[new_loan_help]
+en = "If you have a loan or a home to enter, do it here, the same as in the Mortgage & home tab. You can go on with nothing entered."
+pl = "Jeśli masz kredyt albo dom do wpisania, zrób to tutaj, tak jak w zakładce Kredyt i dom. Możesz iść dalej, nic nie wpisując."
+pt = "Se tem um crédito ou uma casa a registar, faça-o aqui, como no separador Crédito e casa. Pode continuar sem registar nada."
 
 [btn_download_file]
 en = "Download"

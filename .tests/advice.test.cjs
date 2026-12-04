@@ -78,6 +78,27 @@ const sum = (d, bucket) => Buckets.targetSum(d.assets, bucket);
   const matured = traded(wallet([{ id: "x", name: "EDO0127", category: "bonds", bucket: "o", price: 100 }], both), { x: SOLD });
   ok("a bond sold in full is not announced as falling due", !has(titles(matured), "rec_bond_t", { name: "EDO0127" }));
 
+  // after the day of the maturity: the hint of a bond still held, with its name and the day
+  const past = (d, on) => Advice.recommendations(d, on).find(r => has([r.title], "rec_bond_past_t", { name: "EDO0127" }));
+  ok("on the day of the maturity the bond is announced as before, not as past it",
+    has(titles(bond, "2027-01-01"), "rec_bond_t", { name: "EDO0127", date: "01.2027" }) && !past(bond, "2027-01-01"));
+  ok("the day after it, a bond still held is told so with its name and the day, and no longer announced as falling due",
+    past(bond, "2027-01-02")?.title === t("rec_bond_past_t", { name: "EDO0127", date: "01.01.2027" }) && !has(titles(bond, "2027-01-02"), "rec_bond_t", { name: "EDO0127" }));
+  ok("years after it the bond held is told the same, as a warning which says to record the redemption as a sale or correct the day",
+    past(bond, "2031-06-15")?.level === "warn" && past(bond, "2031-06-15")?.text === t("rec_bond_past_x"));
+  ok("a bond sold in full is not told to be past its day", !past(matured, "2027-03-01"));
+  const unknown = wallet([{ id: "y", name: "Plain", category: "bonds", bucket: "o", opening_quantity: 1, price: 100 }], both);
+  ok("a bond with no day of maturity, in its name or its file, is told nothing, before it and after", !titles(unknown, "2027-01-02").some(x => /Plain/.test(x)));
+  const dated = wallet([{ id: "z", name: "Plain", category: "bonds", bucket: "o", opening_quantity: 1, price: 100, maturity: "2026-11-24" }], both);
+  ok("a day of maturity the file holds counts as the series' does: the day after it the bond held is told so",
+    has(titles(dated, "2026-11-25"), "rec_bond_past_t", { name: "Plain", date: "24.11.2026" }) && !has(titles(dated, "2026-11-24"), "rec_bond_past_t", { name: "Plain" }));
+  for(const language of ["pl", "pt"]) {
+    const x = structuredClone(bond);
+    x.settings.language = language;
+    const hint = Advice.recommendations(x, "2027-01-02").find(r => r.text === I18N.t(language, "rec_bond_past_x"));
+    ok(`the hint of a bond past its day is in ${language} too, the name and the day in it`, !!hint && hint.title === I18N.t(language, "rec_bond_past_t", { name: "EDO0127", date: "01.01.2027" }));
+  }
+
   const metal = { category: "metals", bucket: "m", price: 100, alert_price: 50 };
   const metals = traded(wallet([{ id: "g", name: "Gold", ...metal }, { id: "s", name: "Silver", ...metal, opening_quantity: 1 }],
     { ...both, metals: { target_pct: 0, buy: false } }), { g: SOLD });

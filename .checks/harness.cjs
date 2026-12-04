@@ -117,11 +117,13 @@ const PAGE_HELPERS = `window.t = (k, v) => I18N.t(Texts.lang(Store.get()), k, v)
 
 /**
  * Opens the app of `app` (the tree under test) in a headless browser and gives a walk everything it stands on.
- * @param {{app?: string, lang?: string, scratch?: string}} [options]  `lang` is chosen by the select of the top bar
+ * @param {{app?: string, lang?: string, scratch?: string, keepProjectWindow?: boolean}} [options]  `lang` is chosen by the select of
+ *   the top bar; the "Project" window which the page opens by itself at its start is closed, as a person closes it, unless
+ *   `keepProjectWindow` (the walk which is about that window)
  * @returns {Promise<object>} `js` (evaluate in the page), `check`, `see`, `state` (`state.phase` names what the stand-ins log,
  *   `state.respond` answers a service request), `net` (the requests which reached a stand-in), the world of `world.cjs`, and `finish`
  */
-async function open({ app = APP, lang = "en", scratch = os.tmpdir() } = {}) {
+async function open({ app = APP, lang = "en", scratch = os.tmpdir(), keepProjectWindow = false } = {}) {
   const browser = findBrowser();
   if(!browser) throw new Error("no browser found: Edge or Chrome is needed (the path may be given in FORTRESS_BROWSER)");
   const gone = missingLibraries(app);
@@ -254,6 +256,17 @@ async function open({ app = APP, lang = "en", scratch = os.tmpdir() } = {}) {
     return false;
   };
 
+  /** The "Project" window the page opens by itself at its start, closed by its close button; whether there was one. */
+  async function closeProjectWindow() {
+    const open = "[...document.querySelectorAll('.modal')].some(m => m.opened)";
+    if(!await waitFor(open, 4000, 100)) return false;
+    await js("[...document.querySelectorAll('.modal')].filter(m => m.opened).forEach(m => m.querySelector('button.btn-icon')?.click())");
+    await waitFor("!" + open, 5000, 100);
+    await quiet();
+    return true;
+  }
+  if(!keepProjectWindow) await closeProjectWindow();
+
   /** Chooses the language as a person would, by the select of the top bar, and holds the page to it. */
   async function setLanguage(code) {
     if(code === "en") return;
@@ -264,12 +277,13 @@ async function open({ app = APP, lang = "en", scratch = os.tmpdir() } = {}) {
     if(chosen !== code || await js("Texts.lang(Store.get())") !== code) throw new Error(`the language was not switched to ${code}`);
   }
   await setLanguage(lang);
-  /** The page loaded again, as a person reloads it: the example open, the language chosen again. */
-  async function reload() {
+  /** The page loaded again, as a person reloads it: the example open, the language chosen again (not with `chooseLanguage: false`, which leaves what the start-up showed as it was). */
+  async function reload({ chooseLanguage = true } = {}) {
     await send("Page.navigate", { url: base });
     if(!await waitFor("!!document.querySelector('.shell')", 25000, 150)) throw new Error("the app did not start again");
     await js(PAGE_HELPERS);
-    await setLanguage(lang);
+    if(!keepProjectWindow) await closeProjectWindow();
+    if(chooseLanguage) await setLanguage(lang);
   }
   const inPhase = (name) => net.filter(x => x.phase === name);
 
@@ -287,7 +301,7 @@ async function open({ app = APP, lang = "en", scratch = os.tmpdir() } = {}) {
   return { ...W, core, js, send, sleep, shot, waitFor, quiet, check, see, seen, state, net, others, errors, loadFailed, inPhase, bare, KEY, lang, base, app,
     clear: async () => { await js("Alert.clear()"); await sleep(450); },
     wallet: () => js("WalletFile.serialize(Store.get())"),
-    counts: () => ({ checks, failed }), finish, closeAll, setLanguage, reload };
+    counts: () => ({ checks, failed }), finish, closeAll, setLanguage, reload, closeProjectWindow };
 }
 
 module.exports = { open, findBrowser, libraries, missingLibraries, fetchLibraries, fileList, CACHE, KEY };

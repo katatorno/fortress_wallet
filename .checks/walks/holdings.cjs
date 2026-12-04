@@ -66,11 +66,11 @@ module.exports = async function walk(h) {
 
   // ---------------------------------------------------------------- 2. the table
   const head = await js("head()");
-  const wantHead = [await T("col_name"), await T("col_ticker"), await T("col_price_symbol"), await T("col_quantity"), await T("col_unit"), await T("col_bought"), await T("col_paid_amount"), await T("col_paid_currency"), await T("col_paid_eur"),
-    await T("col_price"), await T("col_currency"), await T("col_value_eur"), await T("col_alert"), await T("col_price_date"), await T("col_delete")];
+  const wantHead = [await T("col_name"), await T("col_quantity"), await T("col_unit"), await T("col_bought"), await T("col_paid_amount"), await T("col_paid_currency"), await T("col_paid_eur"),
+    await T("col_price"), await T("col_currency"), await T("col_value_eur"), await T("col_ticker"), await T("col_price_symbol"), await T("col_alert"), await T("col_price_date"), await T("col_delete")];
   see("2. the columns", head);
-  check("2. its columns: name, ticker, price symbol, quantity, unit, the day bought, paid, paid in, in euros, price, currency, worth in euros, sell alert, the day of the price, delete (no bucket to choose while there is one)", q(head) === q(wantHead), [head, wantHead]);
-  const K = { name: 0, units: 3, bought: 5, paid: 6, paidIn: 7, eur: 8, price: 9, currency: 10, del: head.length - 1 };
+  check("2. its columns: what is read first (name, quantity, unit, the day bought, paid, paid in, in euros, price, currency, worth in euros), then ticker, price symbol, sell alert, the day of the price, delete (no bucket to choose while there is one)", q(head) === q(wantHead), [head, wantHead]);
+  const K = { name: 0, units: 1, bought: 3, paid: 4, paidIn: 5, eur: 6, price: 7, currency: 8, worth: 9, del: head.length - 1 };
   const rows2 = [await js(`rowState(${q(M1.name)})`), await js(`rowState(${q(M2.name)})`)];
   see("2. the rows", rows2);
   check("2. each metal of the example is a row: its quantity a field (it has no transactions), no day and no amount yet, paid in its own currency, a dash for the euros",
@@ -78,6 +78,12 @@ module.exports = async function walk(h) {
       && Number(r[K.price].input) === metals[i].price && r[K.currency].select === metals[i].currency && r[K.del].check === false), rows2);
   const texts2 = await js("table().innerText");
   check("2. under and over it the sentences say that the day and the amount are of what there was at the start, and that the amount is typed in the currency paid in and counted into euros by the rate of that day", texts2.includes(await T("holdings_start_help")) && texts2.includes(await T("holdings_paid_help")));
+  // what is read stands where it is seen: measured in the page, in the window of 1300 px the harness gives
+  const fits = await js(`(() => { const g = table().querySelector('.edit-grid'), th = [...g.querySelectorAll('thead th')], edge = (el) => Math.round(el.getBoundingClientRect().right);
+    return { window: window.innerWidth, visible: Math.round(g.getBoundingClientRect().left + g.clientWidth), worth: edge(th[${K.worth}]), worthCells: [...g.querySelectorAll('tbody tr')].map(r => edge(r.children[${K.worth}])), names: th.slice(0, ${K.worth + 1}).map(x => x.textContent.trim()) }; })()`);
+  see("2. the width of what is read", fits);
+  check("2. in a window of 1300 px the ten columns which are read, the name to the worth in euros, are seen in the table without scrolling sideways: the right edge of the worth column, its header and its cells, is inside what the table shows",
+    fits.window === 1300 && fits.names.length === 10 && fits.names[9] === await T("col_value_eur") && fits.worth <= fits.visible && fits.worthCells.every(x => x <= fits.visible), fits);
 
   // ---------------------------------------------------------------- 3. an amount in another currency (made-up numbers)
   const DAY = "2022-03-12", AMOUNT = 5000;

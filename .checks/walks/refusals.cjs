@@ -25,6 +25,11 @@ module.exports = async function walk(h) {
     window.heads = (grid) => [...grid.querySelectorAll('thead th')].map(h => h.textContent.trim());
     window.setCell = (title, row, label, value) => { const g = gridOf(title); const i = g.querySelectorAll('tbody tr')[row].children[heads(g).indexOf(label)].querySelector('input'); return type(i, value); };
     window.bondsTab = () => Texts.categoryLabel(Store.get(), 'bonds');
+    window.removeCurrency = async (code) => { const p = panelOf(t('fx_title')); const b = p && [...p.querySelectorAll('button')].find(b => b.dataset.tooltip === t('btn_remove_currency', { currency: code })); if(!b) return 'no button'; b.click();
+      const asking = () => [...document.querySelectorAll('.alert')].find(a => a.querySelector('.alert-confirm')); for(let i = 0; i < 100 && !asking(); i++) await new Promise(r => setTimeout(r, 50));
+      const a = asking(); if(!a) return 'no question'; a.querySelector('.alert-confirm').click(); return 'pressed'; };
+    window.tickClose = (name) => { const p = panelOf(t('cash_title')); const row = [...p.querySelectorAll('.edit-grid tbody tr')].find(r => r.children[0].querySelector('input')?.value === name); row.querySelector('input[type=checkbox]').click(); };
+    window.tickConfirmClose = () => [...panelOf(t('cash_title')).querySelectorAll('label.checkbox')].find(l => l.querySelector('.checkbox-label')?.textContent.trim() === t('confirm_close_accounts')).querySelector('input').click();
     true`);
   const tab = async (code) => { const label = await js(code); const ok = await js(`openTab(${q(label)})`); await quiet(); if(!ok) throw new Error("no tab " + label); };
   const levels = [];
@@ -66,10 +71,18 @@ module.exports = async function walk(h) {
   await js("gridOf(t('instruments_title')).querySelector('tbody tr input[type=checkbox]').click()");
   await js("type(numbers(panelOf(t('fx_title')))[0], '0')");
   await said("A", "market, an exchange rate of 0", await js("press(t('btn_save_fx'))"));
+  await said("A", "market, a currency something is in, removed and confirmed", await js("removeCurrency('USD')"));
   await js("button(t('btn_prices')).click()"); await waitFor("!!dlg()"); await quiet();
   await js("typeKey('x y')");
   await said("A", "price window, a key with a space in it", await js("press(t('btn_save_key'), dlg())"));
   await js("(() => { const b = dlg() && button(t('btn_close'), dlg()); if(b) b.click(); })()"); await quiet();
+
+  await tab("t('tab_cash')");
+  const emergency = await js("Store.get().cash.find(a => a.role === 'emergency').name");
+  await js(`tickClose(${q(emergency)})`);
+  await said("A", "cash, an account which holds money ticked and not confirmed", await js("press(t('btn_save_cash'))"));
+  await js("tickConfirmClose()");
+  await said("A", "cash, an account which holds money ticked and confirmed", await js("press(t('btn_save_cash'))"));
 
   await tab("bondsTab()");
   await js("setCell(t('bonds_title'), 0, t('col_maturity'), '2020-05-05')");
@@ -83,6 +96,21 @@ module.exports = async function walk(h) {
   await js("(() => { const g = document.querySelector('.view .edit-grid'); return type(numbers(g)[0], '500'); })()");
   await said("A", "settings, a category's target of 500", await js("press(t('btn_save_settings'))"));
   const madeA = levels.length;
+  const closing = levels.filter(l => /^cash, an account|^market, a currency something/.test(l.name));
+  const lost = Object.fromEntries((await js("Store.get().cash.map(a => [a.role, [a.name, a.amount, a.currency]])")));
+  const usd = await js("Store.get().assets.filter(a => a.currency === 'USD' || a.paid_currency === 'USD').map(a => a.name)");
+  const named = usd.slice(0, 4).join(", ") + (usd.length > 4 ? ` (+${usd.length - 4})` : "");
+  const wantWords = [
+    ["err", "err_currency_in_use", { currency: "USD", holders: named }],
+    ["wrn", "warn_confirm_close_accounts"],
+    ["err", "err_account_balance", { name: lost.emergency[0], balance: await js(`Texts.amount(Store.get(), ${lost.emergency[1]}, ${q(lost.emergency[2])})`) }],
+  ];
+  const sentence = async ([colour, key, vars]) => `${colour} | ${await js(`t(${q(key)}${vars ? ", " + q(vars) : ""})`)}`;
+  const wanted = [];
+  for(const w of wantWords) wanted.push(await sentence(w));
+  check("A. a currency something is in is refused in red (naming what holds it), the account which holds money ticked in yellow without the confirmation (its words) and in red with it (its name and balance); each once, the wallet as it was",
+    closing.length === 3 && closing.every((l, i) => l.toasts.length === 1 && l.toasts[0] === wanted[i]) && closing.every(l => !l.changed),
+    closing.map(l => l.toasts.join(" || ")));
   check("A. each of these wrong values is refused: a message is shown and the wallet is as it was", levels.every(l => l.toasts.length === 1 && !l.changed && l.pressed === "pressed"),
     levels.filter(l => l.toasts.length !== 1 || l.changed || l.pressed !== "pressed").map(l => `${l.name}: ${l.pressed}, ${l.toasts.length} messages${l.changed ? ", changed" : ""}`));
 
@@ -95,7 +123,7 @@ module.exports = async function walk(h) {
   await js("mountApp()"); await quiet(); await clear();
   const stood = await js(`(() => { window.refuse = null; const out = [];
     for(const [name, mod, fn] of [['Bonds', Bonds, 'save'], ['Bonds', Bonds, 'add'], ['Holdings', Holdings, 'save'], ['Buckets', Buckets, 'saveTargets'], ['Buckets', Buckets, 'save'], ['Plan', Plan, 'apply'],
-      ['Cash', Cash, 'save'], ['Cash', Cash, 'record'], ['Cash', Cash, 'open'], ['Instruments', Instruments, 'save'], ['Instruments', Instruments, 'add'], ['Instruments', Instruments, 'saveOpening'], ['Rates', Rates, 'add'], ['Mortgage', Mortgage, 'save'],
+      ['Cash', Cash, 'save'], ['Cash', Cash, 'record'], ['Cash', Cash, 'open'], ['Instruments', Instruments, 'save'], ['Instruments', Instruments, 'add'], ['Instruments', Instruments, 'saveOpening'], ['Rates', Rates, 'add'], ['Rates', Rates, 'remove'], ['Mortgage', Mortgage, 'save'],
       ['Mortgage', Mortgage, 'bookPayment'], ['Mortgage', Mortgage, 'bookPrepayment'], ['Settings', Settings, 'saveKey'], ['Settings', Settings, 'save'], ['Rates', Rates, 'save'],
       ['Transactions', Transactions, 'record'], ['Transactions', Transactions, 'remove']]) {
       const real = mod[fn];
@@ -115,6 +143,7 @@ module.exports = async function walk(h) {
     ["t('tab_market')", "the table of instruments", "Instruments.save", "press(t('btn_save_instruments'))"],
     ["t('tab_market')", "the exchange rates", "Rates.save", "press(t('btn_save_fx'))"],
     ["t('tab_market')", "the form of a new currency", "Rates.add", "press(t('btn_add'), fold(t('add_currency_title')))"],
+    ["t('tab_market')", "the removal of a currency", "Rates.remove", "removeCurrency('USD')"],
     ["t('tab_market')", "the opening stock", "Instruments.saveOpening", "press(t('btn_save'), panelOf(t('stock_title')))"],
     ["t('tab_market')", "the key of the price window", "Settings.saveKey", "(() => { button(t('btn_prices')).click(); return 'opened'; })()", "(() => { typeKey('ABCDEFGH12345678'); return press(t('btn_save_key'), dlg()); })()"],
     ["t('tab_cash')", "the table of cash accounts", "Cash.save", "press(t('btn_save_cash'))"],

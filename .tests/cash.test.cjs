@@ -97,6 +97,132 @@ const sum = (d, bucket) => Buckets.targetSum(d.assets, bucket);
   }
 }
 
+// ---------------------------------------------------------------- closing an account
+{
+  const rows = (d, change = {}) => d.cash.map(c => ({ ...c, ...(change[c.id] || {}) }));
+  /** The example with a spare account of a role, which took 40 in and gave 40 out: a balance of 0 and two movements in the log. */
+  const spare = (role = "other") => {
+    const d = example();
+    const made = Cash.open(d, { name: "Spare", role, currency: "USD", amount: 0 });
+    Cash.add(d, made.id, 40, "in", "2026-11-01");
+    Cash.add(d, made.id, -40, "out", "2026-11-02");
+    return { d, id: made.id };
+  };
+  {
+    const { d, id } = spare();
+    Cash.add(d, "emergency", 5, "kept", "2026-11-03");
+    ok("the account which holds 0 is closed with its movements, the others and their movements stay",
+      (Cash.close(d, id), d.cash.map(c => c.id).join() === "emergency,prepay,home" && d.cash_log.length === 1 && d.cash_log[0].note === "kept" && opens(d)), JSON.stringify(d.cash_log));
+  }
+  {
+    const x = example(), y = example();
+    Cash.account(x, "prepay").amount = 0.004;
+    Cash.close(x, "prepay");
+    Cash.account(y, "prepay").amount = -0.006;
+    ok("a balance which is 0 in cents counts as 0, one which is not does not", x.cash.length === 2 && refusal(d => { Cash.account(d, "prepay").amount = 0.006; Cash.close(d, "prepay"); }) === "data changed"
+      && refusal(() => y.cash.length && Cash.close(y, "prepay"), () => y) === "err_account_balance");
+  }
+  ok("an account which is none is refused", refusal(d => Cash.close(d, "nope")) === "err_value_choice"
+    && refusal(d => Cash.close(d, undefined)) === "err_value_choice");
+  ok("an account which holds money is refused, whatever its sign, and the wallet stays as it was", refusal(d => Cash.close(d, "emergency")) === "err_account_balance"
+    && refusal(d => { Cash.account(d, "home").amount = -3; Cash.close(d, "home"); }) === "data changed");
+  {
+    let said = null;
+    try { Cash.close(example(), "emergency"); } catch(e) { said = e.vars; }
+    ok("and the refusal names the account and its balance, in the account's currency", said?.name === "Emergency fund" && said.balance === Texts.amount(example(), 800, "EUR"), JSON.stringify(said));
+    ok("its text says to bring the balance to 0 first, in every language", ["en", "pl", "pt"].every(l => /0/.test(core.I18N.t(l, "err_account_balance", { name: "A", balance: "5" }))));
+  }
+  {
+    const { d, id } = spare();
+    Cash.save(d, rows(d, { [id]: { delete: true, role: "toys", name: 5 }, emergency: { amount: 810 } }), "fix", "2026-11-27");
+    ok("a table with a ticked account closes it and saves the other rows; the ticked row is read no further, a role which is none in it is no matter",
+      d.cash.map(c => c.id).join() === "emergency,prepay,home" && Cash.account(d, "emergency").amount === 810
+      && d.cash_log.length === 1 && d.cash_log[0].amount === 10 && d.cash_log[0].note === "fix" && opens(d), JSON.stringify(d.cash_log));
+  }
+  ok("a ticked account which holds money refuses the whole table: the other rows are not saved either",
+    refusal(d => Cash.save(d, rows(d, { emergency: { delete: true }, home: { amount: 1 } }))) === "err_account_balance");
+  ok("a ticked account which is none refuses it, and so does a bad row beside a good ticked one",
+    refusal(d => Cash.save(d, [{ id: "nope", delete: true }])) === "err_value_choice"
+    && refusal(d => { const s = spare("other"); d.cash = s.d.cash; d.cash_log = s.d.cash_log; Cash.save(d, rows(d, { [s.id]: { delete: true }, home: { role: "toys" } })); }) === "data changed");
+  ok("the balance a ticked row says does not count: the wallet's does", refusal(d => Cash.save(d, rows(d, { emergency: { delete: true, amount: 0 } }))) === "err_account_balance");
+  // what a wallet which closed an account is: the one which never had it, the roles one by one
+  for(const role of Cash.ROLES) {
+    const { d, id } = spare(role);
+    Cash.close(d, id);
+    ok(`a spare account of the role ${role} closed leaves the wallet as it was before it was opened, to the letter`, JSON.stringify(d) === JSON.stringify(example()));
+  }
+  for(const account of ["emergency", "prepay", "home"]) {
+    const closed = example(), never = example();
+    Cash.save(closed, rows(closed, { [account]: { amount: 0 } }), "to zero", "2026-11-27");
+    Cash.close(closed, account);
+    never.cash = never.cash.filter(c => c.id !== account);
+    ok(`the ${account} account brought to 0 and closed is the wallet which never had it: the file, what each role holds, the plan, the pot and the hints`,
+      JSON.stringify(closed) === JSON.stringify(never) && JSON.stringify(core.Valuation.cashByRole(closed)) === JSON.stringify(core.Valuation.cashByRole(never))
+      && JSON.stringify(Plan.contribution(closed, 700)) === JSON.stringify(Plan.contribution(never, 700)) && opens(closed));
+  }
+  {
+    const d = example();
+    Cash.save(d, rows(d, { emergency: { amount: 0 }, prepay: { amount: 0 } }));
+    Cash.close(d, "emergency"); Cash.close(d, "prepay");
+    const lines = Plan.contribution(d, 1500).lines.filter(l => l.kind === "cash");
+    ok("what asks for the account of a role finds none: the plan has its line without an account, there is no prepayment pot, and a prepayment from it is refused",
+      lines.length >= 1 && lines.every(l => l.account_id === null) && Mortgage.prepaymentPot(d) === null
+      && refusal(x => { Cash.save(x, rows(x, { prepay: { amount: 0 } })); Cash.close(x, "prepay"); Mortgage.bookPrepayment(x, { amount: 1000, mode: "reduce_term", fromPot: true }); }) === "data changed"
+      && Cash.account(d, "emergency") === null && Cash.account(d, "home").id === "home");
+  }
+  // 400 wallets of accounts of any role and currency, each money in and out counted in a model of its own; the accounts which hold 0 are closed one way or the other
+  {
+    let n = 11;
+    const rnd = () => (n = n * 48271 % 2147483647) / 2147483647;
+    const pick = (list) => list[Math.floor(rnd() * list.length)];
+    const wrong = [], seen = { closed: 0, refused: 0, byTable: 0, roles: new Set() };
+    for(let i = 0; i < 400; i++) {
+      const d = example();
+      d.cash = []; d.cash_log = [];
+      const model = new Map(); // id → { role, currency, amount, entries }
+      for(let k = 1 + Math.floor(rnd() * 5); k > 0; k--) {
+        const made = Cash.open(d, { name: `A${k}`, role: pick(Cash.ROLES), currency: pick(["EUR", "USD", "PLN"]), amount: pick([0, 0, 25, -10]) });
+        model.set(made.id, { role: made.role, currency: made.currency, amount: made.amount, entries: 0 });
+        for(let m = Math.floor(rnd() * 4); m > 0; m--) {
+          const moved = Math.round(rnd() * 80 - 30);
+          if(!moved) continue;
+          Cash.add(d, made.id, moved, "m", "2026-11-0" + (1 + Math.floor(rnd() * 8)));
+          model.get(made.id).amount = Math.round((model.get(made.id).amount + moved) * 100) / 100;
+          model.get(made.id).entries++;
+        }
+        const left = model.get(made.id);
+        if(left.amount !== 0 && rnd() < 0.6) { Cash.add(d, made.id, -left.amount, "to 0", "2026-11-09"); left.entries++; left.amount = 0; }
+      }
+      const byTable = rnd() < 0.5;
+      const ids = [...model.keys()].filter(() => rnd() < 0.6);
+      const empty = ids.filter(id => model.get(id).amount === 0);
+      const held = ids.filter(id => model.get(id).amount !== 0);
+      // an attempt at one which holds money is refused and changes nothing, the table's with every ticked row among them; then those which hold none go
+      if(held.length) {
+        const x = structuredClone(d), before = JSON.stringify(x);
+        let key = null;
+        try { if(byTable) Cash.save(x, x.cash.map(c => ({ ...c, delete: ids.includes(c.id) }))); else Cash.close(x, held[0]); }
+        catch(e) { key = e.key; }
+        if(key !== "err_account_balance" || JSON.stringify(x) !== before) wrong.push(`${i}: a refusal ${key} or a change`);
+        seen.refused++;
+      }
+      if(byTable) { Cash.save(d, d.cash.map(c => ({ ...c, delete: empty.includes(c.id) }))); seen.byTable++; }
+      else for(const id of empty) Cash.close(d, id);
+      seen.closed += empty.length;
+      const left = [...model.entries()].filter(([id]) => !empty.includes(id));
+      const byRole = {};
+      for(const [, a] of left) { byRole[a.role] = (byRole[a.role] || 0) + a.amount / (a.currency === "EUR" ? 1 : d.settings.fx[a.currency]); seen.roles.add(a.role); }
+      const got = core.Valuation.cashByRole(d);
+      const mine = Math.abs(Cash.ROLES.reduce((s, r) => s + Math.abs((got[r] || 0) - (byRole[r] || 0)), 0));
+      if(d.cash.map(c => c.id).join() !== left.map(([id]) => id).join() || mine > 1e-6) wrong.push(`${i}: the accounts or what the roles hold`);
+      if(d.cash_log.length !== left.reduce((s, [, a]) => s + a.entries, 0) || d.cash_log.some(l => empty.includes(l.account_id) || !d.cash.some(c => c.id === l.account_id))) wrong.push(`${i}: the log`);
+      if(!opens(d)) wrong.push(`${i}: it does not open`);
+    }
+    ok("on 400 random wallets the accounts which hold 0 are closed, by the table or by id, with their movements and nothing else, what each role holds is what my own count says, a refusal changes nothing and the wallet opens",
+      !wrong.length && seen.closed > 300 && seen.refused > 100 && seen.byTable > 100 && seen.roles.size === 4, JSON.stringify([seen.closed, seen.refused, seen.byTable, [...seen.roles]]) + wrong.slice(0, 3).join(" | "));
+  }
+}
+
 // ---------------------------------------------------------------- a cash movement of the form
 {
   const movement = { accountId: "emergency", amount: 25.5, date: "2026-11-20", note: "gift" };

@@ -111,11 +111,18 @@ module.exports = async function walk(h) {
   const row3 = await js(`rowState(${q(E)})`);
   const head3 = await js("[...panel('bonds_title').querySelectorAll('.edit-grid thead th')].map(x => x.textContent.trim())");
   see("3. the bond's row", row3);
-  check("3. one table: name, kind, units, price paid, the days of purchase and maturity, price, cost, value, gain, value in EUR, delete",
-    q(head3) === q([await T("col_name"), await T("col_kind"), await T("col_units"), await T("col_paid"), await T("col_bought"), await T("col_maturity"), await T("col_price"), await T("col_cost"), await T("col_value"), await T("col_gain"), await T("col_value_eur"), await T("col_delete")]), head3);
+  check("3. one table: name, kind, units, price paid, price, cost, value, gain, value in EUR, delete, then the days of purchase and maturity",
+    q(head3) === q([await T("col_name"), await T("col_kind"), await T("col_units"), await T("col_paid"), await T("col_price"), await T("col_cost"), await T("col_value"), await T("col_gain"), await T("col_value_eur"), await T("col_delete"), await T("col_bought"), await T("col_maturity")]), head3);
   check("3. the example's bond: its kind chosen from the eight (EDO, as its name says), 10 units, bought for 100 on 1 January 2024, due in 2034, a price to type (110), cost 1 000, worth 1 100, gain +100",
-    !!row3 && row3[0].input === E && row3[1].select === "EDO" && q(row3[1].options) === q(["", ...KINDS]) && Number(row3[2].input) === 10 && Number(row3[3].input) === 100 && row3[4].input === "2024-01-01" && row3[5].input === "2034-01-01"
-    && Number(row3[6].input) === 110 && row3[7] === await amt(1000) && row3[8] === await amt(1100) && row3[9] === await gainText(100, 1000) && row3[11].check === false, row3);
+    !!row3 && row3[0].input === E && row3[1].select === "EDO" && q(row3[1].options) === q(["", ...KINDS]) && Number(row3[2].input) === 10 && Number(row3[3].input) === 100 && row3[10].input === "2024-01-01" && row3[11].input === "2034-01-01"
+    && Number(row3[4].input) === 110 && row3[5] === await amt(1000) && row3[6] === await amt(1100) && row3[7] === await gainText(100, 1000) && row3[9].check === false, row3);
+  // where the table ends in what it shows: measured in the page, in the window of 1300 px the harness gives
+  const fitsB = await js(`(() => { const g = panel('bonds_title').querySelector('.edit-grid'), th = [...g.querySelectorAll('thead th')], edge = (el) => Math.round(el.getBoundingClientRect().right);
+    const at = (label) => th.findIndex(x => x.textContent.trim() === label), worth = at(t('col_value_eur')), del = at(t('col_delete'));
+    return { window: window.innerWidth, visible: Math.round(g.getBoundingClientRect().left + g.clientWidth), worth: edge(th[worth]), del: edge(th[del]), cells: [...g.querySelectorAll('tbody tr')].map(r => [edge(r.children[worth]), edge(r.children[del])]), columns: th.length }; })()`);
+  see("3. where the bonds' table ends", fitsB);
+  check("3. in a window of 1300 px the value in euros and the delete, their headers and the cells of the bond, are seen in the table without scrolling sideways",
+    fitsB.window === 1300 && fitsB.columns === 12 && fitsB.worth > 0 && fitsB.worth <= fitsB.visible && fitsB.del <= fitsB.visible && fitsB.cells.every(([w, d]) => w <= fitsB.visible && d <= fitsB.visible), fitsB);
 
   // ---------------------------------------------------------------- 4. the details, before any rate
   const b4 = await js(`({ names: blocks(), state: blockState(${q(E)}) })`);
@@ -140,7 +147,7 @@ module.exports = async function walk(h) {
   see("5. after two rates", { said5, price: priceE, bond: s5.bond, row: s5.row, metrics: s5.hist.metrics });
   check("5. the rates of the first two years (7 and 6.5) are saved, said in green, and the details stay shown", said5.length === 1 && said5[0] === "ok | " + await T("flash_rates_saved", { name: E }) && q(s5.bond.rates) === "[7,6.5]" && s5.opens === 0 && s5.state.on && s5.state.rows.length === mineE.length, [said5, s5.bond]);
   check(`5. the bond is now counted: a unit is worth 100 x 1.07 x 1.065 = ${priceE} (the third year adds nothing while it has no rate), and the table shows that price to read, not to type, with the worth ${worthE} and the gain after it`,
-    priceE === 113.96 && s5.pos === priceE && s5.row[6] === await amt(priceE) && s5.row[8] === await amt(worthE) && s5.row[9] === await gainText(r2(worthE - 1000), 1000) && s5.counted, [s5.row, s5.pos]);
+    priceE === 113.96 && s5.pos === priceE && s5.row[4] === await amt(priceE) && s5.row[6] === await amt(worthE) && s5.row[7] === await gainText(r2(worthE - 1000), 1000) && s5.counted, [s5.row, s5.pos]);
   check("5. the periods say what each year gave for the 10 units (70, then 69.60) and what they were worth at its end; the sentence now names the period which lacks a rate and says the worth is counted only up to it",
     q(s5.state.rows) === q(await wantRows(mineE, 10, ["7", "6.5"])) && q(s5.state.notes) === q([await T("bond_rates_missing", { periods: mineE.filter(p => p.rate === null).map(p => p.n).join(", ") })]), [s5.state, await wantRows(mineE, 10, ["7", "6.5"])]);
   check("5. the three numbers at the top follow: the same 1 000 put in, the new worth and gain", q(s5.hist.metrics) === q([await amt(1000), await amt(worthE), await gainText(r2(worthE - 1000), 1000)]), s5.hist.metrics);
@@ -162,9 +169,9 @@ module.exports = async function walk(h) {
     const mine3 = adding("2024-01-01", [7, 6.5, 5], TODAY);
     const p3 = mine3[mine3.length - 1].price;
     const s6 = await js(`({ bond: bond(${q(E)}), state: blockState(${q(E)}), row: rowState(${q(E)}) })`);
-    see("6. with the third rate", { p3, row: s6.row[6], notes: s6.state.notes });
+    see("6. with the third rate", { p3, row: s6.row[4], notes: s6.state.notes });
     check(`6. with the rate of the running year (5) the worth grows by the days of it gone: a unit is ${p3}; no sentence about a missing rate is left`,
-      said6.length === 1 && said6[0].startsWith("ok | ") && q(s6.bond.rates) === "[7,6.5,5]" && s6.row[6] === await amt(p3) && s6.row[8] === await amt(r2(10 * p3)) && s6.state.notes.length === 0 && q(s6.state.rows) === q(await wantRows(mine3, 10, ["7", "6.5", "5"])), [s6, await wantRows(mine3, 10, ["7", "6.5", "5"])]);
+      said6.length === 1 && said6[0].startsWith("ok | ") && q(s6.bond.rates) === "[7,6.5,5]" && s6.row[4] === await amt(p3) && s6.row[6] === await amt(r2(10 * p3)) && s6.state.notes.length === 0 && q(s6.state.rows) === q(await wantRows(mine3, 10, ["7", "6.5", "5"])), [s6, await wantRows(mine3, 10, ["7", "6.5", "5"])]);
     const before6 = await wallet();
     await js(`setVal(rateInputs(${q(E)})[0], '')`);
     await press(`button(t('btn_save_rates'), block(${q(E)})).click()`);
@@ -230,7 +237,7 @@ module.exports = async function walk(h) {
   check("8. a three-year bond bought on 12 October 2023 for 2 500 zlotys is added, said in green by its name: TOS1026, after the month and the year it is due; 25 units at 100, in zlotys, in the bonds' bucket, due 12 October 2026, with a price of 100 and no rate",
     said8.length === 1 && said8[0].startsWith("ok | " + await T("flash_bond_added", { name: TOS })) && q(s8.bond) === q({ category: "bonds", bucket: BUCKET, currency: "PLN", opening: 25, price: 100, bought: TB, paid: 100, maturity: "2026-10-12", kind: "TOS", rates: [] }) && s8.opens === 0, [said8, s8.bond]);
   check("8. it stands in the table and among the details (not shown by itself; the first bond's stay shown), worth what was paid; the history now begins on its day and counts 3 500 put in",
-    q(s8.names) === q([E, TOS]) && q(s8.blocks) === q([E, TOS]) && s8.shown && s8.row[1].select === "TOS" && Number(s8.row[6].input) === 100 && s8.row[7] === await amt(2500) && s8.row[8] === await amt(2500)
+    q(s8.names) === q([E, TOS]) && q(s8.blocks) === q([E, TOS]) && s8.shown && s8.row[1].select === "TOS" && Number(s8.row[4].input) === 100 && s8.row[5] === await amt(2500) && s8.row[6] === await amt(2500)
     && s8.first.date === TB && s8.hist.metrics[0] === await amt(3500) && s8.hist.metrics[1] === await amt(r2(worthE + 2500)), [s8.names, s8.blocks, s8.row, s8.first, s8.hist.metrics]);
 
   // ---------------------------------------------------------------- 9. a kind whose first rate holds to the end
@@ -253,7 +260,7 @@ module.exports = async function walk(h) {
   const s9b = await js(`({ bond: bond(${q(TOS)}), state: blockState(${q(TOS)}), row: rowState(${q(TOS)}) })`);
   see("9. with its rate", { said9, priceT, state: s9b.state, row: s9b.row });
   check(`9. the one rate (6) is saved and holds in every year: a unit is worth ${priceT}${TODAY >= "2026-10-12" ? " (100 x 1.06 x 1.06 x 1.06, as it is past its maturity)" : ""}, the 25 units ${r2(25 * priceT)}; the years show what each gave`,
-    said9.length === 1 && said9[0] === "ok | " + await T("flash_rates_saved", { name: TOS }) && q(s9b.bond.rates) === "[6]" && s9b.state.fixed === "6" && s9b.row[6] === await amt(priceT) && s9b.row[8] === await amt(r2(25 * priceT))
+    said9.length === 1 && said9[0] === "ok | " + await T("flash_rates_saved", { name: TOS }) && q(s9b.bond.rates) === "[6]" && s9b.state.fixed === "6" && s9b.row[4] === await amt(priceT) && s9b.row[6] === await amt(r2(25 * priceT))
     && q(s9b.state.rows) === q(await wantRows(mineT, 25, null)) && (TODAY < "2026-10-12" || priceT === 119.1), [s9b, await wantRows(mineT, 25, null)]);
   check("9. with its rate entered, the details say nothing of a missing rate", s9b.state.notes.length === 0, s9b.state.notes);
 
@@ -285,7 +292,7 @@ module.exports = async function walk(h) {
   check(`11. a one-year bond bought on the 15th eight months ago is named ${ROR}; its details say that the interest is paid to the account and is not in the worth`,
     said11.length === 1 && said11[0].startsWith("ok | " + await T("flash_bond_added", { name: ROR })) && s11.small.includes(await T("bond_pays_note")) && s11.rows.length === 1 && s11.fixed === null, [said11, s11]);
   check(`11. with a rate of 6 a unit pays 0.50 a month: ${done} payments so far, and ${gathered} gathered since the last one (${since}), so a unit is worth ${priceR} and gave ${earnedR}; the 5 units ${r2(5 * priceR)} and ${r2(5 * earnedR)}`,
-    said11b.length === 1 && said11b[0].startsWith("ok | ") && q(s11b.bond.rates) === "[6]" && s11b.row[6] === await amt(priceR) && s11b.row[8] === await amt(r2(5 * priceR))
+    said11b.length === 1 && said11b[0].startsWith("ok | ") && q(s11b.bond.rates) === "[6]" && s11b.row[4] === await amt(priceR) && s11b.row[6] === await amt(r2(5 * priceR))
     && q(s11b.state.rows) === q([["1", dmy(RB), dmy(months(RB, 12)) + " ·", { input: "6" }, await amt(r2(5 * earnedR)), await amt(r2(5 * priceR))]]) && s11b.state.notes.length === 0, [s11b.state, s11b.row]);
 
   // ---------------------------------------------------------------- 12. what is no retail bond
@@ -302,7 +309,7 @@ module.exports = async function walk(h) {
   const d12 = await js("blockState('Bond Fund')");
   see("12. an instrument with no kind", [said12, s12, d12]);
   check("12. a bond fund in euros added by that form is among the bonds with no kind to choose (a dash: a kind is of a bond in zlotys), a price to type, and it is the one instrument the folded table lists",
-    said12.length === 1 && said12[0].startsWith("ok | ") && s12.bond?.kind === null && s12.row[1] === "–" && Number(s12.row[6].input) === 50 && q(s12.listed) === q(["Bond Fund"]) && s12.blocks.includes("Bond Fund"), [said12, s12]);
+    said12.length === 1 && said12[0].startsWith("ok | ") && s12.bond?.kind === null && s12.row[1] === "–" && Number(s12.row[4].input) === 50 && q(s12.listed) === q(["Bond Fund"]) && s12.blocks.includes("Bond Fund"), [said12, s12]);
   check("12. its details are one sentence: there are none, the kind and the day of purchase are missing; no field, no button", d12.on && q(d12.notes) === q([await T("bond_details_not_pln")]) && d12.rows.length === 0 && !d12.save, d12);
   check("12. its currency has a panel of its own at the top, which says there is no history yet as no day of purchase is known", !!s12.eur && s12.eur.empty !== null && s12.eur.empty.includes(await T("bond_history_empty")) && s12.tabOrder[0] === tHist && s12.tabOrder[1] === await T("bond_history_title", { currency: "EUR" }), [s12.eur, s12.tabOrder]);
   // a day of purchase and no price paid: the cost is not known, and the panel says so in place of zeros
@@ -363,7 +370,7 @@ module.exports = async function walk(h) {
   const s15 = await js(`({ bond: bond(${q(E)}), row: rowState(${q(E)}), state: blockState(${q(E)}) })`);
   // a yearly payer with the rates 7 and 6.5: the years over are paid out, the running one has no rate: a unit is worth 100
   check("15. the first bond's kind changed to COI in the table keeps its rates (a COI has four) and is counted as one which pays its interest out: a unit is worth 100 again, and the details say the interest is not in the worth",
-    said15.length === 1 && said15[0].startsWith("ok | ") && s15.bond.kind === "COI" && q(s15.bond.rates) === "[7,6.5]" && s15.row[1].select === "COI" && s15.row[6] === await amt(100) && s15.state.small.includes(await T("bond_pays_note")), [said15, s15]);
+    said15.length === 1 && said15[0].startsWith("ok | ") && s15.bond.kind === "COI" && q(s15.bond.rates) === "[7,6.5]" && s15.row[1].select === "COI" && s15.row[4] === await amt(100) && s15.state.small.includes(await T("bond_pays_note")), [said15, s15]);
   await js(`setVal(gridRow(panel('bonds_title'), ${q(E)}).querySelector('select'), 'OTS')`);
   await press(`${save}.click()`); await toasts();
   const s15b = await js(`({ bond: bond(${q(E)}), state: blockState(${q(E)}) })`);
@@ -371,7 +378,7 @@ module.exports = async function walk(h) {
   await js(`setVal(gridRow(panel('bonds_title'), ${q(E)}).querySelector('select'), 'EDO')`);
   await press(`${save}.click()`); await toasts();
   const s15c = await js(`({ bond: bond(${q(E)}), row: rowState(${q(E)}) })`);
-  check("15. and back to EDO it is counted from the one rate left: a unit is worth 107", s15c.bond.kind === "EDO" && q(s15c.bond.rates) === "[7]" && s15c.row[6] === await amt(107), s15c);
+  check("15. and back to EDO it is counted from the one rate left: a unit is worth 107", s15c.bond.kind === "EDO" && q(s15c.bond.rates) === "[7]" && s15c.row[4] === await amt(107), s15c);
   // a bond's name is a field of the table
   await js(`setVal(gridRow(panel('bonds_title'), ${q(TOS)}).children[0].querySelector('input'), '  Trzylatka ')`);
   await press(`${save}.click()`);

@@ -2,13 +2,13 @@
 //
 // The view "New project", first in the rail while the project is in no file. It leads through the questions: a
 // greeting with the language and what is kept; a step for each category kept (the shares and ETFs with the import of
-// an XTB export, the metals, the bonds), where what is held is entered; the accounts and the budget; and the end, where
-// the project is saved as a file. A step is put together of the panels the tabs use, none is a copy, and it changes the
+// an XTB export, the metals, the bonds), where what is held is entered; the accounts and the budget; the loan and the home,
+// which can be left empty; and the end, where the project is saved as a file. A step is put together of the panels the tabs use, none is a copy, and it changes the
 // wallet only through the functions of the logic. After every change the step is drawn again, with the wallet as it is.
 // What is kept is changed in place (`Start.keep`): what was entered stays.
 
 let _newSource = null;   // the source of the project the steps are for: another one starts at the first step
-let _newStep = "hello";  // the step open: "hello", a category's id, "accounts" or "done"
+let _newStep = "hello";  // the step open: "hello", a category's id, "accounts", "loan" or "done"
 let _newKept = null;     // the categories ticked at the first step, until "Next" brings the wallet to them
 
 // What the step of a known category shows besides the common panels (the form which adds an instrument, open, and the one
@@ -28,8 +28,8 @@ const _STEP_EXTRAS = {
   bonds: { panels: (app, category) => [addBondPanel(app, category, true), bondsPanel(app, category), bondDetailsPanel(app)], help: "new_bonds_help" },
 };
 
-/** The steps of a project in order: the greeting, a step for each known category the wallet has, the accounts and the budget, the end. */
-const _newSteps = (data) => ["hello", ...Categories.ids.filter(c => Object.hasOwn(data.categories, c)), "accounts", "done"];
+/** The steps of a project in order: the greeting, a step for each known category the wallet has, the accounts and the budget, the loan and the home, the end. */
+const _newSteps = (data) => ["hello", ...Categories.ids.filter(c => Object.hasOwn(data.categories, c)), "accounts", "loan", "done"];
 
 /** The first step: what the app is, the language, and what is kept (a switch for each known category). */
 function _helloStep(app) {
@@ -89,6 +89,16 @@ function _accountsStep(app) {
       {budgetPanel(app, settingsFields(app), ["emergency", "expenses", "income"])}
       <small tone="note">{T("new_currency_help")}</small>
       {addCurrencyPanel(app, true)}
+    </stack>
+  );
+}
+
+/** The step of the loan and the home: the panels of the tab "Mortgage & home" (`loanPanels`), none a copy; nothing has to be entered. */
+function _loanStep(app) {
+  return (
+    <stack gap="md">
+      <small tone="note">{app.T("new_loan_help")}</small>
+      {loanPanels(app)}
     </stack>
   );
 }
@@ -155,9 +165,9 @@ const NewProjectView = (app) => {
   const steps = _newSteps(data);
   if(!steps.includes(_newStep)) _newStep = "hello";
   const at = steps.indexOf(_newStep);
-  const titles = { hello: T("new_hello_title"), accounts: T("new_accounts_title"), done: T("new_done_title") };
+  const titles = { hello: T("new_hello_title"), accounts: T("new_accounts_title"), loan: T("tab_mortgage"), done: T("new_done_title") };
   const title = Object.hasOwn(titles, _newStep) ? titles[_newStep] : Texts.categoryLabel(data, _newStep);
-  const body = _newStep === "hello" ? _helloStep(app) : _newStep === "accounts" ? _accountsStep(app)
+  const body = _newStep === "hello" ? _helloStep(app) : _newStep === "accounts" ? _accountsStep(app) : _newStep === "loan" ? _loanStep(app)
     : _newStep === "done" ? _doneStep(app) : _categoryStep(app, _newStep);
   const next = _newStep === "hello" ? () => _helloNext(app) : () => _newGo(app, steps[at + 1]);
   return (

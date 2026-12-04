@@ -2,7 +2,8 @@
 //
 // Start-up: load the texts, open the remembered wallet file or the example data,
 // then draw the app. Language and theme come from the open wallet; for the
-// example they follow the browser and the system.
+// example they follow the browser and the system. A page which remembers no project
+// opens the "Project" window over the example, once; nothing is kept for that.
 
 async function boot() {
   document.body.replaceChildren(<div class="boot"><Spinner /></div>);
@@ -16,10 +17,10 @@ async function boot() {
 
   let lang = (navigator.language || I18N.DEFAULT).slice(0, 2);
   if(!(lang in I18N.languages())) lang = I18N.DEFAULT;
-  let problem = null;
+  let problem = null, known = null;
   try {
     // the remembered file opens by itself when the browser already lets us in
-    const known = await Remember.file();
+    known = await Remember.file();
     let opened = false;
     if(known) {
       try { opened = await Store.openRemembered(known); }
@@ -40,7 +41,7 @@ async function boot() {
     }
   });
 
-  mountApp();
+  mountApp({ projectWindow: !known }); // no project remembered: the example is shown, and the window to choose one
   if(problem) Alert.err(I18N.t(lang, "err_remembered", problem));
 }
 

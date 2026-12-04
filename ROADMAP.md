@@ -6,7 +6,6 @@ What comes next, in short and then in detail, and what the earlier tranches did.
 
 | # | Tranche | What you get |
 |---|---|---|
-| 27 | **Housekeeping** (prompt written) | The one table of a category and the bonds' table show what is read without scrolling. An account and a currency can be taken out. A new project has a step for the loan and the home. The Project window opens by itself where no project is remembered. A hint for a bond held past its maturity. |
 | 28 | **Any purchase in its own currency** (prompt written) | A transaction names the currency its price is in, as an opening quantity does since tranche 25. The one table says what each instrument cost and gained. A hint where the rate of the day of a purchase is not stored. |
 | 29 | **Truer charts** (prompt written; the owner has not confirmed that he wants it) | What was put in drawn as steps, and no line of worth over the days for which an instrument's prices are missing, with the way to download them. |
 
@@ -18,17 +17,9 @@ The order is the owner's to change.
 
 Three take part. The **owner** says what he wants and commits. The **reviewer** (a model session), when there is one, writes the prompt of each tranche and tries its definitions first on a prototype outside the repository. The **implementer** (another model session) builds the tranche in the working tree, accepts it itself and reports. Its acceptance is `tonka test fortress_wallet`, the walk or the breakages it touched from the slow checks (`node tools/checks.cjs walks <name>`: the page in a headless browser in the three languages; `breakages <name>`: the code broken on purpose to see whether a suite or a walk notices), the name of every check against the last commit, and the old tree against the new one on random wallets, which stays outside the repository. The whole slow layer takes about 40 minutes, so it is run at the very end of a series of tranches, or when the owner asks. The implementer keeps this file too. A reviewer who measures the result afterwards does it outside the repository and says what the numbers are.
 
-The prompts of tranches 27 to 29 were written ahead, on 3 December 2026, for a time without the reviewer, and are not tried on prototypes. A tranche built that way says so in its commit message.
+The prompts of tranches 28 and 29 were written ahead, on 3 December 2026, for a time without the reviewer, and are not tried on prototypes. A tranche built that way says so in its commit message.
 
 ## The plan in detail
-
-### 27. Housekeeping
-
-- The one table of a category has fifteen columns and the bonds' table twelve: in a window of 1300 px the worth in euros and the way to delete are reached by scrolling. What is read comes first; what is rarely changed comes after.
-- `Cash.close` takes out an account whose balance is 0; `Rates.remove` a currency which nothing is in.
-- A step for the loan and the home in a new project, put together of the tab's panels.
-- The Project window by itself where the page starts with no project remembered; nothing more kept in the browser.
-- A hint for a bond held past its maturity.
 
 ### 28. Any purchase in its own currency
 
@@ -71,4 +62,5 @@ Tranches are numbered here from 11, where the reviewer's notes are firm; the fir
 | 23 | `80b39f7` | A project begun in the page: the window **Project** (open a project, new project, open the example), the view **New project** which leads through what is kept, the shares with the XTB import, the metals, the bonds, the accounts and the budget, and ends with the save as a file; a new account and a new currency added in the page; "before" in the import's preview is what the wallet holds. |
 | 24 | `720c3b7` | Bonds by their own rules: the eight kinds of retail treasury bonds, the rate of each period of a bond typed in its details, and its worth counted from them day by day (before tax, nothing taken off; the typed price holds while a bond has no rate); at the top of the bonds' tab what was put in against the worth, by the day, with the choice of dates; one table of the bonds and a form which adds a bond by its kind; version 9 of the file, the yearly entries gone. The first step of a new project changes what is kept in place, and a new project saved by a download is a file. |
 | 25 | `5eb2986` | One table in the tab of a category other than the shares and the bonds, in place of three: each instrument with what is held, the day it was bought, what was paid as an amount in the currency it was paid in, that amount in euros by the rate of the day, its price and its worth; version 10 of the file. The follow-ups of tranche 24: the ticks of a chart's axis written exactly, the sentence of a bond with a fixed rate, a bond's name a field again, a currency with no known cost saying so. |
-| 26 | built 4 Dec 2026, not committed when this was written | The slow checks in the repository: `tools/checks.cjs` runs the walks of the page in a headless browser (each in English, Polish and Portuguese), the random probes and the lists of faults made on purpose, beside `tonka test`; `tonka test` holds that every place of every list is still in its file. One change of behaviour for the owner: the price window opened from a category's tab (the market's too) asks about that category's instruments first, and says so. |
+| 26 | `8149f4c` | The slow checks in the repository: `tools/checks.cjs` runs the walks of the page in a headless browser (each in English, Polish and Portuguese), the random probes and the lists of faults made on purpose, beside `tonka test`; `tonka test` holds that every place of every list is still in its file. One change of behaviour for the owner: the price window opened from a category's tab (the market's too) asks about that category's instruments first, and says so. |
+| 27 | built 4 Dec 2026, not committed when this was written | What is read comes first in the wide tables: the one table of a category has its worth in euros in a window of 1300 px, the bonds' table its worth in euros and the way to delete one (the days of purchase and maturity and the bucket stand after them). An account which holds 0 is closed by a tick in the table of the accounts (`Cash.close`, with its movements), a currency which nothing is in is removed from the rates panel (`Rates.remove`, with its stored rates and its place in what was asked). A new project has a step for the loan and the home, made of the panels of the tab (`loanPanels`, in `Loan.jsx`). The Project window opens by itself over the example, once for each load of a page which remembers no project. A bond held past its day of maturity gets a hint with its name and the day. |

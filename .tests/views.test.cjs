@@ -203,7 +203,7 @@ check("no function at the top level of a view's file is longer than 100 lines", 
 // shows one its own way is not held to the colour and the words of the rest
 const CATCHES = {
   "scripts/App.jsx": "attempt: the one place which catches a refusal of a change and shows it",
-  "scripts/Mortgage.jsx": "two refusals written into the page and not shown as a message: a loan which has no schedule, and the preview of a prepayment",
+  "scripts/Loan.jsx": "two refusals written into the page and not shown as a message: a loan which has no schedule, and the preview of a prepayment",
 };
 check("a view names RuleError only in the files listed, each with its reason", catches(views, CATCHES));
 const kit = (file, module) => kitNames(readFileSync(path.join(APP, "scripts", "ui", file), "utf8"));
