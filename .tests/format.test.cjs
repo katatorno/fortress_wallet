@@ -17,7 +17,7 @@ const example = () => WalletFile.parse(text);
 const { ok, done, near } = require("./check.cjs");
 
 // ---------------------------------------------------------------- the current format
-const VERSION = 10;
+const VERSION = 11;
 const words = (s) => s.split(" ");
 const SHAPE = {
   file: words("version settings categories buckets assets transactions cash cash_log house mortgage history strategy_notes "
@@ -30,7 +30,7 @@ const SHAPE = {
     + "target_in_bucket price_updated unit alert_price maturity bond_kind bond_rates paid_currency"),
   price_asked: words("weekly daily metal"),
   fx_asked: words("from to currencies"),
-  transaction: words("id date asset_id type quantity price fee note"),
+  transaction: words("id date asset_id type quantity price currency fee note"),
   cash: words("id name role currency amount"),
   cash_log: words("id date account_id amount note"),
   house: words("purchase_price value deposit_paid deed_date"),
@@ -241,6 +241,31 @@ ok("the example carries no price service key", JSON.parse(text).settings.price_a
   const worth = (d) => JSON.stringify([Valuation.summary(d).net_worth, Valuation.summary(d).categories, Valuation.summary(d).positions.map(p => [p.id, p.price, p.quantity, p.value_eur])]);
   ok("and is worth what it was, and writing it and reading it again changes nothing", worth(ten) === worth(example())
     && WalletFile.serialize(WalletFile.parse(WalletFile.serialize(ten))) === WalletFile.serialize(ten));
+  // a file of version 10: every transaction gets a currency of its price, null (the instrument's own), and is worth what it was
+  const withTrades = JSON.parse(text);
+  withTrades.transactions = [{ id: "t1", date: "2026-01-02", asset_id: "gpc", type: "buy", quantity: 1, price: 100, fee: 1, note: "" },
+    { id: "t2", date: "2026-02-03", asset_id: "nke", type: "sell", quantity: 1, price: 90, fee: 0, note: "x" }];
+  const tenFile = structuredClone(withTrades);
+  tenFile.version = 10;
+  const eleven = WalletFile.parse(JSON.stringify(tenFile));
+  const { version: v11, transactions: grown11, ...kept11 } = eleven;
+  const { version: v10b, transactions: plain11, ...same11 } = tenFile;
+  ok("a file of version 10 opens in the current version with a currency of null for every transaction, and is otherwise what it was",
+    v11 === VERSION && v10b === 10 && grown11.length === 2 && grown11.every(t => t.currency === null)
+    && JSON.stringify(grown11.map(({ currency, ...t }) => t)) === JSON.stringify(plain11) && JSON.stringify(kept11) === JSON.stringify(same11), JSON.stringify(grown11[0]));
+  ok("a file of version 10 is worth what it was after opening, and writing it and reading it again changes nothing", JSON.stringify(Valuation.summary(eleven)) === JSON.stringify(Valuation.summary(WalletFile.parse(JSON.stringify({ ...withTrades, transactions: plain11 }))))
+    && WalletFile.serialize(WalletFile.parse(WalletFile.serialize(eleven))) === WalletFile.serialize(eleven));
+  ok("a transaction made without the key in memory counts as one with none: the file opens", (() => {
+    const d = WalletFile.parse(JSON.stringify(withTrades));
+    delete d.transactions[0].currency;
+    return !WalletFile.check(d).length;
+  })());
+  ok("a transaction of the current version keeps a currency of the wallet through writing and reading, and one of its own currency is no key of its own", (() => {
+    const d = WalletFile.parse(JSON.stringify(withTrades));
+    d.transactions[0].currency = "PLN";
+    const back = WalletFile.parse(WalletFile.serialize(d));
+    return back.transactions[0].currency === "PLN" && back.transactions[1].currency === null;
+  })());
   ok("a file of version 9 which still holds the years of bonds is not migrated again, and the years are not read", (() => {
     const kept = JSON.parse(text);
     kept.bond_years = { PLN: { 2025: 1 } };
@@ -285,6 +310,8 @@ ok("the example carries no price service key", JSON.parse(text).settings.price_a
     try { WalletFile.parse(JSON.stringify(raw)); return null; }
     catch(e) { return e.message; }
   }
+  /** A transaction of the example's Genuine Parts, with the keys of a file as it is written, some changed. */
+  const trade = (more) => ({ id: "t1", date: "2026-01-02", asset_id: "gpc", type: "buy", quantity: 1, price: 100, currency: null, fee: 0, note: "", ...more });
   const cases = [
     ["a price that is no number", (r) => { r.assets[0].price = "abc"; }, "assets[0].price"],
     ["a negative price", (r) => { r.assets[0].price = -5; }, "assets[0].price"],
@@ -332,6 +359,14 @@ ok("the example carries no price service key", JSON.parse(text).settings.price_a
     ["a currency of the purchase which is a list", (r) => { r.assets[0].paid_currency = ["USD"]; }, "assets[0].paid_currency"],
     ["a currency of the purchase named after a property of every object", (r) => { r.assets[0].paid_currency = "constructor"; }, "assets[0].paid_currency"],
     ["a currency of the purchase the wallet has no rate for", (r) => { r.assets[0].paid_currency = "CHF"; }, "assets[0].paid_currency"],
+    // the currency of a transaction's price: none, or one of the wallet's
+    ["a currency of a price which is none", (r) => { r.transactions = [trade({ currency: "XYZ" })]; }, "transactions[0].currency"],
+    ["a currency of a price of the wallet in small letters", (r) => { r.transactions = [trade({ currency: "usd" })]; }, "transactions[0].currency"],
+    ["a currency of a price which is an empty text", (r) => { r.transactions = [trade({ currency: "" })]; }, "transactions[0].currency"],
+    ["a currency of a price which is a number", (r) => { r.transactions = [trade({ currency: 5 })]; }, "transactions[0].currency"],
+    ["a currency of a price which is a list", (r) => { r.transactions = [trade({ currency: ["USD"] })]; }, "transactions[0].currency"],
+    ["a currency of a price named after a property of every object", (r) => { r.transactions = [trade({ currency: "constructor" })]; }, "transactions[0].currency"],
+    ["a currency of a price the wallet has no rate for", (r) => { r.transactions = [trade({ currency: "CHF" })]; }, "transactions[0].currency"],
     ["rates that are no list", (r) => { r.assets[0].bond_rates = "7"; }, "assets[0].bond_rates"],
     ["rates that are null", (r) => { r.assets[0].bond_rates = null; }, "assets[0].bond_rates"],
     ["rates that are an object", (r) => { r.assets[0].bond_rates = { 0: 7 }; }, "assets[0].bond_rates"],

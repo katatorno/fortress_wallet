@@ -13,7 +13,8 @@ const Bonds = (() => {
   /**
    * Starts the replay of a bond's opening quantity and transactions, the one count of what its units cost, in its
    * currency: the opening quantity at the price paid; then the transactions by date, those of a day with the sales
-   * last. A purchase adds its quantity at its price, without a fee; what takes units away (a sale, an adjustment
+   * last. A purchase adds its quantity at its price (counted into the bond's currency at the rate of its day where the
+   * transaction names another currency), without a fee; what takes units away (a sale, an adjustment
    * below 0) takes the share of the cost they are of the units held, the whole of it when they are all, and a sale's
    * profit is what it brought in less the cost it took out; an adjustment up adds none. With nothing held the
    * cost is 0. While units of the opening quantity with no price paid are held the cost is not known (null), and
@@ -31,6 +32,12 @@ const Bonds = (() => {
     const enters = bought && moves.length && moves[0].date.slice(0, 10) < bought ? moves[0].date.slice(0, 10) : bought;
     let units = Number(asset.opening_quantity || 0), profit = 0, next = 0;
     let cost = units ? (paid === null ? null : units * paid) : 0;
+    // the price of a transaction in the bond's currency: as it is, or counted from the currency the transaction names at the rate of its day
+    const priced = (t) => {
+      const price = Number(t.price || 0);
+      return Base.isBlank(t.currency) || t.currency === asset.currency ? price
+        : price * WalletHistory.rateOn(data, asset.currency, t.date.slice(0, 10)) / WalletHistory.rateOn(data, t.currency, t.date.slice(0, 10));
+    };
     return (day) => {
       if(day !== null && enters && enters > day) return { units: 0, cost: 0, profit: 0 };
       for(; next < moves.length; next++) {
@@ -41,9 +48,9 @@ const Bonds = (() => {
           if(q < 0) {
             const taken = cost * (units > 0 ? Math.min(-q / units, 1) : 1);
             cost -= taken;
-            if(t.type === "sell") profit += -q * Number(t.price || 0) - taken;
+            if(t.type === "sell") profit += -q * priced(t) - taken;
           }
-          else if(t.type === "buy") cost += q * Number(t.price || 0);
+          else if(t.type === "buy") cost += q * priced(t);
         }
         units = Transactions.settled(units + q);
         if(units === 0) cost = 0;

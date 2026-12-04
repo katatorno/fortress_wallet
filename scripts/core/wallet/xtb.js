@@ -158,7 +158,7 @@ const Xtb = (() => {
       Object.assign(asset, { ticker, opening_quantity: 0, price_symbol: asset.price_symbol || known?.symbol || "" });
 
       const trade = (lotId, type, date, quantity, price, note) =>
-        work.transactions.push({ id: `${PREFIX}${lotId}-${type}`, date, asset_id: id, type, quantity, price, fee: 0, note });
+        work.transactions.push({ id: `${PREFIX}${lotId}-${type}`, date, asset_id: id, type, quantity, price, currency: null, fee: 0, note });
       for(const l of held) {
         trade(l.id, "buy", l.openDate, l.volume, l.openPrice, NOTE);
         if(marketPrice(l, l.openPrice)) WalletHistory.addPrice(work, id, l.openDate, null, l.openPrice, true);

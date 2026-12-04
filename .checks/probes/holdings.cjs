@@ -72,7 +72,7 @@ function randomWallet(i, { paidIn = true, afterBought = false } = {}) {
   if(paidIn) for(const a of w.assets) if(a.category !== "bonds" && rnd() < 0.6) { const c = pick(CURRENCIES); a.paid_currency = c === a.currency ? null : c; }
   for(const a of w.assets) if(rnd() < 0.3) {
     const first = a.bought ?? pick(DAYS);
-    for(let k = 1 + upTo(2); k > 0; k--) w.transactions.push({ id: `t${a.id}${k}`, date: plusDays(first, pick(afterBought ? [0, 30, 400] : [-20, 0, 30, 400])), asset_id: a.id, type: pick(["buy", "buy", "sell"]), quantity: pick([1, 2, 5]), price: pick([100, 101.5]), fee: pick([0, 1]), note: "" });
+    for(let k = 1 + upTo(2); k > 0; k--) w.transactions.push({ id: `t${a.id}${k}`, date: plusDays(first, pick(afterBought ? [0, 30, 400] : [-20, 0, 30, 400])), asset_id: a.id, type: pick(["buy", "buy", "sell"]), quantity: pick([1, 2, 5]), price: pick([100, 101.5]), currency: null, fee: pick([0, 1]), note: "" });
   }
   w.transactions = w.transactions.filter(t => t.date <= TODAY);
   for(const a of w.assets) if(rnd() < 0.3) w.prices[a.id] = { "2021-08-10": [null, 60], "2024-06-04": [61, 62.5], [plusDays(TODAY, -2)]: [null, 64] };
@@ -238,7 +238,7 @@ console.log(`${RUNS} runs, today ${TODAY}`);
     const category = pick(["metals", "metals", "equities"]);
     if(rnd() < 0.2) { // an instrument of the category sold out: all of what it held sold today
       const a = w.assets.find(x => x.category === category && Number(x.opening_quantity) > 0);
-      if(a) w.transactions.push({ id: `out${i}`, date: TODAY, asset_id: a.id, type: "sell", quantity: Transactions.quantities(w)[a.id], price: 100, fee: 0, note: "" });
+      if(a) w.transactions.push({ id: `out${i}`, date: TODAY, asset_id: a.id, type: "sell", quantity: Transactions.quantities(w)[a.id], price: 100, currency: null, fee: 0, note: "" });
     }
     if(category === "equities" && rnd() < 0.5) { // a second bucket, which comes first in the wallet: the rows go bucket by bucket
       const second = "Sandbox", own = w.buckets;
@@ -259,7 +259,9 @@ console.log(`${RUNS} runs, today ${TODAY}`);
       });
     const got = Holdings.rows(w, category);
     rowsSeen += mine.length;
-    const same = got.length === mine.length && got.every((r, k) => C({ ...r, value_eur: 0 }) === C({ ...mine[k], value_eur: 0 }) && Math.abs(r.value_eur - mine[k].value_eur) < 1e-9);
+    // the cost and the gain of a row are counted by the suites against a replay of their own: here the row's other fields, and the gain as the worth less the cost
+    const bare = ({ cost_eur, cost_known, gain_eur, ...rest }) => rest;
+    const same = got.length === mine.length && got.every((r, k) => C({ ...bare(r), value_eur: 0 }) === C({ ...mine[k], value_eur: 0 }) && Math.abs(r.value_eur - mine[k].value_eur) < 1e-9 && Math.abs(r.gain_eur - (r.value_eur - r.cost_eur)) < 1e-9);
     if(!same) off.push(`wallet ${i}, ${category}: ${C(got).slice(0, 300)} against my ${C(mine).slice(0, 300)}`);
   }
   say(!off.length && amounts > RUNS / 4 && soldOut > 0 && twoBuckets > 0, `Holdings.rows says what I count: the instruments of the category which are not sold out, bucket by bucket; what each holds and its opening quantity; the amount paid for it (the units at the file's price, to the cent), its currency (the instrument's own where none is named) and the amount in euros at the rate of the day bought (${rowsSeen} rows, ${amounts} with an amount; ${soldOut} sold out left out, ${twoBuckets} wallets with two buckets)` + show(off));

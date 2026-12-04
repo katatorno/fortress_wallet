@@ -18,6 +18,12 @@ function _heldText(app, row) {
   return row.units > 0 && row.units !== row.quantity ? app.T("holdings_at_start", { quantity: held, units: I18N.number(app.L, row.units, 4) }) : held;
 }
 
+/** A gain as a signed amount in euros with its share of the cost beside it. */
+function _holdingGain(app, gain, cost) {
+  const sign = gain > 0 ? "+" : "";
+  return sign + app.money(gain, 2) + (cost > 0 ? ` (${sign}${I18N.percent(app.L, gain / cost * 100)})` : "");
+}
+
 /**
  * The table of the instruments of a category (`Holdings.rows`) with its save (`Holdings.save`). The quantity is a field for an
  * instrument without transactions, its opening quantity; one with transactions has the quantity it holds to read, and, where
@@ -40,17 +46,19 @@ function holdingsPanel(app, category) {
   const dash = () => "–";
   const grid = (
     <EditGrid rows={list.map(r => ({ ...r, delete: false }))} columns={[
-      { key: "name", label: T("col_name"), width: "11rem" },
-      { key: "units", label: T("col_quantity"), type: (row) => row.fixed ? "readonly" : "number", min: 0, step: "any", width: "6rem",
-        align: "right", fmt: (v, row) => _heldText(app, row) },
-      { key: "unit", label: T("col_unit"), width: "3.5rem" },
+      { key: "name", label: T("col_name"), width: "9rem" },
+      { key: "units", label: T("col_quantity"), type: (row) => row.fixed ? "readonly" : "number", min: 0, step: "any", width: "5rem",
+        align: "right", wrap: "7rem", fmt: (v, row) => _heldText(app, row) },
+      { key: "unit", label: T("col_unit"), width: "3rem" },
       { key: "bought", label: T("col_bought"), type: (row) => began(row) ? "date" : "readonly", fmt: dash },
-      { key: "paid", label: T("col_paid_amount"), type: (row) => began(row) ? "number" : "readonly", min: 0, step: "any", width: "7rem", align: "right", fmt: dash },
-      { key: "paid_currency", label: T("col_paid_currency"), type: (row) => began(row) ? "select" : "readonly", options: currencies, fmt: dash },
+      { key: "paid", label: T("col_paid_amount"), type: (row) => began(row) ? "number" : "readonly", min: 0, step: "any", width: "5.5rem", align: "right", fmt: dash },
+      { key: "paid_currency", label: T("col_paid_currency"), type: (row) => began(row) ? "select" : "readonly", options: currencies, width: "5rem", fmt: dash },
       { key: "paid_eur", label: T("col_paid_eur"), type: "readonly", align: "right", fmt: (v) => v == null ? "–" : money(v, 2) },
-      { key: "price", label: T("col_price"), type: "number", step: "0.0001", min: 0, width: "6.5rem" },
-      { key: "currency", label: T("col_currency"), type: "select", options: currencies },
+      { key: "price", label: T("col_price"), type: "number", step: "0.0001", min: 0, width: "5.5rem" },
+      { key: "currency", label: T("col_currency"), type: "select", options: currencies, width: "5rem" },
       { key: "value_eur", label: T("col_value_eur"), type: "readonly", align: "right", fmt: (v) => money(v, 2) },
+      { key: "cost_eur", label: T("col_cost"), type: "readonly", align: "right", fmt: (v, row) => row.cost_known ? money(v, 2) : "–" },
+      { key: "gain_eur", label: T("col_gain"), type: "readonly", align: "right", wrap: "6.5rem", fmt: (v, row) => row.cost_known ? _holdingGain(app, v, row.cost_eur) : "–" },
       ...(buckets.length > 1 ? [{ key: "bucket", label: T("col_bucket"), type: "select", options: buckets.map(b => [b, b]) }] : []),
       { key: "ticker", label: T("col_ticker"), width: "7rem" },
       { key: "price_symbol", label: T("col_price_symbol"), width: "7rem" },

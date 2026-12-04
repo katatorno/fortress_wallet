@@ -88,7 +88,9 @@ const EditGrid = ({ columns, rows, newRow, addLabel = "+" }) => {
     const v = draft[col.key];
     const type = (typeof col.type === "function" ? col.type(draft) : col.type) || "text";
     if(type === "readonly") {
-      return <td class="cell-ro" text={col.align}>{col.fmt ? col.fmt(v, draft) : (v ?? "")}</td>;
+      const cell = <td class="cell-ro" text={col.align}>{col.fmt ? col.fmt(v, draft) : (v ?? "")}</td>;
+      if(col.wrap) { cell.style.whiteSpace = "normal"; cell.style.width = col.wrap; } // a text which may break to this width
+      return cell;
     }
     if(type === "date") {
       // a day as the browser's date field gives it, "YYYY-MM-DD", or nothing
@@ -106,6 +108,7 @@ const EditGrid = ({ columns, rows, newRow, addLabel = "+" }) => {
     if(type === "select") {
       const sel = <select class="cell-input">{(col.options || []).map(([value, label]) => <option value={value}>{label}</option>)}</select>;
       sel.value = v ?? "";
+      if(col.width) { sel.style.width = col.width; sel.style.minWidth = col.width; }
       sel.addEventListener("change", () => { draft[col.key] = sel.value; });
       return <td>{sel}</td>;
     }

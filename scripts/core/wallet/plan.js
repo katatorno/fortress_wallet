@@ -217,7 +217,7 @@ const Plan = (() => {
       if(ln.kind === "cash" && ln.account_id) Cash.add(data, ln.account_id, _booking(data, ln).amount, note, date);
       else if(ln.kind === "buy") {
         data.transactions.push({ id: Base.newId(), date, asset_id: ln.asset_id, type: "buy",
-          quantity: _quantity(ln), price: ln.price, fee: 0, note });
+          quantity: _quantity(ln), price: ln.price, currency: null, fee: 0, note });
       }
     }
   }

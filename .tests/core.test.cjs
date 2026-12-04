@@ -44,7 +44,7 @@ const { example } = helpers(loaded);
     // I18N: the languages the app has, for the language of a new wallet
     "wallet/start.js": ["Categories", "I18N", "Rules", "Settings", "Texts", "Valuation", "WalletFile"],
     "wallet/texts.js": ["Categories", "I18N"],
-    "wallet/transactions.js": ["Base", "Dates", "Rules", "Texts"],
+    "wallet/transactions.js": ["Base", "Dates", "Rates", "Rules", "Texts"],
     "wallet/valuation.js": ["Dates", "Rates", "Cash", "Series", "Transactions", "Mortgage", "Buckets"],
     // I18N: the language of a wallet that names none
     "wallet/wallet-file.js": ["Base", "Categories", "Dates", "Texts", "Cash", "Mortgage", "Rates", "Series", "Transactions", "Valuation", "I18N"],

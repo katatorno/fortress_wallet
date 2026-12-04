@@ -141,6 +141,58 @@ const total = (lines) => lines.reduce((s, l) => s + l.eur, 0);
     !wrong.length && gone > 2000 && left > 1000 && held > 500, wrong.slice(0, 5).join(" | ") || `${gone} ${left} ${held}`);
 }
 
+// ---------------------------------------------------------------- the currency of a price
+{
+  // the example's gold is held in dollars, the share Genuine Parts in dollars too, a world share (webg) in euros; the rates now 1.0943 dollars and 4.48 zlotys to the euro
+  const buy = (d, more, id = "gold") => Transactions.record(d, { assetId: id, type: "buy", quantity: 1, price: 10000, date: "2026-11-25", ...more });
+  const last = (d) => d.transactions.at(-1);
+  {
+    const d = example();
+    buy(d, { currency: "PLN" });
+    ok("the currency of a price is kept as the transaction's: a purchase of gold for 10000 zlotys has PLN", last(d).currency === "PLN" && last(d).price === 10000 && opens(d));
+  }
+  ok("none, an empty one, and the instrument's own are saved as none: the price is in the instrument's currency", [undefined, null, "", "USD"].every(currency => {
+    const d = example();
+    buy(d, { currency });
+    return last(d).currency === null;
+  }));
+  ok("a currency of the wallet which is not the instrument's is kept, the euro too", (() => {
+    const d = example();
+    buy(d, { currency: "EUR" });
+    return last(d).currency === "EUR" && opens(d);
+  })());
+  ok("a currency the wallet has no rate for, or one in small letters, or no text, is refused naming the field, and the wallet stays as it was",
+    ["CHF", "pln", 5, ["PLN"]].every(currency => refusal(d => buy(d, { currency })) === "err_value_choice"));
+  {
+    let field = null;
+    try { buy(example(), { currency: "CHF" }); } catch(e) { field = e.vars.field; }
+    ok("and the refusal names the currency field", field === core.Texts.tr(example(), "col_currency"), field);
+  }
+  {
+    const d = example();
+    buy(d, { currency: "PLN" });
+    // 10000 zlotys at 4.48 are 2232.14 euros, and in dollars at 1.0943 to the euro 2442.633928571...: 10000 * 1.0943 / 4.48
+    ok("a purchase in another currency brings the price of the instrument up to it counted into the instrument's currency at today's rates",
+      Math.abs(asset(d, "gold").price - 2442.633928571) < 1e-6 && asset(d, "gold").price_updated === "2026-11-25", String(asset(d, "gold").price));
+    const e = example();
+    buy(e, { currency: "PLN", updatePrice: false });
+    ok("and leaves it alone where the price is not to be taken", asset(e, "gold").price === 3789);
+    const f = example();
+    buy(f, { price: 2500 });
+    ok("a purchase in the instrument's own currency sets the price as before", asset(f, "gold").price === 2500);
+  }
+  {
+    const d = example();
+    Transactions.add(d, "gold", "buy", 1, 100, 0, "2026-11-25", "", true, "CHF");
+    ok("one added as it comes in a currency the wallet has no rate for is no price of the instrument: it is kept, the price is not changed", last(d).currency === "CHF" && asset(d, "gold").price === 3789);
+  }
+  ok("a transaction of a sale keeps its currency too, and the fee is what it was: euros", (() => {
+    const d = example();
+    buy(d, { type: "sell", quantity: 0.1, price: 12000, currency: "PLN", fee: 3, updatePrice: false });
+    return last(d).currency === "PLN" && last(d).fee === 3;
+  })());
+}
+
 // ---------------------------------------------------------------- removing transactions
 {
   /** The example with the transactions given as [id, day of November, type, quantity, instrument] and 0 of it before. */

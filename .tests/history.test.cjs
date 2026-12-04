@@ -409,4 +409,45 @@ const wallet = () => WalletFile.normalize({
   })());
 }
 
+// ---------------------------------------------------------------- a price in the currency it was paid in
+{
+  // The rates now 1.1 dollars and 4.3 zlotys to the euro. An ounce of gold held in dollars; its transactions' prices in zlotys or dollars. Rates of 14.03.2022 are
+  // 4 zlotys and 2 dollars to the euro, of 20.03.2022 8 zlotys and 2 dollars; the numbers are counted by hand.
+  const RATES = { "2022-03-14": { PLN: 4, USD: 2 }, "2022-03-20": { PLN: 8, USD: 2 } };
+  const trade = (day, type, quantity, price, currency = null, fee = 0, id = `${day}${type}${quantity}${price}${currency}`) => ({ id, date: day, asset_id: "g", type, quantity, price, currency, fee, note: "" });
+  const gold = (moves, rates = RATES) => WalletFile.normalize({ version: WalletFile.FORMAT, settings: { emergency_target: 0, fx: { USD: 1.1, PLN: 4.3 } },
+    categories: { metals: { target_pct: 100, buy: false } }, buckets: { m: { category: "metals", target_pct_in_category: 100 } }, fx_history: rates,
+    assets: [{ id: "g", name: "Gold", category: "metals", bucket: "m", currency: "USD", price: 1100, opening_quantity: 0, price_updated: "2026-01-02" }], transactions: moves });
+  const day = (d, date) => WalletHistory.portfolio(d, "metals", "2026-01-10").find(x => x.date === date)?.invested;
+  ok("a purchase for zlotys costs its quantity at its price over the rate of its day of the zloty: 2 ounces at 1000 zlotys, the zloty at 4, are 500 euros",
+    day(gold([trade("2022-03-14", "buy", 2, 1000, "PLN")]), "2022-03-14") === 500);
+  ok("with no rate of the day stored, the last before it is the rate: 5 zlotys on the 10th, 2000 over 5 are 400", day(gold([trade("2022-03-14", "buy", 2, 1000, "PLN")], { "2022-03-10": { PLN: 5 } }), "2022-03-14") === 400);
+  ok("and where none is before, the first after it: 8 zlotys on the 20th, 2000 over 8 are 250", day(gold([trade("2022-03-14", "buy", 2, 1000, "PLN")], { "2022-03-20": { PLN: 8 } }), "2022-03-14") === 250);
+  ok("with no rate stored at all the rate of today: 2000 zlotys at 4.3 are 465.12", day(gold([trade("2022-03-14", "buy", 2, 1000, "PLN")], {}), "2022-03-14") === 465.12);
+  ok("a price in the instrument's own currency, named or not, is over the rate of that currency: 2 ounces at 1000 dollars, the dollar at 2, are 1000 euros",
+    day(gold([trade("2022-03-14", "buy", 2, 1000)]), "2022-03-14") === 1000 && day(gold([trade("2022-03-14", "buy", 2, 1000, "USD")]), "2022-03-14") === 1000);
+  ok("a price in euros is itself: 2 ounces at 300 euros are 600", day(gold([trade("2022-03-14", "buy", 2, 300, "EUR")]), "2022-03-14") === 600);
+  ok("the fee is in euros whatever the currency of the price: 2000 zlotys at 4 and a fee of 3 are 503", day(gold([trade("2022-03-14", "buy", 2, 1000, "PLN", 3)]), "2022-03-14") === 503);
+  ok("two purchases of one day, in two currencies, add up: 500 and 500 are 1000", day(gold([trade("2022-03-14", "buy", 2, 1000, "PLN"), trade("2022-03-14", "buy", 1, 1000)]), "2022-03-14") === 1000);
+  ok("each purchase has the rate of its own day: the second ounce, bought on the 20th for 1000 zlotys at 8, adds 125 to the 250 of the first at 4", (() => {
+    const d = gold([trade("2022-03-14", "buy", 1, 1000, "PLN"), trade("2022-03-20", "buy", 1, 1000, "PLN")]);
+    return day(d, "2022-03-14") === 250 && day(d, "2022-03-20") === 375;
+  })());
+  ok("a sale takes its share of the cost out: of 2 ounces which cost 500 one sold leaves 250", (() => {
+    const d = gold([trade("2022-03-14", "buy", 2, 1000, "PLN"), trade("2022-03-15", "sell", 1, 1200, "PLN")]);
+    return day(d, "2022-03-14") === 500 && day(d, "2022-03-15") === 250;
+  })());
+  ok("a transaction made before the file had a currency, with no key, is in the instrument's currency", (() => {
+    const d = gold([trade("2022-03-14", "buy", 2, 1000)]);
+    delete d.transactions[0].currency;
+    return day(d, "2022-03-14") === 1000;
+  })());
+  ok("the costs which `costs` gives add up to the invested of the last day, and a sold-out instrument costs 0", (() => {
+    const d = gold([trade("2022-03-14", "buy", 2, 1000, "PLN"), trade("2022-03-20", "buy", 1, 1000, "PLN"), trade("2022-03-25", "sell", 1, 1000, "PLN")]);
+    const last = WalletHistory.portfolio(d, "metals", "2026-01-10").at(-1).invested, c = WalletHistory.costs(d, "metals", "2026-01-10").g;
+    return c.known && Math.abs(c.cost - 625 * 2 / 3) < 1e-9 && last === Math.round(c.cost * 100) / 100
+      && WalletHistory.costs(gold([trade("2022-03-14", "buy", 1, 1, "PLN"), trade("2022-03-15", "sell", 1, 1, "PLN")]), "metals", "2026-01-10").g.cost === 0;
+  })());
+}
+
 done();

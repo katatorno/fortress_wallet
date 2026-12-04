@@ -66,7 +66,7 @@ const edited = (changes, on = ON, d = world()) => {
     e.buckets = { m2: e.buckets.m2, m1: e.buckets.m1, b: e.buckets.b };
     return Holdings.rows(e, "metals").map(r => r.id).join() === "p,r,g,s,u";
   })());
-  ok("a row has what the instrument is and its price and worth", same(Object.keys(rows[0]).sort(), ["alert_price", "bought", "bucket", "currency", "fixed", "id", "name", "paid", "paid_currency", "paid_eur",
+  ok("a row has what the instrument is and its price and worth", same(Object.keys(rows[0]).sort(), ["alert_price", "bought", "bucket", "cost_eur", "cost_known", "currency", "fixed", "gain_eur", "id", "name", "paid", "paid_currency", "paid_eur",
     "price", "price_symbol", "price_updated", "quantity", "ticker", "unit", "units", "value_eur"]) && rows[0].name === "Gold" && rows[0].bucket === "m1" && rows[0].ticker === "XAU"
     && rows[0].currency === "USD" && rows[0].unit === "oz" && rows[0].price === 1900 && rows[0].price_symbol === "" && rows[0].alert_price === null && rows[0].price_updated === "2026-11-20", JSON.stringify(rows[0]));
   ok("its worth and price are those of the positions", rows.every(r => { const p = Valuation.positions(d).find(x => x.id === r.id); return r.price === p.price && r.value_eur === p.value_eur && r.quantity === p.quantity; })
@@ -354,6 +354,115 @@ const edited = (changes, on = ON, d = world()) => {
   const w = wallet([metal("g", { opening_quantity: 1, bought: "2022-03-14", paid: 5000, paid_currency: "PLN", price: 1900 })]);
   ok("the amount in euros of a row is what the history puts in for the first day: the same rate, the same euros", row(w, "g").paid_eur === 1097.48
     && WalletHistory.portfolio(w, "metals", "2026-01-10")[0].invested === 1097.48);
+}
+
+// ---------------------------------------------------------------- what each instrument cost and gained
+{
+  // the rates of 14.03.2022 are 4 zlotys and 2 dollars to the euro, of 20.03.2022 8 zlotys and 2 dollars; now 1.1 dollars and 4.3 zlotys. Gold at 1100 dollars is worth 1000 euros an ounce.
+  const RATES = { "2022-03-14": { PLN: 4, USD: 2 }, "2022-03-20": { PLN: 8, USD: 2 } };
+  const gold = (more = {}) => metal("g", { name: "Gold", opening_quantity: 2, bought: "2022-03-14", paid: 1000, paid_currency: "PLN", price: 1100, ...more });
+  const trade = (type, quantity, price, date, currency = null) => ({ ...move("g", type, quantity, price, date), currency });
+  const rows = (assets, moves = [], to = ON) => Holdings.rows(wallet(assets, { fx_history: RATES, transactions: moves }), "metals", to);
+  const g = (moves = [], more = {}) => rows([gold(more)], moves).find(r => r.id === "g");
+
+  ok("the opening quantity costs its units at the price paid over the rate of the day, in euros: 2 ounces at 1000 zlotys at 4 are 500, worth 2000, a gain of 1500",
+    near(g().cost_eur, 500, 1e-9) && near(g().value_eur, 2000, 1e-9) && near(g().gain_eur, 1500, 1e-9) && g().cost_known === true, JSON.stringify(g()));
+  ok("a purchase in zlotys adds its cost at the rate of its day: 1 ounce at 1000 zlotys on the 20th at 8 is 125, the cost 625 and the gain 2375",
+    near(g([trade("buy", 1, 1000, "2022-03-20", "PLN")]).cost_eur, 625, 1e-9) && near(g([trade("buy", 1, 1000, "2022-03-20", "PLN")]).gain_eur, 2375, 1e-9));
+  ok("one in the instrument's own currency, dollars at 2, is 600: the cost 1225 and the gain 2775",
+    near(g([trade("buy", 1, 1000, "2022-03-20", "PLN"), trade("buy", 1, 1200, "2022-03-20")]).cost_eur, 1225, 1e-9)
+    && near(g([trade("buy", 1, 1000, "2022-03-20", "PLN"), trade("buy", 1, 1200, "2022-03-20")]).gain_eur, 2775, 1e-9));
+  ok("a sale takes its share of the cost out: 1 of 4 ounces sold leaves three quarters of 1225, 918.75, and the gain 3000 less that",
+    near(g([trade("buy", 1, 1000, "2022-03-20", "PLN"), trade("buy", 1, 1200, "2022-03-20"), trade("sell", 1, 1000, "2022-03-25", "PLN")]).cost_eur, 918.75, 1e-9)
+    && near(g([trade("buy", 1, 1000, "2022-03-20", "PLN"), trade("buy", 1, 1200, "2022-03-20"), trade("sell", 1, 1000, "2022-03-25", "PLN")]).gain_eur, 2081.25, 1e-9));
+  ok("an opening quantity with no day, in a category whose history begins on a day of another instrument, enters on that day at the price known then: 4 at 50 dollars at 2 cost 100, worth 181.82",
+    (() => { const r = rows([gold(), metal("s", { name: "Silver", opening_quantity: 4, price: 50 })]).find(x => x.id === "s"); return near(r.cost_eur, 100, 1e-9) && near(r.value_eur, 4 * 50 / 1.1, 1e-9) && near(r.gain_eur, 4 * 50 / 1.1 - 100, 1e-9) && r.cost_known; })());
+  ok("with no day anywhere in the category the history has none, and the cost is not known: it is 0, the gain is the worth",
+    (() => { const r = rows([metal("s", { name: "Silver", opening_quantity: 4, price: 50 })]).find(x => x.id === "s"); return r.cost_eur === 0 && r.cost_known === false && near(r.gain_eur, r.value_eur, 1e-9); })());
+  ok("one bought after the last day of the replay is not in it: cost 0, not known",
+    (() => { const r = rows([gold({ bought: "2030-01-01" })]).find(x => x.id === "g"); return r.cost_eur === 0 && r.cost_known === false; })());
+  ok("the last day of the replay may be given: the rows of a day before a purchase have not that purchase's cost", near(rows([gold()], [trade("buy", 1, 1000, "2022-03-20", "PLN")], "2022-03-19").find(r => r.id === "g").cost_eur, 500, 1e-9));
+  ok("the last day asked is in the replay, and a purchase of that day is at the rate of today, as the last day of the history is: 1000 zlotys at 4.3 are 232.56 euros, the cost 500 and 232.56",
+    near(rows([gold()], [trade("buy", 1, 1000, "2022-03-20", "PLN")], "2022-03-20").find(r => r.id === "g").cost_eur, 500 + 1000 / 4.3, 1e-9)
+    && near(rows([gold()], [trade("buy", 1, 1000, "2022-03-20", "PLN")], "2022-03-21").find(r => r.id === "g").cost_eur, 500 + 1000 / 4.3, 1e-9) === false);
+  ok("the costs of the rows of a category add up, to the grosz, to the invested of the last day of its history: 918.75 and 100 are 1018.75",
+    (() => {
+      const d = wallet([gold(), metal("s", { name: "Silver", opening_quantity: 4, price: 50 })], { fx_history: RATES,
+        transactions: [trade("buy", 1, 1000, "2022-03-20", "PLN"), trade("buy", 1, 1200, "2022-03-20"), trade("sell", 1, 1000, "2022-03-25", "PLN")] });
+      const sum = Holdings.rows(d, "metals", ON).reduce((t, r) => t + r.cost_eur, 0);
+      return Math.round(sum * 100) / 100 === 1018.75 && WalletHistory.portfolio(d, "metals", ON).at(-1).invested === 1018.75;
+    })());
+
+  // 500 wallets of any instruments, purchases and sales in any currency, counted again by my own replay: each row's cost, and the sum against the history
+  {
+    let n = 7;
+    const rnd = () => (n = n * 48271 % 2147483647) / 2147483647;
+    const pick = (list) => list[Math.floor(rnd() * list.length)];
+    const day = (from, span) => new Date(Date.parse(from) + Math.floor(rnd() * span) * 864e5).toISOString().slice(0, 10);
+    const NOW = { USD: 1.1, PLN: 4.3 };
+    const wrong = [], seen = { wallets: 0, rows: 0, known: 0, unknown: 0, mixed: 0, sold: 0 };
+    for(let i = 0; i < 500; i++) {
+      const history = {};
+      for(let k = Math.floor(rnd() * 5); k > 0; k--) history[day("2022-03-01", 200)] = Object.fromEntries(["USD", "PLN"].filter(() => rnd() < 0.7).map(c => [c, Math.round((0.5 + rnd() * 6) * 1e4) / 1e4]));
+      const assets = [], moves = [];
+      for(let k = 1 + Math.floor(rnd() * 4); k > 0; k--) {
+        const id = `a${k}`, own = pick(["EUR", "USD", "PLN"]);
+        const opening = pick([0, 0, 3, 10]);
+        assets.push(metal(id, { name: id, currency: own, price: pick([10, 25, 100]), opening_quantity: opening,
+          bought: opening && rnd() < 0.6 ? day("2022-03-01", 400) : null, paid: opening && rnd() < 0.6 ? pick([5, 20, 90]) : null, paid_currency: rnd() < 0.5 ? pick([null, "USD", "PLN", "EUR"]) : null }));
+        let held = opening;
+        for(const date of Array.from({ length: Math.floor(rnd() * 5) }, () => day("2022-03-01", 500)).sort()) {
+          const sell = held > 0 && rnd() < 0.35, quantity = sell ? Math.min(held, pick([1, 2, 5])) : pick([1, 2, 5]);
+          held += sell ? -quantity : quantity;
+          moves.push({ ...move(id, sell ? "sell" : "buy", quantity, pick([8, 30, 120]), date), currency: rnd() < 0.5 ? pick([null, "USD", "PLN", "EUR"]) : null, fee: rnd() < 0.3 ? 2 : 0 });
+        }
+      }
+      const d = wallet(assets, { fx_history: history, transactions: moves });
+      if(WalletFile.check(d).length) { wrong.push(`${i}: the made wallet does not open`); continue; }
+      seen.wallets++;
+      // my own lookup of the rate of a day, and my own replay of what each instrument held cost
+      const days = Object.keys(history).sort();
+      const rate = (cur, date) => {
+        if(cur === "EUR") return 1;
+        const rec = date < ON && days.length ? history[days.filter(x => x <= date).at(-1) ?? days[0]] : null;
+        return rec && Number(rec[cur]) > 0 ? rec[cur] : NOW[cur];
+      };
+      const tradedDays = moves.map(t => t.date), boughtDays = assets.filter(a => a.opening_quantity > 0 && a.bought).map(a => a.bought);
+      const start = [...tradedDays, ...boughtDays].sort()[0];
+      const mine = {};
+      for(const a of assets) {
+        const own = moves.filter(t => t.asset_id === a.id).sort((x, y) => x.date.localeCompare(y.date) || (x.type === "sell" ? 1 : 0) - (y.type === "sell" ? 1 : 0));
+        let held = 0, cost = 0, entered = false;
+        if(a.opening_quantity > 0 && start && start <= ON) {
+          const at = a.bought ? (own[0] && own[0].date < a.bought ? own[0].date : a.bought) : start;
+          if(at <= ON) {
+            held = a.opening_quantity; entered = true;
+            cost = a.paid !== null ? held * a.paid / rate(a.paid_currency ?? a.currency, at) : held * a.price / rate(a.currency, at);
+          }
+        }
+        for(const t of own) {
+          if(t.date > ON) continue;
+          if(t.type === "sell") { cost -= cost * (held > 0 ? Math.min(t.quantity / held, 1) : 1); held -= t.quantity; }
+          else { cost += t.quantity * t.price / rate(t.currency ?? a.currency, t.date) + t.fee; held += t.quantity; }
+          if(Math.abs(held) < 1e-6) { held = 0; cost = 0; }
+        }
+        mine[a.id] = { cost: held ? cost : 0, known: !!held };
+      }
+      const got = Holdings.rows(d, "metals", ON);
+      for(const r of got) {
+        seen.rows++;
+        if(Math.abs(r.cost_eur - mine[r.id].cost) > 1e-7 * (1 + Math.abs(mine[r.id].cost)) || r.cost_known !== mine[r.id].known) wrong.push(`${i} ${r.id}: ${r.cost_eur} ${r.cost_known} against ${mine[r.id].cost} ${mine[r.id].known}`);
+        if(Math.abs(r.gain_eur - (r.value_eur - r.cost_eur)) > 1e-9) wrong.push(`${i} ${r.id}: the gain`);
+        seen[r.cost_known ? "known" : "unknown"]++;
+      }
+      const invested = WalletHistory.portfolio(d, "metals", ON).at(-1)?.invested ?? 0;
+      if(Math.round(got.reduce((t, r) => t + r.cost_eur, 0) * 100) / 100 !== invested) wrong.push(`${i}: the sum ${got.reduce((t, r) => t + r.cost_eur, 0)} against ${invested}`);
+      if(moves.some(t => t.currency && t.currency !== assets.find(a => a.id === t.asset_id).currency) && moves.some(t => !t.currency)) seen.mixed++;
+      if(moves.some(t => t.type === "sell")) seen.sold++;
+    }
+    ok("on 500 random wallets the cost of each instrument is what my own replay says, the gain is the worth less it, and the costs of a category add up to the invested of its last day",
+      !wrong.length && seen.wallets > 450 && seen.known > 500 && seen.unknown > 20 && seen.mixed > 100 && seen.sold > 150, JSON.stringify(seen) + " " + wrong.slice(0, 3).join(" | "));
+  }
 }
 
 done();

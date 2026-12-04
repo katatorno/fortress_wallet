@@ -116,6 +116,21 @@ const { example, opens, refusal } = helpers(core);
     ok("a currency an account is in is refused, the account named, and removed once the account is closed",
       holders(() => Rates.remove(d, "CHF")) === "Swiss" && (Cash.close(d, made.id), Rates.remove(d, "CHF"), !Object.hasOwn(d.settings.fx, "CHF")));
   }
+  {
+    // the price of a transaction is in the currency, though the instrument and every account are not: the instrument is named
+    const d = swiss();
+    d.transactions.push({ id: "t1", date: "2026-03-02", asset_id: "webg", type: "buy", quantity: 1, price: 9, currency: "CHF", fee: 0, note: "" });
+    ok("a currency the price of a transaction is in holds it: the instrument of the transaction is named, once, with the others in the file's order",
+      holders(() => Rates.remove(d, "CHF")) === "Prime All Country World" && refusal(x => Rates.remove(x, "CHF"), () => d) === "err_currency_in_use");
+    d.transactions.push({ id: "t2", date: "2026-03-03", asset_id: "webg", type: "sell", quantity: 1, price: 9, currency: "CHF", fee: 0, note: "" },
+      { id: "t3", date: "2026-03-04", asset_id: "nke", type: "buy", quantity: 1, price: 9, currency: "CHF", fee: 0, note: "" });
+    ok("and an instrument with two such transactions is named once, the next instrument with one after it", holders(() => Rates.remove(d, "CHF")) === "Prime All Country World, Nike");
+    d.transactions = d.transactions.filter(t => t.currency !== "CHF");
+    ok("with those transactions gone the currency goes", (() => { Rates.remove(d, "CHF"); return !Object.hasOwn(d.settings.fx, "CHF") && opens(d); })());
+    const e = swiss();
+    e.transactions.push({ id: "t1", date: "2026-03-02", asset_id: "webg", type: "buy", quantity: 1, price: 9, currency: "PLN", fee: 0, note: "" });
+    ok("a transaction in another currency does not hold one it is not in", (() => { Rates.remove(e, "CHF"); return !Object.hasOwn(e.settings.fx, "CHF"); })());
+  }
   ok("a refusal changes nothing", ["EUR", "GBP", "USD", "PLN"].every(c => refusal(d => Rates.remove(d, c)) !== "data changed"));
   {
     const d = swiss(), was = Valuation.summary(d);
