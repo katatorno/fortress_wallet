@@ -199,4 +199,38 @@ const { example, opens, refusal } = helpers(core);
   }
 }
 
+// ---------------------------------------------------------------- the rate of a day
+{
+  const { WalletHistory } = core;
+  const wallet = () => {
+    const d = example(); // the current rates: USD 1.0943, PLN 4.48
+    d.fx_history = { "2026-03-02": { USD: 1.1, PLN: 4.5 }, "2026-03-04": { USD: 1.12 }, "2026-03-09": { USD: 1.2, PLN: 4 } };
+    return d;
+  };
+  const d = wallet();
+  const fails = (fn) => { try { fn(); return false; } catch(e) { return /CHF/.test(e.message); } }; // an error which names the currency
+  ok("the current rate of a currency is what `Rates.of` says, 1 for the euro, an error for a currency with no rate",
+    Rates.of(d, "PLN") === 4.48 && Rates.of(d, "EUR") === 1 && fails(() => Rates.of(d, "CHF")));
+  ok("the rate stored for the day is the rate of it, that of the last day before it between two, that of the first day after it before them all",
+    Rates.on(d, "PLN", "2026-03-09") === 4 && Rates.on(d, "PLN", "2026-03-02") === 4.5 && Rates.on(d, "PLN", "2026-03-03") === 4.5
+    && Rates.on(d, "USD", "2026-03-06") === 1.12 && Rates.on(d, "PLN", "2026-02-01") === 4.5 && Rates.on(d, "USD", "2026-02-01") === 1.1);
+  ok("a day whose stored rates lack the currency has the current one, the euro is 1 on every day, a day with a time is the day",
+    Rates.on(d, "PLN", "2026-03-04") === 4.48 && Rates.on(d, "PLN", "2026-03-06") === 4.48 && Rates.on(d, "EUR", "2026-03-04") === 1
+    && Rates.on(d, "USD", "2026-03-04T23:59:00") === 1.12 && Rates.on(d, "USD", "2026-03-03T10:00") === 1.1);
+  ok("with no day, today and the days after it the rate is the current one, though a rate is stored for the day: `today` is the day given",
+    Rates.on(d, "PLN", null) === 4.48 && Rates.on(d, "PLN", "2026-03-09", "2026-03-09") === 4.48 && Rates.on(d, "PLN", "2026-03-09", "2026-03-10") === 4
+    && Rates.on(d, "PLN", "2999-01-01") === 4.48);
+  ok("a currency with no rate at all is an error, even for a day", fails(() => Rates.on(d, "CHF", "2026-03-02")));
+  {
+    const rate = Rates.rater(d), days = ["2026-01-01", "2026-03-02", "2026-03-03", "2026-03-04", "2026-03-08", "2026-03-09", "2026-12-01", null];
+    ok("the one a `Rates.rater` gives answers every day as `Rates.on` and `WalletHistory.rateOn` do, which is the same lookup",
+      ["EUR", "USD", "PLN"].every(c => days.every(day => rate(c, day, "2026-12-04") === Rates.on(d, c, day, "2026-12-04") && rate(c, day, "2026-12-04") === WalletHistory.rateOn(d, c, day, "2026-12-04"))));
+  }
+  ok("a day is found among many: the stored days are put in order, whatever order they were stored in", (() => {
+    const x = wallet();
+    x.fx_history = { "2026-03-09": x.fx_history["2026-03-09"], "2026-03-02": x.fx_history["2026-03-02"], "2026-03-04": x.fx_history["2026-03-04"] };
+    return ["2026-03-02", "2026-03-05", "2026-03-09", "2026-01-01"].every(day => Rates.on(x, "PLN", day) === Rates.on(d, "PLN", day));
+  })());
+}
+
 done();

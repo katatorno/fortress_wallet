@@ -45,7 +45,7 @@ const _kindOptions = (app, blank) => [...(blank ? [["", "–"]] : []),
  * @param {object} app
  * @returns {Element[]}
  */
-function bondHistoryPanels(app) {
+function bondHistoryPanels(app, category) {
   const { data, T } = app;
   const list = Bonds.rows(data);
   return Bonds.totals(data).map(sum => {
@@ -67,9 +67,10 @@ function bondHistoryPanels(app) {
             {days.length >= 2
               ? <RangeChart app={app} id={`bond-history:${sum.currency}`} money={amount} series={[
                 { name: T("legend_value"), cls: "c1", points: days.map(d => [d.date, d.value]) },
-                { name: T("legend_invested"), cls: "cn", dash: true, points: days.map(d => [d.date, d.invested]) },
+                { name: T("legend_invested"), cls: "cn", dash: true, steps: true, points: days.map(d => [d.date, d.invested]) },
               ]} />
               : null}
+            {missingQuotesNote(app, category, days)}
             <small tone="note">{T("market_history_help")}</small>
             {sum.unknown ? <small tone="note">{T("bond_history_partial", { count: sum.unknown })}</small> : null}
           </stack>}

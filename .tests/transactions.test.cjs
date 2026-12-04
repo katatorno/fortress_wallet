@@ -172,7 +172,7 @@ const total = (lines) => lines.reduce((s, l) => s + l.eur, 0);
     const d = example();
     buy(d, { currency: "PLN" });
     // 10000 zlotys at 4.48 are 2232.14 euros, and in dollars at 1.0943 to the euro 2442.633928571...: 10000 * 1.0943 / 4.48
-    ok("a purchase in another currency brings the price of the instrument up to it counted into the instrument's currency at today's rates",
+    ok("a purchase in another currency brings the price of the instrument up to it counted into the instrument's currency (with no stored rates, at the current ones)",
       Math.abs(asset(d, "gold").price - 2442.633928571) < 1e-6 && asset(d, "gold").price_updated === "2026-11-25", String(asset(d, "gold").price));
     const e = example();
     buy(e, { currency: "PLN", updatePrice: false });
@@ -180,6 +180,38 @@ const total = (lines) => lines.reduce((s, l) => s + l.eur, 0);
     const f = example();
     buy(f, { price: 2500 });
     ok("a purchase in the instrument's own currency sets the price as before", asset(f, "gold").price === 2500);
+  }
+  {
+    // the rates of the day of the purchase, not today's (USD 1.0943, PLN 4.48): by hand, 10000 zlotys at 4 to the euro are 2500 euros, which at 1.2 dollars to the euro are 3000
+    const rated = (history) => { const d = example(); d.fx_history = history; return d; };
+    const d = rated({ "2026-11-20": { USD: 1.1, PLN: 4.5 }, "2026-11-25": { USD: 1.2, PLN: 4 } });
+    buy(d, { currency: "PLN" });
+    ok("a price in another currency is counted into the instrument's at the rates stored for the day of the purchase: 10000 * 1.2 / 4 = 3000, not today's 2442.63",
+      asset(d, "gold").price === 3000 && asset(d, "gold").price_updated === "2026-11-25", String(asset(d, "gold").price));
+    const e = rated({ "2026-11-20": { USD: 1.1, PLN: 4.5 }, "2026-11-25": { USD: 1.2, PLN: 4 } });
+    asset(e, "gold").price_updated = null;
+    buy(e, { currency: "PLN", date: "2026-11-23" });
+    ok("on a day between two stored it is the rates of the last one before: 10000 * 1.1 / 4.5 = 2444.44444444", Math.abs(asset(e, "gold").price - 2444.44444444) < 1e-8, String(asset(e, "gold").price));
+    const f = rated({ "2026-11-20": { USD: 1.1, PLN: 4.5 }, "2026-11-25": { USD: 1.2, PLN: 4 } });
+    asset(f, "gold").price_updated = null;
+    buy(f, { currency: "PLN", date: "2026-11-27" });
+    ok("and on a day after them all the last stored: the same 3000", asset(f, "gold").price === 3000, String(asset(f, "gold").price));
+    const g = rated({ "2026-11-20": { USD: 1.1, PLN: 4.5 } });
+    asset(g, "gold").price_updated = null;
+    buy(g, { currency: "PLN", date: "2026-11-10" });
+    ok("and on a day before them all the first: 2444.44444444 again", Math.abs(asset(g, "gold").price - 2444.44444444) < 1e-8, String(asset(g, "gold").price));
+    const h = rated({ "2026-11-25": { USD: 1.2 } });
+    buy(h, { currency: "PLN" });
+    ok("a day whose stored rates lack the currency of the price counts it at today's rate, as every other reader of a price does: 10000 * 1.2 / 4.48 = 2678.5714", Math.abs(asset(h, "gold").price - 2678.571428571) < 1e-6, String(asset(h, "gold").price));
+    const today = Dates.today(), i = rated({ [today]: { USD: 1.3, PLN: 5 } });
+    buy(i, { currency: "PLN", date: today });
+    ok("a purchase of today counts at today's current rates, though a rate is stored for the day: 10000 * 1.0943 / 4.48", Math.abs(asset(i, "gold").price - 2442.633928571) < 1e-6, String(asset(i, "gold").price));
+    const j = rated({ "2026-11-25": { USD: 1.2, PLN: 4 } });
+    buy(j, { currency: "EUR" });
+    ok("a price in euros counts at the rate of the instrument's currency on that day alone: 10000 * 1.2 = 12000", Math.abs(asset(j, "gold").price - 12000) < 1e-9, String(asset(j, "gold").price));
+    const k = rated({ "2026-11-25": { USD: 1.2, PLN: 4 } });
+    buy(k, { currency: "PLN", updatePrice: false });
+    ok("a price not to be taken stays, whatever the rates", asset(k, "gold").price === 3789);
   }
   {
     const d = example();

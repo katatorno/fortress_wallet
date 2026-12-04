@@ -20,7 +20,7 @@ function _bondsTab(app, category) {
   const pos = Valuation.positions(app.data);
   return (
     <stack gap="md">
-      {bondHistoryPanels(app)}
+      {bondHistoryPanels(app, category)}
       {pricesButton(app, category)}
       {Buckets.of(app.data, category)
         .filter(b => pos.some(p => p.bucket === b))

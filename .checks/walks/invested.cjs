@@ -1,11 +1,13 @@
 // .checks/walks/invested.cjs
 //
 // What was put in against the worth in every category's tab, from the day bought: the opening stock, the chart and its figures, counted in the walk apart from the logic.
+// What was put in is drawn in steps (it arrives on a day), and where some days have no worth for want of quotes the line of the worth is broken there,
+// with a sentence under the chart and the way to the price window.
 
 "use strict";
 
 module.exports = async function walk(h) {
-  const { js, quiet, check, see, state, net, errors, bare, clear, wallet } = h;
+  const { js, quiet, check, see, state, net, errors, bare, clear, wallet, ms, TODAY } = h;
   // What was put in against the worth in every category: a wallet of the walk's own (the example with stored prices of its
   // metals, a second bond bought by a transaction, and a history of five days), walked as a person would: the one table of
   // the metals' tab (what was held to begin with: the day, the amount, its refusals and its save), the chart which then
@@ -30,6 +32,18 @@ module.exports = async function walk(h) {
     window.lang = () => Texts.lang(Store.get());
     window.asset = (id) => Store.get().assets.find(a => a.id === id);
     window.legendOf = (panel) => [...panel.querySelectorAll('.chart-legend > *')].map(it => it.textContent.trim() + ' [' + [...it.querySelectorAll('svg *')].map(s => s.getAttribute('class')).join(' ') + ']');
+    window.linesOf = (root) => [...root.querySelectorAll('svg.chart path.chart-line')].map(el => {
+      const runs = el.getAttribute('d').split('M').filter(Boolean).map(seg => seg.split('L').map(p => p.trim().split(' ').map(Number)));
+      const flat = (a, b) => Math.abs(a - b) < 0.06;
+      let level = 0, rise = 0, slanted = 0;
+      for(const run of runs) run.forEach((p, k) => { if(!k) return; const o = run[k - 1]; if(flat(p[1], o[1])) level++; else if(flat(p[0], o[0])) rise++; else slanted++; });
+      return { dash: el.classList.contains('chart-dash'), runs: runs.length, lone: runs.filter(r => r.length === 1).length, points: runs.flat().length, level, rise, slanted };
+    });
+    window.hoverAt = (root, fraction) => { const svg = root.querySelector('svg.chart'), vb = svg.viewBox.baseVal, box = svg.getBoundingClientRect();
+      const sx = 56 + fraction * (vb.width - 56 - 12);
+      svg.dispatchEvent(new PointerEvent('pointermove', { clientX: box.left + sx / vb.width * box.width, clientY: box.top + 40, bubbles: true }));
+      const tip = svg.parentElement.querySelector('.chart-tip');
+      return { tip: tip.hidden ? null : [...tip.querySelectorAll('inline')].map(x => x.textContent.trim()), dots: [...svg.querySelectorAll('circle.chart-dot')].filter(c => c.getAttribute('visibility') === 'visible' && c.getAttribute('r') === '4').map(c => [...c.classList].find(x => x.startsWith('s-'))) }; };
     window.rangeOf = (panel) => { const t = panel.querySelector('.toggle'); return t ? ([...t.children].find(b => b.active || b.hasAttribute('active') || b.classList.contains('active'))?.dataset.value ?? 'none marked') : 'no toggle'; };
     true`);
   const tab = async (code) => { const label = await js(code); const ok = await js(`openTab(${q(label)})`); await quiet(); if(!ok) throw new Error("no tab " + label); };
@@ -109,6 +123,12 @@ module.exports = async function walk(h) {
   check("3. the panel now shows what was put in and the worth of today, and a chart of two lines, the one of what was put in dashed and grey",
     shownMetrics.length === 3 && shownMetrics[0] === wantMetrics[0] && shownMetrics[1] === wantMetrics[1]
     && await js(`(() => { const p = panelOf(${q(tHistory)}); return !!p.querySelector('path.chart-line.s-c1') && !!p.querySelector('path.chart-line.s-cn.chart-dash') && p.querySelectorAll('svg path.chart-line').length === 2; })()`), [shownMetrics, wantMetrics]);
+  const lines3 = await js(`linesOf(panelOf(${q(tHistory)}))`);
+  see("3. the lines of the metals' chart", lines3);
+  check("3. what was put in is drawn in steps: one run of points, each purchase a level stretch and a straight rise, none slanting (the gold joining on its day is the rise); the worth is drawn through, slanting",
+    lines3.length === 2 && !lines3[0].dash && lines3[1].dash && lines3[1].runs === 1 && lines3[1].slanted === 0 && lines3[1].rise >= 1 && lines3[1].level >= 1 && lines3[1].lone === 0
+    && lines3[0].slanted >= 1 && lines3[0].runs === 1, lines3);
+  check("3. with a worth on every day there is no sentence of missing quotes and no button of the prices in the panel", await js(`![...panelOf(${q(tHistory)}).querySelectorAll('button')].some(b => b.textContent.trim().endsWith(t('btn_prices')))`));
   // the range of the chart, kept for each category alone
   await js(`panelOf(${q(tHistory)}).querySelector('.toggle [data-value=year]').click()`); await quiet();
   const rangeMetals = await js(`rangeOf(panelOf(${q(tHistory)}))`);
@@ -177,6 +197,10 @@ module.exports = async function walk(h) {
   check("6. the history of the net worth has a line of the bonds in a colour of its own, the line of the metals, and a dashed grey one of what was put in",
     !!dash && dash.legend.some(l => l.startsWith(lBonds) && l.includes("s-c5")) && dash.legend.some(l => l.startsWith(lMetals) && l.includes("s-c4")) && dash.legend.some(l => l.startsWith(lInvested) && l.includes("s-cn") && l.includes("chart-dash"))
     && !!dash.c5 && dash.c5 !== "none" && dash.c5 !== dash.c4 && dash.c5 !== dash.c3 && dash.c5 !== dash.cn && !!dash.dash && dash.dash !== "none", dash);
+  const lines6 = await js("linesOf(panelOf(t('chart_history')))");
+  see("6. the lines of the dashboard's chart", lines6);
+  check("6. what was put in is drawn in steps there too: the dashed line has only level stretches and straight rises, one for each of the four days it grows on; the lines of the others slant",
+    lines6.filter(l => l.dash).length === 1 && lines6.filter(l => l.dash).every(l => l.slanted === 0 && l.rise === 4 && l.runs === 1) && lines6.filter(l => !l.dash).every(l => l.slanted >= 1), lines6);
   const inv = await js("WalletHistory.invested(Store.get())");
   see("6. what was put in on the days of the history", inv);
   // my own count of the steps: on the first day everything held to begin with which has no day of its own; then the gold at
@@ -196,6 +220,61 @@ module.exports = async function walk(h) {
   see("6. the colours of the categories on the dashboard", looks);
   check("6. on the dashboard each category has a colour of its own, and the bars of the allocation and the tiles of the composition give it the same one",
     kinds.every(k => !!looks.bars[k] && looks.bars[k] === looks.tiles[k]) && new Set(kinds.map(k => looks.bars[k])).size === 3, looks);
+
+  // ---------------------------------------------------------------- 7. days with no worth: quotes which begin after the day an instrument is held
+  // the metals as in 3, and a copper bought on 1.1.2026 whose first price stored is of 1.3.2026 (the silver has one on 10.2.2026): the 1st of January and
+  // the 10th of February are days of the history with no worth known, and the line of the worth is broken there
+  const gap = JSON.parse(JSON.stringify(own));
+  Object.assign(gap.assets.find(a => a.id === "gold"), { bought: "2021-09-14", paid: 1500 });
+  Object.assign(gap.assets.find(a => a.id === "silver"), { bought: "2019-06-03" });
+  gap.assets.push({ id: "cu", name: "Copper", ticker: "", category: "metals", bucket: gap.assets.find(a => a.id === "gold").bucket, currency: "EUR", opening_quantity: 2, bought: "2026-01-01", paid: 100, price: 120, price_updated: "2026-11-25", target_in_bucket: 0 });
+  gap.prices.cu = { "2026-03-01": [null, 110] };
+  gap.prices.silver["2026-02-10"] = [null, 25];
+  await js("(async () => { LocalFile.open = async () => ({ text: " + q(JSON.stringify(gap)) + ", name: 'gap.json' }); const ok = await Store.openLocal(); mountApp(); return ok; })()");
+  await quiet(); await clear();
+  await tab("cat('metals')");
+  const dmy = (d) => d.slice(8, 10) + "." + d.slice(5, 7) + "." + d.slice(0, 4);
+  const days7 = await js("WalletHistory.portfolio(Store.get(), 'metals')");
+  see("7. the metals' days", days7.map(d => d.date + " " + d.invested + " " + d.value));
+  // my own count of the days with no worth: the copper is held from 1.1.2026 and its first price is of 1.3.2026
+  check("7. the days of the metals' history: eight, those of 1 January and 10 February 2026 with no worth, the others with one, the last (today) too",
+    days7.length === 8 && days7.filter(d => d.value === null).map(d => d.date).join() === "2026-01-01,2026-02-10" && days7.filter(d => d.value !== null).length === 6 && days7[7].value > 0, days7);
+  const p7 = "panelOf(" + q(tHistory) + ")";
+  await js(p7 + ".querySelector('.toggle [data-value=all]').click()"); await quiet(); // the range chosen in 3 is kept for the metals: the whole history again
+  const lines7 = await js("linesOf(" + p7 + ")");
+  see("7. the lines of the chart with days of no worth", lines7);
+  const markers7 = await js("panelOf(" + q(tHistory) + ").querySelectorAll('svg.chart circle.chart-dot[r=\"4\"]:not([visibility])').length");
+  check("7. a point is marked for each day with a worth and none for a day without: 6 days of the worth and 8 of what was put in make 14 marks", markers7 === 6 + 8, markers7);
+  check("7. the line of the worth is broken where the worth is not known: two runs of points (before the gap, and after it), none drawn across it; what was put in is still one run, in steps",
+    lines7.length === 2 && lines7[0].runs === 2 && lines7[0].points === 6 && lines7[1].dash && lines7[1].runs === 1 && lines7[1].points === 2 * 8 - 1 && lines7[1].slanted === 0, lines7);
+  const text7 = await T("gap_quotes", { from: dmy("2026-01-01"), to: dmy("2026-02-10") });
+  const note7 = await js("(() => { const p = " + p7 + ", n = [...p.querySelectorAll('small')].find(x => x.textContent.trim() === " + q(text7) + "); if(!n) return null; const box = n.parentElement; return { below: !!(p.querySelector('svg.chart').compareDocumentPosition(n) & Node.DOCUMENT_POSITION_FOLLOWING), button: [...box.querySelectorAll('button')].map(b => b.textContent.trim()), metrics: [...p.querySelectorAll('.metric-value')].map(x => x.textContent.trim()) }; })()");
+  see("7. the sentence under the chart", [text7, note7]);
+  check("7. under the chart a sentence says from which day to which the wallet has no quotes (from 1 January to 10 February 2026, written as the days are), and where the quotes are downloaded",
+    !!note7 && note7.below, [text7, note7]);
+  check("7. beside it the button of the price window, and the three numbers above the chart are those of the last day, none of them an empty value", !!note7 && note7.button.length === 1 && note7.button[0].endsWith(await T("btn_prices"))
+    && note7.metrics.length === 3 && note7.metrics.every(x => /[0-9]/.test(x) && !/null|NaN|undefined/.test(x)), note7);
+  await js("(() => { const n = [...panelOf(" + q(tHistory) + ").querySelectorAll('small')].find(x => x.textContent.trim() === " + q(text7) + "); button(t('btn_prices'), n.parentElement).click(); })()");
+  await quiet();
+  const opened7 = await js("dlg() ? dlgText() : null");
+  check("7. the button opens the price window, and nothing is sent until it is confirmed there", !!opened7 && opened7.includes(await T("prices_title")) && net.filter(x => x.phase !== "probe").length === 0, opened7 && opened7.slice(0, 200));
+  await js("dlg() && button(t('btn_close'), dlg()) && button(t('btn_close'), dlg()).click()"); await quiet();
+  // the pointer on the day with no worth: the worth has no point and no figure there, what was put in has both; on a day with a worth both have
+  const span = (ms(TODAY) - ms("2019-06-03"));
+  const at = (day) => (ms(day) - ms("2019-06-03")) / span;
+  const hover7 = await js("hoverAt(" + p7 + ", " + at("2026-01-01") + ")");
+  const hover7b = await js("hoverAt(" + p7 + ", " + at("2025-06-02") + ")");
+  see("7. the pointer on 1 January 2026 and on 2 June 2025", [hover7, hover7b]);
+  check("7. on a day with no worth the read-out has the figure of what was put in alone, and one dot, that of the dashed line; on a day with a worth both",
+    !!hover7.tip && hover7.tip.length === 1 && hover7.tip[0].startsWith(await T("legend_invested")) && hover7.dots.join() === "s-cn"
+    && !!hover7b.tip && hover7b.tip.length === 2 && hover7b.dots.length === 2, [hover7, hover7b]);
+  // a year: the axis is fitted around the values, which the days with no worth are none of (it does not reach down to 0)
+  await js(p7 + ".querySelector('.toggle [data-value=year]').click()"); await quiet();
+  const axis7 = await js("[...panelOf(" + q(tHistory) + ").querySelectorAll('svg.chart text.chart-axis')].filter(x => x.getAttribute('text-anchor') === 'end').map(x => x.textContent.trim())");
+  const lines7y = await js("linesOf(" + p7 + ")");
+  see("7. a year: the axis and the lines", [axis7, lines7y]);
+  check("7. in the range of a year the value axis starts above 0 although days of it have no worth, and the line of the worth is still broken", axis7.length >= 2 && axis7.every(x => !/^0([^0-9]|$)/.test(x)) && lines7y[0].runs >= 2, [axis7, lines7y]);
+  await js(p7 + ".querySelector('.toggle [data-value=all]').click()"); await quiet();
 
   check("nothing of this was sent to either service", net.filter(x => x.phase !== "probe").length === 0, net.filter(x => x.phase !== "probe").map(bare));
   check("no error was logged", !errors.length, errors.slice(0, 5));

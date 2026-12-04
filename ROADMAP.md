@@ -6,7 +6,7 @@ What comes next, in short and then in detail, and what the earlier tranches did.
 
 | # | Tranche | What you get |
 |---|---|---|
-| 29 | **Truer charts** (prompt written; the owner has not confirmed that he wants it) | What was put in drawn as steps, and no line of worth over the days for which an instrument's prices are missing, with the way to download them. |
+| – | No tranche is written yet; tranche 29 was the last of this series. | The reviewer runs the whole slow layer after it and sends what it finds. |
 
 Later, in no order yet: the slow checks run by the continuous integration (they need a browser on the machine); the prices of an instrument asked from its own first day, not from the wallet's (the download's logic: to be done with a review); the tax on a bond's interest and the fee of an early redemption (the owner does not want them); a rate for every month of the bonds which pay by the month (the owner agreed to one a year); whether the XTB import in the page should be allowed on an empty project only.
 
@@ -16,22 +16,14 @@ The order is the owner's to change.
 
 Three take part. The **owner** says what he wants and commits. The **reviewer** (a model session), when there is one, writes the prompt of each tranche and tries its definitions first on a prototype outside the repository. The **implementer** (another model session) builds the tranche in the working tree, accepts it itself and reports. Its acceptance is `tonka test fortress_wallet`, the walk or the breakages it touched from the slow checks (`node tools/checks.cjs walks <name>`: the page in a headless browser in the three languages; `breakages <name>`: the code broken on purpose to see whether a suite or a walk notices), the name of every check against the last commit, and the old tree against the new one on random wallets, which stays outside the repository. The whole slow layer takes about 40 minutes, so it is run at the very end of a series of tranches, or when the owner asks. The implementer keeps this file too. A reviewer who measures the result afterwards does it outside the repository and says what the numbers are.
 
-The prompt of tranche 29 was written ahead, on 3 December 2026, for a time without the reviewer, and is not tried on a prototype. A tranche built that way says so in its commit message.
-
 ## The plan in detail
 
-### 29. Truer charts
-
-The reviewer's proposals after the owner's look at the charts on 3 December 2026; he has not said that he wants them.
-
-- What was put in is drawn as steps.
-- A day on which an instrument held has stored prices, none of them of that day or before it, has no worth: the line is left out there, and a sentence says from when to when the prices are missing.
+There is no tranche to write up here yet.
 
 ### For the owner to decide
 
 - Whether the XTB import in the page should be allowed on an empty project only (his question of 3 December 2026). The reviewer advised against: a project which holds shares already could never take a newer export in the page, and importing a newer export over an earlier import is what the import was built for and is tested.
 - Whether what was paid for a metal is typed as the amount for the whole lot (tranche 25 as built) or as the price of one unit, as in the shares' table of the opening stock.
-- Whether tranche 29 is wanted.
 
 ## Done
 
@@ -57,4 +49,5 @@ Tranches are numbered here from 11, where the reviewer's notes are firm; the fir
 | 25 | `5eb2986` | One table in the tab of a category other than the shares and the bonds, in place of three: each instrument with what is held, the day it was bought, what was paid as an amount in the currency it was paid in, that amount in euros by the rate of the day, its price and its worth; version 10 of the file. The follow-ups of tranche 24: the ticks of a chart's axis written exactly, the sentence of a bond with a fixed rate, a bond's name a field again, a currency with no known cost saying so. |
 | 26 | `8149f4c` | The slow checks in the repository: `tools/checks.cjs` runs the walks of the page in a headless browser (each in English, Polish and Portuguese), the random probes and the lists of faults made on purpose, beside `tonka test`; `tonka test` holds that every place of every list is still in its file. One change of behaviour for the owner: the price window opened from a category's tab (the market's too) asks about that category's instruments first, and says so. |
 | 27 | `9b7aa2a` | What is read comes first in the wide tables: the one table of a category has its worth in euros in a window of 1300 px, the bonds' table its worth in euros and the way to delete one (the days of purchase and maturity and the bucket stand after them). An account which holds 0 is closed by a tick in the table of the accounts (`Cash.close`, with its movements), a currency which nothing is in is removed from the rates panel (`Rates.remove`, with its stored rates and its place in what was asked). A new project has a step for the loan and the home, made of the panels of the tab (`loanPanels`, in `Loan.jsx`). The Project window opens by itself over the example, once for each load of a page which remembers no project. A bond held past its day of maturity gets a hint with its name and the day. |
-| 28 | built 4 Dec 2026, not committed when this was written | A transaction names the currency its price is in (version 11 of the file; the instrument's own where it names none), chosen beside the price in the form of a new transaction and shown with it in the table; what was put in, the bonds' cost and a purchase's bringing up the instrument's price count it in that currency at the rate of the day (`WalletHistory.rateOn`). `Holdings.rows` gives each instrument its `cost_eur`, `gain_eur` and `cost_known` from the replay which gives what was put in its `invested`, and the one table of a category has columns of the cost and the gain after the worth, seen without scrolling at 1300 px. A hint says how many purchases in another currency have no stored rate within a week up to their day. A currency a transaction's price is in cannot be removed. A table of the accounts which names an account twice is refused whole. |
+| 28 | `d92fd7d` | A transaction names the currency its price is in (version 11 of the file; the instrument's own where it names none), chosen beside the price in the form of a new transaction and shown with it in the table; what was put in, the bonds' cost and a purchase's bringing up the instrument's price count it in that currency at the rate of the day (`WalletHistory.rateOn`). `Holdings.rows` gives each instrument its `cost_eur`, `gain_eur` and `cost_known` from the replay which gives what was put in its `invested`, and the one table of a category has columns of the cost and the gain after the worth, seen without scrolling at 1300 px. A hint says how many purchases in another currency have no stored rate within a week up to their day. A currency a transaction's price is in cannot be removed. A table of the accounts which names an account twice is refused whole. |
+| 29 | built 4 Dec 2026, not committed when this was written | Charts which tell the truth about the prices. What was put in is drawn as steps (on the category's chart, the bonds' and the dashboard's dashed line), the line of the worth is broken over the days on which an instrument which has stored prices is held and none of them is from that day or before (`WalletHistory.portfolio` and `Bonds.history` give `value: null` there; `invested` is as it was), and a sentence under the chart says from which day to which the quotes are missing, that they are not in the wallet and that prices are downloaded in the price window, with its button. The rate of a day moved to `Rates.on` (with `Base.asOf`), so that a purchase in another currency brings the instrument's price up at the rate of its own day, not today's (the fault of tranche 28). |

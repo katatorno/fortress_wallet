@@ -1,7 +1,8 @@
 // scripts/PriceDialog.jsx
 //
 // The price window, opened by the button at the top of a category's view (`pricesButton`), which gives it its category:
-// what that category's instruments lack is asked first, and the window says so.
+// what that category's instruments lack is asked first, and the window says so. The same way is given under a history
+// chart which has days with no worth, for want of quotes (`missingQuotesNote`).
 // Without a key: what one is for, where
 // it is had, and the field which saves it. With one: what a download would send and to
 // whom, and the button which starts it. Under either, what the wallet lacks, instrument
@@ -363,3 +364,20 @@ const pricesButton = (app, category) => (
   <row><Button icon="cloud_download" title={app.T("btn_prices_help")}
     onClick={() => _openPriceDialog(app, category)}>{app.T("btn_prices")}</Button></row>
 );
+
+/**
+ * What a history chart says under it where some of its days have no worth (`value` null: an instrument held, none of whose
+ * stored quotes is from that day or before): from which day to which quotes are missing, said as it is, that they are not in
+ * the wallet and where they are downloaded (the service may not reach so far back: nothing is promised), and the way to the
+ * price window; nothing where no day lacks one.
+ * @param {object} app
+ * @param {string} category  the one the price window asks about first
+ * @param {Array<{date:string, value:?number}>} days  what `WalletHistory.portfolio` or `Bonds.history` gives
+ * @returns {?Element}
+ */
+function missingQuotesNote(app, category, days) {
+  const lacking = days.filter(d => d.value === null);
+  if(!lacking.length) return null;
+  const [from, to] = [lacking[0].date, lacking[lacking.length - 1].date].map(day => Dates.dayMonthYear(day));
+  return <stack gap="xs"><small tone="note">{app.T("gap_quotes", { from, to })}</small>{pricesButton(app, category)}</stack>;
+}

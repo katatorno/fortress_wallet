@@ -527,6 +527,11 @@ en = "Invested = what you paid for what you hold today; gains from sales are not
 pl = "Wpłacone = tyle zapłacono za to, co jest dziś w portfelu; zyski ze sprzedaży nie są tu liczone."
 pt = "Investido = o que pagou pelo que tem hoje; os ganhos das vendas não estão incluídos."
 
+[gap_quotes]
+en = "From {from} to {to} the wallet has no quotes for some of what was held then, so the line of the worth is broken there. Quotes are downloaded in the price window; the service does not always reach back that far."
+pl = "Od {from} do {to} portfel nie ma notowań części tego, co wtedy było w nim, więc linia wartości jest tam przerwana. Notowania pobiera się w oknie cen; serwis nie zawsze sięga tak daleko wstecz."
+pt = "De {from} a {to} a carteira não tem cotações de parte do que então detinha, por isso a linha do valor fica interrompida. As cotações descarregam-se na janela de preços; o serviço nem sempre chega tão atrás."
+
 [market_history_empty]
 en = "The chart appears once there are two days with a transaction or with the purchase of an opening stock."
 pl = "Wykres pojawi się, gdy będą dwa dni z transakcją albo z zakupem stanu początkowego."

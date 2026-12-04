@@ -304,12 +304,14 @@ const Bonds = (() => {
    * by default): `invested` the cost of what was held at the end of the day and `value` what it was worth at the price
    * of the day, both to the grosz. Of every bond of the currency, one sold out too, those whose cost is known on the day
    * are counted (see `_walk`). The price of a day is what the rates give (`Series.price`), else the price stored for it
-   * (`WalletHistory.closes`), else the price entered, which is the price of the last day as well. The first day is that
+   * (`WalletHistory.closes`), else the price entered, which is the price of the last day as well. A day on which a bond which
+   * has stored prices and whose price the rates do not give is held, and none of them is from that day or before, has no
+   * `value` (null), as in `WalletHistory.portfolio`; `invested` is a number on every day. The first day is that
    * of the earliest purchase of any, by the day it was bought or, where that is not known, by its first purchase among
    * the transactions; with none known, or after `to`, there is nothing. The last day is what the table shows.
    * @param {string} currency
    * @param {?string} [to]
-   * @returns {Array<{date:string, invested:number, value:number}>}
+   * @returns {Array<{date:string, invested:number, value:?number}>}
    */
   function history(data, currency, to = null) {
     const last = Dates.parse(to) || Dates.today();
@@ -318,21 +320,24 @@ const Bonds = (() => {
       const buys = data.transactions.filter(t => t.asset_id === a.id && t.type === "buy").map(t => t.date.slice(0, 10)).sort();
       const moves = data.transactions.filter(t => t.asset_id === a.id).map(t => t.date.slice(0, 10)).sort();
       const from = bought ? (moves.length && moves[0] < bought ? moves[0] : bought) : (buys[0] ?? null);
-      return { a, from, walk: _walk(data, a, bought, paid) };
+      return { a, from, walk: _walk(data, a, bought, paid), quoted: Object.keys(data.prices[a.id] || {}).sort()[0] ?? null };
     });
     const first = bonds.map(b => b.from).filter(Boolean).sort()[0];
     if(!first || first > last) return [];
     const stored = WalletHistory.closes(data);
     const out = [];
     for(let day = first; day <= last; day = Dates.addDays(day, 1)) {
-      let invested = 0, value = 0;
-      for(const { a, walk } of bonds) {
+      let invested = 0, value = 0, unknown = false;
+      for(const { a, walk, quoted } of bonds) {
         const held = walk(day);
         if(held.cost === null) continue;
         invested += held.cost;
-        value += held.units * (Series.price(a, day) ?? (day < last ? stored(a.id, day) : null) ?? Number(a.price || 0));
+        const counted = Series.price(a, day);
+        // the first price stored is of a later day: what the bond was worth on this one is not known
+        if(held.units !== 0 && counted === null && day < last && quoted !== null && quoted.slice(0, 10) > day) unknown = true;
+        value += held.units * (counted ?? (day < last ? stored(a.id, day) : null) ?? Number(a.price || 0));
       }
-      out.push({ date: day, invested: Base.round2(invested), value: Base.round2(value) });
+      out.push({ date: day, invested: Base.round2(invested), value: unknown ? null : Base.round2(value) });
     }
     return out;
   }

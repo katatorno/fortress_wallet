@@ -600,8 +600,8 @@ const move = (id, type, quantity, price, date, fee = 0) => ({ id: `t${Math.rando
   const stocked = wallet([bond("s", { name: "Plain", opening_quantity: 5, bought: "2024-01-10", paid: 100, price: 120 })]);
   stocked.prices.s = { "2024-03-01": [null, 105], "2024-06-01": [null, 110] };
   const stored = Bonds.history(stocked, "PLN", "2024-07-01");
-  ok("with no rate, the price stored for the day is the price of the day: the last one before it, the first after it where none comes before; the price entered is the last day's",
-    on(stored, "2024-01-10").value === 525 && on(stored, "2024-02-29").value === 525 && on(stored, "2024-03-01").value === 525 && on(stored, "2024-05-31").value === 525
+  ok("with no rate, the price stored for the day is the price of the day: the last one before it, and on the days before the first there is no worth (null), not the first one's; the price entered is the last day's",
+    on(stored, "2024-01-10").value === null && on(stored, "2024-02-29").value === null && on(stored, "2024-03-01").value === 525 && on(stored, "2024-05-31").value === 525
     && on(stored, "2024-06-01").value === 550 && on(stored, "2024-06-30").value === 550 && on(stored, "2024-07-01").value === 600 && stored.length === 174);
   ok("with no price stored it is the price entered every day", Bonds.history(wallet([bond("s", { name: "Plain", opening_quantity: 5, bought: "2024-01-10", paid: 100, price: 120 })]), "PLN", "2024-01-12")
     .map(x => x.value).join() === "600,600,600");
@@ -609,6 +609,43 @@ const move = (id, type, quantity, price, date, fee = 0) => ({ id: `t${Math.rando
     const w = wallet([edo()]);
     w.prices.a = { "2024-03-01": [null, 50] };
     return same(Bonds.history(w, "PLN", AT), days);
+  })());
+  ok("a bond counted from rates has a worth on every day, whatever day the prices stored begin: it is counted from them", (() => {
+    const w = wallet([edo()]);
+    w.prices.a = { "2024-03-01": [null, 50] };
+    return Bonds.history(w, "PLN", AT).every(x => typeof x.value === "number");
+  })());
+  ok("the history of the whole category is as that of the bonds of a currency: a bond counted from its rates has a worth on every day, one with prices stored of later days alone has none before them",
+    (() => {
+      const w = wallet([edo()]);
+      w.prices.a = { "2024-03-01": [null, 50] };
+      const counted = WalletHistory.portfolio(w, "bonds", AT);
+      const v = wallet([bond("s", { name: "Plain", opening_quantity: 5, bought: "2024-01-10", paid: 100, price: 120 })]);
+      v.prices.s = { "2024-03-01": [null, 105] };
+      const plain = WalletHistory.portfolio(v, "bonds", "2024-07-01");
+      // in euros at 4.5 zlotys to the euro: 5 units cost 500 zlotys (111.11), are worth 525 on the day of the first price stored (116.67) and 600 at the price entered on the last (133.33)
+      return counted.length > 1 && counted.every(x => typeof x.value === "number") && plain[0].value === null && plain[0].invested === 111.11
+        && plain.find(x => x.date === "2024-03-01").value === 116.67 && plain.at(-1).value === 133.33;
+    })());
+  ok("the days before the first price stored of a bond held with no rates have no worth, the cost being there: 5 units at 100 are 500 from the 10th of January, the worth null until the 29th of February, the last day has the price entered",
+    on(stored, "2024-01-10").invested === 500 && on(stored, "2024-02-29").invested === 500 && on(stored, "2024-02-29").value === null
+    && stored.filter(x => x.value === null).length === 51 && stored.at(-1).value === 600 && stored.at(-1).value !== null);
+  ok("the last day has a worth though every price stored is of a later day: the price entered, 5 units at 120; the days before it have none", (() => {
+    const early = Bonds.history(stocked, "PLN", "2024-02-15");
+    return early.length === 37 && early.at(-1).date === "2024-02-15" && early.at(-1).value === 600 && early.slice(0, -1).every(x => x.value === null);
+  })());
+  ok("a bond sold out before the first price stored has a worth of 0 from its sale: null while it is held, and 0 after", (() => {
+    const w = wallet([bond("s", { name: "Plain", opening_quantity: 0, bought: "2024-01-10", paid: 100, price: 100 })], { transactions: [move("s", "buy", 4, 100, "2024-01-10"), move("s", "sell", 4, 110, "2024-02-01")] });
+    w.prices.s = { "2024-03-01": [null, 105] };
+    const h = Bonds.history(w, "PLN", "2024-03-02");
+    return on(h, "2024-01-31").invested === 400 && on(h, "2024-01-31").value === null && on(h, "2024-02-01").value === 0 && on(h, "2024-03-01").value === 0 && on(h, "2024-03-02").value === 0;
+  })());
+  ok("a bond with no price stored does not make a day null, and one with a price stored makes the days before it null: the sum of the worth is not known on them", (() => {
+    const w = wallet([bond("s", { name: "Plain", opening_quantity: 5, bought: "2024-01-10", paid: 100, price: 120 }), bond("n", { name: "Plain", opening_quantity: 2, bought: "2024-01-10", paid: 50, price: 60 })]);
+    w.prices.s = { "2024-03-01": [null, 105] };
+    const h = Bonds.history(w, "PLN", "2024-03-02");
+    // 5 * 105 + 2 * 60 = 645 on the first day with a price stored; on the last day the prices entered, 600 + 120
+    return on(h, "2024-02-29").value === null && on(h, "2024-02-29").invested === 600 && on(h, "2024-03-01").value === 645 && on(h, "2024-03-02").value === 720;
   })());
   ok("the price stored of an instrument is read by its id, not by the one the bonds before it have", (() => {
     const w = wallet([bond("a", { name: "Plain", opening_quantity: 1, bought: "2024-01-10", paid: 100, price: 100 }), bond("b", { name: "Plain", opening_quantity: 1, bought: "2024-01-10", paid: 100, price: 100 })]);

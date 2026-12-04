@@ -1,7 +1,8 @@
 // scripts/core/base.js
 //
 // Small helpers that know nothing of the wallet: rounding and limits, what counts as
-// blank or as a number, names a key may not have, defaults and new ids.
+// blank or as a number, names a key may not have, defaults and new ids, and the entry of a
+// date-keyed record as it stood on a day.
 
 const Base = (() => {
   /** A number rounded to cents, a half away from 0. */
@@ -24,5 +25,19 @@ const Base = (() => {
   /** `x` held between the limits that are given. */
   const clamp = (x, min = -Infinity, max = Infinity) => Math.min(max, Math.max(min, x));
 
-  return { round2, clamp, isBlank, isNumeric, isReserved, setDefault, newId };
+  /**
+   * The entry of a date-keyed record on that day or the last one before it; else the first after. `dates` are
+   * the record's keys, sorted: halved at each step, so years of daily prices cost a dozen comparisons a day,
+   * not thousands. Not for a record with no key.
+   */
+  function asOf(record, dates, date) {
+    let lo = 0, hi = dates.length; // the first index after `date`
+    while(lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if(dates[mid] <= date) lo = mid + 1; else hi = mid;
+    }
+    return record[dates[Math.max(lo - 1, 0)]];
+  }
+
+  return { round2, clamp, isBlank, isNumeric, isReserved, setDefault, newId, asOf };
 })();
