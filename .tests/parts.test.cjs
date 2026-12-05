@@ -12,10 +12,11 @@
 // (each place of the file: an account of each role, its movements, the target, the expenses, the home and the loan, and what is
 // nothing), `need`, `needRole`, `chosen`, `add`, `remove` and `keep` from every list to every other with the wallet compared
 // whole before and after each refusal, the loan which leaves and gives the home and the loan back to what a new wallet has,
-// each entry (`Cash.open`, `save` with a changed role, `add`, `record`) for each role and each list of parts, `Cash.roles`, the
-// emergency fund without the accounts and the accounts without the emergency fund, `Settings.save` of a target, the numbers of
-// the emergency fund and the rule and the plan which ask the part, a known category brought in with a target of 0 which leaves
-// the others' targets as they are, and the XTB import which brings in `cash`.
+// each entry (`Cash.open`, `save` with a changed role, `add`, `record`) for each role and each list of parts, `Cash.roles` (with a
+// part too: the roles of a part's tab, written out by hand), the emergency fund without the accounts and the accounts without the
+// emergency fund, `Settings.save` of a target, the numbers of the emergency fund and the rule (with the note of a fund with no
+// target) and the plan which ask the part, a known category brought in with a target of 0 which leaves the others' targets as they
+// are, and the XTB import which brings in `cash`.
 // Run: tonka test fortress_wallet   (or: node .tests/parts.test.cjs)
 
 const { loadCore } = require("../tools/wallet.cjs");
@@ -521,6 +522,26 @@ const holding = (name) => { const d = wallet(); THINGS.find(t => t[0] === name)[
     return same(Cash.roles(d), want) && same(Cash.roles(d), want) && Cash.roles(d) !== Cash.roles(d) && Cash.roles(d).every(r => Cash.ROLES.includes(r));
   }) && same(Cash.roles(wallet([])), []) && same(Cash.roles(wallet(["emergency"])), ["emergency"]) && same(Cash.roles(wallet(["cash"])), ["other"])
     && same(Cash.roles(wallet()), Cash.ROLES));
+  // the roles of a part's tab, written out by hand for each list of parts: the roles whose accounts lie in the part's tab and which the project can give
+  const BY_PART = {
+    "": { cash: [], emergency: [], loan: [] },
+    "cash": { cash: ["other"], emergency: [], loan: [] },
+    "emergency": { cash: [], emergency: ["emergency"], loan: [] },
+    "loan": { cash: [], emergency: [], loan: [] },
+    "cash,emergency": { cash: ["other"], emergency: ["emergency"], loan: [] },
+    "cash,loan": { cash: ["prepay", "home", "other"], emergency: [], loan: ["prepay", "home"] },
+    "emergency,loan": { cash: [], emergency: ["emergency"], loan: [] },
+    "cash,emergency,loan": { cash: ["prepay", "home", "other"], emergency: ["emergency"], loan: ["prepay", "home"] },
+  };
+  ok("Cash.roles with a part gives the roles of that part's tab which the project can give, in the order of Cash.ROLES: for each list of parts the cash accounts' tab has other, and prepay and home with the loan, the emergency fund's has emergency, the loan's prepay and home, a part the app does not know none, and without a part the roles are what they were",
+    LISTS.every(list => {
+      const d = wallet(list), want = BY_PART[list.join()];
+      return PARTS.every(id => same(Cash.roles(d, id), want[id]) && Cash.roles(d, id) !== Cash.roles(d, id) && Cash.roles(d, id).every(r => Cash.roles(d).includes(r) && Parts.inPart({ role: r }, id)))
+        && same(Cash.roles(d, null), Cash.roles(d)) && same(Cash.roles(d, undefined), Cash.roles(d))
+        && ["garden", "Cash", "", "toString", "__proto__", "constructor", 5, {}].every(x => same(Cash.roles(d, x), []))
+        && PARTS.every(id => Cash.roles(d, id).every((r, i, all) => !i || Cash.ROLES.indexOf(all[i - 1]) < Cash.ROLES.indexOf(r)))
+        && refused(() => Cash.roles(d, "garden")) === "none" && text(d) === text(wallet(list));
+    }) && Object.keys(BY_PART).length === LISTS.length && LISTS.every(list => Object.hasOwn(BY_PART, list.join())));
 
   // the entries, for each role and each list: they pass exactly where the table lets them, and refuse naming the first part missing
   const entries = [];
@@ -606,11 +627,23 @@ const holding = (name) => { const d = wallet(); THINGS.find(t => t[0] === name)[
     const w = make(10000, 2000), i = make(10000, 7000), g = make(5000, 7000), z = make(0, 0);
     const warn = fundHints(w), info = fundHints(i), good = fundHints(g), zero = fundHints(z);
     const m = (d, x) => Texts.money(d, x);
-    return warn.length === 1 && warn[0].level === "warn" && info.length === 1 && info[0].level === "info" && good.length === 1 && good[0].level === "ok" && zero.length === 1 && zero[0].level === "ok"
+    return warn.length === 1 && warn[0].level === "warn" && info.length === 1 && info[0].level === "info" && good.length === 1 && good[0].level === "ok" && zero.length === 1 && zero[0].level === "info"
       && LISTS.every(list => fundHints(make(10000, 2000, list)).length === (list.includes("emergency") ? 1 : 0))
       && warn[0].title === Texts.tr(w, "rec_ef_t", { have: m(w, 2000), target: m(w, 10000), pct: Texts.num(w, 20), missing: m(w, 8000) })
       && warn[0].text === Texts.tr(w, "rec_ef_x", { have: m(w, 2000), target: m(w, 10000), pct: Texts.num(w, 20), missing: m(w, 8000) })
       && good[0].title === Texts.tr(g, "rec_ef_full_t", { have: m(g, 7000), months: Texts.num(g, 7000 / 1500, 1) });
+  }));
+  ok("an emergency fund with no target is told as one note of level info and not as a full fund: the title and the text are those of the note, with the amount in the fund and the name of the fund's tab in the wallet's language, whatever the balance, in every language; a project without the fund has none, and a target above 0 gives the hints it gave", LANGUAGES.every(language => {
+    const make = (target, balance, list = PARTS) => { const d = fund(target, 0, balance); d.settings.language = language; d.parts = list; return d; };
+    const tab = I18N.t(language, "tab_emergency");
+    return [0, 500, 7000].every(balance => {
+      const d = make(0, balance), hints = fundHints(d), vars = { have: Texts.money(d, balance), tab };
+      return hints.length === 1 && hints[0].level === "info" && hints[0].title === Texts.tr(d, "rec_ef_none_t", vars) && hints[0].text === Texts.tr(d, "rec_ef_none_x", vars)
+        && hints[0].text.includes(vars.have) && hints[0].text.includes(tab) && hints[0].title !== I18N.t(language, "rec_ef_full_t");
+    }) && I18N.t(language, "rec_ef_none_x").includes("{have}") && I18N.t(language, "rec_ef_none_x").includes("{tab}") && !I18N.t(language, "rec_ef_none_x").includes(tab)
+      && LISTS.every(list => fundHints(make(0, 500, list)).length === (list.includes("emergency") ? 1 : 0))
+      && fundHints(make(1, 0)).every(h => h.title !== Texts.tr(make(1, 0), "rec_ef_none_t"))
+      && fundHints(make(10000, 2000)).length === 1 && fundHints(make(10000, 2000))[0].level === "warn";
   }));
   ok("the other rules of the advice are the same with and without the emergency fund: the hints but its own are those of the wallet which keeps it", LISTS.filter(l => !l.includes("emergency")).every(list => {
     const a = wallet(list), b = wallet([...list, "emergency"]), own = fundHints(b).map(h => h.title);

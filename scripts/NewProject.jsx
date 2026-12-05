@@ -184,7 +184,7 @@ function _accountsStep(app) {
     <stack gap="md">
       <small tone="note">{app.T("new_accounts_help")}</small>
       {accountsPanel(app, "cash")}
-      {addAccountPanel(app, { open: true })}
+      {addAccountPanel(app, "cash", true)}
       {_currencyForm(app)}
     </stack>
   );

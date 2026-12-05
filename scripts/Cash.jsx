@@ -7,7 +7,7 @@
 
 const CashView = (app) => {
   const { data } = app;
-  const accounts = [accountsPanel(app, "cash"), addAccountPanel(app)];
+  const accounts = [accountsPanel(app, "cash"), addAccountPanel(app, "cash")];
   // the rates stand under a category's view; an account may be in another currency without one
   return <stack gap="md">{accounts}{Object.keys(data.categories).length ? null : ratesPanel(app)}</stack>;
 };

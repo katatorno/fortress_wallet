@@ -10,8 +10,15 @@
 const Cash = (() => {
   const ROLES = ["emergency", "prepay", "home", "other"];
 
-  /** The roles the project can give an account now: those whose parts it keeps (`Parts.allows`), in the order of `ROLES`. */
-  const roles = (data) => ROLES.filter(role => Parts.allows(data, role));
+  /**
+   * The roles the project can give an account now: those whose parts it keeps (`Parts.allows`), in the order of `ROLES`. With a `part`
+   * only those whose accounts lie in that part's tab (`Parts.inPart`), which are the roles the form of a new account of the part
+   * offers; a part the app does not know has none. A list of its own at each call, never a refusal.
+   * @param {object} data
+   * @param {string|null} [part]  `cash`, `emergency` or `loan`; none for the roles of every part
+   * @returns {string[]}
+   */
+  const roles = (data, part = null) => ROLES.filter(role => Parts.allows(data, role) && (part === null || Parts.inPart({ role }, part)));
 
   /** The first account of a role, or null. */
   const account = (data, role) => data.cash.find(c => c.role === role) || null;

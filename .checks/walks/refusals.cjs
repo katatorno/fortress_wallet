@@ -80,9 +80,9 @@ module.exports = async function walk(h) {
   await tab("t('tab_emergency')");
   const emergency = await js("Store.get().cash.find(a => a.role === 'emergency').name");
   await js(`tickClose(${q(emergency)})`);
-  await said("A", "cash, an account which holds money ticked and not confirmed", await js("press(t('btn_save_cash'))"));
+  await said("A", "cash, an account which holds money ticked and not confirmed", await js("press(t('btn_save_accounts'))"));
   await js("tickConfirmClose()");
-  await said("A", "cash, an account which holds money ticked and confirmed", await js("press(t('btn_save_cash'))"));
+  await said("A", "cash, an account which holds money ticked and confirmed", await js("press(t('btn_save_accounts'))"));
 
   await tab("bondsTab()");
   await js("setCell(t('bonds_title'), 0, t('col_maturity'), '2020-05-05')");
@@ -146,7 +146,7 @@ module.exports = async function walk(h) {
     ["t('tab_market')", "the removal of a currency", "Rates.remove", "removeCurrency('USD')"],
     ["t('tab_market')", "the opening stock", "Instruments.saveOpening", "press(t('btn_save'), panelOf(t('stock_title')))"],
     ["t('tab_market')", "the key of the price window", "Settings.saveKey", "(() => { button(t('btn_prices')).click(); return 'opened'; })()", "(() => { typeKey('ABCDEFGH12345678'); return press(t('btn_save_key'), dlg()); })()"],
-    ["t('tab_cash')", "the table of cash accounts", "Cash.save", "press(t('btn_save_cash'))"],
+    ["t('tab_cash')", "the table of cash accounts", "Cash.save", "press(t('btn_save_accounts'))"],
     ["t('tab_cash')", "the form of a new account", "Cash.open", "press(t('btn_add'), fold(t('add_account_title')))"],
     ["t('tab_transactions')", "a new transaction", "Transactions.record", "press(t('btn_add_transaction'))"],
     ["t('tab_transactions')", "a cash movement", "Cash.record", "press(t('btn_save'), panelOf(t('cash_op_title')))"],

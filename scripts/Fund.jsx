@@ -36,6 +36,6 @@ function emergencyPanels(app, open = false) {
     budgetPanel(app, settingsFields(app), ["emergency", "expenses"], "fund_budget_title"),
     <small tone="note">{app.T("fund_accounts_help")}</small>,
     accountsPanel(app, "emergency", "fund_accounts_title"),
-    addAccountPanel(app, { role: "emergency", open }),
+    addAccountPanel(app, "emergency", open),
   ];
 }
