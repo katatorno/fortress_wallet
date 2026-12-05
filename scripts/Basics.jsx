@@ -1,7 +1,8 @@
 // scripts/Basics.jsx
 //
-// What the settings view and the first steps of a new project both show: the choice of the language and the fields
-// of the budget. Their saves are `Settings`' and the language's own: it is kept in the wallet, and the app is built again.
+// What the settings view and the first steps of a new project both show: the choice of the language, the choice of the
+// theme and the fields of the budget. Their saves are `Settings`' and the language's own: it is kept in the wallet, and the
+// app is built again; the theme is shown at once and kept in the wallet, by the one function the theme button of the top bar uses.
 
 /**
  * The choice of the language, which is kept in the wallet and builds the app again.
@@ -15,6 +16,34 @@ function languageSelect(app) {
       {options(Object.entries(I18N.languages()))}
     </Select>
   );
+}
+
+/**
+ * Shows a theme on the page and keeps it in the wallet: the one way the theme button of the top bar and the list of themes both
+ * choose. A theme click alone never asks for a download: the wallet is checked and saved only where it can save in place.
+ * @param {object} app
+ * @param {"system"|"light"|"dark"} choice
+ */
+function chooseTheme(app, choice) {
+  Theme.set(choice);
+  app.data.settings.theme = Theme.choice();
+  if(Store.state().canSaveInPlace) app.accept();
+}
+
+/**
+ * The list of themes (the system's, light, dark), showing the one the page has now; the button of the top bar changes it too, and the
+ * list follows (it stops following once it is off the page).
+ * @param {object} app
+ * @returns {Element}
+ */
+function themeSelect(app) {
+  const list = (
+    <Select value={Theme.choice()} onChange={(v) => chooseTheme(app, v)}>
+      {options([["system", app.T("theme_choice_system")], ["light", app.T("theme_choice_light")], ["dark", app.T("theme_choice_dark")]])}
+    </Select>
+  );
+  const stop = Theme.onChange(() => { if(list.isConnected) list.value = Theme.choice(); else stop(); });
+  return list;
 }
 
 /**

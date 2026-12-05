@@ -103,9 +103,9 @@ fortress_wallet/
 │   ├── Import.jsx            # the import of an XTB export: the field for the file, the preview, the button
 │   ├── Rates.jsx             # the exchange rates panel, at the bottom of every category's tab, with the way to remove a currency, and the form of a new currency
 │   ├── Accounts.jsx          # the accounts' table (with the tick which closes one) and the form of a new account: of the cash view and of the steps
-│   ├── Basics.jsx            # the choice of the language and the fields of the budget: of the settings view and of the steps
+│   ├── Basics.jsx            # the choices of the language and of the theme and the fields of the budget: of the settings view and of the steps
 │   ├── Plan.jsx              # a contribution plan as a table
-│   ├── FileDialog.jsx        # the Project window: open, new, example; save as, download a copy
+│   ├── FileDialog.jsx        # the Project window and the window of a first visit: example, new, open; save as, download a copy
 │   ├── PriceDialog.jsx       # the download of prices: the key, what is sent, the run, its result, the button which opens it, and the note under a chart with days of no quotes
 │   ├── Charts.jsx            # SVG charts, no library; the line chart writes amounts in the wallet's base currency, or as it is told, draws steps and breaks a line where a day has no value
 │   └── Widgets.jsx           # metric, editable table, expander, note, slider; how the known categories look

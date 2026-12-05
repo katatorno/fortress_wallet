@@ -15,8 +15,9 @@ let _appCurrent = null;     // the context of the app built last, for what opens
  * Builds the whole app again (after opening another wallet, changing language or a
  * refused change). Only the app is replaced: the messages and tooltips, which the
  * kit adds to the page once and goes on using, stay on it. The first build takes
- * the page over; an app no longer on the page leaves the rest of it as it is. With `projectWindow` the "Project" window
- * opens on the app once it is on the page (the start of a page which remembers no project: it shows the example).
+ * the page over; an app no longer on the page leaves the rest of it as it is. With `projectWindow` the window of a first visit
+ * opens on the app once it is on the page (the start of a page which remembers no project: it shows the example): the "Project"
+ * window with, on top, what the page is, in two sentences (`openFileDialog` with `first`).
  * @param {{projectWindow?: boolean}} [options]
  */
 function mountApp(options = {}) {
@@ -26,7 +27,7 @@ function mountApp(options = {}) {
   else if(_appRoot.isConnected) _appRoot.replaceWith(root);
   else document.body.prepend(root);
   _appRoot = root;
-  if(options.projectWindow === true) openFileDialog(_appCurrent);
+  if(options.projectWindow === true) openFileDialog(_appCurrent, { first: true });
 }
 
 // ---------------------------------------------------------------- the views
@@ -225,18 +226,14 @@ function _languageSwitch(app) {
 }
 
 /**
- * The theme button. The choice is kept in the wallet file; a theme click alone never asks for a download.
+ * The theme button. The choice is kept in the wallet file; a theme click alone never asks for a download (`chooseTheme`, which the
+ * list of themes of the first step of a new project uses too).
  * @returns {{button:Element, show:() => void}} `show` shows the theme as it is now
  */
-function _themeButton(app, accept) {
-  const { T, data } = app;
-  function choose() {
-    Theme.toggle();
-    data.settings.theme = Theme.choice();
-    if(Store.state().canSaveInPlace) accept();
-  }
+function _themeButton(app) {
+  const { T } = app;
   // the icon names what is showing, the tooltip what a click brings
-  const button = <IconBtn icon="light_mode" title={T("theme_dark")} onClick={() => choose()} />;
+  const button = <IconBtn icon="light_mode" title={T("theme_dark")} onClick={() => chooseTheme(app, Theme.isDark() ? "light" : "dark")} />;
   function show() {
     const dark = Theme.isDark();
     button.icon = dark ? "dark_mode" : "light_mode";
@@ -257,6 +254,7 @@ function _themeButton(app, accept) {
  * @property {(x:number, decimals?:number) => string} money  an amount in the base currency, with its sign
  * @property {(message:?string, options?:{rebuild?:boolean}) => void} commit  after a change: has it saved and
  *   checked, shows `message`, draws the view again (`rebuild`: the whole app)
+ * @property {() => boolean} accept  has the change handed to `Store.changed`, and the app built again around the wallet put back where it is refused
  * @property {() => void} refresh  draws the view again
  * @property {() => void} reload  builds the whole app again
  * @property {(st:object) => string} sourceText  where the wallet comes from, in words
@@ -278,7 +276,7 @@ const App = () => {
 
   const app = { data, L, T, base, money, refresh, reload: mountApp, sourceText };
   const changes = _appChanges(app);
-  Object.assign(app, { commit: changes.commit, say: changes.say, attempt: changes.attempt });
+  Object.assign(app, { accept: changes.accept, commit: changes.commit, say: changes.say, attempt: changes.attempt });
   _appCurrent = app;
 
   // ---------------------------------------------------------- views
@@ -321,7 +319,7 @@ const App = () => {
   }
 
   const status = _fileStatus(app, banner, footerSource);
-  const theme = _themeButton(app, changes.accept);
+  const theme = _themeButton(app);
   const shell = (
     <Shell
       sidebar={<Sidebar>{views.map(v => v.nav)}</Sidebar>}

@@ -1,9 +1,13 @@
 // scripts/FileDialog.jsx
 //
 // The "Project" window: a project is the .json file which holds a wallet. At the top the three ways in, side by
-// side: open a project (a file on this device), begin a new one, open the example; under them the state of the
-// save, "Save as" and the download of a copy. And the two things the steps of a new project share with it: saving
-// the project as a file, and downloading a copy of it.
+// side: open the example, begin a new project, open a project (a file on this device); under them the state of the
+// save, "Save as" and the download of a copy. The window of a first visit, which a page that remembers no project opens
+// over the example, is the same window with the page's name for its title, two sentences on top which say what the page is
+// and nothing of the save under the buttons (there is nothing to save: the example is open). And the two things the
+// steps of a new project share with it: saving the project as a file, and downloading a copy of it.
+
+const _SITE_NAME = "Fortress Wallet";
 
 /**
  * "Save as" for the open project: a file chosen on this device, or a download where the browser has no picker. A
@@ -29,10 +33,16 @@ function downloadProject(app) {
   Alert.ok(app.T("flash_downloaded"));
 }
 
-function openFileDialog(app) {
+/**
+ * The "Project" window. With `first` it is the window of a first visit: the page's name for a title, two sentences of what the page is
+ * on top of the three ways in, nothing of the save, and the focus on the first of the three, the example.
+ * @param {object} app
+ * @param {{first?: boolean}} [options]
+ */
+function openFileDialog(app, { first = false } = {}) {
   const { T } = app;
   const body = <stack gap="md"></stack>;
-  const modal = <Modal title={T("file_title")} size="lg" once>{body}</Modal>;
+  const modal = <Modal title={first ? _SITE_NAME : T("file_title")} size="lg" once>{body}</Modal>;
 
   // opening another wallet would drop unsaved changes: ask first
   async function guarded(fn) {
@@ -51,12 +61,13 @@ function openFileDialog(app) {
     Store.openNew(fresh);
   }
 
+  /** The three ways in, in one order for both windows: the example (nothing to lose), a new project, a project of this device. */
   function entries() {
     return (
       <row gap="sm">
-        <Button icon="folder_open" onClick={() => guarded(() => Store.openLocal())}>{T("btn_open_local")}</Button>
-        <Button icon="create_new_folder" onClick={() => guarded(newProject)}>{T("btn_new_project")}</Button>
         <Button icon="science" onClick={() => guarded(() => Store.openExample(app.L))}>{T("btn_load_example")}</Button>
+        <Button icon="create_new_folder" onClick={() => guarded(newProject)}>{T("btn_new_project")}</Button>
+        <Button icon="folder_open" onClick={() => guarded(() => Store.openLocal())}>{T("btn_open_local")}</Button>
       </row>
     );
   }
@@ -76,6 +87,7 @@ function openFileDialog(app) {
   }
 
   function render() {
+    if(first) { body.replaceChildren(<span>{`${T("welcome_what")} ${T("welcome_data")}`}</span>, entries()); return; }
     const st = Store.state();
     body.replaceChildren(
       entries(),
@@ -86,4 +98,6 @@ function openFileDialog(app) {
 
   render();
   modal.open();
+  // the dialog puts the focus on its first control, the close button, in the next frame: the example is the one a keyboard reaches first
+  if(first) requestAnimationFrame(() => body.querySelector("button")?.focus());
 }
