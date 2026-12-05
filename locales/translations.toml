@@ -3011,9 +3011,9 @@ pl = "Obligacje w swojej walucie"
 pt = "Obrigações na sua moeda"
 
 [bonds_help]
-en = "Choose the kind of each bond's series and, under Show details, enter the rate of each period: the value is then counted from them, day by day, and without a rate the price you type holds. Units can be set only for a bond without transactions. Cost, value and gain are in the bond's own currency, before tax and with no fee for redeeming early taken off; only the last column goes through the exchange rates."
-pl = "Wybierz rodzaj serii każdej obligacji, a w szczegółach wpisz stopę każdego okresu: wartość jest wtedy liczona z nich, dzień po dniu, a bez stopy obowiązuje cena, którą wpiszesz. Jednostki ustawisz tylko przy obligacji bez transakcji. Koszt, wartość i zysk są w walucie obligacji, przed podatkiem i bez odliczenia opłaty za wcześniejszy wykup; przez kursy przechodzi tylko ostatnia kolumna."
-pt = "Escolha o tipo de série de cada obrigação e, em Mostrar detalhes, indique a taxa de cada período: o valor passa a ser calculado por elas, dia a dia, e sem taxa vale o preço que indicar. As unidades só se definem numa obrigação sem transações. Custo, valor e ganho estão na moeda da obrigação, antes de impostos e sem a comissão de resgate antecipado; só a última coluna passa pelas taxas de câmbio."
+en = "Choose the kind of each bond's series and, under Show details, enter the rate of each period: the value is then counted from them, day by day, and without a rate the price you type holds. Units can be set only for a bond without transactions, and are whole. Cost, value and gain are in the bond's own currency, before tax and with no fee for redeeming early taken off; only the last column goes through the exchange rates."
+pl = "Wybierz rodzaj serii każdej obligacji, a w szczegółach wpisz stopę każdego okresu: wartość jest wtedy liczona z nich, dzień po dniu, a bez stopy obowiązuje cena, którą wpiszesz. Jednostki ustawisz tylko przy obligacji bez transakcji, i są całe. Koszt, wartość i zysk są w walucie obligacji, przed podatkiem i bez odliczenia opłaty za wcześniejszy wykup; przez kursy przechodzi tylko ostatnia kolumna."
+pt = "Escolha o tipo de série de cada obrigação e, em Mostrar detalhes, indique a taxa de cada período: o valor passa a ser calculado por elas, dia a dia, e sem taxa vale o preço que indicar. As unidades só se definem numa obrigação sem transações, e são inteiras. Custo, valor e ganho estão na moeda da obrigação, antes de impostos e sem a comissão de resgate antecipado; só a última coluna passa pelas taxas de câmbio."
 
 [bonds_named]
 en = "Bonds with data taken from the name of their series: {count}. The fields are filled with it, and saving the table writes it into the file."
@@ -3109,11 +3109,6 @@ pt = "De"
 en = "To"
 pl = "Do"
 pt = "Até"
-
-[field_bond_amount]
-en = "Amount in PLN (a unit is 100 PLN)"
-pl = "Kwota w zł (jednostka to 100 zł)"
-pt = "Montante em PLN (uma unidade são 100 PLN)"
 
 [field_bond_rate_fixed]
 en = "Rate for the whole life, % a year"
@@ -3211,9 +3206,99 @@ pl = "Dodaj obligację"
 pt = "Adicionar obrigação"
 
 [add_bond_help]
-en = "Give the units or the amount in zlotys (a unit is 100 zł), not both. The bond is bought on that day at 100 a unit and named after its series: EDO1033 for one bought on 12 October 2023."
-pl = "Podaj jednostki albo kwotę w złotych (jednostka to 100 zł), nie obie. Obligacja jest kupiona w tym dniu po 100 zł za jednostkę i nazwana jak jej seria: EDO1033 dla kupionej 12 października 2023."
-pt = "Indique as unidades ou o montante em zlótis (uma unidade são 100 zł), não ambos. A obrigação é comprada nesse dia a 100 por unidade e tem o nome da sua série: EDO1033 para uma comprada a 12 de outubro de 2023."
+en = "Pick a type of bond, then enter what you bought. A bond of a general type has the price you type; a Polish retail bond is named after its series and counted from its rates."
+pl = "Wybierz typ obligacji, potem wpisz, co kupiłeś. Obligacja ogólna ma cenę, którą wpiszesz; polska obligacja detaliczna ma nazwę swojej serii i jest liczona z jej stóp."
+pt = "Escolha um tipo de obrigação e indique o que comprou. Uma obrigação de tipo geral tem o preço que escrever; uma obrigação polaca de retalho tem o nome da sua série e é calculada pelas suas taxas."
+
+[add_bond_generic_help]
+en = "The price of a unit is the one you type: nothing is counted from an interest rate, so keep it up to date by hand."
+pl = "Cena jednostki to ta, którą wpiszesz: nic nie jest liczone z oprocentowania, więc aktualizuj ją ręcznie."
+pt = "O preço de uma unidade é o que escrever: nada é calculado a partir de uma taxa de juro, por isso mantenha-o atualizado à mão."
+
+[add_bond_polish_help]
+en = "It is bought on that day at {nominal} a unit and named after its series: EDO1033 for one bought on 12 October 2023."
+pl = "Jest kupiona w tym dniu po {nominal} zł za jednostkę i nazwana jak jej seria: EDO1033 dla kupionej 12 października 2023."
+pt = "É comprada nesse dia a {nominal} por unidade e tem o nome da sua série: EDO1033 para uma comprada a 12 de outubro de 2023."
+
+[bond_units_nominal]
+en = "1 unit = {nominal} PLN"
+pl = "1 jednostka = {nominal} zł"
+pt = "1 unidade = {nominal} PLN"
+
+[bond_polish_option]
+en = "Polish bonds: {name}"
+pl = "Polskie obligacje: {name}"
+pt = "Obrigações polacas: {name}"
+
+[bond_type_government]
+en = "Government bond"
+pl = "Obligacja skarbowa"
+pt = "Obrigação do Tesouro"
+
+[bond_type_government_help]
+en = "A loan to a state. It pays interest, a coupon, and gives back its face value on the due date."
+pl = "Pożyczka dla państwa. Płaci odsetki, kupon, i zwraca wartość nominalną w terminie."
+pt = "Um empréstimo a um Estado. Paga juros, o cupão, e devolve o valor nominal no vencimento."
+
+[bond_type_bill]
+en = "Treasury bill"
+pl = "Bon skarbowy"
+pt = "Bilhete do Tesouro"
+
+[bond_type_bill_help]
+en = "A short loan to a state, sold below its face value, with no coupon: the interest is the difference."
+pl = "Krótka pożyczka dla państwa, sprzedawana poniżej wartości nominalnej, bez kuponu: odsetkami jest różnica."
+pt = "Um empréstimo de curto prazo a um Estado, vendido abaixo do valor nominal, sem cupão: os juros são a diferença."
+
+[bond_type_linked]
+en = "Inflation-linked bond"
+pl = "Obligacja indeksowana inflacją"
+pt = "Obrigação indexada à inflação"
+
+[bond_type_linked_help]
+en = "Its face value grows with inflation, like TIPS in the United States or linkers in Europe."
+pl = "Jej wartość nominalna rośnie z inflacją, jak TIPS w Stanach Zjednoczonych albo „linkers” w Europie."
+pt = "O seu valor nominal cresce com a inflação, como os TIPS nos Estados Unidos ou os «linkers» na Europa."
+
+[bond_type_savings]
+en = "Savings certificate"
+pl = "Certyfikat oszczędnościowy"
+pt = "Certificado de poupança"
+
+[bond_type_savings_help]
+en = "A retail bond that cannot be sold on a market, like the Certificados de Aforro in Portugal, US savings bonds or NS&I in the United Kingdom."
+pl = "Obligacja detaliczna, której nie można sprzedać na rynku, jak portugalskie Certificados de Aforro, amerykańskie obligacje oszczędnościowe albo brytyjskie NS&I."
+pt = "Uma obrigação de retalho que não se vende no mercado, como os Certificados de Aforro em Portugal, as obrigações de poupança dos Estados Unidos ou as NS&I no Reino Unido."
+
+[bond_type_corporate]
+en = "Corporate bond"
+pl = "Obligacja przedsiębiorstwa"
+pt = "Obrigação de empresa"
+
+[bond_type_corporate_help]
+en = "A loan to a company. It pays more than a government bond, because the risk is greater."
+pl = "Pożyczka dla firmy. Płaci więcej niż obligacja skarbowa, bo ryzyko jest większe."
+pt = "Um empréstimo a uma empresa. Paga mais do que uma obrigação do Tesouro, porque o risco é maior."
+
+[bond_type_municipal]
+en = "Municipal bond"
+pl = "Obligacja samorządowa"
+pt = "Obrigação municipal"
+
+[bond_type_municipal_help]
+en = "A loan to a city or a region."
+pl = "Pożyczka dla miasta albo regionu."
+pt = "Um empréstimo a uma cidade ou a uma região."
+
+[bond_type_other]
+en = "Other bond"
+pl = "Inna obligacja"
+pt = "Outra obrigação"
+
+[bond_type_other_help]
+en = "Any other bond: give it a name of its own."
+pl = "Każda inna obligacja: nadaj jej własną nazwę."
+pt = "Qualquer outra obrigação: dê-lhe um nome próprio."
 
 [flash_bond_added]
 en = "Bond {name} added."
@@ -3330,15 +3415,15 @@ en = "{name}: a {kind} has {count} rates at most."
 pl = "{name}: rodzaj {kind} ma najwyżej tyle stóp: {count}."
 pt = "{name}: um {kind} tem no máximo {count} taxas."
 
-[err_bond_units_or_amount]
-en = "Give the units or the amount, one of the two."
-pl = "Podaj jednostki albo kwotę, jedno z dwojga."
-pt = "Indique as unidades ou o montante, um dos dois."
-
 [err_bond_positive]
 en = "{field}: enter a number above 0."
 pl = "{field}: wpisz liczbę większą od 0."
 pt = "{field}: indique um número acima de 0."
+
+[err_bond_units_whole]
+en = "{field}: enter a whole number of units."
+pl = "{field}: wpisz całkowitą liczbę jednostek."
+pt = "{field}: indique um número inteiro de unidades."
 
 [err_bond_needs_pln]
 en = "A bond is bought in zlotys: add the currency PLN to the wallet first."
@@ -3786,9 +3871,9 @@ pl = "albo wpisz ręcznie"
 pt = "ou introduza à mão"
 
 [new_bonds_help]
-en = "Add each bond with its kind, the day it was bought and the units or the amount; under Show details enter the rate of each period, and its value is counted from them."
-pl = "Dodaj każdą obligację: rodzaj, dzień zakupu i jednostki albo kwotę; w szczegółach wpisz stopę każdego okresu, a jej wartość będzie z nich liczona."
-pt = "Adicione cada obrigação com o tipo, o dia da compra e as unidades ou o montante; em Mostrar detalhes indique a taxa de cada período, e o valor é calculado por elas."
+en = "Add each bond with its type, the day it was bought and the units; for a Polish retail bond enter, under Show details, the rate of each period, and its value is counted from them."
+pl = "Dodaj każdą obligację: typ, dzień zakupu i jednostki; przy polskiej obligacji detalicznej wpisz w szczegółach stopę każdego okresu, a jej wartość będzie z nich liczona."
+pt = "Adicione cada obrigação com o tipo, o dia da compra e as unidades; numa obrigação polaca de retalho indique, em Mostrar detalhes, a taxa de cada período, e o valor é calculado por elas."
 
 [new_accounts_title]
 en = "Accounts"

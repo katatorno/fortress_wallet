@@ -395,7 +395,7 @@ ok("the example carries no price service key", JSON.parse(text).settings.price_a
       v15 === VERSION && v14 === 14 && grown15.length > 0 && grown15.length === plain15.length && grown15.every(a => a.quote_units === 1)
       && JSON.stringify(grown15.map(({ quote_units, ...a }) => a)) === JSON.stringify(plain15) && JSON.stringify(kept15) === JSON.stringify(same15), JSON.stringify(grown15[0]));
     const summed = (d) => JSON.stringify([Valuation.summary(d).net_worth, Valuation.summary(d).categories, Valuation.summary(d).positions.map(p => [p.id, p.price, p.quantity, p.value_base])]);
-    ok("and is worth what it was, and writing it and reading it again changes nothing", summed(fifteen) === summed(example())
+    ok("a file of version 14 is worth what it was after opening, and writing it and reading it again changes nothing", summed(fifteen) === summed(example())
       && WalletFile.serialize(WalletFile.parse(WalletFile.serialize(fifteen))) === WalletFile.serialize(fifteen));
     ok("a file of any older version gets the quotation of 1 unit too, whatever step it begins at", [1, 5, 9, 12, 13, 14].every(version => {
       const raw = JSON.parse(text);

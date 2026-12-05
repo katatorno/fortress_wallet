@@ -378,6 +378,15 @@ module.exports = async function walk(h) {
     await stepIs(3, 7, BO) && s6.text.includes(await T("new_bonds_help")) && JSON.stringify(s6.order) === q([`${await T("add_bond_title")} (open)`, await T("bonds_title"), await T("bond_details_title")]) && !s6.zone && !s6.stock
     && JSON.stringify(s6.bonds) === q(["Euro Bond Fund"]) && JSON.stringify(s6.details) === q(["Euro Bond Fund"]), s6);
   const bform = "fold('add_bond_title')";
+  const KINDS6 = ["OTS", "ROR", "DOR", "TOS", "COI", "EDO", "ROS", "ROD"], GENERIC6 = ["government", "bill", "linked", "savings", "corporate", "municipal", "other"];
+  const types6 = await js(`(() => { const sel = ${bform}.querySelector('select'); return { values: [...sel.options].map(o => o.value), texts: [...sel.options].map(o => o.textContent.trim()), rows: [...${bform}.querySelectorAll('row > strong')].map(x => x.textContent.trim()) }; })()`);
+  const prefix6 = await T("bond_polish_option", { name: "" });
+  check("6. the form of a new bond in the step lists the seven general types first and the eight Polish series below them, each marked as Polish; a general bond asks the name, the currency, the day, the units, the price and the maturity, with no amount",
+    q(types6.values) === q([...GENERIC6, ...KINDS6]) && types6.texts.slice(7).every(x => x.startsWith(prefix6) && x.length > prefix6.length) && types6.texts.slice(0, 7).every(x => !x.startsWith(prefix6))
+    && q(types6.rows) === q([await T("col_kind"), await T("col_name"), await T("col_currency"), await T("col_bought"), await T("col_units"), await T("field_unit_price"), await T("col_maturity")]), types6);
+  await js(`setVal(${bform}.querySelector('select'), 'EDO')`);
+  const rows6 = await js(`[...${bform}.querySelectorAll('row > strong')].map(x => x.textContent.trim())`);
+  check("6. a Polish series chosen there asks the day and the units only", q(rows6) === q([await T("col_kind"), await T("col_bought"), await T("col_units")]), rows6);
   await js(`fill(${bform}, t('col_bought'), ['2024-01-12'])`); await js(`fill(${bform}, t('col_units'), ['10'])`);
   await press(`button(t('btn_add'), ${bform}).click()`);
   const said6 = await toasts();

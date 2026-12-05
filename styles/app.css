@@ -15,6 +15,11 @@
 .boot { display: grid; place-items: center; height: 100vh; }
 .boot-error { padding: var(--space-xl); color: var(--err); white-space: pre-wrap; }
 
+/* The kit hides the input of a checkbox with position: absolute and no offset, and its only positioned ancestor is .shell (fixed, overflow hidden), so the input does not scroll with the
+   content and a click on a box far down a long tab makes the browser scroll .shell to the input: the top bar goes up and the footer lands mid-window. This makes .content the ancestor, so the
+   input scrolls with the content; it can go once the kit gives .checkbox a position of its own (`.checkbox { position: relative; }` in its checkbox.css). */
+.content { position: relative; }
+
 .view-title { font-size: var(--text-xl); margin: 0 0 var(--space-md); }
 .banner-slot:not(:empty) { margin-bottom: var(--space-md); }
 .status-badge { cursor: pointer; max-width: 42ch; }

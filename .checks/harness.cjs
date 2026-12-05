@@ -295,6 +295,31 @@ async function open({ app = APP, lang = "en", scratch = os.tmpdir(), keepProject
   }
   const inPhase = (name) => net.filter(x => x.phase === name);
 
+  /** The window of the page made `width` by `height` pixels wide and high (the harness starts at 1300 by 1050). */
+  const resize = async (width, height = 1050) => { await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false }); await sleep(150); };
+  /**
+   * A click as a person makes it, with the mouse: the element `code` gives (an expression evaluated in the page) is brought into the middle of its scrolled part, and the
+   * mouse moves over its middle, presses and lets go. It is not `click()` from the code, which sets no focus the way a mouse does, so the faults of the focus (the page
+   * which scrolls to a box it hid) are not seen by it.
+   * @returns {Promise<boolean>} whether there was an element to click
+   */
+  const mouseClick = async (code) => {
+    const at = await js(`(() => { const el = ${code}; if(!el) return null; el.scrollIntoView({ block: 'center' }); const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+    if(!at) return false;
+    await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: at.x, y: at.y });
+    await send("Input.dispatchMouseEvent", { type: "mousePressed", x: at.x, y: at.y, button: "left", clickCount: 1 });
+    await send("Input.dispatchMouseEvent", { type: "mouseReleased", x: at.x, y: at.y, button: "left", clickCount: 1 });
+    await quiet(120);
+    return true;
+  };
+  /**
+   * Where the frame of the page stands: how far `.shell` (which does not scroll) and `.content` (which does) are scrolled, the top edge of the top bar and the bottom edge of the
+   * footer against the height of the window; `kept` says the frame is where it belongs, the shell not scrolled and the top bar and the footer at the edges of the window.
+   */
+  const frame = () => js(`(() => { const s = document.querySelector('.shell'), c = document.querySelector('.content'), top = document.querySelector('.topbar').getBoundingClientRect(), foot = document.querySelector('.footer').getBoundingClientRect();
+    const f = { shellTop: s.scrollTop, shellLeft: s.scrollLeft, content: c.scrollTop, room: c.scrollHeight - c.clientHeight, topbar: Math.round(top.top), footer: Math.round(foot.bottom), height: window.innerHeight, width: window.innerWidth };
+    f.kept = f.shellTop === 0 && f.shellLeft === 0 && f.topbar === 0 && f.footer === f.height; return f; })()`);
+
   /** The end of a walk: nothing in the console, nothing tried outside the machine, the wallet would open as a file; then the browser closes. */
   async function finish() {
     see("errors in the console", errors.length ? errors.slice(0, 6) : "none");
@@ -306,7 +331,7 @@ async function open({ app = APP, lang = "en", scratch = os.tmpdir(), keepProject
     return { checks, failed };
   }
 
-  return { ...W, core, js, send, sleep, shot, waitFor, quiet, check, see, seen, state, net, others, errors, errorWhere, loadFailed, inPhase, bare, KEY, lang, base, app,
+  return { ...W, core, js, send, sleep, shot, waitFor, quiet, check, see, seen, state, net, others, errors, errorWhere, loadFailed, inPhase, bare, KEY, lang, base, app, resize, mouseClick, frame,
     clear: async () => { await js("Alert.clear()"); await sleep(450); },
     wallet: () => js("WalletFile.serialize(Store.get())"),
     counts: () => ({ checks, failed }), finish, closeAll, setLanguage, reload, closeProjectWindow };

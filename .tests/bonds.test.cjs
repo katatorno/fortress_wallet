@@ -12,7 +12,8 @@
 // currency, a bond's price and periods counted from its rates (what each gave and is worth, the periods without a rate),
 // the save of the table and the words of its refusals (the name, the bucket and a move, the kind, the rates kept by a
 // kind which changes, the price which a bond counted from rates is not read for, a deletion), the save of the rates, a
-// new bond (its name, its units or its amount, every refusal), what the bonds of a currency cost and were worth day by
+// new Polish bond (its name, its whole units, every refusal), the types of bond and a new bond of a general type (its template name,
+// currency, price, every refusal, nothing left after one), what the bonds of a currency cost and were worth day by
 // day (counted by hand, and against the table on random wallets), the hint of a maturity for any series and the one of
 // an old price, which a bond counted from rates has none of, a purchase priced in another currency counted into the
 // bond's own at the rate of its day.
@@ -227,6 +228,34 @@ const move = (id, type, quantity, price, date, fee = 0) => ({ id: `t${Math.rando
   ok("so is one of an id there is none of", key(save([full("nope")])) === "err_value_choice");
   ok("units below 0 or no number are refused", key(save([full("b", { units: -1 })])) === "err_value_min"
     && key(save([full("b", { units: "abc" })])) === "err_value_number");
+  // a bond is bought in whole units: a fraction is refused where it is typed, and left alone where a file already holds it
+  const fraction = () => wallet([bond("f", { name: "Old", opening_quantity: 2.5, price: 100 }), bond("b", { opening_quantity: 5, price: 90 }), equity("e")]);
+  ok("units which change to a fraction are refused, with a text of their own: 2.5 and 0.5 for a bond of 5, 5.0001 and a text of one", key(save([full("b", { units: 2.5 })])) === "err_bond_units_whole"
+    && key(save([full("b", { units: "0.5" })])) === "err_bond_units_whole" && key(save([full("b", { units: 5.0001 })])) === "err_bond_units_whole"
+    && key(save([full("b", { units: "1.5" })])) === "err_bond_units_whole");
+  ok("units which change to another whole number, or to 0, or to a whole number written as a decimal, are saved", key(save([full("b", { units: 6 })])) === null
+    && key(save([full("b", { units: "7" })])) === null && key(save([full("b", { units: 0 })])) === null && key(save([full("b", { units: "8.0" })])) === null);
+  ok("units which stay a fraction a file holds are left alone, and the other fields of the row are saved", (() => {
+    const d = fraction();
+    Bonds.save(d, [full("f", { units: 2.5, price: 120, paid: 99 })], "2026-12-01");
+    const f = d.assets.find(x => x.id === "f");
+    return f.opening_quantity === 2.5 && f.price === 120 && f.paid === 99 && key(save([full("f", { units: "2.5" })]), fraction) === null;
+  })());
+  ok("a fraction a file holds is left alone however it is typed: 2.50, 2.500, 02.5 and 2.5 as a number are the number it is", ["2.50", "2.500", "02.5", " 2.5 ", 2.5].every(units => key(save([full("f", { units })]), fraction) === null));
+  ok("such a fraction changed to another fraction, or to 2.4999, is refused, and changed to a whole number is saved", key(save([full("f", { units: 2.4 })]), fraction) === "err_bond_units_whole"
+    && key(save([full("f", { units: "2.4999" })]), fraction) === "err_bond_units_whole" && key(save([full("f", { units: 3 })]), fraction) === null);
+  ok("one row's fraction keeps every row from being saved, and a fraction a file holds in another row does not", key(save([full("f", { units: 2.5 }), full("b", { units: 1.5 })]), fraction) === "err_bond_units_whole"
+    && key(save([full("b", { units: 1.5 }), full("f", { units: 2.5 })]), fraction) === "err_bond_units_whole" && key(save([full("f", { units: 2.5 }), full("b", { units: 1 })]), fraction) === null);
+  ok("the refusal of a fraction names the bond and the column, in every language", ["en", "pl", "pt"].every(language => {
+    const d = base();
+    d.settings.language = language;
+    try { Bonds.save(d, [full("a", { units: 2.5 })], "2026-12-01"); } catch(e) {
+      const text = I18N.t(language, e.key, e.vars);
+      return e.key === "err_bond_units_whole" && text.includes("EDO0134") && text.includes(I18N.t(language, "col_units")) && text !== e.key;
+    }
+    return false;
+  }));
+  ok("a bond with transactions has no units read, so no fraction of its row is refused", key(save([full("t", { units: 2.5 })])) === null);
   ok("a price paid below 0 or no number is refused", key(save([full("b", { paid: -0.5 })])) === "err_value_min"
     && key(save([full("b", { paid: "x" })])) === "err_value_number");
   ok("a price below 0 or no number is refused", key(save([full("b", { price: -1 })])) === "err_value_min"
@@ -266,10 +295,10 @@ const move = (id, type, quantity, price, date, fee = 0) => ({ id: `t${Math.rando
 
   const d = base();
   const quiet = JSON.stringify(d.assets.find(a => a.id === "e"));
-  Bonds.save(d, [{ id: "a", units: "12.5", paid: "99", bought: "2024-01-01", maturity: "2034-01-01", price: 120 },
+  Bonds.save(d, [{ id: "a", units: "12", paid: "99", bought: "2024-01-01", maturity: "2034-01-01", price: 120 },
     { id: "t", units: 999, paid: 90, bought: null, maturity: null, price: 100 }], "2026-12-01");
   const a = d.assets.find(x => x.id === "a"), t = d.assets.find(x => x.id === "t"), b = d.assets.find(x => x.id === "b");
-  ok("the units, price paid, days and price of a bond are saved, as numbers", a.opening_quantity === 12.5 && a.paid === 99 && a.price === 120
+  ok("the units, price paid, days and price of a bond are saved, as numbers", a.opening_quantity === 12 && a.paid === 99 && a.price === 120
     && a.bought === "2024-01-01" && a.maturity === "2034-01-01", JSON.stringify(a));
   ok("the units of a bond with transactions stay, its other fields are saved", t.opening_quantity === 7 && t.paid === 90 && t.bought === null);
   ok("a changed price is dated, an unchanged one is not", a.price_updated === "2026-12-01" && t.price_updated === "2026-11-20", `${a.price_updated} ${t.price_updated}`);
@@ -521,16 +550,21 @@ const move = (id, type, quantity, price, date, fee = 0) => ({ id: `t${Math.rando
   ok("it goes into the last bucket of the bonds when none is given, and into the one named when one is", d.assets.at(-1).bucket === "p"
     && (() => { const e = base(); Bonds.add(e, { kind: "COI", bought: "2024-01-10", units: 1, bucket: "o" }, ON); return e.assets.at(-1).bucket === "o"; })()
     && (() => { const e = base(); Bonds.add(e, { kind: "COI", bought: "2024-01-10", units: 1, bucket: "" }, ON); return e.assets.at(-1).bucket === "p"; })());
-  const amount = (value, kind = "EDO") => { const e = base(); try { Bonds.add(e, { kind, bought: "2024-01-10", amount: value }, ON); return e.assets.at(-1).opening_quantity; } catch(x) { return x.key; } };
-  ok("units are the amount in zlotys over 100, to four places: 450 is 4.5, 100.01 is 1.0001, 12345.678 is 123.4568, 1 is 0.01", amount(450) === 4.5 && amount(100.01) === 1.0001
-    && amount(12345.678) === 123.4568 && amount(1) === 0.01 && amount("250") === 2.5);
-  ok("the units given are the units", (() => { const e = base(); Bonds.add(e, { kind: "EDO", bought: "2024-01-10", units: "2.5" }, ON); return e.assets.at(-1).opening_quantity === 2.5; })());
-  ok("an amount which makes no unit is refused: below half of a ten-thousandth of 100, 0 and below it", amount(0.004) === "err_bond_positive" && amount(0) === "err_bond_positive" && amount(-5) === "err_bond_positive"
-    && amount("abc") === "err_value_number");
-  ok("units of 0 or below are refused, and so are units which are no number", key({ kind: "EDO", bought: "2024-01-10", units: 0 }) === "err_bond_positive"
-    && key({ kind: "EDO", bought: "2024-01-10", units: -1 }) === "err_bond_positive" && key({ kind: "EDO", bought: "2024-01-10", units: "x" }) === "err_value_number");
-  ok("the units or the amount, one of the two: neither and both are refused, with a text of its own", key({ kind: "EDO", bought: "2024-01-10" }) === "err_bond_units_or_amount"
-    && key({ kind: "EDO", bought: "2024-01-10", units: "", amount: null }) === "err_bond_units_or_amount" && key({ kind: "EDO", bought: "2024-01-10", units: 1, amount: 100 }) === "err_bond_units_or_amount");
+  const units = (value, kind = "EDO") => { const e = base(); try { Bonds.add(e, { kind, bought: "2024-01-10", units: value }, ON); return e.assets.at(-1).opening_quantity; } catch(x) { return x.key; } };
+  ok("units are whole: 1 and 10 are the units of the bond, and so is a whole number written as a text", units(1) === 1 && units(10) === 10 && units("3") === 3 && units("4.0") === 4 && units(1000000) === 1000000);
+  ok("a fraction of a unit is refused, with a text of its own: 0.5, 2.5, 1.0001 and a text of 2.5", ["EDO", "COI", "OTS"].every(kind => units(0.5, kind) === "err_bond_units_whole" && units(2.5, kind) === "err_bond_units_whole")
+    && units(1.0001) === "err_bond_units_whole" && units("2.5") === "err_bond_units_whole");
+  ok("units of 0 or below are refused, as are those which are no number or none: the text for 0 is not the text for a fraction", units(0) === "err_bond_positive" && units(-1) === "err_bond_positive"
+    && units(-2.5) === "err_bond_positive" && units("x") === "err_value_number" && units("abc") === "err_value_number" && units("0,5") === "err_value_number" && units("") === "err_value_number" && units(undefined) === "err_value_number"
+    && units(null) === "err_value_number");
+  ok("there is no amount: one given is not read, whatever it is, whether the units are given or not", (() => {
+    const e = base();
+    Bonds.add(e, { kind: "EDO", bought: "2024-01-10", units: 2, amount: 450 }, ON);
+    const f = base();
+    Bonds.add(f, { kind: "EDO", bought: "2024-01-10", units: 2, amount: "abc" }, ON);
+    return e.assets.at(-1).opening_quantity === 2 && f.assets.at(-1).opening_quantity === 2 && key({ kind: "EDO", bought: "2024-01-10", amount: 450 }) === "err_value_number"
+      && key({ kind: "EDO", bought: "2024-01-10", units: 0, amount: 450 }) === "err_bond_positive";
+  })());
   ok("without a day it is bought today (the day given as today), and a day after today is refused, and so is a day the calendar does not have", (() => {
     const e = base();
     Bonds.add(e, { kind: "ROR", units: 1 }, ON);
@@ -570,13 +604,13 @@ const move = (id, type, quantity, price, date, fee = 0) => ({ id: `t${Math.rando
       buckets: { b: { category: "equities", target_pct_in_category: 100 }, o: { category: "bonds" } } })) === "err_bond_needs_pln");
   ok("the day given as today must be one of the calendar", key({ kind: "EDO", bought: "2024-01-10", units: 1 }, "2026-02-30") === "err_date");
   ok("a refusal leaves the wallet as it was, whatever is wrong with it: a good kind and a bad day change nothing", key({ kind: "EDO", bought: "2099-01-01", units: 1 }) === "err_day_future"
-    && key({ kind: "EDO", bought: "2024-01-10", amount: 100, units: 1, bucket: "nope" }) === "err_bond_units_or_amount");
+    && key({ kind: "EDO", bought: "2024-01-10", units: 0, bucket: "nope" }) === "err_bond_positive" && key({ kind: "EDO", bought: "2024-01-10", units: 1.5, bucket: "nope" }) === "err_bond_units_whole");
   ok("the percentages of the bucket are brought back to 100 when it needs it, and the result says which bucket", (() => {
     const e = wallet([equity("e"), bond("k", { opening_quantity: 1, target_in_bucket: 100, bucket: "o" })]);
     const r = Bonds.add(e, { kind: "EDO", bought: "2024-01-10", units: 1, bucket: "o" }, ON);
     return Array.isArray(r.buckets) && opens(e) && JSON.stringify(WalletFile.parse(WalletFile.serialize(e))) === JSON.stringify(e);
   })());
-  ok("the words of the refusals are in every language", ["en", "pl", "pt"].every(language => [{ kind: "EDO", bought: "2024-01-10" }, { kind: "EDO", bought: "2024-01-10", units: 0 }, { kind: "x" },
+  ok("the words of the refusals are in every language", ["en", "pl", "pt"].every(language => [{ kind: "EDO", bought: "2024-01-10" }, { kind: "EDO", bought: "2024-01-10", units: 0 }, { kind: "EDO", bought: "2024-01-10", units: 2.5 }, { kind: "x" },
     { kind: "EDO", bought: "2099-01-01", units: 1 }].every(fields => {
     const e = base();
     e.settings.language = language;
@@ -587,6 +621,173 @@ const move = (id, type, quantity, price, date, fee = 0) => ({ id: `t${Math.rando
   Bonds.add(rated, { kind: "EDO", bought: "2023-10-12", units: 3 }, ON);
   Bonds.saveRates(rated, rated.assets.at(-1).id, [7]);
   ok("rates can be entered for it at once: it is counted from them", Bonds.rows(rated, "2024-10-12").at(-1).price === 107 && Bonds.rows(rated, "2024-10-12").at(-1).counted);
+}
+
+// ---------------------------------------------------------------- the types of bond, and a new bond of a general type
+{
+  const GENERIC = ["government", "bill", "linked", "savings", "corporate", "municipal", "other"];
+  const list = Bonds.types();
+  ok("the types are the seven general ones, in their order, and then the eight Polish series, in the order of `Series.KINDS`", list.length === 15
+    && same(list.slice(0, 7).map(t => t.id), GENERIC) && same(list.slice(7).map(t => t.id), Object.keys(Series.KINDS)) && same(list.slice(7).map(t => t.id), ["OTS", "ROR", "DOR", "TOS", "COI", "EDO", "ROS", "ROD"]));
+  ok("every general type comes before every Polish one, and the groups are the two", list.map(t => t.group).join() === `${"generic,".repeat(7)}${"polish,".repeat(7)}polish`
+    && new Set(list.map(t => t.id)).size === list.length);
+  const fieldsOf = (group) => list.filter(t => t.group === group).map(t => t.fields.join());
+  ok("a general type asks for the name, the currency, the day, the units, the price, the maturity and the bucket, a Polish one for the day, the units and the bucket",
+    fieldsOf("generic").every(f => f === "name,currency,bought,units,price,maturity,bucket") && fieldsOf("polish").every(f => f === "bought,units,bucket"));
+  ok("the name, the description and the note of each type are texts in every language, and no two types share a name, nor two general types a description", ["en", "pl", "pt"].every(language => {
+    const said = (key) => I18N.t(language, key, { nominal: 100, name: "x" });
+    return list.every(t => [t.name, t.help, t.note].every(key => key && said(key) !== key && said(key).length > 5)
+      && (t.label === null ? t.group === "generic" : said(t.label) !== t.label && said(t.label).includes("x")))
+      && new Set(list.map(t => said(t.name))).size === 15 && new Set(list.slice(0, 7).map(t => said(t.help))).size === 7;
+  }));
+  ok("the Polish series are marked as Polish in every language, by the label of their option, and the general types are not", ["en", "pl", "pt"].every(language => {
+    const marked = (t) => I18N.t(language, t.label, { name: I18N.t(language, t.name) }).includes(I18N.t(language, t.name));
+    return list.filter(t => t.group === "polish").every(t => t.label === "bond_polish_option" && marked(t)
+      && I18N.t(language, t.label, { name: "x" }) !== "x") && list.filter(t => t.group === "generic").every(t => t.label === null);
+  }));
+  ok("a Polish unit is worth the nominal of `Series.NOMINAL`, a general one has none", list.filter(t => t.group === "polish").every(t => t.nominal === Series.NOMINAL && Series.NOMINAL === 100)
+    && list.filter(t => t.group === "generic").every(t => t.nominal === null));
+  ok("the table is a copy: what is changed in one is not changed in the next", (() => {
+    const a = Bonds.types();
+    a[0].id = "x";
+    a[0].fields.push("y");
+    a.pop();
+    return Bonds.types().length === 15 && Bonds.types()[0].id === "government" && Bonds.types()[0].fields.length === 7;
+  })());
+
+  const base = (more = {}) => wallet([equity("e")], { buckets: { b: { category: "equities", target_pct_in_category: 100 }, o: { category: "bonds" }, p: { category: "bonds" } }, ...more });
+  const ON = "2026-12-01";
+  const full = { type: "government", name: "Gov", currency: "USD", bought: "2026-01-05", units: 3, price: 1000, maturity: "2031-01-05" };
+  const key = (fields, start = base) => {
+    const d = start();
+    const before = JSON.stringify(d);
+    try { Bonds.addGeneric(d, fields, ON); }
+    catch(e) {
+      if(!(e instanceof Rules.RuleError)) return `not a rule: ${e.message}`;
+      return JSON.stringify(d) === before ? e.key : "data changed";
+    }
+    return null;
+  };
+
+  const d = base();
+  const made = Bonds.addGeneric(d, full, ON);
+  const { id, ...fields } = d.assets.at(-1);
+  const alike = (a, b) => Object.keys(a).sort().join() === Object.keys(b).sort().join() && Object.keys(a).every(k => JSON.stringify(a[k]) === JSON.stringify(b[k]));
+  ok("a bond of a general type is added: the name, the currency, the day, the units, a price which is the price paid, the maturity, the last bucket of the bonds, no kind and no rates",
+    made.id === id && made.name === "Gov" && same(made.buckets, []) && alike(fields, { name: "Gov", ticker: "", category: "bonds", bucket: "p", currency: "USD", opening_quantity: 3, bought: "2026-01-05",
+      paid: 1000, maturity: "2031-01-05", price: 1000, price_updated: ON, unit: "pcs", target_in_bucket: 0, alert_price: null, price_symbol: "", quote_units: 1, price_asked: {},
+      paid_currency: null, bond_kind: null, bond_rates: [] }), JSON.stringify([made, fields]));
+  ok("the wallet with it opens, is read back as it is, and the bond is a row which is counted from nothing: its price is the one typed", opens(d)
+    && JSON.stringify(WalletFile.parse(WalletFile.serialize(d))) === JSON.stringify(d) && Bonds.rows(d, ON).some(r => r.id === id && r.kind === null && r.counted === false && r.units === 3
+      && r.price === 1000 && r.paid === 1000 && r.cost === 3000 && r.value === 3000 && r.maturity === "2031-01-05" && r.bought === "2026-01-05" && same(r.rates, []) && same(r.periods, [])));
+  ok("every general type makes such a bond, whatever the type: no kind is set, and the name is the one typed, not the name of the type", Bonds.types().filter(t => t.group === "generic").every(t => {
+    const e = base();
+    const r = Bonds.addGeneric(e, { ...full, type: t.id, name: `Mine ${t.id}` }, ON);
+    const a = e.assets.at(-1);
+    return r.name === `Mine ${t.id}` && a.name === r.name && a.bond_kind === null && same(a.bond_rates, []) && a.currency === "USD" && a.price === 1000 && a.paid === 1000 && opens(e);
+  }));
+  ok("a bond in the currency of the wallet and in a currency it only knows the rate of are both added; the day and the maturity may be empty", ["EUR", "USD", "PLN"].every(currency => {
+    const e = base();
+    Bonds.addGeneric(e, { type: "bill", name: "B", currency, units: 1, price: 50, bought: "", maturity: "" }, ON);
+    const a = e.assets.at(-1);
+    return a.currency === currency && a.bought === ON && a.maturity === null && a.price_updated === ON && opens(e);
+  }));
+  ok("without a day it is bought on the day given as today, and without the day given as today, today", (() => {
+    const e = base();
+    Bonds.addGeneric(e, { ...full, bought: undefined }, ON);
+    const f = base();
+    Bonds.addGeneric(f, { ...full, bought: undefined, maturity: "" });
+    return e.assets.at(-1).bought === ON && f.assets.at(-1).bought === Dates.today() && f.assets.at(-1).price_updated === Dates.today();
+  })());
+  ok("an empty price is 0, and a price may be typed as a text", (() => {
+    const e = base();
+    Bonds.addGeneric(e, { ...full, price: "" }, ON);
+    const f = base();
+    Bonds.addGeneric(f, { ...full, price: "99.5" }, ON);
+    const g = base();
+    Bonds.addGeneric(g, { ...full, price: undefined, units: "4" }, ON);
+    return e.assets.at(-1).price === 0 && e.assets.at(-1).paid === 0 && f.assets.at(-1).price === 99.5 && f.assets.at(-1).paid === 99.5 && g.assets.at(-1).price === 0 && g.assets.at(-1).opening_quantity === 4;
+  })());
+  ok("a field of a Polish bond is not read: a kind given sets no kind, an amount is not an amount", (() => {
+    const e = base();
+    Bonds.addGeneric(e, { ...full, kind: "EDO", amount: 450, bond_kind: "COI", bond_rates: [5] }, ON);
+    const a = e.assets.at(-1);
+    return a.bond_kind === null && same(a.bond_rates, []) && a.opening_quantity === 3;
+  })());
+
+  ok("a type which is not a general one is refused: any other text, a Polish series, nothing, a list", [undefined, null, "", "Government", "EDO", "polish", "constructor", ["government"], 5]
+    .every(type => key({ ...full, type }) === "err_value_choice"));
+  ok("a name which is no text or is empty once trimmed is refused, with the warning of a name asked for", [undefined, null, "", "   ", 5, ["Gov"]].every(name => key({ ...full, name }) === "warn_name_required"));
+  ok("a currency which is not one of the wallet's is refused: another one, small letters, nothing, a list", ["GBP", "usd", "", undefined, null, ["USD"], 5, "constructor"]
+    .every(currency => key({ ...full, currency }) === "err_value_choice"));
+  ok("a currency in small letters is refused for its currency first, whatever else is wrong with the fields after it", ["usd", "Usd", "eur"].every(currency => [{ bought: "soon" }, { units: "x" }, { units: 0.5 }, { price: -1 }, { maturity: "soon" }]
+    .every(more => key({ ...full, currency, ...more }) === "err_value_choice")));
+  ok("a day after today, and one the calendar does not have, are refused", key({ ...full, bought: "2026-12-02" }) === "err_day_future" && key({ ...full, bought: "2026-02-30" }) === "err_date"
+    && key({ ...full, bought: "soon" }) === "err_date");
+  ok("units of 0 or below, a fraction and no number are refused, each with its own text", key({ ...full, units: 0 }) === "err_bond_positive" && key({ ...full, units: -3 }) === "err_bond_positive"
+    && key({ ...full, units: 0.5 }) === "err_bond_units_whole" && key({ ...full, units: "2.5" }) === "err_bond_units_whole" && key({ ...full, units: "x" }) === "err_value_number"
+    && key({ ...full, units: "" }) === "err_value_number" && key({ ...full, units: undefined }) === "err_value_number");
+  ok("a price below 0 and a price which is no number are refused", key({ ...full, price: -1 }) === "err_value_min" && key({ ...full, price: "x" }) === "err_value_number"
+    && key({ ...full, price: -0.01 }) === "err_value_min" && key({ ...full, price: 0 }) === null);
+  ok("a maturity which is not a day of the calendar, and one before the day bought, are refused; one on the day itself is not", key({ ...full, maturity: "2031-13-01" }) === "err_date"
+    && key({ ...full, maturity: "later" }) === "err_date" && key({ ...full, maturity: "2026-01-04" }) === "err_bond_maturity" && key({ ...full, maturity: "2026-01-05" }) === null);
+  ok("the bucket must be a bucket of the bonds: another one, one there is none of, and a list are refused", key({ ...full, bucket: "b" }) === "err_value_choice"
+    && key({ ...full, bucket: "nope" }) === "err_value_choice" && key({ ...full, bucket: ["o"] }) === "err_value_choice" && key({ ...full, bucket: "o" }) === null);
+  ok("a wallet with no bucket of bonds is refused, with a text of its own", key(full, () => wallet([equity("e")], { buckets: { b: { category: "equities", target_pct_in_category: 100 } } })) === "err_bond_needs_bucket");
+  ok("the day given as today must be one of the calendar", (() => { const e = base(); try { Bonds.addGeneric(e, full, "2026-02-30"); return false; } catch(x) { return x.key === "err_date"; } })());
+  ok("a refusal leaves the wallet as it was, whatever else is wrong: a good type with a bad day, units and bucket change nothing, and the first fault named is the first checked",
+    key({ ...full, bought: "2099-01-01", units: 0, bucket: "nope", currency: "GBP" }) === "err_value_choice" && key({ ...full, bought: "2099-01-01", units: 0, bucket: "nope" }) === "err_day_future"
+    && key({ ...full, units: 0, bucket: "nope" }) === "err_bond_positive" && key({ ...full, units: 1.5, price: -1, bucket: "nope" }) === "err_bond_units_whole"
+    && key({ ...full, price: -1, bucket: "nope" }) === "err_value_min" && key({ ...full, maturity: "2020-01-01", bucket: "nope" }) === "err_bond_maturity");
+  ok("the words of the refusals are in every language", ["en", "pl", "pt"].every(language => [{ ...full, type: "x" }, { ...full, name: "" }, { ...full, currency: "GBP" }, { ...full, units: 0 },
+    { ...full, units: 2.5 }, { ...full, price: -1 }, { ...full, maturity: "2020-01-01" }, { ...full, bought: "2099-01-01" }].every(f => {
+    const e = base();
+    e.settings.language = language;
+    try { Bonds.addGeneric(e, f, ON); return false; }
+    catch(x) { const text = I18N.t(language, x.key, x.vars); return text !== x.key && text.length > 10 && !/\{/.test(text); }
+  })));
+
+  ok("a name which is taken has the next number in brackets after it, and what is added keeps counting: an instrument of any kind holds a name, a Polish bond too", (() => {
+    const e = base();
+    const names = [1, 2, 3].map(() => Bonds.addGeneric(e, full, ON).name);
+    Bonds.add(e, { kind: "EDO", bought: "2023-10-12", units: 1 }, ON);
+    const mine = Bonds.addGeneric(e, { ...full, name: "EDO1033" }, ON).name;
+    const trimmed = Bonds.addGeneric(e, { ...full, name: "   Gov   " }, ON).name;
+    return same(names, ["Gov", "Gov (2)", "Gov (3)"]) && mine === "EDO1033 (2)" && trimmed === "Gov (4)" && e.assets.filter(a => a.name === "Gov").length === 1 && opens(e);
+  })());
+  ok("a Polish bond whose name is taken by a general one is numbered in its turn", (() => {
+    const e = base();
+    Bonds.addGeneric(e, { ...full, name: "EDO1033" }, ON);
+    return Bonds.add(e, { kind: "EDO", bought: "2023-10-12", units: 1 }, ON).name === "EDO1033 (2)";
+  })());
+  ok("the percentages of the bucket are brought back to 100 when it needs it, and the result says which bucket", (() => {
+    const e = wallet([equity("e"), bond("k", { opening_quantity: 1, target_in_bucket: 100, bucket: "o" })]);
+    const r = Bonds.addGeneric(e, { ...full, bucket: "o" }, ON);
+    return Array.isArray(r.buckets) && opens(e) && JSON.stringify(WalletFile.parse(WalletFile.serialize(e))) === JSON.stringify(e);
+  })());
+
+  // the money of such a bond is counted as every bond's is, in its own currency and in the base
+  const money = base();
+  Bonds.addGeneric(money, full, ON);
+  Bonds.addGeneric(money, { ...full, name: "Euro", currency: "EUR", units: 2, price: 500, bought: "2026-06-01", maturity: null }, ON);
+  const sums = Bonds.totals(money, ON);
+  const usd = sums.find(s => s.currency === "USD"), eur = sums.find(s => s.currency === "EUR");
+  ok("a general bond in dollars is among the totals: its value, its cost and its value in the base currency; one in the base currency is counted without a rate", !!usd && !!eur
+    && usd.value === 3000 && usd.cost === 3000 && usd.gain === 0 && usd.unknown === 0 && near(usd.value_base, 3000 / 1.1) && eur.value === 1000 && eur.value_base === 1000 && eur.cost === 1000,
+  JSON.stringify(sums));
+  ok("and the net worth has it: the category of bonds is the two of them in the base currency", near(Valuation.summary(money).categories.bonds, 3000 / 1.1 + 1000));
+  const days = Bonds.history(money, "USD", ON);
+  ok("its history is there: from the day it was bought to the day asked, at the cost and at the price typed; and that of the base currency from its own day", days.length === 331 && days[0].date === "2026-01-05"
+    && days[0].invested === 3000 && days.every(x => x.value === 3000 && x.invested === 3000) && days.at(-1).date === ON
+    && Bonds.history(money, "EUR", ON)[0].date === "2026-06-01" && Bonds.history(money, "EUR", ON).every(x => x.value === 1000), `${days.length} ${JSON.stringify(days[0])}`);
+  ok("a bond of no kind has no maturity hint of a series, and is counted from nothing: the price saved in the table is read and dated", (() => {
+    const e = base();
+    const { id: own } = Bonds.addGeneric(e, full, ON);
+    Bonds.save(e, [{ id: own, units: 3, paid: 1000, bought: "2026-01-05", maturity: "2031-01-05", price: 1100 }], "2026-12-02");
+    const a = e.assets.at(-1);
+    return a.price === 1100 && a.price_updated === "2026-12-02" && a.bond_kind === null && a.opening_quantity === 3 && opens(e)
+      && Bonds.rows(e, "2026-12-02").at(-1).counted === false && Bonds.rows(e, "2026-12-02").at(-1).value === 3300;
+  })());
 }
 
 // ---------------------------------------------------------------- what the bonds cost and were worth, day by day

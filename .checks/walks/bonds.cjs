@@ -1,17 +1,18 @@
 // .checks/walks/bonds.cjs
 //
-// The bonds' tab: the history at the top, one table, the details of each bond to unfold, its rates typed and what the page then
-// says of its worth, a bond added by the form (by the amount, by the units, a second lot), a kind with a fixed rate and one
-// which pays by the month, an instrument with no kind, a deletion, the choice of dates, the kind changed in the table; what was put in is
+// The bonds' tab: the history at the top, one table, the details of each bond to unfold (clicked with the mouse at three widths of the window: the page
+// stays where it is), its rates typed and what the page then says of its worth, a bond added by the form (the list of types, general ones first and the Polish series marked as
+// Polish, a Polish bond by its whole units, a second lot, a general bond in euros and one in dollars), a kind with a fixed rate and one which pays by
+// the month, an instrument with no kind, a deletion, the choice of dates, the kind changed in the table, a fraction typed in the table; what was put in is
 // drawn in steps, and where some days have no worth (a bond whose prices stored begin after the day it is held) the line of the worth is broken.
 
 "use strict";
 
 module.exports = async function walk(h) {
-  const { lang, js, shot, quiet, check, see, state, net, errors, bare, wallet, ms, TODAY, TOMORROW } = h;
+  const { lang, js, shot, quiet, check, see, state, net, errors, bare, wallet, ms, TODAY, TOMORROW, resize, mouseClick, frame } = h;
   // The example's bond as the tab opens (the history at the very top, one table, the details to unfold), its rates
-  // typed in the details and what the page then says of its worth, a bond added by the form (by the amount, by the
-  // units, a second lot), a kind with a fixed rate and one which pays by the month, an instrument with no kind, a
+  // typed in the details and what the page then says of its worth, a bond added by the form (the types, by the
+  // units, a second lot, a general bond), a kind with a fixed rate and one which pays by the month, an instrument with no kind, a
   // deletion, the choice of dates, the kind changed in the table. Every number is counted here, apart from the app.
   state.phase = "bonds24";
   const LG = lang;
@@ -132,6 +133,23 @@ module.exports = async function walk(h) {
   const b4 = await js(`({ names: blocks(), state: blockState(${q(E)}) })`);
   check("4. under the table each bond has a switch 'Show details' (the owner's words in Polish), off, and nothing shown",
     q(b4.names) === q([E]) && b4.state.on === false && b4.state.rows.length === 0 && !b4.state.save && b4.state.label === await T("btn_show_details") && b4.state.label === { en: "Show details", pl: "Pokaż szczegóły", pt: "Mostrar detalhes" }[LG], b4);
+  // a click of the mouse on 'Show details' low on a long page: the page does not jump. The kit hides the box of a switch with position: absolute and no offset; where nothing but .shell
+  // (fixed, overflow hidden) has a position the box stays where the page first laid it out, and a click which gives it the focus makes the browser scroll .shell to it: the top bar goes
+  // up and the footer lands in the middle of the window. A click() from the code gives no such focus, so this clicks with the mouse, at three widths of the window.
+  const jumps = [];
+  for(const [width, height] of [[1300, 700], [800, 700], [390, 700]]) {
+    await resize(width, height); await quiet();
+    for(const want of [true, false]) {
+      const before = await frame();
+      const clicked = await mouseClick(`block(${q(E)}).querySelector('label.checkbox')`);
+      jumps.push({ width, want, clicked, on: await js(`blockState(${q(E)}).on`), before, after: await frame() });
+    }
+  }
+  await resize(1300, 1050); await quiet();
+  see("4. the mouse on 'Show details'", jumps.map(j => [j.width, j.want, j.on, j.before.shellTop, j.after.shellTop, j.after.content, j.after.topbar, j.after.footer, j.after.height]));
+  check("4. a click of the mouse on 'Show details', low on the page, at 1300, 800 and 390 px: the switch goes on and off, the content is scrolled and the page is not: .shell stays at 0, the top bar at the top edge of the window and the footer at its bottom edge",
+    jumps.length === 6 && jumps.every(j => j.clicked && j.on === j.want && j.before.kept && j.after.kept && j.before.room > 0 && j.after.content > 0), jumps);
+
   await press(`showBlock(${q(E)}, true)`, 400);
   const mineE0 = adding("2024-01-01", [], TODAY);
   const begun = mineE0.map(p => p.n).join(", ");
@@ -208,37 +226,47 @@ module.exports = async function walk(h) {
   // ---------------------------------------------------------------- 7. the form of a new bond
   const form = "fold('add_bond_title')";
   await press(`${form}.querySelector('summary').click()`, 300);
-  const f7 = await js(`(() => { const f = ${form}; const sel = f.querySelector('select'); return { open: f.open, kinds: [...sel.options].map(o => [o.value, o.textContent.trim()]), chosen: sel.value, help: [...f.querySelectorAll('small')].map(s => s.textContent.trim()),
-    rows: [...f.querySelectorAll('row > strong')].map(s => s.textContent.trim()), day: ctrls(f, t('col_bought'))[0]?.value, texts: Object.keys(Series.KINDS).map(k => t('bond_kind_' + k.toLowerCase())) }; })()`);
+  const GENERIC = ["government", "bill", "linked", "savings", "corporate", "municipal", "other"];
+  const typeNames = await js(`(${q(GENERIC)}).map(g => t('bond_type_' + g))`);
+  const kindNames = await js("Object.keys(Series.KINDS).map(k => t('bond_kind_' + k.toLowerCase()))");
+  const labels = await Promise.all(kindNames.map(name => T("bond_polish_option", { name })));
+  const f7 = await js(`(() => { const f = ${form}; const sel = f.querySelector('select'), units = ctrls(f, t('col_units'))[0]; return { open: f.open, types: [...sel.options].map(o => [o.value, o.textContent.trim()]), chosen: sel.value, help: [...f.querySelectorAll('small')].map(s => s.textContent.trim()),
+    rows: [...f.querySelectorAll('row > strong')].map(s => s.textContent.trim()), day: ctrls(f, t('col_bought'))[0]?.value, name: ctrls(f, t('col_name'))[0]?.value, currency: ctrls(f, t('col_currency'))[0]?.value, base: Rates.base(Store.get()),
+    currencies: [...ctrls(f, t('col_currency'))[0].options].map(o => o.value), units: units ? { step: units.step, min: units.min } : null }; })()`);
   see("7. the form", f7);
-  check("7. 'Add a bond' offers the eight kinds by their names (the series and how long it runs), EDO chosen, says what the chosen kind is, and asks for the day of purchase (today), the units, the amount; no bucket to choose while there is one",
-    f7.open && q(f7.kinds) === q(KINDS.map((k, i) => [k, f7.texts[i]])) && f7.chosen === "EDO" && f7.help.includes(await T("bond_kind_edo_help")) && f7.help.includes(await T("add_bond_help"))
-    && q(f7.rows) === q([await T("col_kind"), await T("col_bought"), await T("col_units"), await T("field_bond_amount")]) && f7.day === TODAY, f7);
+  check("7. 'Add a bond' lists the seven general types first, then the eight Polish series, each of them marked as Polish by its option ('Polish bonds: EDO ...'), a general type chosen to begin with",
+    f7.open && q(f7.types) === q([...GENERIC.map((g, i) => [g, typeNames[i]]), ...KINDS.map((k, i) => [k, labels[i]])]) && f7.chosen === "government" && f7.types.slice(7).every(([, text]) => text.startsWith({ en: "Polish bonds: ", pl: "Polskie obligacje: ", pt: "Obrigações polacas: " }[LG])) && f7.types.slice(0, 7).every(([, text]) => !/Polish|Polskie|polacas/.test(text)), f7.types);
+  check("7. under the choice it says what the type is and, for a general bond, that its price is the one typed; it asks the name (the type's own to begin with), the currency (the wallet's, first), the day of purchase (today), the units (whole, from 1, in steps of 1), the price of a unit and the maturity; no amount, no bucket to choose while there is one, no line of the nominal",
+    f7.help.includes(await T("bond_type_government_help")) && f7.help.includes(await T("add_bond_help")) && f7.help.includes(await T("add_bond_generic_help")) && !f7.help.includes(await T("bond_units_nominal", { nominal: 100 }))
+    && q(f7.rows) === q([await T("col_kind"), await T("col_name"), await T("col_currency"), await T("col_bought"), await T("col_units"), await T("field_unit_price"), await T("col_maturity")])
+    && f7.name === typeNames[0] && f7.currency === f7.base && f7.currencies[0] === f7.base && f7.day === TODAY && f7.units?.step === "1" && f7.units?.min === "1", f7);
+  check("7. the sentence of adding does not mention an amount", !f7.help.some(x => /amount|kwot|montante/i.test(x)), f7.help);
+  check("7. no row of the form is written as the text null: a row which is none (the line of the nominal of a general type, the bucket where there is one) is left out", !(await js(`${form}.innerText`)).includes("null"), await js(`${form}.innerText`));
   await press(`setVal(${form}.querySelector('select'), 'TOS')`, 250);
-  const help7 = await js(`[...${form}.querySelectorAll('small')].map(s => s.textContent.trim())`);
-  check("7. another kind chosen, the sentence under it is that kind's (TOS: a fixed rate, the interest added)", help7.includes(await T("bond_kind_tos_help")) && !help7.includes(await T("bond_kind_edo_help")), help7);
+  const f7b = await js(`({ help: [...${form}.querySelectorAll('small')].map(s => s.textContent.trim()), rows: [...${form}.querySelectorAll('row > strong')].map(s => s.textContent.trim()), units: ctrls(${form}, t('col_units'))[0].step })`);
+  check("7. another type chosen, the sentences under it are that type's (TOS: a fixed rate, the interest added; Polish: counted from its rates); it asks only the day and the units, with the line '1 unit = 100 PLN' (the nominal of the series, from the logic) under the units",
+    f7b.help.includes(await T("bond_kind_tos_help")) && !f7b.help.includes(await T("bond_kind_edo_help")) && !f7b.help.includes(await T("bond_type_government_help")) && f7b.help.includes(await T("add_bond_polish_help", { nominal: 100 }))
+    && !f7b.help.includes(await T("add_bond_generic_help")) && f7b.help.includes(await T("bond_units_nominal", { nominal: 100 })) && q(f7b.rows) === q([await T("col_kind"), await T("col_bought"), await T("col_units")]) && f7b.units === "1", f7b);
+  check("7. nor is any row of the form of a Polish series", !(await js(`${form}.innerText`)).includes("null"), await js(`${form}.innerText`));
+  check("7. the line of the nominal reads as the owner's words in each language: 1 unit = 100 PLN, 1 jednostka = 100 zł, 1 unidade = 100 PLN",
+    f7b.help.includes({ en: "1 unit = 100 PLN", pl: "1 jednostka = 100 zł", pt: "1 unidade = 100 PLN" }[LG]), f7b.help);
 
-  // ---------------------------------------------------------------- 8. a bond by the amount paid
+  // ---------------------------------------------------------------- 8. a bond by its units
   const TB = "2023-10-12", TOS = "TOS1026";
   const before8 = await wallet();
-  await js(`fill(${form}, t('col_bought'), [${q(TB)}])`); await js(`fill(${form}, t('col_units'), ['5'])`); await js(`fill(${form}, t('field_bond_amount'), ['500'])`);
-  await press(`button(t('btn_add'), ${form}).click()`);
-  const both = await toasts();
-  await js(`fill(${form}, t('col_units'), [''])`); await js(`fill(${form}, t('field_bond_amount'), [''])`);
-  await press(`button(t('btn_add'), ${form}).click()`);
-  const none = await toasts();
-  await js(`fill(${form}, t('col_bought'), [${q(TOMORROW)}])`); await js(`fill(${form}, t('field_bond_amount'), ['500'])`);
-  await press(`button(t('btn_add'), ${form}).click()`);
-  const future = await toasts();
-  see("8. refused", [both, none, future]);
-  check("8. the units and the amount both, neither of them, and a day after today are refused in red with their own words; the wallet stays",
-    both.length === 1 && both[0] === "err | " + await T("err_bond_units_or_amount") && none.length === 1 && none[0] === both[0] && future.length === 1 && future[0] === "err | " + await T("err_day_future", { field: await T("col_bought") }) && await wallet() === before8, [both, none, future]);
-  await js(`fill(${form}, t('col_bought'), [${q(TB)}])`); await js(`fill(${form}, t('field_bond_amount'), ['2500'])`);
+  const refuse = async (day, units) => { await js(`fill(${form}, t('col_bought'), [${q(day)}])`); await js(`fill(${form}, t('col_units'), [${q(units)}])`); await press(`button(t('btn_add'), ${form}).click()`); return toasts(); };
+  const fraction = await refuse(TB, "2.5"), little = await refuse(TB, "0.5"), none = await refuse(TB, ""), zero = await refuse(TB, "0"), future = await refuse(TOMORROW, "5");
+  see("8. refused", [fraction, little, none, zero, future]);
+  const field = await T("col_units");
+  check("8. units which are a fraction (2.5, 0.5), none, 0, and a day after today are refused in red with their own words; the wallet stays",
+    fraction.length === 1 && fraction[0] === "err | " + await T("err_bond_units_whole", { field }) && little.length === 1 && little[0] === fraction[0] && none.length === 1 && none[0].startsWith("err | ") && none[0].includes(field)
+    && zero.length === 1 && zero[0] === "err | " + await T("err_bond_positive", { field }) && future.length === 1 && future[0] === "err | " + await T("err_day_future", { field: await T("col_bought") }) && await wallet() === before8, [fraction, little, none, zero, future]);
+  await js(`fill(${form}, t('col_bought'), [${q(TB)}])`); await js(`fill(${form}, t('col_units'), ['25'])`);
   await press(`button(t('btn_add'), ${form}).click()`);
   const said8 = await toasts();
   const s8 = await js(`({ bond: bond(${q(TOS)}), names: gridNames(panel('bonds_title')), blocks: blocks(), row: rowState(${q(TOS)}), hist: hist('PLN'), first: Bonds.history(Store.get(), 'PLN')[0], opens: WalletFile.check(Store.get()).length, shown: blockState(${q(E)}).on })`);
-  see("8. a bond added by the amount", [said8, s8.bond, s8.row]);
-  check("8. a three-year bond bought on 12 October 2023 for 2 500 zlotys is added, said in green by its name: TOS1026, after the month and the year it is due; 25 units at 100, in zlotys, in the bonds' bucket, due 12 October 2026, with a price of 100 and no rate",
+  see("8. a bond added by its units", [said8, s8.bond, s8.row]);
+  check("8. a three-year bond bought on 12 October 2023, 25 units, is added, said in green by its name: TOS1026, after the month and the year it is due; 25 units at 100, in zlotys, in the bonds' bucket, due 12 October 2026, with a price of 100 and no rate",
     said8.length === 1 && said8[0].startsWith("ok | " + await T("flash_bond_added", { name: TOS })) && q(s8.bond) === q({ category: "bonds", bucket: BUCKET, currency: "PLN", opening: 25, price: 100, bought: TB, paid: 100, maturity: "2026-10-12", kind: "TOS", rates: [] }) && s8.opens === 0, [said8, s8.bond]);
   check("8. it stands in the table and among the details (not shown by itself; the first bond's stay shown), worth what was paid; the history now begins on its day and counts 3 500 put in",
     q(s8.names) === q([E, TOS]) && q(s8.blocks) === q([E, TOS]) && s8.shown && s8.row[1].select === "TOS" && Number(s8.row[4].input) === 100 && s8.row[5] === await amt(2500) && s8.row[6] === await amt(2500)
@@ -270,7 +298,7 @@ module.exports = async function walk(h) {
 
   // ---------------------------------------------------------------- 10. a second lot of the same series
   await press(`${form}.open || ${form}.querySelector('summary').click()`, 300);
-  await js(`setVal(${form}.querySelector('select'), 'TOS')`); await js(`fill(${form}, t('col_bought'), [${q(TB)}])`); await js(`fill(${form}, t('col_units'), ['3'])`); await js(`fill(${form}, t('field_bond_amount'), [''])`);
+  await js(`setVal(${form}.querySelector('select'), 'TOS')`); await js(`fill(${form}, t('col_bought'), [${q(TB)}])`); await js(`fill(${form}, t('col_units'), ['3'])`);
   await press(`button(t('btn_add'), ${form}).click()`);
   const said10 = await toasts();
   const TOS2 = `${TOS} (2)`;
@@ -280,7 +308,7 @@ module.exports = async function walk(h) {
   // ---------------------------------------------------------------- 11. a kind which pays by the month
   const RB = months(TODAY.slice(0, 8) + "15", -8), ROR = `ROR${months(RB, 12).slice(5, 7)}${months(RB, 12).slice(2, 4)}`;
   await press(`${form}.open || ${form}.querySelector('summary').click()`, 300);
-  await js(`setVal(${form}.querySelector('select'), 'ROR')`); await js(`fill(${form}, t('col_bought'), [${q(RB)}])`); await js(`fill(${form}, t('col_units'), ['5'])`); await js(`fill(${form}, t('field_bond_amount'), [''])`);
+  await js(`setVal(${form}.querySelector('select'), 'ROR')`); await js(`fill(${form}, t('col_bought'), [${q(RB)}])`); await js(`fill(${form}, t('col_units'), ['5'])`);
   await press(`button(t('btn_add'), ${form}).click()`);
   const said11 = await toasts();
   await press(`showBlock(${q(ROR)}, true)`, 400);
@@ -351,6 +379,50 @@ module.exports = async function walk(h) {
   check("13. under the table the sums of each currency: the zlotys' cost of 4 000 and their worth by my count, the euros' 192 and 200, and a line of both in EUR",
     sums13.length === 3 && sums13[0][0] === "PLN" && sums13[0][1] === await amt(4000) && sums13[0][2] === await amt(worth13) && sums13[0][3] === await gainText(r2(worth13 - 4000), 4000)
     && sums13[1][0] === "EUR" && sums13[1][1] === await amt(192, "EUR") && sums13[1][2] === await amt(200, "EUR") && sums13[2][0] === await T("bonds_total_base"), sums13);
+
+  // ---------------------------------------------------------------- 13b. a bond of a general type, a Polish one by its units, and a fraction typed in the table
+  const GOV = await T("bond_type_government"), MUNI = "Muni USD", EDO10 = `EDO${months(TODAY, 120).slice(5, 7)}${months(TODAY, 120).slice(2, 4)}`;
+  const BASEC = await js("Rates.base(Store.get())");
+  const DUE5 = months(TODAY.slice(0, 8) + "15", 60);
+  await press(`${form}.open || ${form}.querySelector('summary').click()`, 300);
+  await js(`setVal(${form}.querySelector('select'), 'government')`);
+  await js(`fill(${form}, t('col_currency'), ['EUR'])`); await js(`fill(${form}, t('col_units'), ['3'])`); await js(`fill(${form}, t('field_unit_price'), ['1000'])`); await js(`fill(${form}, t('col_maturity'), [${q(DUE5)}])`);
+  const name13 = await js(`ctrls(${form}, t('col_name'))[0].value`);
+  await press(`button(t('btn_add'), ${form}).click()`);
+  const said13g = await toasts();
+  const s13g = await js(`({ bond: bond(${q(GOV)}), row: rowState(${q(GOV)}), blocks: blocks(), opens: WalletFile.check(Store.get()).length, eur: hist('EUR'), sums: Bonds.totals(Store.get()).find(s => s.currency === 'EUR') })`);
+  see("13b. a general bond", [said13g, s13g.bond, s13g.row, s13g.sums]);
+  check("13b. a government bond in euros, 3 units at 1000, due in five years, is added with the name the type gave (said in green): in the bonds' bucket, bought today for the price typed, no kind and no rate",
+    BASEC === "EUR" && name13 === GOV && said13g.length === 1 && said13g[0].startsWith("ok | " + await T("flash_bond_added", { name: GOV })) && q(s13g.bond) === q({ category: "bonds", bucket: BUCKET, currency: "EUR", opening: 3, price: 1000, bought: TODAY, paid: 1000, maturity: DUE5, kind: null, rates: [] }) && s13g.opens === 0, [name13, said13g, s13g.bond]);
+  check("13b. it is a row of the table (no kind: a dash; a price to type, 1000; cost and worth 3 000), among the details, and in the euros' history: 3 192 put in, 3 200 worth",
+    q(s13g.row[1]) === q("–") && Number(s13g.row[4].input) === 1000 && s13g.row[5] === await amt(3000, "EUR") && s13g.row[6] === await amt(3000, "EUR") && s13g.blocks.includes(GOV)
+    && q(s13g.eur.metrics) === q([await amt(3192, "EUR"), await amt(3200, "EUR"), await gainText(8, 3192, "EUR")]) && s13g.sums.value === 3200 && s13g.sums.cost === 3192, [s13g.row, s13g.eur.metrics, s13g.sums]);
+  await js(`setVal(${form}.querySelector('select'), 'municipal')`);
+  await js(`fill(${form}, t('col_name'), [${q(MUNI)}])`); await js(`fill(${form}, t('col_currency'), ['USD'])`); await js(`fill(${form}, t('col_units'), ['2'])`); await js(`fill(${form}, t('field_unit_price'), ['500'])`);
+  await press(`button(t('btn_add'), ${form}).click()`);
+  const said13m = await toasts();
+  const s13m = await js(`({ bond: bond(${q(MUNI)}), usd: hist('USD'), sums: Bonds.totals(Store.get()).find(s => s.currency === 'USD'), opens: WalletFile.check(Store.get()).length })`);
+  check("13b. a municipal bond in dollars with a name of its own, no maturity, is added and has a currency of its own among the sums and the histories: 2 units at 500 are 1 000 dollars, put in and worth",
+    said13m.length === 1 && said13m[0].startsWith("ok | " + await T("flash_bond_added", { name: MUNI })) && q(s13m.bond) === q({ category: "bonds", bucket: BUCKET, currency: "USD", opening: 2, price: 500, bought: TODAY, paid: 500, maturity: null, kind: null, rates: [] })
+    && !!s13m.usd && s13m.sums.value === 1000 && s13m.sums.cost === 1000 && s13m.opens === 0, [said13m, s13m.bond, s13m.sums]);
+  await js(`setVal(${form}.querySelector('select'), 'EDO')`);
+  const f13 = await js(`({ rows: [...${form}.querySelectorAll('row > strong')].map(s => s.textContent.trim()), small: [...${form}.querySelectorAll('small')].map(s => s.textContent.trim()) })`);
+  await js(`fill(${form}, t('col_units'), ['10'])`);
+  await press(`button(t('btn_add'), ${form}).click()`);
+  const said13e = await toasts();
+  const s13e = await js(`({ bond: bond(${q(EDO10)}), opens: WalletFile.check(Store.get()).length })`);
+  check("13b. a Polish EDO of 10 units, bought today, is added by its units alone, named as its series, with no field of an amount and the line of the nominal under the units; in zlotys at 100, ten years on",
+    q(f13.rows) === q([await T("col_kind"), await T("col_bought"), await T("col_units")]) && f13.small.includes(await T("bond_units_nominal", { nominal: 100 })) && said13e.length === 1 && said13e[0].startsWith("ok | " + await T("flash_bond_added", { name: EDO10 }))
+    && s13e.bond?.currency === "PLN" && s13e.bond.opening === 10 && s13e.bond.price === 100 && s13e.bond.paid === 100 && s13e.bond.bought === TODAY && s13e.bond.kind === "EDO" && q(s13e.bond.rates) === "[]" && s13e.bond.maturity.slice(0, 7) === months(TODAY, 120).slice(0, 7) && s13e.opens === 0, [f13, said13e, s13e.bond]);
+  const before13f = await wallet();
+  const step13 = await js(`gridRow(panel('bonds_title'), ${q(E)}).querySelectorAll('input[type=number]')[0].step`);
+  await js(`setVal(gridRow(panel('bonds_title'), ${q(E)}).querySelectorAll('input[type=number]')[0], '10.5')`);
+  await press(`${save}.click()`);
+  const said13f = await toasts();
+  const kept13f = await wallet();
+  await js(`setVal(gridRow(panel('bonds_title'), ${q(E)}).querySelectorAll('input[type=number]')[0], '10')`);
+  check("13b. the units of the table go in steps of 1, and a fraction typed there is refused in red, naming the bond and the column; the wallet stays",
+    step13 === "1" && said13f.length === 1 && said13f[0] === "err | " + await T("err_bond_units_whole", { field: `${E} · ${await T("col_units")}` }) && kept13f === before13f, [step13, said13f]);
 
   // ---------------------------------------------------------------- 14. the choice of dates
   const all14 = await js("hist('PLN')");
