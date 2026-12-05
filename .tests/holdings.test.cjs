@@ -146,6 +146,23 @@ const edited = (changes, on = ON, d = world()) => {
     for(let i = 0; i < 3; i++) Holdings.save(d, "metals", Holdings.rows(d, "metals"), ON);
     return JSON.stringify(d) === before;
   })());
+  ok("an instrument held in grams keeps its quotation through the one table, whatever the table changes: the amount, the day, the price, the unit text, the bucket's other rows, a row saved as shown", (() => {
+    const G = 31.1034768;
+    const d = world();
+    Object.assign(d.assets.find(a => a.id === "g"), { unit: "g", quote_units: G, opening_quantity: 62, price: 75 });
+    const before = JSON.stringify(d);
+    Holdings.save(d, "metals", Holdings.rows(d, "metals"), ON);
+    const unchanged = JSON.stringify(d) === before && d.assets.find(a => a.id === "g").quote_units === G;
+    const e = edited({ g: { units: 70, paid: 5000, bought: "2022-03-20", price: 80, unit: "kg", name: "Gold bars", alert_price: 90 } }, ON, d);
+    return unchanged && e.a("g").quote_units === G && e.a("g").opening_quantity === 70 && e.a("g").unit === "kg" && e.a("s").quote_units === 1 && !("quote_units" in Holdings.rows(d, "metals")[0]);
+  })());
+  ok("the table of a wallet refused for a row changes nothing, the quotation of an instrument held in grams with it", (() => {
+    const d = world();
+    d.assets.find(a => a.id === "g").quote_units = 31.1034768;
+    const before = JSON.stringify(d);
+    const rows = Holdings.rows(d, "metals").map(r => r.id === "g" ? { ...r, units: -1 } : r);
+    try { Holdings.save(d, "metals", rows, ON); return false; } catch(e) { return e instanceof Rules.RuleError && JSON.stringify(d) === before; }
+  })());
 }
 
 // ---------------------------------------------------------------- the amount and its currency

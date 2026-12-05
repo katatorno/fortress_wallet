@@ -22,7 +22,10 @@ const Instruments = (() => {
    * currencies, and an opening quantity and a price of 0 or more, empty ones 0. Its price symbol is the one
    * given (`price_symbol`, which wins even when it is empty: it is empty or a symbol, `PriceHistory.isSymbol`),
    * else the one its ticker gives (`PriceHistory.symbolFor`: none where that is not sure). Its unit is the
-   * one given only where the category has one (`Categories.hasUnit`), else `pcs`. The
+   * one given only where the category has one (`Categories.hasUnit`), else `pcs`. Its `quote_units`, how many of
+   * its units the price service's price covers, is not given: it is the unit's number in a troy ounce for a metal of the
+   * list held in a unit the list has (31.1034768 for a gram of gold), 1 for any other instrument
+   * (`Categories.quoteUnits`). The
    * bucket's targets are brought back to 100 if needed. Throws Rules.RuleError and
    * leaves the data as it was.
    * @param {{name:string, ticker?:string, bucket:string, currency:string, opening_quantity?:any, price?:any,
@@ -33,12 +36,14 @@ const Instruments = (() => {
     const date = Rules.date(data, on, "field_date") || Dates.today();
     _checkFields(data, { name, bucket, currency });
     const category = data.buckets[bucket].category;
+    const held = Categories.hasUnit(category) ? String(unit || "pcs") : "pcs";
     const asset = WalletFile.instrument({
       name: String(name).trim(), ticker: String(ticker || ""), category, bucket, currency,
       opening_quantity: Rules.number(data, opening_quantity || 0, "field_opening_quantity", 0),
-      price: Rules.number(data, price || 0, "field_unit_price", 0), unit: Categories.hasUnit(category) ? String(unit || "pcs") : "pcs",
+      price: Rules.number(data, price || 0, "field_unit_price", 0), unit: held,
       price_updated: date,
       price_symbol: price_symbol === undefined ? PriceHistory.symbolFor(ticker) : _symbol(price_symbol, undefined, String(name).trim()),
+      quote_units: Categories.quoteUnits(category, String(ticker || ""), held),
     });
     data.assets.push(asset);
     return [bucket].filter(b => Buckets.rebalance(data, b));

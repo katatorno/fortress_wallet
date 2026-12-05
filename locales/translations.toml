@@ -656,6 +656,11 @@ en = "The price symbol is the name the price service knows an instrument by: it 
 pl = "Symbol notowań to nazwa, pod którą serwis cen zna instrument: przy dodawaniu bierze się z tickera, a ceny pobiera się pod nim (o złoto i srebro pyta się po tickerze, XAU lub XAG). Zmiana albo wyczyszczenie symbolu usuwa zapisane ceny instrumentu."
 pt = "O símbolo de preço é o nome pelo qual o serviço de preços conhece um instrumento: vem do ticker quando se adiciona o instrumento, e os preços são descarregados com ele (o ouro e a prata são pedidos pelo ticker, XAU ou XAG). Mudar ou limpar o símbolo apaga os preços guardados do instrumento."
 
+[metal_unit_help]
+en = "Gold and silver are held in troy ounces or in grams, chosen when you add them; the price in this table is the price of that unit. Editing the unit text here only changes the label: to hold the same metal in the other unit, add it again."
+pl = "Złoto i srebro trzyma się w uncjach trojańskich albo w gramach, co wybiera się przy dodawaniu; cena w tej tabeli to cena tej jednostki. Zmiana tekstu jednostki tutaj zmienia tylko podpis: żeby trzymać ten sam kruszec w drugiej jednostce, dodaj go jeszcze raz."
+pt = "O ouro e a prata são mantidos em onças troy ou em gramas, à escolha ao adicioná-los; o preço nesta tabela é o preço dessa unidade. Editar aqui o texto da unidade só muda a etiqueta: para manter o mesmo metal na outra unidade, adicione-o de novo."
+
 [err_file_version]
 en = "This wallet file has format version {version}, and the app reads versions up to {supported}. Update the app."
 pl = "Ten plik portfela ma wersję formatu {version}, a aplikacja obsługuje wersje do {supported}. Zaktualizuj aplikację."
@@ -851,6 +856,16 @@ en = "Other (type your own)"
 pl = "Inny (wpisz sam)"
 pt = "Outro (escreva)"
 
+[unit_troy_ounce]
+en = "Troy ounce (oz)"
+pl = "Uncja trojańska (oz)"
+pt = "Onça troy (oz)"
+
+[unit_gram]
+en = "Gram (g)"
+pl = "Gram (g)"
+pt = "Grama (g)"
+
 [add_metal_other_note]
 en = "A metal of your own has no prices from the service: type its ticker and its price, and keep the price up to date yourself."
 pl = "Własny kruszec nie ma cen z serwisu: wpisz jego ticker i cenę, a cenę aktualizuj ręcznie."
@@ -860,6 +875,11 @@ pt = "Um metal próprio não tem preços do serviço: escreva o ticker e o preç
 en = "The price service gives gold and silver in dollars (USD), which this wallet does not have: choose the currency yourself."
 pl = "Serwis cen podaje złoto i srebro w dolarach (USD), których ten portfel nie ma: wybierz walutę samodzielnie."
 pt = "O serviço de preços dá o ouro e a prata em dólares (USD), que esta carteira não tem: escolha a moeda."
+
+[add_metal_gram_note]
+en = "The price is the price of one gram. The service gives prices per troy ounce (31.1035 g), so the app divides what it downloads."
+pl = "Cena to cena jednego grama. Serwis podaje ceny za uncję trojańską (31,1035 g), więc aplikacja dzieli to, co pobiera."
+pt = "O preço é o preço de um grama. O serviço dá os preços por onça troy (31,1035 g), por isso a aplicação divide o que descarrega."
 
 [field_opening_quantity]
 en = "Opening quantity"
@@ -2447,6 +2467,11 @@ pt = "esperada uma taxa acima de 0"
 en = "a number from 0 to 100 expected"
 pl = "oczekiwano liczby od 0 do 100"
 pt = "esperado um número de 0 a 100"
+
+[val_factor]
+en = "a number above 0 and at most 1000000 expected"
+pl = "oczekiwano liczby większej od 0 i nie większej niż 1000000"
+pt = "esperado um número acima de 0 e não superior a 1000000"
 
 [val_date]
 en = "a date YYYY-MM-DD expected"

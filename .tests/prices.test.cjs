@@ -438,6 +438,122 @@ const take = (s, d) => ({ question, rows, rates }) => {
       && d.history.map(h => h.date).join() === `2026-01-13,${s.Dates.today()}`, d.history.map(h => h.date).join());
   }
 
+  // -------------------------------------------------------------- an instrument held in other units than its quotation
+  {
+    const s = service();
+    const { PriceHistory, WalletFile } = s;
+    const GRAMS = 31.1034768; // the troy ounce in grams, as the table of the metals has it
+    /** A wallet in which gold and silver are held in units GRAMS times smaller than the quotation's, and the first share in units of its own. */
+    const held = (units = GRAMS, share = 1) => {
+      const d = wallet(WalletFile);
+      asset(d, "au").quote_units = units; asset(d, "ag").quote_units = units; asset(d, "one").quote_units = share;
+      return d;
+    };
+    const question = (d, id, kind = "weekly") => PriceHistory.questions(d, SINCE, true).find(q => q.asset_id === id && q.kind === kind);
+    // by hand: cents of the ounce first (2345.678 is 2345.68, 3000.127 is 3000.13), then the division, then the millionth
+    const gold = [["2026-01-13", "2345.678", "3000.127"], ["2026-01-12", null, "2990"], ["2026-01-14", null, "0.004"]];
+    const d = held();
+    const took = PriceHistory.takePrices(d, question(d, "au", "metal"), gold);
+    ok("gold held in grams is taken as the price of a gram: cents of the ounce, then divided by 31.1034768, to the millionth, an opening as a close",
+      same(Object.entries(d.prices.au), [["2026-01-12", [null, 96.130732]], ["2026-01-13", [75.415363, 96.456419]]]), JSON.stringify(d.prices.au));
+    ok("the newest close, divided, is the instrument's price, and the row which came to nothing in cents is a bad one as it is for the ounce",
+      asset(d, "au").price === 96.456419 && asset(d, "au").price_updated === "2026-01-13" && took.taken === 2 && took.bad === 1 && took.newest === "2026-01-13"
+      && took.used && took.gap === null, JSON.stringify(took));
+    ok("the cents come before the division: 2345.678 and 2345.675 are the same price of a gram, and 2345.674 another", (() => {
+      const e = held();
+      PriceHistory.takePrices(e, question(e, "au", "metal"), [["2026-01-12", "2345.678", "2345.675"], ["2026-01-13", "2345.674", "2345.674"]]);
+      return same(e.prices.au, { "2026-01-12": [75.415363, 75.415363], "2026-01-13": [75.415042, 75.415042] });
+    })(), JSON.stringify(d.prices.au));
+    const silver = PriceHistory.takePrices(d, question(d, "ag", "metal"), [["2026-01-13", null, "28.5"], ["2026-01-12", null, "30.5"]]);
+    ok("silver held in grams is taken the same way", same(d.prices.ag, { "2026-01-12": [null, 0.980598], "2026-01-13": [null, 0.916296] })
+      && asset(d, "ag").price === 0.916296 && silver.taken === 2 && silver.bad === 0 && asset(d, "ag").price_symbol === "SILVER", JSON.stringify(d.prices.ag));
+    ok("a price of a cent is still a price of a gram, of 0.000322, and the one of 0.004 is none", (() => {
+      const e = held();
+      const r = PriceHistory.takePrices(e, question(e, "au", "metal"), [["2026-01-12", null, "0.01"], ["2026-01-13", null, "0.005"], ["2026-01-14", null, "0.004"]]);
+      return same(e.prices.au, { "2026-01-12": [null, 0.000322], "2026-01-13": [null, 0.000322] }) && r.taken === 2 && r.bad === 1;
+    })());
+    ok("a bad row is bad as it was: a day the calendar has not, a close of 0, below it, text, none, beyond 1e12 once divided, an opening of 0 or text", (() => {
+      const e = held();
+      const bad = [["2026-02-30", null, "9"], ["2026-01-19", null, "0"], ["2026-01-20", null, "-1"], ["2026-01-21", null, "abc"], ["2026-01-22", null, ""],
+        ["2026-01-23", null, null], ["2026-01-26", null, "4e13"], ["2026-01-27", "0", "9"], ["2026-01-28", "x", "9"], ["soon", null, "9"]];
+      const r = PriceHistory.takePrices(e, question(e, "au", "metal"), [...bad, ["2026-01-12", null, "2990"]]);
+      return r.taken === 1 && r.bad === bad.length && same(e.prices.au, { "2026-01-12": [null, 96.130732] });
+    })());
+    ok("the wallet with them opens", opens(s, d));
+
+    // the ounce is as it was: a quotation of 1 unit gives the numbers of the commit before, to the cent for a metal
+    const ounce = held(1);
+    const again = PriceHistory.takePrices(ounce, question(ounce, "au", "metal"), gold);
+    ok("a metal held in ounces is taken as before: kept in cents, no division, and the same bad rows",
+      same(Object.entries(ounce.prices.au), [["2026-01-12", [null, 2990]], ["2026-01-13", [2345.68, 3000.13]]]) && asset(ounce, "au").price === 3000.13
+      && again.taken === 2 && again.bad === 1, JSON.stringify(ounce.prices.au));
+    ok("and so is every instrument which has no quotation of its own, the first share too", (() => {
+      const e = held(GRAMS, 1), f = wallet(WalletFile);
+      const rows = [["2026-01-12", null, "11.5"], ["2026-01-05", "10.123456789", "11"], ["2026-01-02", null, "7"]];
+      PriceHistory.takePrices(e, question(e, "one"), rows);
+      PriceHistory.takePrices(f, question(f, "one"), rows);
+      return same(e.prices.one, f.prices.one) && f.assets.every(a => a.quote_units === 1) && same(f.prices.one["2026-01-05"], [10.123456789, 11]);
+    })());
+
+    // another quotation of an instrument which is not a metal: divided and kept to the millionth, no cents
+    const share = held(GRAMS, 4);
+    const quarter = PriceHistory.takePrices(share, question(share, "one"), [["2026-01-12", null, "11.5"], ["2026-01-05", "10.123456789", "11"], ["2026-01-19", null, "0.0000001"]]);
+    ok("a share quoted for 4 of its units is divided by 4 and kept to the millionth", same(share.prices.one, { "2026-01-05": [2.530864, 2.75], "2026-01-12": [null, 2.875] })
+      && asset(share, "one").price === 2.875 && quarter.taken === 2 && quarter.bad === 1, JSON.stringify(share.prices.one));
+    ok("a price which comes to 0 at the millionth is none, as one of the ounce which comes to nothing in cents", (() => {
+      const e = held(GRAMS, 1), f = held(GRAMS, 1000000);
+      const rows = [["2026-01-12", null, "0.0001"]];
+      return PriceHistory.takePrices(e, question(e, "one"), rows).taken === 1 && PriceHistory.takePrices(f, question(f, "one"), rows).taken === 0
+        && same(f.prices.one ?? {}, {});
+    })());
+
+    // taken again, the same answer changes nothing: the division is made on the way in, and what is stored is never divided
+    const twice = held();
+    const q = question(twice, "au", "metal");
+    PriceHistory.takePrices(twice, q, gold);
+    const once = JSON.stringify(twice);
+    PriceHistory.takePrices(twice, q, gold);
+    ok("the same answer taken again changes nothing stored", JSON.stringify(twice) === once, JSON.stringify(twice.prices.au));
+    ok("taken by a run of answers, a second time changes nothing and says so", (() => {
+      const e = held();
+      const answers = [{ question: question(e, "au", "metal"), rows: gold }, { question: question(e, "one"), rows: [["2026-01-12", null, "11.5"]] }];
+      const first = PriceHistory.takeAll(e, answers), after = JSON.stringify(e);
+      const second = PriceHistory.takeAll(e, answers);
+      return first.changed && !second.changed && JSON.stringify(e) === after && asset(e, "au").price === 96.456419;
+    })());
+    ok("an answer which comes later does not divide what an earlier one stored", (() => {
+      const e = held();
+      PriceHistory.takePrices(e, question(e, "au", "metal"), gold);
+      PriceHistory.takePrices(e, question(e, "au", "metal"), [["2026-01-15", null, "3100"]]);
+      return same(e.prices.au["2026-01-13"], [75.415363, 96.456419]) && e.prices.au["2026-01-15"][1] === 99.667314 && asset(e, "au").price === 99.667314;
+    })());
+
+    // what is remembered as asked is judged by the same rows: one which comes to nothing after the division is not an answer
+    ok("an answer whose only row comes to nothing after the division is not remembered as asked about, one which comes to a price is", (() => {
+      const run = (units) => {
+        const e = held(GRAMS, units);
+        PriceHistory.takeAll(e, [{ question: { ...question(e, "one"), until: "2026-01-14" }, rows: [["2026-01-12", null, "0.0001"]] }]);
+        return JSON.stringify(asset(e, "one").price_asked);
+      };
+      return run(1) !== "{}" && run(1000000) === "{}";
+    })());
+
+    // the series of a share quoted for several units is held to the prices paid in the units it is held in
+    const paid = ["2026-01-05", "2026-01-06", "2026-01-07"].map((date, i) => ({ id: "x" + i, date, asset_id: "one", type: "buy", quantity: 1, price: 50, note: "XTB" }));
+    const taken = (units) => {
+      const e = wallet(WalletFile, { transactions: paid });
+      asset(e, "one").quote_units = units;
+      return PriceHistory.takePrices(e, { asset_id: "one", kind: "daily", symbol: "X", since: "2026-01-01" }, [["2026-01-05", null, "100"], ["2026-01-06", null, "100"], ["2026-01-07", null, "100"]]);
+    };
+    ok("a series quoted for 2 units is held to the prices paid after the division: 100 is 50 a unit; with none it is twice what was paid, 50% off, and is another instrument's",
+      taken(2).used && taken(2).gap === 0 && !taken(1).used && taken(1).gap === 50, JSON.stringify([taken(2), taken(1)]));
+    const without = held();
+    without.assets = without.assets.filter(a => a.id !== "au");
+    const before = JSON.stringify(without);
+    ok("an instrument the wallet no longer has is as untouched as ever: its answer changes nothing, whatever it was held in",
+      PriceHistory.takePrices(without, { asset_id: "au", kind: "metal", symbol: "GOLD", since: SINCE }, gold).gone === true && JSON.stringify(without) === before);
+  }
+
   // -------------------------------------------------------------- what makes no sense
   {
     const s = service();

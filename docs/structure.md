@@ -44,7 +44,7 @@ fortress_wallet/
 │   │   ├── wallet/           # the wallet logic, a module a file; touches no DOM
 │   │   │   ├── texts.js      #   texts, numbers and amounts in the wallet's language
 │   │   │   ├── rules.js      #   the refusal of a change and its level, checks of typed numbers and dates
-│   │   │   ├── categories.js #   the categories the app knows: their order, the key of their names and of a line of what each is, the targets of a new file, which are sold, which have a unit, the metals it knows (gold, silver)
+│   │   │   ├── categories.js #   the categories the app knows: their order, the key of their names and of a line of what each is, the targets of a new file, which are sold, which have a unit, the metals it knows (gold, silver) with the units each is held in and their number in a troy ounce
 │   │   │   ├── parts.js      #   the parts a project keeps besides its categories, the cash accounts, the emergency fund and the home with its loan: the list, the one table of the parts
 │   │   │   │                 #     an account's role needs, what a part holds, adding one, taking one out only while it holds nothing, the refusal of an entry into one the project does not keep
 │   │   │   ├── rates.js      #   exchange rates and their save, the rate of a day (the cross rate of the base currency), the currencies, the base currency and an amount into it and back
@@ -64,7 +64,7 @@ fortress_wallet/
 │   │   │   ├── plan.js       #   contribution calculator, recording its plan, every line checked
 │   │   │   ├── settings.js   #   the settings view's save, categories taken out and brought in (one alone, with the target it is given), the price service key
 │   │   │   ├── wallet-history.js # snapshots, stored prices (and what each was on a day), the rate of a day, the history, what was put in against what it is worth
-│   │   │   ├── price-history.js #  what is missing of prices and rates, what to ask, what is taken of answers and
+│   │   │   ├── price-history.js #  what is missing of prices and rates, what to ask, what is taken of answers (a price divided by the units of its quotation) and
 │   │   │   │                 #     remembered as asked, the symbol a ticker comes to
 │   │   │   ├── xtb.js        #   the records of an XTB export, its import into a wallet and the preview of it
 │   │   │   ├── start.js      #   a wallet which holds nothing, for a project begun in the page, the change of what it keeps (the categories and the parts) in place,
@@ -227,7 +227,7 @@ A part the app knows is a row in `Parts` (`scripts/core/wallet/parts.js`: its id
 
 ### Adding a known category
 
-A category the app knows is a row in `Categories` (`scripts/core/wallet/categories.js`: its id, the key of its name, the target and the buying of a new file, whether it is sold, whether it has a unit (only the metals do, and a list of the metals the app knows)) and a row in `CATEGORY_LOOKS` (`scripts/Widgets.jsx`: the icon of its tab, its colour class and, if it has a line in the history of the net worth, the colour of that). Besides them:
+A category the app knows is a row in `Categories` (`scripts/core/wallet/categories.js`: its id, the key of its name, the target and the buying of a new file, whether it is sold, whether it has a unit (only the metals do, and a list of the metals the app knows, each with the units it is held in)) and a row in `CATEGORY_LOOKS` (`scripts/Widgets.jsx`: the icon of its tab, its colour class and, if it has a line in the history of the net worth, the colour of that). Besides them:
 
 - a key `cat_<id>` and a key `cat_help_<id>` (the line the plus and the first step say of it) in `locales/translations.toml`, in three languages;
 - the colour class in `styles/app.css`: its variable `--cN` and every rule the classes of the others have, the fill of a chart and the key of its legend (`.chart .cN, …`), the line of a series (`.s-cN`, and its place in the `.chart-line` rule) and the bar of the target chart (`.tbar-plot.cN`);

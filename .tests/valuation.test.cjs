@@ -245,4 +245,185 @@ const { example } = helpers(core);
   })());
 }
 
+// ---------------------------------------------------------------- the same metals in other units
+// The wallet counts in the units an instrument is held in and never reads how many of them the price service's price covers
+// (`quote_units`), so a wallet which holds gold and silver in grams must count exactly as the same wallet held in troy ounces.
+// This is the suite of the module which counts; the history, the table of a category, the plan and the advice are held to it here
+// because each is only as good as the figures Valuation gives it.
+{
+  const { Holdings, Instruments, Plan, PriceHistory, Transactions } = core;
+  const G = 31.1034768; // the grams in a troy ounce, as the table of the metals has it
+  const ADDED = "2026-01-02", FIRST = "2026-01-05", TO = "2026-04-15", NOW = "2026-04-15";
+  const lcg = (seed) => () => (seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296;
+
+  /** What a wallet of gold and silver is made of, in ounces: one random wallet of the generator `rnd` gives. */
+  function spec(rnd) {
+    const pick = (list) => list[Math.floor(rnd() * list.length)];
+    const between = (lo, hi) => lo + rnd() * (hi - lo);
+    const cents = (x) => Math.round(x * 100) / 100;
+    const weekdays = [];
+    for(let day = FIRST; day <= "2026-03-27"; day = Dates.addDays(day, 1)) if(Dates.countDays(day, day, [1, 2, 3, 4, 5])) weekdays.push(day);
+    const day = (list) => pick(list);
+    const make = (id, ticker, name, lo, hi) => {
+      const base = between(lo, hi);
+      const held = pick([0, 0.25, 0.5, 1, 1.75, 2, 3.5, 8]);
+      const price = cents(base * between(0.9, 1.1));
+      const moves = [];
+      let have = held;
+      for(let i = pick([0, 0, 1, 2, 3, 4]); i > 0; i--) {
+        const type = pick(["buy", "buy", "sell", "adjust"]);
+        const quantity = type === "sell" ? (have > 0 ? cents(have * pick([0.25, 0.5, 1])) : 0) : pick([0.25, 0.5, 1, 2.5]);
+        if(!quantity) continue;
+        have += type === "sell" ? -quantity : quantity;
+        moves.push({ type, quantity, price: cents(base * between(0.85, 1.15)), fee: pick([0, 0, 1.5, 12]),
+          date: Dates.addDays("2026-01-12", Math.floor(rnd() * 70)), currency: pick([null, null, null, "USD", "EUR", "PLN"]) });
+      }
+      const rows = weekdays.filter(() => rnd() < 0.8).map(d => [d, null, (base * between(0.9, 1.1)).toFixed(pick([2, 2, 3]))]);
+      if(rnd() < 0.3) rows.push([day(weekdays), null, "0"], [day(weekdays), null, "abc"]);
+      return { id, ticker, name, currency: pick(["USD", "EUR", "PLN"]), held, price, moves,
+        bought: held && rnd() < 0.6 ? day(weekdays) : null, paid: held && rnd() < 0.6 ? cents(base * between(0.6, 1.3)) : null,
+        alert: rnd() < 0.4 ? cents(price * between(0.9, 1.2)) : null, rows: rnd() < 0.9 ? rows : [] };
+    };
+    const both = rnd() < 0.7, goldFirst = rnd() < 0.5;
+    const list = [make("gold", "XAU", "Gold", 1800, 4500), make("silver", "XAG", "Silver", 25, 110)];
+    const kept = both ? list : [list[goldFirst ? 0 : 1]];
+    return { kept, share: Math.floor(rnd() * 5) * 25, buy: rnd() < 0.7, amount: Math.round(between(100, 6000)) };
+  }
+
+  /** The wallet of a spec, held in ounces or in grams: every number which goes in is the ounce's, divided by the grams in one for the grams. */
+  function build(one, grams) {
+    const d = example();
+    d.categories.metals.buy = one.buy;
+    Instruments.save(d, [{ id: "gold", delete: true }, { id: "silver", delete: true }]);
+    const per = grams ? G : 1;
+    for(const m of one.kept) {
+      Instruments.add(d, { name: m.name, ticker: m.ticker, bucket: "metals", currency: m.currency, opening_quantity: m.held * per, price: m.price / per,
+        unit: grams ? "g" : "oz" }, ADDED);
+      const a = d.assets.at(-1);
+      a.id = m.id;
+      Instruments.saveOpening(d, "metals", [{ id: m.id, units: m.held * per, bought: m.bought, paid: m.paid === null ? null : m.paid / per }], NOW);
+      for(const t of m.moves) Transactions.add(d, m.id, t.type, t.quantity * per, t.price / per, t.fee, t.date, "", false, t.currency);
+    }
+    const shares = d.assets.filter(a => a.category === "metals");
+    shares.forEach((a, i) => { a.target_in_bucket = shares.length === 1 ? 100 : i === 0 ? one.share || 50 : 100 - (one.share || 50); });
+    Instruments.save(d, shares.map(a => ({ ...a, delete: false, alert_price: one.kept.find(m => m.id === a.id).alert === null ? null : one.kept.find(m => m.id === a.id).alert / per })));
+    for(const m of one.kept) {
+      PriceHistory.takePrices(d, { asset_id: m.id, kind: "metal", symbol: core.Categories.metal(m.ticker).service, since: FIRST }, m.rows);
+    }
+    WalletHistory.rebuild(d, FIRST, TO);
+    return d;
+  }
+
+  /** Whether two numbers are the same to a millionth of them (`cents`: or to a cent, where the logic rounds to cents). */
+  const alike = (x, y, cents = false) => Math.abs(x - y) <= Math.max(1e-9, 1e-6 * Math.max(Math.abs(x), Math.abs(y)), cents ? 0.0101 : 0);
+  /** Every difference between two values of the logic, as a list: the same shape, the numbers alike. */
+  function differ(a, b, where = "", cents = false) {
+    if(typeof a === "number" && typeof b === "number") return alike(a, b, cents) ? [] : [`${where}: ${a} / ${b}`];
+    if(a === null || b === null || typeof a !== "object" || typeof b !== "object") return a === b ? [] : [`${where}: ${JSON.stringify(a)} / ${JSON.stringify(b)}`];
+    const keys = [...new Set([...Object.keys(a), ...Object.keys(b)])];
+    return keys.flatMap(k => differ(a[k], b[k], `${where}.${k}`, cents));
+  }
+
+  /** Every difference between the wallet in ounces `a` and the one in grams `b`, what the owner can read in either. */
+  function differences(a, b, one) {
+    const found = [];
+    const sa = Valuation.summary(a), sb = Valuation.summary(b);
+    const { positions: pa, ...ra } = sa, { positions: pb, ...rb } = sb;
+    found.push(...differ(ra, rb, "summary"));
+    const metals = new Set(one.kept.map(m => m.id));
+    for(const p of pa) {
+      const q = pb.find(x => x.id === p.id);
+      if(!q) { found.push(`position ${p.id}: lacking`); continue; }
+      const own = metals.has(p.id) ? G : 1;
+      found.push(...differ({ value_base: p.value_base, category: p.category, bucket: p.bucket, counted: p.counted },
+        { value_base: q.value_base, category: q.category, bucket: q.bucket, counted: q.counted }, `position ${p.id}`));
+      const ratio = (x, y, what) => alike(x * own, y) ? [] : [`position ${p.id} ${what}: ${x} × ${own} / ${y}`];
+      found.push(...ratio(p.quantity, q.quantity, "quantity"));
+      found.push(...(own === 1 ? differ(p.price, q.price, `position ${p.id} price`) : alike(p.price, q.price * own) ? [] : [`position ${p.id} price: ${p.price} / ${q.price} × ${own}`]));
+      found.push(...(own === 1 ? differ(p.unit_base, q.unit_base, `position ${p.id} unit_base`) : alike(p.unit_base, q.unit_base * own) ? [] : [`position ${p.id} unit_base: ${p.unit_base} / ${q.unit_base} × ${own}`]));
+    }
+    for(const category of [null, "metals", "equities"]) {
+      found.push(...differ(WalletHistory.portfolio(a, category, TO), WalletHistory.portfolio(b, category, TO), `portfolio ${category}`, true));
+      found.push(...differ(WalletHistory.costs(a, category, TO), WalletHistory.costs(b, category, TO), `costs ${category}`));
+    }
+    found.push(...differ(WalletHistory.invested(a), WalletHistory.invested(b), "invested", true));
+    const ha = Holdings.rows(a, "metals", TO), hb = Holdings.rows(b, "metals", TO);
+    if(ha.length !== hb.length) found.push("holdings: other rows");
+    for(const [i, r] of ha.entries()) {
+      const s = hb[i];
+      if(!s) continue;
+      const { units, quantity, price, paid, paid_base, alert_price, unit, price_symbol, gain_base, ...rest } = r;
+      const { units: u2, quantity: q2, price: p2, paid: pd2, paid_base: pb2, alert_price: al2, unit: un2, price_symbol: ps2, gain_base: g2, ...rest2 } = s;
+      found.push(...differ(rest, rest2, `holdings ${r.id}`));
+      // a gain is a difference of two worths: it is as exact as they are, not as it is itself
+      if(Math.abs(gain_base - g2) > 1e-6 * Math.max(Math.abs(r.value_base), Math.abs(r.cost_base)) + 1e-9) found.push(`holdings ${r.id}: gain ${gain_base}/${g2}`);
+      found.push(...differ({ paid, paid_base }, { paid: pd2, paid_base: pb2 }, `holdings ${r.id}`, true));
+      if(!alike(units * G, u2) || !alike(quantity * G, q2) || !alike(price, p2 * G)) found.push(`holdings ${r.id}: units ${units}/${u2}, quantity ${quantity}/${q2}, price ${price}/${p2}`);
+      if(!(alert_price === null && al2 === null) && !alike(alert_price, al2 * G)) found.push(`holdings ${r.id}: alert ${alert_price}/${al2}`);
+    }
+    // the plan divides one amount: what it gives is as exact as that amount is, to a millionth of it (a share's units, in its currency's price)
+    const ca = Plan.contribution(a, one.amount), cb = Plan.contribution(b, one.amount);
+    const { lines: la, before_pct: bp1, after_pct: ap1, ...pa2 } = ca, { lines: lb, before_pct: bp2, after_pct: ap2, ...pb2 } = cb;
+    const tol = 1e-6 * Math.max(one.amount, 1);
+    found.push(...differ(pa2, pb2, "plan"));
+    for(const [x, y, what] of [[bp1, bp2, "before"], [ap1, ap2, "after"]]) {
+      for(const c of new Set([...Object.keys(x), ...Object.keys(y)])) if(Math.abs(x[c] - y[c]) > 1e-4) found.push(`plan ${what}_pct ${c}: ${x[c]} / ${y[c]}`);
+    }
+    if(la.length !== lb.length) found.push("plan: other lines");
+    for(const [i, l] of la.entries()) {
+      const k = lb[i];
+      if(!k) continue;
+      const { units, price, base, ...rest } = l, { units: u2, price: p2, base: b2, ...rest2 } = k;
+      found.push(...differ(rest, rest2, `plan line ${i}`));
+      if(Math.abs(base - b2) > tol) found.push(`plan line ${i}: base ${base}/${b2}`);
+      if(units === undefined) continue;
+      const own = metals.has(l.asset_id) ? G : 1;
+      // an opening is rounded to a millionth of a unit, an ounce in the one wallet and a gram in the other
+      if(Math.abs(units * own - u2) > tol / p2 + 0.6e-6 * own + 1e-9 || !alike(price, p2 * own)) found.push(`plan line ${i}: units ${units}/${u2}, price ${price}/${p2}`);
+    }
+    const ra2 = Advice.recommendations(a, NOW), rb2 = Advice.recommendations(b, NOW);
+    const threshold = /^(.*): price ([\d,.]+) (\w+) ≥ your threshold ([\d,.]+)$/;
+    if(ra2.length !== rb2.length) found.push(`advice: ${ra2.length} / ${rb2.length} hints`);
+    for(const [i, h] of ra2.entries()) {
+      const k = rb2[i];
+      if(!k) continue;
+      const x = threshold.exec(h.title), y = threshold.exec(k.title);
+      if(!x || !y) { found.push(...differ(h, k, `advice ${i}`)); continue; }
+      const n = (text) => Number(text.replaceAll(",", ""));
+      if(x[1] !== y[1] || x[3] !== y[3] || h.text !== k.text || h.level !== k.level || Math.abs(n(x[2]) - n(y[2]) * G) > 0.0051 * G + 1e-6 * n(x[2])
+        || Math.abs(n(x[4]) - n(y[4]) * G) > 0.0051 * G + 1e-6 * n(x[4])) found.push(`advice ${i}: ${h.title} / ${k.title}`);
+    }
+    if(WalletFile.check(a).length || WalletFile.check(b).length) found.push(`a wallet which does not open: ${[...WalletFile.check(a), ...WalletFile.check(b)].join("; ")}`);
+    return found;
+  }
+
+  // by hand: 2 ounces of gold at 2345.68 dollars an ounce, and the same as 62.2069536 grams at the price of a gram
+  {
+    const one = { kept: [{ id: "gold", ticker: "XAU", name: "Gold", currency: "USD", held: 2, price: 2345.68, moves: [], bought: null, paid: null, alert: null,
+      rows: [["2026-02-02", null, "2345.678"]] }], share: 0, buy: true, amount: 1000 };
+    const a = build(one, false), b = build(one, true);
+    const ga = a.assets.find(x => x.id === "gold"), gb = b.assets.find(x => x.id === "gold");
+    ok("gold held in grams is added with the number of grams in an ounce as its quotation, in ounces with 1", gb.quote_units === G && ga.quote_units === 1 && gb.unit === "g" && ga.unit === "oz");
+    ok("2 ounces at 2345.68 dollars are worth what 62.2069536 grams at 75.415363 are, 4691.36 dollars", near(Valuation.summary(a).positions.find(p => p.id === "gold").value_base * a.settings.fx.USD, 4691.36, 1e-6)
+      && alike(Valuation.summary(a).net_worth, Valuation.summary(b).net_worth) && gb.price === 75.415363 && alike(gb.opening_quantity, 62.2069536) && ga.price === 2345.68,
+      JSON.stringify([ga.price, gb.price, gb.opening_quantity, Valuation.summary(a).net_worth, Valuation.summary(b).net_worth]));
+    ok("and everything else counts the same", !differences(a, b, one).length, differences(a, b, one).join("\n       "));
+  }
+  {
+    const rnd = lcg(3901), wrong = [];
+    let wallets = 0, grams = 0, held = 0, alerts = 0;
+    for(let i = 0; i < 400; i++) {
+      const one = spec(rnd), a = build(one, false), b = build(one, true);
+      wallets++;
+      grams += one.kept.length;
+      held += Valuation.summary(b).positions.filter(p => p.category === "metals" && p.quantity > 0).length;
+      alerts += Advice.recommendations(b, NOW).filter(h => /your threshold/.test(h.title)).length;
+      const found = differences(a, b, one);
+      if(found.length) wrong.push(`wallet ${i}: ${found.slice(0, 3).join("; ")}`);
+    }
+    ok(`on ${wallets} random wallets of gold and silver (${grams} instruments, ${held} held, ${alerts} sell alerts reached) the wallet in grams is worth, costs, gains, plans and advises what the same wallet in ounces does, to a millionth of the money`,
+      !wrong.length && held > 300 && alerts > 20, `${wrong.length} wallets: ${wrong.slice(0, 3).join("\n       ")}`);
+  }
+}
+
 done();

@@ -8,6 +8,7 @@ const WalletFile = (() => {
   const CATEGORY_RENAME = { akcje: "equities", kruszce: "metals", obligacje: "bonds" };
   const ASKED_KINDS = ["weekly", "daily", "metal"]; // the price questions an instrument remembers asking
   const ASKED_RATES = ["from", "to", "currencies"]; // what is remembered of the rates asked
+  const MAX_QUOTE_UNITS = 1e6; // a quotation covers more than this many units of an instrument: a mistake, not a unit
 
   // ---------------------------------------------------------------- data file
 
@@ -16,7 +17,7 @@ const WalletFile = (() => {
    * Whenever the format changes: raise it, add the step to MIGRATIONS and update
    * .tests/format.test.cjs. A file without a version is version 1.
    */
-  const FORMAT = 14;
+  const FORMAT = 15;
 
   /** MIGRATIONS[n] turns a file of version n into version n + 1. */
   const MIGRATIONS = {
@@ -100,6 +101,11 @@ const WalletFile = (() => {
       if(!data.parts.includes("emergency")) data.parts.splice(at < 0 ? data.parts.length : at, 0, "emergency");
       if(!data.parts.includes("loan") && (data.cash || []).some(c => c.role === "prepay" || c.role === "home")) data.parts.push("loan");
     },
+    // 15: how many units of an instrument the price service's price covers (an ounce of gold for gold held in grams): 1 for every
+    // instrument a file had, whose prices were always in the units it is held in
+    14(data) {
+      for(const a of data.assets || []) Base.setDefault(a, "quote_units", 1);
+    },
   };
 
   /** The version a wallet is of, without one 1; throws for one the app does not know. */
@@ -134,6 +140,7 @@ const WalletFile = (() => {
     Base.setDefault(a, "alert_price", null);
     Base.setDefault(a, "price_updated", null);
     Base.setDefault(a, "unit", "pcs");
+    Base.setDefault(a, "quote_units", 1);    // how many of its units the price service's price covers (`PriceHistory.takePrices` divides by it)
     return a;
   }
 
@@ -233,6 +240,8 @@ const WalletFile = (() => {
       name: (w, v) => (typeof v === "string" && v.trim() !== "" && !Base.isReserved(v)) || bad(w, "val_name"),
       number: (w, v) => Base.isNumeric(v) || bad(w, "val_number"),
       positive: (w, v) => (Base.isNumeric(v) && Number(v) >= 0) || bad(w, "val_positive"),
+      // a number above 0 and at most a million, as a number: how many units a quotation covers
+      factor: (w, v) => (typeof v === "number" && Number.isFinite(v) && v > 0 && v <= MAX_QUOTE_UNITS) || bad(w, "val_factor"),
       rate: (w, v) => Rates.isRate(v) || bad(w, "val_rate"),
       // a share: a number from 0 to 100
       share: (w, v) => (Base.isNumeric(v) && Number(v) >= 0 && Number(v) <= 100) || bad(w, "val_share"),
@@ -327,6 +336,7 @@ const WalletFile = (() => {
       c.maybe(c.date)(`${w}.maturity`, a.maturity);
       c.maybe(c.date)(`${w}.bought`, a.bought);
       c.maybe(c.positive)(`${w}.paid`, a.paid);
+      c.factor(`${w}.quote_units`, a.quote_units);
       if(a.paid_currency !== null) c.choice(Rates.currencies(data))(`${w}.paid_currency`, a.paid_currency); // none, or a currency of the wallet
       if(a.bond_kind !== null) c.choice(Object.keys(Series.KINDS))(`${w}.bond_kind`, a.bond_kind); // none or a kind of the series: no empty text
       // a list is walked with its holes, which a file would hold as null

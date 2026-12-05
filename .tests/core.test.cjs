@@ -288,6 +288,36 @@ const { example } = helpers(loaded);
   ok("the search for a known category's id finds it quoted, as a key and after a dot, and not as part of a word or in a comment",
     naming(probe, loaded.Categories.ids).join() === "dot.jsx,key.jsx,quoted.jsx");
 
+  // ---- the quotation's units: where they are known
+
+  // How many units of an instrument the price service's price covers (`quote_units`) is known to the files which give it, keep it and
+  // divide by it, and to the table of the metals which says it; the rest of the logic counts in the units an instrument is held in and
+  // never reads it. The number of grams in a troy ounce is written once.
+  const QUOTING = [
+    "scripts/core/wallet/categories.js",    // the table of the metals: the number of each unit in a troy ounce, and how many an instrument added has
+    "scripts/core/wallet/instruments.js",   // adding an instrument gives it that number
+    "scripts/core/wallet/price-history.js", // the one place which divides: a price on its way in
+    "scripts/core/wallet/wallet-file.js",   // the key of the format: its default, its migration, its check
+  ];
+  /** The files among `sources` which write `quote_units` (or `quoteUnits`) in their code, not in a comment. */
+  const quoting = (sources) => Object.entries(sources).filter(([, source]) => /quote_?units/i.test(code(source))).map(([f]) => f).sort();
+  check("the quotation's units are named in the files of the list only, each with its reason", [
+    ...quoting(written).filter(f => !QUOTING.includes(f)).map(f => `${f}: writes quote_units and is not in the list`),
+    ...QUOTING.filter(f => !quoting(written).includes(f)).map(f => `${f}: is in the list and writes none`)]);
+  ok("the search for the quotation's units finds the key and the function, in any case, and not a comment or a part of another name",
+    quoting({ "a.js": "const x = asset.quote_units;", "b.js": "// quote_units here\n/* quoteUnits */", "c.js": "const q = Categories.quoteUnits(c, t, u);",
+      "d.jsx": "const QUOTE_UNITS = 1;", "e.js": "const quote = 1, units = 2;" }).join() === "a.js,c.js,d.jsx");
+
+  /** The places which write a number of the grams in a troy ounce, or its inverse, in the code of `sources`: a figure of 31.103… or 0.0321…, whole or cut. */
+  const ounces = (sources) => Object.entries(sources).flatMap(([f, source]) => (code(source).match(/(?<![\w.])(?:31\.103\d*|0\.0321\d*)/g) || []).map(m => `${f}: ${m}`));
+  check("the number of grams in a troy ounce is written once, in the table of the metals, and no cut of it or its inverse anywhere", (() => {
+    const found = ounces(written);
+    return found.length === 1 && found[0] === "scripts/core/wallet/categories.js: 31.1034768" ? [] : [found.length ? found.join(", ") : "not written at all"];
+  })());
+  ok("the search for the grams in a troy ounce finds the number, a cut of it and its inverse in code, and not a comment, a longer number or another",
+    ounces({ "a.js": "x * 31.1034768;", "b.js": "x / 31.1035; y = 0.03215;", "c.js": "// 31.1034768\nconst a = 131.1034768, b = 1.031, c = 2031.10;", "d.js": "const p = 31.1034768, q = 31.1034768;" }).join()
+      === "a.js: 31.1034768,b.js: 31.1035,b.js: 0.03215,d.js: 31.1034768,d.js: 31.1034768");
+
   // ---- the map of docs/structure.md: its tree names every file of the project
 
   /**
@@ -390,13 +420,27 @@ const { example } = helpers(loaded);
     Categories.hasUnit("metals") === true && Categories.hasUnit("equities") === false && Categories.hasUnit("bonds") === false
     && ["gems", "toString", "__proto__", "", undefined, null].every(c => Categories.hasUnit(c) === true));
   const list = Categories.metalList("metals");
-  ok("the metals the app knows are gold and silver, each with the key of its name, the currency and the unit of the price the service gives (dollars, the troy ounce) and the name the service has it by; no other category has a list",
-    JSON.stringify(list) === JSON.stringify([{ ticker: "XAU", name: "metal_gold", currency: "USD", unit: "oz", service: "GOLD" },
-      { ticker: "XAG", name: "metal_silver", currency: "USD", unit: "oz", service: "SILVER" }])
+  const held = [{ unit: "oz", name: "unit_troy_ounce", in_ounce: 1 }, { unit: "g", name: "unit_gram", in_ounce: 31.1034768 }];
+  ok("the metals the app knows are gold and silver, each with the key of its name, the currency and the unit of the price the service gives (dollars, the troy ounce), the name the service has it by and the units it can be held in, the ounce and the gram, each with its number in a troy ounce; no other category has a list",
+    JSON.stringify(list) === JSON.stringify([{ ticker: "XAU", name: "metal_gold", currency: "USD", unit: "oz", service: "GOLD", units: held },
+      { ticker: "XAG", name: "metal_silver", currency: "USD", unit: "oz", service: "SILVER", units: held }])
     && ["equities", "bonds", "gems", "toString", "__proto__", undefined].every(c => Categories.metalList(c).length === 0), JSON.stringify(list));
-  list[0].ticker = "XPT"; list.pop();
-  ok("the list is a new copy each time: changing one changes nothing",
-    Categories.metalList("metals").length === 2 && Categories.metalList("metals")[0].ticker === "XAU" && Categories.metalList("metals") !== Categories.metalList("metals"));
+  list[0].ticker = "XPT"; list[1].units[1].in_ounce = 1; list.pop();
+  ok("the list is a new copy each time, its units too: changing one changes nothing",
+    Categories.metalList("metals").length === 2 && Categories.metalList("metals")[0].ticker === "XAU" && Categories.metalList("metals") !== Categories.metalList("metals")
+    && Categories.metalList("metals")[0].units !== Categories.metalList("metals")[0].units && Categories.metalList("metals")[1].units[1].in_ounce === 31.1034768
+    && Categories.metal("XAG").units[1].in_ounce === 31.1034768 && Categories.metal("XAG").units !== Categories.metal("XAG").units);
+  ok("a gram is 480 grains of 0.06479891 g to a troy ounce, the number the table gives", Math.abs(480 * 0.06479891 - held[1].in_ounce) < 1e-9 && held[0].in_ounce === 1);
+  ok("how many units of a price go into an instrument is the number of its unit in a troy ounce for a metal of the list held in a unit the list gives it, 1 for any other: the ounce, a metal of one's own, another unit, another case, another category",
+    Categories.quoteUnits("metals", "XAU", "g") === 31.1034768 && Categories.quoteUnits("metals", "XAG", "g") === 31.1034768
+    && Categories.quoteUnits("metals", "XAU", "oz") === 1 && Categories.quoteUnits("metals", "XAG", "oz") === 1
+    && [["metals", "XAU", "kg"], ["metals", "XAU", "pcs"], ["metals", "XAU", "G"], ["metals", "XAU", " g"], ["metals", "XAU", ""], ["metals", "XAU", undefined],
+      ["metals", "XPT", "g"], ["metals", "xau", "g"], ["metals", "", "g"], ["metals", undefined, "g"], ["metals", "toString", "g"], ["metals", "XAU", "toString"],
+      ["equities", "XAU", "g"], ["bonds", "XAU", "g"], ["gems", "XAU", "g"], ["toString", "XAU", "g"], ["__proto__", "XAU", "g"], [undefined, "XAU", "g"]]
+      .every(args => Categories.quoteUnits(...args) === 1));
+  ok("the units of the metals are named in the three languages",
+    [["en", "Troy ounce (oz)", "Gram (g)"], ["pl", "Uncja trojańska (oz)", "Gram (g)"], ["pt", "Onça troy (oz)", "Grama (g)"]]
+      .every(([l, ounce, gram]) => I18N.t(l, "unit_troy_ounce") === ounce && I18N.t(l, "unit_gram") === gram));
   ok("a metal is found by its ticker as the list writes it, a copy, and none for another ticker or for the name of an object's part",
     Categories.metal("XAG").service === "SILVER" && Categories.metal("XAG") !== Categories.metal("XAG")
     && ["XPT", "xau", "toString", "__proto__", "", undefined, null, 5].every(t => Categories.metal(t) === undefined));

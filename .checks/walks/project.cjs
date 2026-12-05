@@ -341,7 +341,7 @@ module.exports = async function walk(h) {
   // an instrument by hand
   const form = "fold('add_instrument_title')";
   const formsNow = () => js(`(() => { const f = ${form}; const c = [...f.querySelectorAll('input:not([type=file]):not([type=checkbox]), select')];
-    return { n: c.length, text: f.textContent, open: f.open, labels: [...f.querySelectorAll('row > strong')].map(s => s.textContent.trim()), list: c.length === 8 ? [...c[0].options].map(o => [o.value, o.textContent.trim()]) : null, c: c.map(x => [x.value, x.disabled]) }; })()`);
+    return { n: c.length, text: f.textContent, open: f.open, labels: [...f.querySelectorAll('row > strong')].map(s => s.textContent.trim()), list: c.length === 8 ? [...c[0].options].map(o => [o.value, o.textContent.trim()]) : null, kind: c[6]?.tagName, units: c.length === 8 && c[6].options ? [...c[6].options].map(o => [o.value, o.textContent.trim()]) : null, c: c.map(x => [x.value, x.disabled]) }; })()`);
   const liveOf = async (symbol) => await T("add_symbol_live", { symbol }), none = await T("add_symbol_none");
   const f5 = await formsNow();
   check("5. the form of the shares in the step is open, with six fields (name, ticker, bucket, currency, quantity, price) under five labels, the ticker called just so with its example under it, no unit, no symbol and no line of the symbol yet",
@@ -625,23 +625,44 @@ module.exports = async function walk(h) {
   const s15 = await js(`({ order: order(), zone: !!zone(), bonds: !!panel('bonds_title'), same: bare(WalletFile.serialize(Store.get())) === bare(freshText(['metals'])) })`);
   check("12. with the metals alone the project has six steps, and the metals' has the form of a new instrument and the instruments' table, and nothing of the shares or the bonds", await stepIs(2, 6, ME) && s15.same && JSON.stringify(s15.order) === q([`${await T("add_instrument_title")} (open)`, await T("instruments_title")]) && !s15.zone && !s15.bonds, [await step(), s15]);
   const mf = await formsNow();
-  check("12. the form of the metals in the step begins with the list (gold, silver, the one typed by hand), gold chosen, its name in the wallet's language, its ticker XAU, the ounce and dollars, the three of them locked, and has no symbol, no example of a ticker",
+  check("12. the form of the metals in the step begins with the list (gold, silver, the one typed by hand), gold chosen, its name in the wallet's language, its ticker XAU and dollars, both locked, and the troy ounce or the gram to choose for its unit, the ounce chosen; it has no symbol, no example of a ticker, no line of the gram",
     mf.open && mf.n === 8 && JSON.stringify(mf.list) === q([["XAU", await T("metal_gold")], ["XAG", await T("metal_silver")], ["", await T("metal_other")]]) && mf.c[0][0] === "XAU" && mf.c[1][0] === await T("metal_gold") && !mf.c[1][1]
-    && mf.c[2][0] === "XAU" && mf.c[2][1] && mf.c[4][0] === "USD" && mf.c[4][1] && mf.c[6][0] === "oz" && mf.c[6][1] && !mf.c[3][1] && !mf.c[5][1] && !mf.c[7][1]
-    && ![await T("field_ticker_example"), await T("col_price_symbol"), await T("add_metal_other_note")].some(x => mf.text.includes(x)), mf);
+    && mf.c[2][0] === "XAU" && mf.c[2][1] && mf.c[4][0] === "USD" && mf.c[4][1] && mf.c[6][0] === "oz" && !mf.c[6][1] && mf.kind === "SELECT"
+    && JSON.stringify(mf.units) === q([["oz", await T("unit_troy_ounce")], ["g", await T("unit_gram")]]) && !mf.c[3][1] && !mf.c[5][1] && !mf.c[7][1]
+    && ![await T("field_ticker_example"), await T("col_price_symbol"), await T("add_metal_other_note"), await T("add_metal_gram_note")].some(x => mf.text.includes(x)), mf);
   await js(`fill(${form}, t('field_metal'), [''])`);
   const mo = await formsNow();
-  check("12. choosing the metal typed by hand empties the name and the ticker, unlocks the three fields (the unit says the ounce to begin with) and says in a line that the service has no prices for it",
-    mo.c[1][0] === "" && mo.c[2][0] === "" && mo.c.slice(1).every(([, d]) => !d) && mo.c[6][0] === "oz" && mo.text.includes(await T("add_metal_other_note")), mo);
+  check("12. choosing the metal typed by hand empties the name and the ticker, unlocks them and the currency, has the unit as text (the ounce to begin with, no choice) and says in a line that the service has no prices for it",
+    mo.c[1][0] === "" && mo.c[2][0] === "" && mo.c.slice(1).every(([, d]) => !d) && mo.c[6][0] === "oz" && mo.kind === "INPUT" && mo.units === null && mo.text.includes(await T("add_metal_other_note")), mo);
   await js(`fill(${form}, t('field_metal'), ['XAG'])`);
   const ms = await formsNow();
-  check("12. silver gives its name, XAG and the ounce, locked again, and the note of a metal of one's own is gone", ms.c[1][0] === await T("metal_silver") && ms.c[2][0] === "XAG" && ms.c[2][1] && ms.c[4][1] && ms.c[6][1] && !ms.text.includes(await T("add_metal_other_note")), ms);
+  check("12. silver gives its name and XAG, the ticker and the currency locked again, the unit a choice with the ounce chosen, and the note of a metal of one's own is gone", ms.c[1][0] === await T("metal_silver") && ms.c[2][0] === "XAG" && ms.c[2][1] && ms.c[4][1] && ms.c[6][0] === "oz" && !ms.c[6][1] && ms.kind === "SELECT" && !ms.text.includes(await T("add_metal_other_note")), ms);
+  // gold in grams: the gram chosen in the form says the price is of a gram; added, the instrument is held in grams, and a download of ounce prices becomes the price of a gram
+  await js(`fill(${form}, t('field_metal'), ['XAU'])`);
+  await js(`fill(${form}, t('field_opening_quantity'), ['10', 'g'])`);
+  const gf = await formsNow();
+  check("12. the gram chosen in the step's form for gold shows the line which says the price is the price of a gram, and the line was not there for the ounce", gf.text.includes(await T("add_metal_gram_note")) && gf.c[6][0] === "g" && gf.c[1][0] === await T("metal_gold") && gf.c[2][0] === "XAU", gf);
+  await js(`fill(${form}, t('col_name'), ['Gold in grams'])`); await js(`fill(${form}, t('field_unit_price'), ['75'])`);
+  await press(`button(t('btn_add'), ${form}).click()`);
+  const saidG = await toasts();
+  check("12. gold added in grams is held in grams: the unit g, the number of grams in an ounce as the quotation, the quantity and the price typed, and the wallet opens",
+    saidG.length === 1 && saidG[0].startsWith("ok | ") && await js("(() => { const a = Store.get().assets.find(x => x.name === 'Gold in grams'); return !!a && a.ticker === 'XAU' && a.unit === 'g' && a.quote_units === 31.1034768 && a.price === 75 && a.opening_quantity === 10 && a.currency === 'USD' && a.price_symbol === ''; })()")
+    && await js("!WalletFile.check(Store.get()).length"), saidG);
+  await js("(() => { const a = Store.get().assets.find(x => x.name === 'Gold in grams'), today = Dates.today(); PriceHistory.takePrices(Store.get(), { asset_id: a.id, kind: 'metal', symbol: 'GOLD', since: Dates.addDays(today, -5) }, [[today, null, '2345.678'], [Dates.addDays(today, 1), null, '3000.127']]); })()");
+  const gramed = await js("(() => { const a = Store.get().assets.find(x => x.name === 'Gold in grams'), p = Valuation.positions(Store.get()).find(x => x.id === a.id); return { price: a.price, value: p.value_base, rate: Store.get().settings.fx.USD, stored: Object.values(Store.get().prices[a.id]).map(x => x[1]) }; })()");
+  check("12. after a made-up download the price of the gram is the ounce's, in cents (3000.13), divided by 31.1034768, 96.456419, the older close 75.415363, and ten grams are worth ten times it",
+    gramed.price === 96.456419 && JSON.stringify(gramed.stored) === q([75.415363, 96.456419]) && Math.abs(gramed.value - 10 * 96.456419 / gramed.rate) < 1e-9, gramed);
+  check("12. the table of the step names the gold in grams", JSON.stringify(await js("gridNames(panel('instruments_title'))")) === q(["Gold in grams"]), await js("gridNames(panel('instruments_title'))"));
+  // taken out again (by the logic, as a table would), and the step drawn anew: the rest of the walk is as it was
+  await js("(() => { const d = Store.get(); Instruments.save(d, [{ id: d.assets.find(x => x.name === 'Gold in grams').id, delete: true }]); })()");
+  await back(); await next();
+  check("12. the gold in grams is gone, the step is the metals' again with its form", await stepIs(2, 6, ME) && !(await js("Store.get().assets.length")), await step());
   await js(`fill(${form}, t('field_metal'), ['XAU'])`);
   await js(`fill(${form}, t('col_name'), ['Gold coin'])`); await js(`fill(${form}, t('col_bucket'), [${q(ME)}, 'USD'])`); await js(`fill(${form}, t('field_opening_quantity'), ['2', 'oz'])`); await js(`fill(${form}, t('field_unit_price'), ['3000'])`);
   await press(`button(t('btn_add'), ${form}).click()`);
   const said15 = await toasts();
   check("12. a metal typed by hand is added, and the table of what is held appears with it", said15.length === 1 && said15[0].startsWith("ok | ") && JSON.stringify(await js("gridNames(panel('instruments_title'))")) === q(["Gold coin"]) && !(await js("!!panel('stock_title')")) && await stepIs(2, 6, ME), said15);
-  check("12. gold of the list is added under the name typed, with the ticker XAU, dollars, the ounce and no price symbol", await js("(() => { const a = Store.get().assets.find(x => x.name === 'Gold coin'); return !!a && a.ticker === 'XAU' && a.price_symbol === '' && a.unit === 'oz' && a.currency === 'USD'; })()"));
+  check("12. gold of the list is added under the name typed, with the ticker XAU, dollars, the ounce, one unit of the quotation and no price symbol", await js("(() => { const a = Store.get().assets.find(x => x.name === 'Gold coin'); return !!a && a.ticker === 'XAU' && a.price_symbol === '' && a.unit === 'oz' && a.quote_units === 1 && a.currency === 'USD'; })()"));
   const withGold = await wallet();
   await back();
   await js(`tick(${q(EQ)}, true)`);
