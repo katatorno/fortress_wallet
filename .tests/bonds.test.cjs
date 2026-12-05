@@ -514,7 +514,7 @@ const move = (id, type, quantity, price, date, fee = 0) => ({ id: `t${Math.rando
   const alike = (a, b) => Object.keys(a).sort().join() === Object.keys(b).sort().join() && Object.keys(a).every(k => JSON.stringify(a[k]) === JSON.stringify(b[k]));
   ok("a bond is added: named as its series (EDO1033 for one bought on 12.10.2023), in zlotys, bought that day at 100, with the maturity ten years on, a price of 100 and no rates",
     made.name === "EDO1033" && made.id === id && same(made.buckets, []) && alike(fields, { name: "EDO1033", ticker: "", category: "bonds", bucket: "p", currency: "PLN", opening_quantity: 3, bought: "2023-10-12", paid: 100,
-      maturity: "2033-10-12", price: 100, price_updated: ON, unit: "pcs", target_in_bucket: 0, alert_price: null, price_symbol: "", price_asked: {}, paid_currency: null, bond_kind: "EDO", bond_rates: [] }),
+      maturity: "2033-10-12", price: 100, price_updated: ON, unit: "pcs", target_in_bucket: 0, alert_price: null, price_symbol: "", quote_units: 1, price_asked: {}, paid_currency: null, bond_kind: "EDO", bond_rates: [] }),
   JSON.stringify([made, fields]));
   ok("the wallet with it opens, and it is a row of the table, counted from nothing: its price is the 100 entered", opens(d) && Bonds.rows(d, ON).some(r => r.id === id && r.units === 3 && r.price === 100 && r.counted === false
     && r.kind === "EDO" && r.maturity === "2033-10-12" && r.bought === "2023-10-12" && r.paid === 100 && r.cost === 300));

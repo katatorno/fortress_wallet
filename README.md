@@ -35,7 +35,7 @@ A spreadsheet stopped being enough once a mortgage joined the portfolio. Fortres
 | **New project** | Leads you through starting a wallet in the page: what a project is, language, theme, the currency it counts in, where your data lies, what the project covers, instruments, accounts, the emergency fund, the loan, and saving it as a file. |
 | **Dashboard** | Shows net worth, allocation against target, what the portfolio is made of, and the net worth over time. |
 | **Market** | The tab of the shares and ETFs: what you put in against what it is worth, buckets, prices, what to buy for an amount, the XTB import. |
-| **Precious metals** | The tab of every other category: one table of its instruments, what you put in against what it is worth, and exchange rates. |
+| **Precious metals** | The tab of every other category: one table of its instruments (gold and silver in troy ounces or in grams), what you put in against what it is worth, and exchange rates. |
 | **Bonds** | Retail treasury bonds worth what the rates you enter give, day by day, with cost, gain and the details of each period. |
 | **Cash** | Cash accounts with their roles, currencies and balances, to open and to close. |
 | **Emergency fund** | A target and the monthly expenses, how much the fund holds, how many months it covers, and the accounts it lies in. |

@@ -33,7 +33,7 @@ const targets = (d, bucket, given) => Object.fromEntries(
     ok("an instrument is added complete, in its bucket's category, at 0%", !!id && !redone.length
       && JSON.stringify(rest) === JSON.stringify({ name: "Platinum", ticker: "XPT", category: "metals", bucket: "metals",
         currency: "USD", opening_quantity: 2, price: 31.5, unit: "oz", price_updated: "2026-11-27", price_symbol: "XPT",
-        price_asked: {}, bought: null, paid: null, paid_currency: null, bond_kind: null, bond_rates: [], target_in_bucket: 0, alert_price: null }), JSON.stringify(rest));
+        quote_units: 1, price_asked: {}, bought: null, paid: null, paid_currency: null, bond_kind: null, bond_rates: [], target_in_bucket: 0, alert_price: null }), JSON.stringify(rest));
     ok("the wallet with it opens", opens(d), WalletFile.check(d).join("; "));
   }
   {
@@ -87,6 +87,46 @@ const targets = (d, bucket, given) => Object.fromEntries(
   ok("the shares and the bonds have the unit pcs whatever unit is given, the metals the one given and a category the app does not know too",
     ["", "kg", undefined, "oz"].every(unit => added({ unit }, "fortress").a.unit === "pcs" && added({ unit }, "bonds").a.unit === "pcs")
     && added({ unit: "g" }, "metals").a.unit === "g" && added({ unit: "" }, "metals").a.unit === "pcs" && added({ unit: "g" }, "gems", gems).a.unit === "g");
+  // the quotation's units: how many units of an instrument the price service's price covers, which `add` works out and nobody else sets
+  const G = 31.1034768;
+  const grams = (more = {}, category = "metals") => added({ ticker: "XAU", unit: "g", ...more }, category).a;
+  ok("gold and silver added in grams have the grams in a troy ounce as their quotation, in ounces 1 and with no unit given 1 too",
+    grams().quote_units === G && grams({ ticker: "XAG" }).quote_units === G && grams({ unit: "oz" }).quote_units === 1 && grams({ ticker: "XAG", unit: "oz" }).quote_units === 1
+    && grams({ unit: "" }).quote_units === 1 && grams({ unit: undefined }).quote_units === 1 && grams().unit === "g" && grams({ unit: "oz" }).unit === "oz");
+  ok("any other instrument has 1: a unit the list has not (kilograms, pieces, another case, a space), a metal which is not on the list in grams too, one of one's own, a share whose ticker is gold's",
+    ["kg", "pcs", "G", " g", "gram", "t", "toString"].every(unit => grams({ unit }).quote_units === 1)
+    && grams({ ticker: "XPT" }).quote_units === 1 && grams({ ticker: "xau" }).quote_units === 1 && grams({ ticker: "" }).quote_units === 1 && grams({ ticker: "toString" }).quote_units === 1
+    && grams({}, "fortress").quote_units === 1 && grams({}, "bonds").quote_units === 1 && added({ ticker: "XAU", unit: "g" }, "gems", gems).a.quote_units === 1 && added({ ticker: "NYSE:NKE" }).a.quote_units === 1);
+  ok("the quotation is not a field of the form: what a caller passes as one is not read, for gold in grams and in ounces and for a share",
+    [5, 1, 0, -3, "abc", null, Infinity, NaN, 1e9].every(quote_units => grams({ quote_units }).quote_units === G && grams({ unit: "oz", quote_units }).quote_units === 1
+      && added({ quote_units }, "fortress").a.quote_units === 1));
+  ok("an instrument added in grams opens, is saved and read back as it was, its quotation of a number of the key's own, written after the price symbol",
+    (() => {
+      const { d, a } = added({ ticker: "XAU", unit: "g", price: 75.415363, opening_quantity: 62.2069536 }, "metals");
+      const back = core.WalletFile.parse(core.WalletFile.serialize(d));
+      return opens(d) && back.assets.at(-1).quote_units === G && JSON.stringify(back.assets.at(-1)) === JSON.stringify(a) && Object.keys(a).indexOf("quote_units") === Object.keys(a).indexOf("price_symbol") + 1;
+    })());
+  ok("an addition in grams which is refused changes nothing, whatever it is refused for",
+    [{ name: "" }, { bucket: "nope" }, { currency: "GBP" }, { price: -5 }, { opening_quantity: "x" }, { price_symbol: "A B" }, { name: " " }]
+      .every(change => { const key = refusal(d => Instruments.add(d, { name: "Gold", ticker: "XAU", unit: "g", currency: "USD", bucket: "metals", price: 70, ...change }, "2026-11-27")); return key !== null && key !== "data changed" && !key.startsWith("not a rule"); }));
+  {
+    // the table saves neither changes it nor loses it, whatever else a row says; and the unit text is a label
+    const d = example();
+    Instruments.add(d, { name: "Gold in grams", ticker: "XAU", unit: "g", bucket: "metals", currency: "USD", price: 75, opening_quantity: 10 }, "2026-11-27");
+    const id = d.assets.at(-1).id;
+    const rows = (change) => d.assets.map(a => ({ ...Object.fromEntries(Object.entries(a).filter(([k]) => k !== "quote_units")), delete: false, ...(a.id === id ? change : {}) }));
+    Instruments.save(d, rows({ unit: "kg", price: 80, name: "Renamed", alert_price: 90 }), "2026-11-27");
+    ok("a row of the table which says nothing of the quotation leaves it as it was: the unit text, the name, the price and the alert change, the quotation does not",
+      asset(d, id).unit === "kg" && asset(d, id).price === 80 && asset(d, id).name === "Renamed" && asset(d, id).quote_units === G && opens(d));
+    Instruments.save(d, rows({ ticker: "XAG", currency: "EUR" }), "2026-11-27");
+    ok("and so does a row with another ticker or currency of the same instrument", asset(d, id).ticker === "XAG" && asset(d, id).quote_units === G);
+    Instruments.save(d, rows({ quote_units: 1 }), "2026-11-27");
+    ok("a row which names a quotation is not read for it", asset(d, id).quote_units === G);
+    const before = JSON.stringify(d);
+    ok("a refused table keeps it, with all the rest", refusal(x => Instruments.save(x, rows({ name: "" })), () => JSON.parse(before)) !== null && JSON.stringify(d) === before);
+    Instruments.save(d, rows({ delete: true }), "2026-11-27");
+    ok("an instrument deleted is gone with its quotation and the wallet opens", !d.assets.some(a => a.id === id) && opens(d));
+  }
   ok("an instrument refused by the form changes nothing, whatever the symbol and the unit it came with",
     [{ name: "" }, { bucket: "nope" }, { currency: "GBP" }, { price: -5 }, { price_symbol: "A B" }, { name: " ", price_symbol: "ABC", unit: "kg" }]
       .every(change => { const key = refusal(d => Instruments.add(d, { ...base, bucket: "fortress", ...change }, "2026-11-27")); return key !== null && key !== "data changed" && !key.startsWith("not a rule"); }));

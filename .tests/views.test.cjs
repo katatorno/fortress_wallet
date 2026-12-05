@@ -433,6 +433,32 @@ function instrumentForms(texts) {
   return wrong;
 }
 
+/**
+ * The faults of the choice of the unit of a metal, in the texts of the views: the units offered are those of the metal chosen, each named by
+ * the key the list gives it (`m.units`, `u.name`); the line of the gram stands only for a metal of the list whose unit chosen is not the ounce
+ * (the number of the unit in an ounce, `in_ounce`, is read from the list, in one place); the choice is a field only where there are metals and
+ * stands only for a metal of the list; the note under the table of a category stands only where the category has a list of metals; and no view
+ * writes the code of a unit of a metal, nor the number of grams in an ounce or its inverse (the table of the metals is the logic's).
+ */
+function unitChoice(texts) {
+  const wrong = [], instruments = _bare(texts["scripts/Instruments.jsx"] ?? "");
+  const settle = declText(instruments, "_settleMetal"), rows = declText(instruments, "_instrumentRows"), per = declText(instruments, "_perOunce"), form = declText(instruments, "addInstrumentPanel");
+  if(!/\bm\.units\.map\(/.test(settle) || !/\bu\.name\b/.test(settle)) wrong.push("Instruments.jsx: the units offered are not those of the metal chosen, each named by its own key");
+  if(!/\bm\.units\.find\(/.test(per) || !/\.in_ounce\b/.test(per)) wrong.push("Instruments.jsx: _perOunce does not read the number of the unit from the metal's list");
+  if(!/\bunits: metals\.length \?/.test(form)) wrong.push("Instruments.jsx: the choice of the units is a field where there are no metals");
+  if(!/\bm \? f\.units : f\.unit\b/.test(rows)) wrong.push("Instruments.jsx: the choice of the unit is not shown for a metal of the list only");
+  if(!/\bm && _perOunce\(f, m\) !== 1 \? _formLine\(T\("add_metal_gram_note"\)\)/.test(rows)) wrong.push("Instruments.jsx: the line of the gram is not shown for a metal of the list whose unit is not the ounce, only");
+  if(!/Categories\.metalList\(category\)\.length \? <small tone="note">\{T\("metal_unit_help"\)\}/.test(_bare(texts["scripts/Holdings.jsx"] ?? ""))) wrong.push("Holdings.jsx: the note of the unit is not under the table of a category with a list of metals only");
+  for(const [file, text] of Object.entries(texts)) {
+    const code = _bare(text);
+    const own = code.match(/["'`](?:oz|g|gram|grams|ounce|kg|t)["'`]|(?<![\w.])31\.10\d*|(?<![\w.])0\.0321\d*/g);
+    if(own) wrong.push(`${file}: writes a unit of a metal or the grams in an ounce itself (${[...new Set(own)].join(", ")}): the table of the metals is Categories'`);
+    if(file !== "scripts/Instruments.jsx" && /\bin_ounce\b/.test(code)) wrong.push(`${file}: reads the number of a unit in an ounce: only _perOunce of Instruments.jsx does`);
+  }
+  if((instruments.match(/\bin_ounce\b/g) ?? []).length > 1) wrong.push("Instruments.jsx: reads the number of a unit in an ounce in more than one place");
+  return wrong;
+}
+
 /** The ids of the known parts and categories, as a view could write them in a table of its own. */
 const KNOWN_IDS = ["cash", "emergency", "loan", "equities", "metals", "bonds"];
 
@@ -531,6 +557,7 @@ check("what a view shows of a part, in the rail, the steps, the dashboard, the c
 check("the budget's fields are linked to their parts by the one table of Basics.jsx, and the budget panel shows a field only where the project keeps its part", budgetParts(viewTexts));
 check("the accounts are offered the roles of Cash.roles and shown by the one table of Accounts.jsx, of one part each: no view reads Cash.ROLES or what a role needs, or writes a list of roles or a table of the accounts of its own", accountTables(viewTexts));
 check("the form of a new account offers the roles of its part, from Cash.roles(data, part), filters none itself and has no list of its own, while the table of the accounts offers every role the project can give; the cash view and the step of the accounts give their part", accountForms(viewTexts));
+check("the unit of a metal is chosen from the units its list gives it, named by their own keys, with the line of the gram for a unit which is not the ounce, the note under the table of a category which has a list, and no unit or number of grams in an ounce written in any view", unitChoice(viewTexts));
 check("the form of a new instrument has the field of the unit only for a category which has a unit, the metals from the logic's list and no field of the symbol, its line under the ticker is the logic's, and the tables show the unit only for such a category", instrumentForms(viewTexts));
 check("the plus asks the logic what the project lacks, writes no table of ids of its own, stands behind a spacer after the views and has its tooltip", plusOffers(viewTexts["scripts/App.jsx"], viewTexts["scripts/Kept.jsx"]));
 check("every change of what the project keeps, by the plus, by the settings and by the first step, goes through the logic inside app.attempt and writes nothing into the wallet itself", keepWrites(viewTexts));
@@ -745,6 +772,33 @@ ok("the search for the form of an instrument and its tables finds a unit column 
   && instrumentFaults("scripts/Holdings.jsx", "return [", "const metals = [\"GOLD\", \"SILVER\"];\n  return [") === 1
   && instrumentFaults("scripts/Instruments.jsx", "const metals =", "const names = [\"metal_gold\"], metals =") === 1
   && instrumentForms({}).length >= 6);
+const goodUnitTexts = {
+  "scripts/Instruments.jsx": "const _perOunce = (f, m) => m.units.find(u => u.unit === f.units.value)?.in_ounce ?? 1;\n\n"
+    + "function _settleMetal(app, f, metals) {\n  f.units.replaceChildren(...options(m.units.map(u => [u.unit, Texts.tr(app.data, u.name)])));\n}\n\n"
+    + "function _instrumentRows(app, f, metals, live) {\n  return [\n    formRow(T(\"a\"), f.qty, m ? f.units : f.unit),\n    m && _perOunce(f, m) !== 1 ? _formLine(T(\"add_metal_gram_note\")) : null,\n  ];\n}\n\n"
+    + "function addInstrumentPanel(app, categories, open = false) {\n  const f = {\n    units: metals.length ? <Select onChange={() => redraw()}></Select> : null,\n  };\n  return f;\n}\n",
+  "scripts/Holdings.jsx": "function holdingsPanel(app, category) {\n  return <stack>{Categories.metalList(category).length ? <small tone=\"note\">{T(\"metal_unit_help\")}</small> : null}</stack>;\n}\n",
+  "scripts/Widgets.jsx": "// the gram (\"g\") of a comment, 31.1034768 of an ounce, and a note (gram)\nconst W = 1;\n",
+};
+/** How many faults the rule of the unit choice finds in the made-up texts with `from` of `file` changed to `to`. */
+const unitFaults = (file, from, to) => unitChoice({ ...goodUnitTexts, [file]: goodUnitTexts[file].replace(from, to) }).length;
+ok("the search for the choice of the unit of a metal finds units of the view's own, a number of grams in an ounce written in a view, units not of the metal chosen, the choice for another than a metal of the list or where there are none, a line of the gram for the ounce or for any, a number read in a second place, a note under every table, and spares the right ones and a comment",
+  !unitChoice(goodUnitTexts).length
+  && unitFaults("scripts/Instruments.jsx", "m.units.map(u => [u.unit,", "[[\"oz\", 1], [\"g\", 2]].map(u => [u[0],") === 2
+  && unitFaults("scripts/Instruments.jsx", "m.units.map(u => [u.unit, Texts.tr(app.data, u.name)])", "m.units.map(u => [u.unit, u.unit])") === 1
+  && unitFaults("scripts/Instruments.jsx", "m.units.find(u => u.unit === f.units.value)?.in_ounce ?? 1", "f.units.value === 1 ? 31.1035 : 1") === 2
+  && unitFaults("scripts/Instruments.jsx", "m.units.find(u => u.unit === f.units.value)?.in_ounce ?? 1", "f.units.value === \"g\" ? 31.1034768 : 1") === 2
+  && unitFaults("scripts/Instruments.jsx", "m.units.find(u => u.unit === f.units.value)?.in_ounce ?? 1", "m.units.find(u => u.unit === f.units.value).in_ounce") === 0
+  && unitFaults("scripts/Instruments.jsx", "units: metals.length ?", "units: true ?") === 1
+  && unitFaults("scripts/Instruments.jsx", "m ? f.units : f.unit", "f.units") === 1
+  && unitFaults("scripts/Instruments.jsx", "m && _perOunce(f, m) !== 1 ?", "m ?") === 1
+  && unitFaults("scripts/Instruments.jsx", "m && _perOunce(f, m) !== 1 ?", "_perOunce(f, m) !== 1 ?") === 1
+  && unitFaults("scripts/Instruments.jsx", "m && _perOunce(f, m) !== 1 ?", "m && f.units.value === \"g\" ?") === 2
+  && unitFaults("scripts/Instruments.jsx", "    m && _perOunce", "    f.units.value.in_ounce, m && _perOunce") === 1
+  && unitFaults("scripts/Holdings.jsx", "Categories.metalList(category).length ?", "true ?") === 1
+  && unitFaults("scripts/Holdings.jsx", "<stack>", "<stack>{x.in_ounce}") === 1
+  && unitFaults("scripts/Widgets.jsx", "const W = 1;", "const W = 1.5, X = 0.0321507, Y = \"kg\";") === 1
+  && unitChoice({}).length >= 6);
 const goodPlusApp = `function _appPlus(app) {\n  const lacks = Start.lacks(app.data);\n  return [<spacer />, <SidebarBtn icon="add" title={app.T("add_part_title")} />];\n}\n\nconst App = () => {\n  return <Sidebar>{views.map(v => v.nav)}{_appPlus(app)}</Sidebar>;\n};\n`;
 const goodPlusKept = `function openAddToProject(app) {\n  const lacks = Start.lacks(app.data);\n  return lacks;\n}\n`;
 ok("the search for what the plus offers finds a table of ids of its own, a list of the known ones, an offer which does not ask Start.lacks, a plus before the views or with no spacer or no tooltip, and spares the right one",

@@ -1,5 +1,5 @@
 {
-  "version": 14,
+  "version": 15,
   "transactions": [],
   "cash_log": [],
   "strategy_notes": "## My plan (5–10 years)\n\n**Year 1 – emergency fund**\n- Build an emergency fund of 6 months of expenses, in EUR and easy to access. No investing until it's full.\n- Keep a separate home fund for furniture and repairs.\n\n**Years 2–5 – building**\n- A fixed monthly contribution through the calculator: ~70% to the Fortress ETFs, ~30% to the prepayment pot.\n- Prepay the mortgage whenever the pot passes the threshold.\n- Sandbox capped at 10% of equities, picked by hand.\n\n**Years 5–10 – staying the course**\n- At least half of every pay rise goes into a higher contribution.\n- Review targets once a year: shorten the term or lower the payment?\n",
@@ -92,6 +92,7 @@
       "target_in_bucket": 70,
       "price_updated": "2026-11-25",
       "unit": "pcs",
+      "quote_units": 1,
       "alert_price": null
     },
     {
@@ -113,6 +114,7 @@
       "target_in_bucket": 10,
       "price_updated": "2026-11-25",
       "unit": "pcs",
+      "quote_units": 1,
       "alert_price": null
     },
     {
@@ -134,6 +136,7 @@
       "target_in_bucket": 10,
       "price_updated": "2026-11-25",
       "unit": "pcs",
+      "quote_units": 1,
       "alert_price": null
     },
     {
@@ -155,6 +158,7 @@
       "target_in_bucket": 5,
       "price_updated": "2026-11-25",
       "unit": "pcs",
+      "quote_units": 1,
       "alert_price": null
     },
     {
@@ -176,6 +180,7 @@
       "target_in_bucket": 5,
       "price_updated": "2026-11-25",
       "unit": "pcs",
+      "quote_units": 1,
       "alert_price": null
     },
     {
@@ -197,6 +202,7 @@
       "target_in_bucket": 0,
       "price_updated": "2026-11-25",
       "unit": "pcs",
+      "quote_units": 1,
       "alert_price": null
     },
     {
@@ -218,6 +224,7 @@
       "target_in_bucket": 0,
       "price_updated": "2026-11-25",
       "unit": "pcs",
+      "quote_units": 1,
       "alert_price": null
     },
     {
@@ -239,6 +246,7 @@
       "target_in_bucket": 0,
       "price_updated": "2026-11-25",
       "unit": "pcs",
+      "quote_units": 1,
       "alert_price": null
     },
     {
@@ -260,6 +268,7 @@
       "target_in_bucket": 0,
       "price_updated": "2026-11-25",
       "unit": "pcs",
+      "quote_units": 1,
       "alert_price": null
     },
     {
@@ -281,6 +290,7 @@
       "target_in_bucket": 25,
       "price_updated": "2026-11-25",
       "unit": "oz",
+      "quote_units": 1,
       "alert_price": null
     },
     {
@@ -302,6 +312,7 @@
       "target_in_bucket": 75,
       "price_updated": "2026-11-25",
       "unit": "oz",
+      "quote_units": 1,
       "alert_price": null
     },
     {
@@ -323,6 +334,7 @@
       "target_in_bucket": 100,
       "price_updated": "2026-11-25",
       "unit": "pcs",
+      "quote_units": 1,
       "alert_price": null
     }
   ],

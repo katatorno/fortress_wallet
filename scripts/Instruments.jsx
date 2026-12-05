@@ -10,7 +10,8 @@
 // bucket chooses the category. The form says less than the table: its ticker comes with an example and a line which says
 // at once what the prices will be asked for (`PriceHistory.symbolFor`), the symbol is no field of it, the unit is a field
 // only where the category has one (`Categories.hasUnit`) and the metals begin with the list the app knows
-// (`Categories.metalList`). Every change of an instrument is `Instruments`'.
+// (`Categories.metalList`): a metal of it is held in one of the units the list gives it (a choice, the ounce first), and in
+// grams the price typed is the price of a gram. Every change of an instrument is `Instruments`'.
 
 /**
  * The day and the price of the purchase of what each instrument of a category held to begin with, and the
@@ -144,10 +145,14 @@ function _showSymbol(app, ticker, line) {
 /** The metal chosen in the list of the form, null for the one which is typed. */
 const _metalChosen = (f, metals) => metals.find(m => m.ticker === f.metal.value) ?? null;
 
+/** How many of the unit chosen for the metal go into the troy ounce its price is of, as its list says (1 for the ounce itself). */
+const _perOunce = (f, m) => m.units.find(u => u.unit === f.units.value)?.in_ounce ?? 1;
+
 /**
  * Puts the choice made in the list of the metals into the fields: a metal of the list gives the name (in the wallet's language,
- * to be changed), the ticker, the unit and, where the wallet has its currency, the currency, and the three are shown but not
- * chosen; "other" empties the fields to be typed (the currency is the first the wallet has, the unit the ounce).
+ * to be changed), the ticker, the units it can be held in (its own unit chosen) and, where the wallet has its currency, the
+ * currency; the ticker and the currency are shown but not chosen; "other" empties the fields to be typed (the currency is the first
+ * the wallet has, the unit the ounce).
  * @param {object} app
  * @param {object} f  the fields of the form
  * @param {object[]} metals  `Categories.metalList`
@@ -155,19 +160,22 @@ const _metalChosen = (f, metals) => metals.find(m => m.ticker === f.metal.value)
 function _settleMetal(app, f, metals) {
   const m = _metalChosen(f, metals);
   const usable = !!m && Rates.currencies(app.data).includes(m.currency);
-  f.ticker.disabled = f.unit.disabled = !!m;
+  f.ticker.disabled = !!m;
   f.currency.disabled = usable;
   if(!m) { f.name.value = ""; f.ticker.value = ""; f.unit.value = metals[0].unit; f.currency.value = Rates.currencies(app.data)[0]; return; }
   f.name.value = Texts.tr(app.data, m.name);
   f.ticker.value = m.ticker;
-  f.unit.value = m.unit;
+  f.units.replaceChildren(...options(m.units.map(u => [u.unit, Texts.tr(app.data, u.name)])));
+  f.units.value = m.unit;
   if(usable) f.currency.value = m.currency;
 }
 
 /**
  * The rows of the form for the choice made: the list of the metals with what it says where there is one, the name, the ticker with
  * its example and the line of the symbol where the ticker is typed to be priced, the bucket and the currency, a line where the
- * currency is the wallet's to choose though the service gives dollars, the quantity (with the unit where the category has one) and the price.
+ * currency is the wallet's to choose though the service gives dollars, the quantity (with the unit where the category has one: the
+ * choice of the units of a metal of the list, typed for any other), a line where the unit chosen is not the ounce the service's price is of,
+ * and the price.
  * @returns {Element[]}
  */
 function _instrumentRows(app, f, metals, live) {
@@ -182,7 +190,8 @@ function _instrumentRows(app, f, metals, live) {
     f.metal ? null : formNote(<small tone="note">{T("field_ticker_example")}</small>, live),
     formRow(T("col_bucket"), f.bucket, f.currency),
     dollarless ? _formLine(T("add_metal_usd_note")) : null,
-    formRow(T("field_opening_quantity"), f.qty, f.unit),
+    formRow(T("field_opening_quantity"), f.qty, m ? f.units : f.unit),
+    m && _perOunce(f, m) !== 1 ? _formLine(T("add_metal_gram_note")) : null,
     formRow(T("field_unit_price"), f.price),
   ].filter(Boolean);
 }
@@ -211,17 +220,21 @@ function addInstrumentPanel(app, categories, open = false) {
     qty: <NumberInput value={0} min="0" step="any" />,
     price: <NumberInput value={0} min="0" step="any" />,
     unit: categories.some(c => Categories.hasUnit(c)) ? <Input value={metals[0]?.unit ?? "pcs"} /> : null,
+    units: metals.length ? <Select onChange={() => redraw()}></Select> : null,
   };
+  const metalNow = () => f.metal ? _metalChosen(f, metals) : null;
   const add = (
     <row><Button variant="primary" icon="add" onClick={() => instrumentChange(app, () => ({ buckets: Instruments.add(data, {
       name: f.name.value, ticker: f.ticker.value, bucket: f.bucket.value, currency: f.currency.value,
-      opening_quantity: f.qty.value, price: f.price.value, ...(f.unit ? { unit: f.unit.value } : {}), ...(f.metal ? { price_symbol: "" } : {}),
+      opening_quantity: f.qty.value, price: f.price.value, ...(f.unit ? { unit: (metalNow() ? f.units : f.unit).value } : {}), ...(f.metal ? { price_symbol: "" } : {}),
     }) }), T("flash_instrument_added", { name: f.name.value.trim() }))}>{T("btn_add")}</Button></row>
   );
   const body = <stack gap="sm"></stack>;
+  // the rows again, with the fields as they are: the line of the gram goes with the unit chosen
+  function redraw() { body.replaceChildren(..._instrumentRows(app, f, metals, live), add); }
   function draw() {
     if(f.metal) _settleMetal(app, f, metals);
-    body.replaceChildren(..._instrumentRows(app, f, metals, live), add);
+    redraw();
   }
   draw();
   return <Expander title={T("add_instrument_title")} icon="add_circle" open={open}>{body}</Expander>;

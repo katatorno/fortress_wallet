@@ -364,13 +364,22 @@ const PriceHistory = (() => {
 
   // ---------------------------------------------------------------- what the wallet takes
 
+  /** A number rounded to the millionth, a half away from 0: what a price divided by the units of its quotation is kept as. */
+  const _millionth = (x) => Math.round((x + Math.sign(x) * 1e-12) * 1e6) / 1e6;
+
   /**
    * A row as it is kept, `[day, opening or null, close]`; null for one with a value which
-   * cannot be, a day after `latest` among them.
+   * cannot be, a day after `latest` among them. A metal's price is first kept in cents. Then every price is divided by
+   * the `units` of the instrument's quotation (`quote_units`: 31.1034768 for gold held in grams, where the
+   * service gives the price of an ounce) and rounded to the millionth; with 1 it is not touched. This is the one place which
+   * knows the quotation is of other units than the instrument's.
    */
-  function _row([day, open, close], metal, latest) {
-    // a metal's price is kept in cents
-    const price = (v) => !Base.isNumeric(v) ? NaN : metal ? Base.round2(Number(v)) : Number(v);
+  function _row([day, open, close], metal, latest, units = 1) {
+    const price = (v) => {
+      if(!Base.isNumeric(v)) return NaN;
+      const kept = metal ? Base.round2(Number(v)) : Number(v);
+      return units === 1 ? kept : _millionth(kept / units);
+    };
     const opening = Base.isBlank(open) ? null : price(open);
     const closing = price(close);
     return Dates.isDay(day) && day <= latest && (opening === null || _isPrice(opening)) && _isPrice(closing)
@@ -403,7 +412,8 @@ const PriceHistory = (() => {
    * counted. A row of a day after the question's `until`, a session not closed yet, is
    * neither taken nor counted, nor looked into. The newest close becomes the
    * instrument's price when it is newer than that, and a metal gets the symbol it was
-   * asked under. A series too far from the prices paid is another instrument's: nothing
+   * asked under. Every price of the answer is divided by the instrument's `quote_units`
+   * on its way in, and only there (`_row`): what is stored is in the units the instrument is held in. A series too far from the prices paid is another instrument's: nothing
    * of it is kept; it is held to them with every sound row of the answer, those before
    * the period too, which are taken and counted nowhere else. Nothing is kept either
    * for an instrument the wallet no longer has, which `gone` says.
@@ -419,13 +429,14 @@ const PriceHistory = (() => {
     if(!asset) return { taken: 0, newest: undefined, bad: 0, gap: null, used: false, gone: true };
     const metal = question.kind === "metal";
     const latest = _latest();
+    const units = asset.quote_units ?? 1;
     let bad = 0;
     const good = [];
     const closes = {}; // of every sound row, what the prices paid are held to
     for(const raw of rows) {
       const day = Dates.isDay(raw[0]) ? raw[0] : null;
       if(day && question.until && day > question.until) continue;
-      const row = _row(raw, metal, latest);
+      const row = _row(raw, metal, latest, units);
       if(row) closes[row[0]] = row[2];
       if(day && day < question.since) continue;
       if(row) good.push(row); else bad++;
@@ -498,15 +509,17 @@ const PriceHistory = (() => {
    * Whether the wallet remembers an answered question, by what was taken of it
    * (`result`): a rates question when a rate was taken; a price question when the series
    * is the instrument's own and used, and the answer has a sound row of a day no later
-   * than the question's `until`, one before its `since` too. Only a question with both
-   * days, in order, has a period to remember.
+   * than the question's `until`, one before its `since` too, a row as the wallet takes it
+   * (an instrument's `quote_units` too). Only a question with both days, in order, has a
+   * period to remember.
    */
-  function _tells({ question: { kind, since, until }, rows }, result) {
+  function _tells(data, { question: { kind, since, until, asset_id }, rows }, result) {
     if(!Dates.isDay(since) || !Dates.isDay(until) || since > until) return false;
     if(!rows) return result.days > 0;
     const latest = _latest();
+    const units = data.assets.find(a => a.id === asset_id)?.quote_units ?? 1;
     return result.used && rows.some(raw => {
-      const row = _row(raw, kind === "metal", latest);
+      const row = _row(raw, kind === "metal", latest, units);
       return row !== null && row[0] <= until;
     });
   }
@@ -599,7 +612,7 @@ const PriceHistory = (() => {
     const outcomes = answers.map((answer, i) => held[i] || tried[i]);
     const brought = (result) => result.days > 0 || (result.used && result.taken > 0);
     const first = answers.filter((answer, i) => brought(outcomes[i])).map(a => a.question.since).sort()[0];
-    const told = answers.flatMap((answer, i) => _tells(answer, outcomes[i]) ? [i] : []);
+    const told = answers.flatMap((answer, i) => _tells(data, answer, outcomes[i]) ? [i] : []);
     if(first === undefined && !told.length) return { results: outcomes, changed: false };
     const results = answers.map((answer, i) => held[i] || take(data, answer));
     if(first !== undefined) finish(data, first);

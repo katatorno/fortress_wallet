@@ -30,7 +30,7 @@ const example = () => WalletFile.parse(text);
 const { ok, done, near } = require("./check.cjs");
 
 // ---------------------------------------------------------------- the current format
-const VERSION = 14;
+const VERSION = 15;
 const words = (s) => s.split(" ");
 const SHAPE = {
   file: words("version settings categories parts buckets assets transactions cash cash_log house mortgage history strategy_notes "
@@ -40,7 +40,7 @@ const SHAPE = {
   category: words("target_pct buy"),
   bucket: words("category target_pct_in_category max_pct_in_category"),
   asset: words("id name ticker price_symbol price_asked category bucket currency opening_quantity bought paid price "
-    + "target_in_bucket price_updated unit alert_price maturity bond_kind bond_rates paid_currency"),
+    + "target_in_bucket price_updated unit alert_price maturity bond_kind bond_rates paid_currency quote_units"),
   price_asked: words("weekly daily metal"),
   fx_asked: words("from to currencies"),
   transaction: words("id date asset_id type quantity price currency fee note"),
@@ -111,6 +111,7 @@ ok("the example carries no price service key", JSON.parse(text).settings.price_a
   ok("a new instrument has the day and the price of its purchase, neither known, no currency of the purchase, no kind of series and no rates, and a new wallet no years of bonds",
     made.bought === null && made.paid === null && made.paid_currency === null && made.bond_kind === null && JSON.stringify(made.bond_rates) === "[]"
     && made.bond_rates !== another.bond_rates && !("bond_years" in fresh), JSON.stringify([made.bought, made.paid, made.paid_currency, made.bond_kind, made.bond_rates, fresh.bond_years]));
+  ok("a new instrument has a quotation of 1 unit: its prices are in the units it is held in", made.quote_units === 1 && another.quote_units === 1 && fresh.assets.every(a => a.quote_units === 1));
   ok("with nothing remembered as asked about, each in a place of its own", JSON.stringify(made.price_asked) === "{}"
     && JSON.stringify(another.price_asked) === "{}" && made.price_asked !== another.price_asked,
     JSON.stringify([made.price_asked, another.price_asked]));
@@ -231,15 +232,15 @@ ok("the example carries no price service key", JSON.parse(text).settings.price_a
   const eightFile = JSON.parse(text);
   eightFile.version = 8;
   eightFile.bond_years = { PLN: { 2024: 5, 2025: -2 }, EUR: {} };
-  for(const a of eightFile.assets) { delete a.paid_currency; delete a.bond_kind; delete a.bond_rates; }
+  for(const a of eightFile.assets) { delete a.paid_currency; delete a.bond_kind; delete a.bond_rates; delete a.quote_units; }
   eightFile.assets.push({ id: "edo", name: "EDO0134", ticker: "", price_symbol: "", price_asked: {}, category: "bonds", bucket: "bonds", currency: "PLN",
     opening_quantity: 10, bought: "2024-01-01", paid: 100, price: 108, target_in_bucket: 0, price_updated: "2026-11-25", unit: "pcs", alert_price: null });
   const nine = WalletFile.parse(JSON.stringify(eightFile));
   const { version: v9, assets: grown9, ...kept9 } = nine;
   const { version: v8, assets: plain9, bond_years: gone8, ...same9 } = eightFile;
   ok("a file of version 8 opens in the current version without its years of bonds, with a kind of series, rates and a currency of the purchase for every instrument, empty, and is otherwise what it was",
-    v9 === VERSION && v8 === 8 && !("bond_years" in nine) && grown9.length === plain9.length && grown9.every(a => a.bond_kind === null && a.paid_currency === null && JSON.stringify(a.bond_rates) === "[]")
-    && JSON.stringify(grown9.map(({ paid_currency, bond_kind, bond_rates, ...a }) => a)) === JSON.stringify(plain9) && JSON.stringify(kept9) === JSON.stringify(same9),
+    v9 === VERSION && v8 === 8 && !("bond_years" in nine) && grown9.length === plain9.length && grown9.every(a => a.bond_kind === null && a.paid_currency === null && JSON.stringify(a.bond_rates) === "[]" && a.quote_units === 1)
+    && JSON.stringify(grown9.map(({ paid_currency, bond_kind, bond_rates, quote_units, ...a }) => a)) === JSON.stringify(plain9) && JSON.stringify(kept9) === JSON.stringify(same9),
     JSON.stringify([v9, grown9.at(-1)]));
   const worth8 = Valuation.summary(WalletFile.parse(JSON.stringify({ ...eightFile, bond_years: {} })));
   ok("and is worth what it was: no rate, so the price entered holds for every bond, the one with a series in its name too, and no hint about it is new",
@@ -382,6 +383,34 @@ ok("the example carries no price service key", JSON.parse(text).settings.price_a
     const a = later.WalletFile.normalize(file13(["cash", "loan"])), b = later.WalletFile.normalize(file13(["cash"], true));
     return JSON.stringify(a.parts) === '["cash","emergency","loan"]' && JSON.stringify(b.parts) === '["cash","emergency","loan"]';
   })());
+  // a file of version 14: every instrument gets how many units a quotation covers, 1 (its prices were always in the units it is held in), and is worth what it was
+  const fourteen = JSON.parse(text);
+  fourteen.version = 14;
+  for(const a of fourteen.assets) delete a.quote_units;
+  const fifteen = WalletFile.parse(JSON.stringify(fourteen));
+  {
+    const { version: v15, assets: grown15, ...kept15 } = fifteen;
+    const { version: v14, assets: plain15, ...same15 } = fourteen;
+    ok("a file of version 14 opens in the current version with a quotation of 1 unit for every instrument, and is otherwise what it was",
+      v15 === VERSION && v14 === 14 && grown15.length > 0 && grown15.length === plain15.length && grown15.every(a => a.quote_units === 1)
+      && JSON.stringify(grown15.map(({ quote_units, ...a }) => a)) === JSON.stringify(plain15) && JSON.stringify(kept15) === JSON.stringify(same15), JSON.stringify(grown15[0]));
+    const summed = (d) => JSON.stringify([Valuation.summary(d).net_worth, Valuation.summary(d).categories, Valuation.summary(d).positions.map(p => [p.id, p.price, p.quantity, p.value_base])]);
+    ok("and is worth what it was, and writing it and reading it again changes nothing", summed(fifteen) === summed(example())
+      && WalletFile.serialize(WalletFile.parse(WalletFile.serialize(fifteen))) === WalletFile.serialize(fifteen));
+    ok("a file of any older version gets the quotation of 1 unit too, whatever step it begins at", [1, 5, 9, 12, 13, 14].every(version => {
+      const raw = JSON.parse(text);
+      raw.version = version;
+      for(const a of raw.assets) delete a.quote_units;
+      return WalletFile.parse(JSON.stringify(raw)).assets.every(a => a.quote_units === 1);
+    }));
+    ok("a file which has a quotation of its own keeps it: the migration gives the default and takes nothing back", (() => {
+      const raw = JSON.parse(text);
+      raw.version = 14;
+      raw.assets[0].quote_units = 31.1034768;
+      const opened = WalletFile.parse(JSON.stringify(raw));
+      return opened.assets[0].quote_units === 31.1034768 && opened.assets.slice(1).every(a => a.quote_units === 1);
+    })());
+  }
   ok("a file of version 12 or older goes through both steps: the list of cash and loan, then the emergency fund between them", [1, 6, 11, 12].every(version => {
     const raw = file13(["cash", "loan"], true);
     raw.version = version;
@@ -502,6 +531,17 @@ ok("the example carries no price service key", JSON.parse(text).settings.price_a
     ["a price paid that is no number", (r) => { r.assets[0].paid = "abc"; }, "assets[0].paid"],
     ["a negative price paid", (r) => { r.assets[0].paid = -1; }, "assets[0].paid"],
     ["a price paid that is a list", (r) => { r.assets[0].paid = []; }, "assets[0].paid"],
+    // how many units of an instrument the price service's price covers: a number above 0, at most a million
+    ["a quotation of 0 units", (r) => { r.assets[0].quote_units = 0; }, "assets[0].quote_units"],
+    ["a quotation of a negative number of units", (r) => { r.assets[0].quote_units = -31.1034768; }, "assets[0].quote_units"],
+    ["a quotation of units which is text", (r) => { r.assets[0].quote_units = "abc"; }, "assets[0].quote_units"],
+    ["a quotation of units written as a text", (r) => { r.assets[0].quote_units = "31.1034768"; }, "assets[0].quote_units"],
+    ["a quotation of units which is an empty text", (r) => { r.assets[0].quote_units = ""; }, "assets[0].quote_units"],
+    ["a quotation of units which is null, as a file holds NaN and Infinity", (r) => { r.assets[0].quote_units = null; }, "assets[0].quote_units"],
+    ["a quotation of units which is a list", (r) => { r.assets[0].quote_units = [1]; }, "assets[0].quote_units"],
+    ["a quotation of units which is an object", (r) => { r.assets[0].quote_units = { 1: 1 }; }, "assets[0].quote_units"],
+    ["a quotation of units which is true", (r) => { r.assets[0].quote_units = true; }, "assets[0].quote_units"],
+    ["a quotation of more than a million units", (r) => { r.assets[0].quote_units = 1000000.5; }, "assets[0].quote_units"],
     // what a bond is: the kind of its series and the rates of its periods
     ["a kind of series which is none", (r) => { r.assets[0].bond_kind = "XYZ"; }, "assets[0].bond_kind"],
     ["a kind in small letters", (r) => { r.assets[0].bond_kind = "edo"; }, "assets[0].bond_kind"],
@@ -632,6 +672,27 @@ ok("the example carries no price service key", JSON.parse(text).settings.price_a
     ok(`a rate which is no share is refused in the words of one, in ${language}`,
       !!message && message.includes(`assets[0].bond_rates[0]: ${said}`), message || "opened");
   }
+  // a quotation of units which JSON cannot hold, in memory: NaN, Infinity and a number beyond any
+  ok("a quotation of units which is NaN, Infinity, 0 or beyond any number is a problem of a wallet in memory, naming where, and the wallet is not changed",
+    [NaN, Infinity, -Infinity, 0, -1e-300, 1e999].every(units => {
+      const d = example();
+      d.assets[0].quote_units = units;
+      const found = WalletFile.check(d);
+      return found.length === 1 && found[0].startsWith("assets[0].quote_units: ") && Object.is(d.assets[0].quote_units, units);
+    }) && WalletFile.check(example()).length === 0);
+  {
+    const raw = JSON.parse(text);
+    raw.assets[1].quote_units = "huge";
+    let message = "";
+    try { WalletFile.parse(JSON.stringify(raw).replace('"huge"', "1e999")); } catch(e) { message = e.message; }
+    ok("a quotation of units beyond any number written in a file is refused, naming where", message.includes("assets[1].quote_units"), message || "opened");
+  }
+  // the refusal of a quotation is in the words of the file's language
+  for(const [language, said] of [["en", "a number above 0 and at most 1000000 expected"], ["pl", "oczekiwano liczby większej od 0 i nie większej niż 1000000"],
+    ["pt", "esperado um número acima de 0 e não superior a 1000000"]]) {
+    const message = refusal((r) => { r.settings.language = language; r.assets[0].quote_units = 0; });
+    ok(`a quotation of 0 units is refused in the words of the file, in ${language}`, !!message && message.includes(`assets[0].quote_units: ${said}`), message || "opened");
+  }
   // JSON.stringify writes a number beyond any as null, so it is put into the text
   for(const key of ["id", "asset_id"]) {
     const raw = JSON.parse(text);
@@ -645,6 +706,8 @@ ok("the example carries no price service key", JSON.parse(text).settings.price_a
   const original = JSON.stringify(kept);
   refusal((r) => { r.assets[0].price = "abc"; });
   ok("a refusal changes nothing it was given", JSON.stringify(kept) === original);
+  ok("a quotation of a number from just above 0 to a million is accepted, 31.1034768 and a very small one included",
+    [0.000001, 0.5, 1, 31.1034768, 1000000].every(units => refusal((r) => { r.assets[0].quote_units = units; }) === null));
   ok("numbers written as text still open", refusal((r) => { r.assets[0].price = "13.5"; r.settings.fx.USD = "1.1"; }) === null);
   ok("a wallet in the dollar or the zloty opens where it has a rate of it, the rate as text too, and the euro needs none of its own",
     refusal((r) => { r.settings.base_currency = "USD"; }) === null && refusal((r) => { r.settings.base_currency = "PLN"; r.settings.fx.PLN = "4.5"; }) === null

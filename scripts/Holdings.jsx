@@ -4,7 +4,7 @@
 // is read (the name, what is held and how it began: the quantity, the unit where the category has one, the day it was bought, what was paid for it in the
 // currency the owner paid in, and that in the base currency at the rate of that day; its price, its currency and what it is worth), then
 // what is changed seldom (the bucket, the ticker, the price symbol, the sell alert where the category is sold, the day of the
-// price) and deleting it. What it shows and saves is `Holdings`'.
+// price) and deleting it. Under it a note says that the unit of a metal is chosen when it is added. What it shows and saves is `Holdings`'.
 
 /**
  * The text of the quantity of a row: for an instrument with transactions what is held, with how much of it was there at the
@@ -83,6 +83,7 @@ function holdingsPanel(app, category) {
         {alerts ? <small tone="note">{T("alert_help")}</small> : null}
         {buckets.length > 1 ? <small tone="note">{T("move_help")}</small> : null}
         <small tone="note">{T("price_symbol_help")}</small>
+        {Categories.metalList(category).length ? <small tone="note">{T("metal_unit_help")}</small> : null}
       </stack>
     </Panel>
   );
