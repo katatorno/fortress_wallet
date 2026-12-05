@@ -172,13 +172,12 @@ const Start = (() => {
    * What a wallet holds: `categories` its categories in order, each with the number of its `instruments` (sold out ones too),
    * `instruments` the number of all of them, `parts` the parts the project keeps, `accounts`, `transactions`, `empty` when it holds
    * no instrument, no account, no transaction, no number of the budget, no amount of a home and none of a loan (the base currency
-   * may then be changed), `net_worth` in the base currency, and `prices`, what the prices say of the instruments held (`_prices`, as
-   * of `on`): `missing` the number without a price (net worth counts each as 0), `askable` the number the price service can be
-   * asked about (`PriceHistory.series`: a symbol, or a known metal) and `first` the first category with one of those, or null.
+   * may then be changed), `net_worth` in the base currency, and `prices`, what the prices of the instruments held say as of `on`
+   * (the shape is `_prices`').
    * @param {object} data
    * @param {?string} [on]  the day the prices hold on (today by default)
    * @returns {{categories:Array<{category:string, instruments:number}>, instruments:number, parts:string[], accounts:number,
-   *   transactions:number, empty:boolean, net_worth:number, prices:{missing:number, askable:number, first:?string}}}
+   *   transactions:number, empty:boolean, net_worth:number, prices:object}}
    */
   function contents(data, on = null) {
     const categories = Object.keys(data.categories).map(category => ({ category, instruments: data.assets.filter(a => a.category === category).length }));

@@ -147,7 +147,7 @@ fortress_wallet/
 │   ├── probes/               #   random wallets from a seeded generator held to a second count written apart from the logic
 │   │   ├── series.cjs        #     the retail bonds: the kinds, the price of a day, the table, the history
 │   │   ├── holdings.cjs      #     the one table, the rate of a day, what was put in, the axes of the charts
-│   │   ├── project.cjs       #     a wallet begun from nothing: the categories, an account, a currency, the store
+│   │   ├── project.cjs       #     a wallet begun from nothing: the categories, an account, a currency, the store, the prices of the last step, the newest close of an answer
 │   │   ├── base.cjs          #     a wallet in euros and the same amounts in another base currency: what it is worth, what it plans, what it advises, counted a second way
 │   │   ├── invested.cjs      #     what was put in against the worth, the opening stock, the days with no worth
 │   │   ├── parts.cjs         #     the parts a project keeps: add, remove and keep in random sequences, what a part holds, the numbers which stay, a file of version 12
