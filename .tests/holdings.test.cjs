@@ -318,7 +318,7 @@ const edited = (changes, on = ON, d = world()) => {
   let seed = 4242;
   const random = () => (seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296;
   const pick = (n) => Math.floor(random() * n);
-  const days = ["2022-03-01", "2022-03-10", "2022-03-12", "2022-03-14", "2022-03-17", "2022-03-20", "2022-12-31", null, "2024-05-06T09:30:00", Dates.addDays(Dates.today(), -3)];
+  const days = ["2022-03-01", "2022-03-10", "2022-03-12", "2022-03-14", "2022-03-17", "2022-03-20", "2022-12-31", null, "2024-05-06T09:30:00", Dates.addDays(ON, -3)]; // a recent day: three before the day the tables are saved on (ON), which is no later than the real today whatever it is
   const wrong = [];
   let tables = 0;
   for(let i = 0; i < 400; i++) {

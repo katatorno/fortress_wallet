@@ -4,7 +4,9 @@
 // breakages (`.checks/`). It is no part of `tonka test`: it needs a browser and time. Prints a line for each check
 // (`  ok   name` or `  FAIL name`, the failed one with what failed under it) and a summary of each layer with its time;
 // ends with 0 when all passed, with 1 when anything failed or broke off, with 2 when it cannot run (no browser, no libraries).
-// usage: node tools/checks.cjs <walks|probes|breakages|all> [name] [--lang en|pl|pt] [--runs N] [--jobs N]
+// usage: node tools/checks.cjs <walks|probes|breakages|all> [name] [--lang en|pl|pt] [--runs N] [--jobs N] [--shard K/N] [--list]
+//        --shard K/N  (breakages only) the K-th of N parts of the faults, every N-th from the K-th: the parts 1 to N hold each fault once
+//        --list       (breakages only) says which faults a name and a shard select and runs none
 //        node tools/checks.cjs --fetch-libs      (the one time it touches the network: the page's libraries into .checks/.cache)
 
 const os = require("node:os");
@@ -14,12 +16,12 @@ const layer = require(path.join(__dirname, "..", ".checks", "layer.cjs"));
 const harness = require(path.join(__dirname, "..", ".checks", "harness.cjs"));
 
 const args = process.argv.slice(2);
-const flags = new Set(["--lang", "--runs", "--jobs"]);
+const flags = new Set(["--lang", "--runs", "--jobs", "--shard"]);
 const option = (name) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : null; };
 const positional = args.filter((a, i) => !a.startsWith("--") && !flags.has(args[i - 1]));
 const [what, name] = positional;
 const LAYERS = ["walks", "probes", "breakages"];
-const usage = "usage: node tools/checks.cjs <walks|probes|breakages|all> [name] [--lang en|pl|pt] [--runs N] [--jobs N]  |  --fetch-libs";
+const usage = "usage: node tools/checks.cjs <walks|probes|breakages|all> [name] [--lang en|pl|pt] [--runs N] [--jobs N] [--shard K/N] [--list]  |  --fetch-libs";
 
 const lang = option("--lang");
 const jobs = Number(option("--jobs")) || Math.max(2, Math.floor(os.cpus().length / 4));
@@ -39,12 +41,23 @@ const say = (status, text, details = []) => {
   if(lang && !layer.LANGS.includes(lang)) { console.log(`no such language: ${lang}; ${usage}`); return 2; }
   const chosen = what === "all" ? LAYERS : [what];
   if(what === "all" && name) { console.log(`a name goes with one layer, not with all; ${usage}`); return 2; }
+  // a part of the faults, or a list of them: said before anything is run, and refused in a sentence where it is not right
+  const given = args.includes("--shard");
+  if((given || args.includes("--list")) && what !== "breakages") { console.log(`${given ? "--shard" : "--list"} goes with breakages; ${usage}`); return 2; }
+  const raw = given ? args[args.indexOf("--shard") + 1] : undefined;
+  const shard = given ? layer.parseShard(raw !== undefined && raw.startsWith("--") ? undefined : raw) : null;
+  if(args.includes("--list")) {
+    const { entries } = await layer.breakages({ name, shard, dry: true, emit: say });
+    console.log(`${entries.length} breakages${shard ? ` in the part ${shard.k}/${shard.n}` : ""}`);
+    for(const e of entries) console.log(`  [${e.kind}] ${e.name}`);
+    return 0;
+  }
   if(what === "all" || what === "walks") layer.needBrowser(); // said at once, before the first probe has run
   let failed = 0;
   const lines = [];
   for(const l of chosen) {
     console.log(`\n== ${l}`);
-    const r = await layer[l]({ name, lang, runs, jobs, emit: say });
+    const r = await layer[l]({ name, lang, runs, jobs, shard, emit: say });
     failed += r.failed;
     lines.push(`${l}: ${r.passed} passed, ${r.failed} failed, ${layer.seconds(r.ms)}`);
   }

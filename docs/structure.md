@@ -25,7 +25,11 @@ fortress_wallet/
 ├── .gitignore                # keeps out of git the built page, your own wallet files, the tools' copies, all of data/ but the example
 ├── .gitattributes            # line endings
 ├── .github/
-│   └── workflows/ci.yml      # the tests on every push, by the workspace's workflow
+│   ├── workflows/
+│   │   └── ci.yml            #   the checks on GitHub: the tests and a smoke walk on a push, the whole slow layer on a pull request to main and on a run by hand, and the job `slow` which waits for it (see tests.md)
+│   └── actions/
+│       └── workspace/
+│           └── action.yml    #   the workspace a job of the slow layer stands on: TonkaJSX with the app in it, the library, Node, the packages and the libraries of the walks
 ├── app.html                  # entry for `tonka serve`, with the page's security policy and, as its first script, the check of the browser
 ├── app.jsx                   # start-up: texts, wallet, app
 ├── app.ini                   # title, version, deploy target
@@ -120,7 +124,7 @@ fortress_wallet/
 │   ├── world.cjs             #   the world of the walks: today, the sessions before it, the made-up answers of the two services
 │   ├── walk.cjs              #   one walk in one language, in a process of its own
 │   ├── probe.cjs             #   what a random probe stands on: its options, a generator with a seed, the lines it prints
-│   ├── layer.cjs             #   runs the walks, the probes and the breakages, several at a time, and says what came of each
+│   ├── layer.cjs             #   runs the walks, the probes and the breakages (or a part of them, `--shard K/N`), several at a time, and says what came of each
 │   ├── walks/                #   one walk a feature, each run in English, Polish and Portuguese
 │   │   ├── prices.cjs        #     the download of prices and rates, and the category which goes first in the price window
 │   │   ├── tabs.cjs          #     the tabs of the categories and the settings which take a category in or out
@@ -156,6 +160,7 @@ fortress_wallet/
     ├── checks.test.cjs       #   the quick rules of the slow checks: every place of every breakage in its file once, no private file named
     ├── docs.test.cjs         #   the README and `docs/`: the length of the README, the links, the opening of each file, the table of suites
     ├── browser.test.cjs      #   the check of the browser in app.html run in made-up browsers, and the sources held to its list
+    ├── ci.test.cjs           #   the workflow and the action of the checks on GitHub, read by a reader of YAML made here, and the parts the breakages are run in
     ├── valuation.test.cjs    #   valuation in EUR, how the investments divide against their targets
     ├── plan.test.cjs         #   the contribution calculator, the purchases of one category
     ├── mortgage.test.cjs     #   the loan: its schedule, the saves and bookings, what the view shows
