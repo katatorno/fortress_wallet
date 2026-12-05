@@ -401,6 +401,38 @@ function accountForms(texts) {
   return wrong;
 }
 
+/** A view's text with its comments taken out, so that a rule reads the code and not what is said about it. */
+const _bare = (text) => text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|\s)\/\/.*$/gm, "$1");
+
+/**
+ * The faults of the form which adds an instrument and of the tables of the instruments, in the texts of the views: a table has the column of the
+ * unit only behind `withUnit ?`, which is `Categories.hasUnit`'s; the form has the field of the unit only where the category has one, takes the metals from
+ * `Categories.metalList` and has no field of the symbol; the line under the ticker is `PriceHistory.symbolFor`'s and works out nothing itself
+ * (no case, no split, no market or ending of its own); and no view names a metal, its ticker or its name at the price service (the list of the
+ * metals is the logic's).
+ */
+function instrumentForms(texts) {
+  const wrong = [], instruments = _bare(texts["scripts/Instruments.jsx"] ?? "");
+  const form = declText(instruments, "addInstrumentPanel"), live = declText(instruments, "_showSymbol");
+  for(const file of ["scripts/Instruments.jsx", "scripts/Holdings.jsx"]) {
+    const code = _bare(texts[file] ?? ""), columns = code.match(/key:\s*"unit"/g)?.length ?? 0, guarded = code.match(/\(withUnit \? \[\{ key: "unit"/g)?.length ?? 0;
+    if(!columns) wrong.push(`${file}: the table has no column of the unit at all`);
+    if(columns !== guarded) wrong.push(`${file}: a column of the unit is not shown only where the category has a unit (withUnit)`);
+    if(!/const withUnit = [^;\n]*\bCategories\.hasUnit\(/.test(code)) wrong.push(`${file}: withUnit is not Categories.hasUnit's`);
+  }
+  if(!/\bunit: [^\n]*\bCategories\.hasUnit\(/.test(form)) wrong.push("Instruments.jsx: the form has the field of the unit without asking Categories.hasUnit");
+  if(!/\bCategories\.metalList\(/.test(form)) wrong.push("Instruments.jsx: the form does not take the metals from Categories.metalList");
+  if(/(?:^|[\s{,])\w*symbol\w*\s*:\s*<(?:Input|NumberInput|Select)\b|\bf\.\w*symbol|col_price_symbol/i.test(form)) wrong.push("Instruments.jsx: the form has a field of the symbol: it follows the ticker");
+  if(!/\b_showSymbol\(/.test(form)) wrong.push("Instruments.jsx: the ticker of the form does not show the symbol it comes to");
+  if(!/\bPriceHistory\.symbolFor\(/.test(live)) wrong.push("Instruments.jsx: _showSymbol does not ask PriceHistory.symbolFor");
+  if(/\.(?:toUpperCase|toLowerCase|split|replace|slice|startsWith|endsWith|includes|match|indexOf)\(|\b(?:NYSE|NASDAQ|AMEX|BATS)\b|\.(?:US|DE|PT|LIS|DEX)\b/.test(live)) wrong.push("Instruments.jsx: _showSymbol works the symbol out itself");
+  for(const [file, text] of Object.entries(texts)) {
+    const code = _bare(text), named = code.match(/\b(?:XAU|XAG)\b|["'`](?:GOLD|SILVER)["'`]|["']metal_(?:gold|silver)["']/g);
+    if(named) wrong.push(`${file}: names a metal itself (${[...new Set(named)].join(", ")}): the list is Categories.metalList's`);
+  }
+  return wrong;
+}
+
 /** The ids of the known parts and categories, as a view could write them in a table of its own. */
 const KNOWN_IDS = ["cash", "emergency", "loan", "equities", "metals", "bonds"];
 
@@ -499,6 +531,7 @@ check("what a view shows of a part, in the rail, the steps, the dashboard, the c
 check("the budget's fields are linked to their parts by the one table of Basics.jsx, and the budget panel shows a field only where the project keeps its part", budgetParts(viewTexts));
 check("the accounts are offered the roles of Cash.roles and shown by the one table of Accounts.jsx, of one part each: no view reads Cash.ROLES or what a role needs, or writes a list of roles or a table of the accounts of its own", accountTables(viewTexts));
 check("the form of a new account offers the roles of its part, from Cash.roles(data, part), filters none itself and has no list of its own, while the table of the accounts offers every role the project can give; the cash view and the step of the accounts give their part", accountForms(viewTexts));
+check("the form of a new instrument has the field of the unit only for a category which has a unit, the metals from the logic's list and no field of the symbol, its line under the ticker is the logic's, and the tables show the unit only for such a category", instrumentForms(viewTexts));
 check("the plus asks the logic what the project lacks, writes no table of ids of its own, stands behind a spacer after the views and has its tooltip", plusOffers(viewTexts["scripts/App.jsx"], viewTexts["scripts/Kept.jsx"]));
 check("every change of what the project keeps, by the plus, by the settings and by the first step, goes through the logic inside app.attempt and writes nothing into the wallet itself", keepWrites(viewTexts));
 check("the ticks of the first step are matched to the wallet by one function, which each draw and the Next of the step ask before they read a tick, so what the plus or the settings change is not undone", tickSync(viewTexts["scripts/NewProject.jsx"]));
@@ -684,6 +717,34 @@ ok("the search for the form of a new account finds a form which takes no part, r
   && formFaults("scripts/NewProject.jsx", "addAccountPanel(app, \"cash\", true)", "addAccountPanel(app, \"emergency\", true)") === 1
   && formFaults("scripts/NewProject.jsx", "addAccountPanel(app, \"cash\", true)", "addAccountPanel(app, true)") === 1
   && accountForms({}).length >= 5);
+const goodInstrumentTexts = {
+  "scripts/Instruments.jsx": "function instrumentTable(app, categories) {\n  const withUnit = categories.some(c => Categories.hasUnit(c));\n  return columns = [...(withUnit ? [{ key: \"unit\", label: 1 }] : []), { key: \"price\" }];\n}\n\n"
+    + "function _showSymbol(app, ticker, line) {\n  const symbol = PriceHistory.symbolFor(ticker.value);\n  line.textContent = symbol ? app.T(\"a\", { symbol }) : app.T(\"b\");\n}\n\n"
+    + "function addInstrumentPanel(app, categories, open = false) {\n  const metals = Categories.metalList(categories[0]);\n  const f = {\n    ticker: <Input onChange={() => _showSymbol(app, f.ticker, live)} />,\n    unit: categories.some(c => Categories.hasUnit(c)) ? <Input /> : null,\n  };\n  return f;\n}\n",
+  "scripts/Holdings.jsx": "function holdingsPanel(app, category) {\n  const withUnit = Categories.hasUnit(category);\n  return [...(withUnit ? [{ key: \"unit\" }] : []), { key: \"price_symbol\", label: 1 }];\n}\n",
+  "scripts/Widgets.jsx": "// the net worth (gold, purple) and the metal_gold of a comment, XAU too\nconst W = 1;\n",
+};
+/** How many faults the rule of the instrument form finds in the made-up texts with `from` of `file` changed to `to`. */
+const instrumentFaults = (file, from, to) => instrumentForms({ ...goodInstrumentTexts, [file]: goodInstrumentTexts[file].replace(from, to) }).length;
+ok("the search for the form of an instrument and its tables finds a unit column which is always there, a unit which is not asked of the category, a field of the symbol, a symbol worked out in the view, metals taken from the form's own list or written in any view, and spares the right ones and a comment",
+  !instrumentForms(goodInstrumentTexts).length
+  && instrumentFaults("scripts/Instruments.jsx", "...(withUnit ? [{ key: \"unit\", label: 1 }] : [])", "{ key: \"unit\", label: 1 }") === 1
+  && instrumentFaults("scripts/Holdings.jsx", "...(withUnit ? [{ key: \"unit\" }] : [])", "{ key: \"unit\" }") === 1
+  && instrumentFaults("scripts/Holdings.jsx", "Categories.hasUnit(category)", "true") === 1
+  && instrumentFaults("scripts/Instruments.jsx", "const withUnit = categories.some(c => Categories.hasUnit(c))", "const withUnit = true") === 1
+  && instrumentFaults("scripts/Instruments.jsx", "unit: categories.some(c => Categories.hasUnit(c)) ? <Input /> : null", "unit: <Input />") === 1
+  && instrumentFaults("scripts/Instruments.jsx", "Categories.metalList(categories[0])", "[{ ticker: \"X\" }]") === 1
+  && instrumentFaults("scripts/Instruments.jsx", "    unit: categories", "    symbol: <Input />,\n    unit: categories") === 1
+  && instrumentFaults("scripts/Instruments.jsx", "    unit: categories", "    price_symbol: <Input />,\n    unit: categories") === 1
+  && instrumentFaults("scripts/Instruments.jsx", "onChange={() => _showSymbol(app, f.ticker, live)}", "") === 1
+  && instrumentFaults("scripts/Instruments.jsx", "PriceHistory.symbolFor(ticker.value)", "ticker.value") === 1
+  && instrumentFaults("scripts/Instruments.jsx", "PriceHistory.symbolFor(ticker.value)", "PriceHistory.symbolFor(ticker.value.toUpperCase())") === 1
+  && instrumentFaults("scripts/Instruments.jsx", "PriceHistory.symbolFor(ticker.value)", "PriceHistory.symbolFor(ticker.value) || ticker.value.split(\":\").pop()") === 1
+  && instrumentFaults("scripts/Instruments.jsx", "PriceHistory.symbolFor(ticker.value)", "PriceHistory.symbolFor(ticker.value) || (ticker.value.endsWith(\".US\") ? 1 : 0)") === 1
+  && instrumentFaults("scripts/Holdings.jsx", "return [", "const gold = \"XAU\";\n  return [") === 1
+  && instrumentFaults("scripts/Holdings.jsx", "return [", "const metals = [\"GOLD\", \"SILVER\"];\n  return [") === 1
+  && instrumentFaults("scripts/Instruments.jsx", "const metals =", "const names = [\"metal_gold\"], metals =") === 1
+  && instrumentForms({}).length >= 6);
 const goodPlusApp = `function _appPlus(app) {\n  const lacks = Start.lacks(app.data);\n  return [<spacer />, <SidebarBtn icon="add" title={app.T("add_part_title")} />];\n}\n\nconst App = () => {\n  return <Sidebar>{views.map(v => v.nav)}{_appPlus(app)}</Sidebar>;\n};\n`;
 const goodPlusKept = `function openAddToProject(app) {\n  const lacks = Start.lacks(app.data);\n  return lacks;\n}\n`;
 ok("the search for what the plus offers finds a table of ids of its own, a list of the known ones, an offer which does not ask Start.lacks, a plus before the views or with no spacer or no tooltip, and spares the right one",

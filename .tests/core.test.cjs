@@ -41,11 +41,11 @@ const { example } = helpers(loaded);
     "wallet/cash.js": ["Base", "Dates", "Parts", "Rates", "Rules", "Texts"],
     "wallet/categories.js": [],
     "wallet/holdings.js": ["Base", "Buckets", "Dates", "Instruments", "Rates", "Rules", "Series", "Texts", "Valuation", "WalletHistory"],
-    "wallet/instruments.js": ["Base", "Dates", "Buckets", "Transactions", "PriceHistory", "Rates", "Rules", "Texts", "WalletFile"],
+    "wallet/instruments.js": ["Base", "Dates", "Buckets", "Categories", "Transactions", "PriceHistory", "Rates", "Rules", "Texts", "WalletFile"],
     "wallet/mortgage.js": ["Base", "Cash", "Dates", "Parts", "Rates", "Rules", "Texts"],
     "wallet/parts.js": ["Base", "Rules", "Texts"],
     "wallet/plan.js": ["Base", "Dates", "Parts", "Rates", "Rules", "Texts", "Valuation", "Cash"],
-    "wallet/price-history.js": ["Base", "Dates", "Rates", "Valuation", "WalletHistory", "Xtb"],
+    "wallet/price-history.js": ["Base", "Categories", "Dates", "Rates", "Valuation", "WalletHistory", "Xtb"],
     "wallet/rates.js": ["Base", "Dates", "Rules", "Texts"],
     "wallet/rules.js": ["Base", "Dates", "Texts"],
     "wallet/series.js": ["Base", "Dates"],
@@ -386,6 +386,23 @@ const { example } = helpers(loaded);
     && JSON.stringify(Categories.defaults()) === JSON.stringify(fresh));
   ok("only the equities are never sold: every other category is, one the app does not know too",
     Categories.sells("equities") === false && ["metals", "bonds", "gems", "toString", "__proto__", undefined].every(c => Categories.sells(c) === true));
+  ok("only the metals have a unit: the shares and the bonds are counted in pieces, a category the app does not know has one, as has what is no category",
+    Categories.hasUnit("metals") === true && Categories.hasUnit("equities") === false && Categories.hasUnit("bonds") === false
+    && ["gems", "toString", "__proto__", "", undefined, null].every(c => Categories.hasUnit(c) === true));
+  const list = Categories.metalList("metals");
+  ok("the metals the app knows are gold and silver, each with the key of its name, the currency and the unit of the price the service gives (dollars, the troy ounce) and the name the service has it by; no other category has a list",
+    JSON.stringify(list) === JSON.stringify([{ ticker: "XAU", name: "metal_gold", currency: "USD", unit: "oz", service: "GOLD" },
+      { ticker: "XAG", name: "metal_silver", currency: "USD", unit: "oz", service: "SILVER" }])
+    && ["equities", "bonds", "gems", "toString", "__proto__", undefined].every(c => Categories.metalList(c).length === 0), JSON.stringify(list));
+  list[0].ticker = "XPT"; list.pop();
+  ok("the list is a new copy each time: changing one changes nothing",
+    Categories.metalList("metals").length === 2 && Categories.metalList("metals")[0].ticker === "XAU" && Categories.metalList("metals") !== Categories.metalList("metals"));
+  ok("a metal is found by its ticker as the list writes it, a copy, and none for another ticker or for the name of an object's part",
+    Categories.metal("XAG").service === "SILVER" && Categories.metal("XAG") !== Categories.metal("XAG")
+    && ["XPT", "xau", "toString", "__proto__", "", undefined, null, 5].every(t => Categories.metal(t) === undefined));
+  ok("the metals and the choice of one's own are named in the three languages",
+    [["en", "Gold", "Silver", "Other (type your own)"], ["pl", "Złoto", "Srebro", "Inny (wpisz sam)"], ["pt", "Ouro", "Prata", "Outro (escreva)"]]
+      .every(([l, gold, silver, other]) => I18N.t(l, "metal_gold") === gold && I18N.t(l, "metal_silver") === silver && I18N.t(l, "metal_other") === other));
   const d = example();
   const named = (language, category) => { d.settings.language = language; return Texts.categoryLabel(d, category); };
   ok("a known category is named in the wallet's language, any other by its id",

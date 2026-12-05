@@ -28,6 +28,7 @@ const FUND_JSX = "scripts/Fund.jsx";
 const HOLDINGS = "scripts/core/wallet/holdings.js";
 const HOLDINGS_JSX = "scripts/Holdings.jsx";
 const IMPORT_JSX = "scripts/Import.jsx";
+const INSTRUMENTS_JSX = "scripts/Instruments.jsx";
 const KEPT_JSX = "scripts/Kept.jsx";
 const LOAN_JSX = "scripts/Loan.jsx";
 const NEWPROJECT_JSX = "scripts/NewProject.jsx";
@@ -75,7 +76,7 @@ module.exports = [
   ["table: the quantity is never typed", HOLDINGS_JSX, "type: (row) => row.fixed ? \"readonly\" : \"number\", min: 0, step: \"any\", width: \"5rem\",", "type: \"readonly\", min: 0, step: \"any\", width: \"5rem\",", { walk: "holdings" }],
   ["table: the quantity says the start of everything", HOLDINGS_JSX, "return row.units > 0 && row.units !== row.quantity ? app.T(\"holdings_at_start\"", "return row.units > 0 ? app.T(\"holdings_at_start\"", { walk: "categories" }],
   ["table: the start of one with no opening quantity is said", HOLDINGS_JSX, "return row.units > 0 && row.units !== row.quantity ?", "return row.units !== row.quantity ?", { walk: "holdings" }],
-  ["table: the unit is not shown", HOLDINGS_JSX, "      { key: \"unit\", label: T(\"col_unit\"), width: \"3rem\" },\n", "", { walk: "holdings" }],
+  ["table: the unit is not shown", HOLDINGS_JSX, "      ...(withUnit ? [{ key: \"unit\", label: T(\"col_unit\"), width: \"3rem\" }] : []),\n", "", { walk: "holdings" }],
   ["table: the day of a traded one is typed", HOLDINGS_JSX, "type: (row) => began(row) ? \"date\" : \"readonly\", fmt: dash },", "type: \"date\", fmt: dash },", { walk: "holdings" }],
   ["table: the day is never typed", HOLDINGS_JSX, "type: (row) => began(row) ? \"date\" : \"readonly\", fmt: dash },", "type: \"readonly\", fmt: dash },", { walk: "holdings" }],
   ["table: the amount of a traded one is typed", HOLDINGS_JSX, "type: (row) => began(row) ? \"number\" : \"readonly\", min: 0, step: \"any\", width: \"5.5rem\", align: \"right\", fmt: dash },", "type: \"number\", min: 0, step: \"any\", width: \"5.5rem\", align: \"right\", fmt: dash },", { walk: "holdings" }],
@@ -482,4 +483,30 @@ module.exports = [
   ["parts: the line of the cash is not drawn where only the emergency fund is kept", DASHBOARD_JSX, "...(Parts.kept(data, \"cash\") || Parts.kept(data, \"emergency\") ? [{ name: T(\"cash\")", "...(Parts.kept(data, \"cash\") ? [{ name: T(\"cash\")", { walk: "project" }],
   ["parts: the calculator has the field of the emergency fund in every project", CALCULATOR_JSX, "const fill = Parts.kept(data, \"emergency\") ? <Checkbox", "const fill = true ? <Checkbox", { suite: "views" }],
   ["parts: the cash movement is not drawn where only the emergency fund is kept", TRANSACTIONS_JSX, "{Parts.kept(app.data, \"cash\") || Parts.kept(app.data, \"emergency\") ? _cashMovementForm(app) : null}", "{Parts.kept(app.data, \"cash\") ? _cashMovementForm(app) : null}", { walk: "project" }],
+  // ---- tranche 38: the forms of the instruments say less (the symbol follows the ticker, the unit only for a category which has one, the list of the metals)
+  ["form: a field of the symbol", INSTRUMENTS_JSX, "    formRow(T(\"field_unit_price\"), f.price),\n  ].filter(Boolean);", "    formRow(T(\"field_unit_price\"), f.price),\n    formRow(T(\"col_price_symbol\"), <Input />),\n  ].filter(Boolean);", { walk: "categories" }],
+  ["form: the example of the ticker is gone", INSTRUMENTS_JSX, "f.metal ? null : formNote(<small tone=\"note\">{T(\"field_ticker_example\")}</small>, live),", "f.metal ? null : formNote(live),", { walk: "categories" }],
+  ["form: the example of the ticker stands in the form of the metals too", INSTRUMENTS_JSX, "f.metal ? null : formNote(<small", "formNote(<small", { walk: "categories" }],
+  ["form: the line of the symbol works the symbol out itself", INSTRUMENTS_JSX, "const symbol = PriceHistory.symbolFor(typed);", "const symbol = typed.toUpperCase();", { walk: "categories" }],
+  ["form: the line of the symbol never says that there is none", INSTRUMENTS_JSX, "line.textContent = !typed ? \"\" : symbol ? app.T(\"add_symbol_live\", { symbol }) : app.T(\"add_symbol_none\");", "line.textContent = !typed ? \"\" : app.T(\"add_symbol_live\", { symbol });", { walk: "categories" }],
+  ["form: the line of the symbol says something while no ticker is typed", INSTRUMENTS_JSX, "!typed ? \"\" : symbol ?", "symbol ?", { walk: "categories" }],
+  ["form: the shares' form has a field of the unit", INSTRUMENTS_JSX, "unit: categories.some(c => Categories.hasUnit(c)) ? <Input value={metals[0]?.unit ?? \"pcs\"} /> : null,", "unit: <Input value={metals[0]?.unit ?? \"pcs\"} />,", { walk: "categories" }],
+  ["form: the list of the metals is the form's own", INSTRUMENTS_JSX, "const metals = categories.length === 1 ? Categories.metalList(categories[0]) : [];", "const metals = categories.length === 1 && categories[0] === \"metals\" ? [{ ticker: \"XAU\", name: \"metal_gold\", currency: \"USD\", unit: \"oz\" }] : [];", { walk: "categories" }],
+  ["form: gold has the currency free though the wallet has dollars", INSTRUMENTS_JSX, "f.currency.disabled = usable;", "f.currency.disabled = false;", { walk: "categories" }],
+  ["form: gold does not take the currency of the list", INSTRUMENTS_JSX, "  if(usable) f.currency.value = m.currency;\n", "", { walk: "categories" }],
+  ["form: the metal typed by hand has the ticker and the unit locked", INSTRUMENTS_JSX, "f.ticker.disabled = f.unit.disabled = !!m;", "f.ticker.disabled = f.unit.disabled = true;", { walk: "categories" }],
+  ["form: the metal typed by hand has the currency locked", INSTRUMENTS_JSX, "const usable = !!m && Rates.currencies(app.data).includes(m.currency);", "const usable = !m || Rates.currencies(app.data).includes(m.currency);", { walk: "categories" }],
+  ["form: the metal typed by hand keeps the currency of the one before", INSTRUMENTS_JSX, "f.unit.value = metals[0].unit; f.currency.value = Rates.currencies(app.data)[0]; return; }", "f.unit.value = metals[0].unit; return; }", { walk: "categories" }],
+  ["form: the metal typed by hand has no unit to begin with", INSTRUMENTS_JSX, "f.unit.value = metals[0].unit; f.currency.value", "f.unit.value = \"\"; f.currency.value", { walk: "categories" }],
+  ["form: the metal typed by hand keeps the name and the ticker of the one before", INSTRUMENTS_JSX, "if(!m) { f.name.value = \"\"; f.ticker.value = \"\"; ", "if(!m) { ", { walk: "categories" }],
+  ["form: a metal of the list is named as the list has it, not in the wallet's language", INSTRUMENTS_JSX, "f.name.value = Texts.tr(app.data, m.name);", "f.name.value = m.name;", { walk: "categories" }],
+  ["form: a metal of the list has no ticker of its own", INSTRUMENTS_JSX, "  f.ticker.value = m.ticker;\n", "", { walk: "categories" }],
+  ["form: the note of the dollars is never said", INSTRUMENTS_JSX, "dollarless ? _formLine(T(\"add_metal_usd_note\")) : null,", "null,", { walk: "categories" }],
+  ["form: the note of the dollars is said to every wallet", INSTRUMENTS_JSX, "const dollarless = !!m && !Rates.currencies(data).includes(m.currency);", "const dollarless = !!m;", { walk: "categories" }],
+  ["form: the note of a metal of one's own is not said", INSTRUMENTS_JSX, "f.metal && !m ? _formLine(T(\"add_metal_other_note\")) : null,", "null,", { walk: "categories" }],
+  ["form: a metal is added with the symbol of its ticker", INSTRUMENTS_JSX, "...(f.metal ? { price_symbol: \"\" } : {})", "", { walk: "categories" }],
+  ["form: the unit is sent from a form which has none", INSTRUMENTS_JSX, "...(f.unit ? { unit: f.unit.value } : {})", "{ unit: f.unit?.value ?? \"kg\" }", { walk: "categories" }],
+  ["table: the shares' table has the column of the unit", INSTRUMENTS_JSX, "...(withUnit ? [{ key: \"unit\", label: T(\"col_unit\"), width: \"3.5rem\" }] : []),", "{ key: \"unit\", label: T(\"col_unit\"), width: \"3.5rem\" },", { walk: "categories" }],
+  ["table: a category the app does not know has no column of the unit", HOLDINGS_JSX, "const withUnit = Categories.hasUnit(category);", "const withUnit = category === \"metals\";", { walk: "categories" }],
+  ["table: the column of the unit is always there", HOLDINGS_JSX, "const withUnit = Categories.hasUnit(category);", "const withUnit = true;", { suite: "views" }],
 ];

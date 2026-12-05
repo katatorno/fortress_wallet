@@ -9,8 +9,10 @@
 // scripts/core/online.js).
 
 const PriceHistory = (() => {
-  // the metals the price service knows, by the instrument's ticker
-  const METALS = { XAU: "GOLD", XAG: "SILVER" };
+  // the markets of the United States: a ticker written with one of them has the ticker alone for its symbol
+  const US_MARKETS = ["NYSE", "NASDAQ", "NYSEARCA", "AMEX", "BATS"];
+  // the endings a broker writes after a ticker and the ending the price service has instead (none for the United States)
+  const ENDINGS = { US: "", DE: ".DEX", PT: ".LIS" };
   const MAX_GAP_PCT = 8;  // a series further from the prices paid is another instrument's
   const MIN_TRADES = 3;   // fewer prove nothing: shares brought over from a broker carry an old cost
   const CLOSE_DAYS = 6;   // a close longer than this after a trade says nothing of the price paid
@@ -28,15 +30,44 @@ const PriceHistory = (() => {
   const isSymbol = (v) => typeof v === "string" && /^[A-Za-z0-9.-]{1,20}$/.test(v);
 
   /**
+   * The symbol the price service knows a ticker by, for a ticker typed by hand; an empty text where that is not sure (a wrong
+   * symbol is a question the service refuses, so none is better). The ticker is trimmed and the symbol is in capitals: a ticker
+   * the import's table lists (`Xtb.symbolOf`) has the symbol of the table; otherwise `NKE`, a ticker with no market and no dot,
+   * is its own symbol, `NYSE:NKE` (a market of the United States before it: `NYSE`, `NASDAQ`, `NYSEARCA`, `AMEX`, `BATS`) gives
+   * `NKE`, and a broker's `NKE.US`, `WEBN.DE` and `GALP.PT` give `NKE`, `WEBN.DEX` and `GALP.LIS`. Anything else gives an
+   * empty text: another market (`SWX:WEBG`), another ending, more than one colon, a text with a space or a sign a symbol lacks,
+   * something which is no text. The result is empty or passes `isSymbol`.
+   * @param {*} ticker
+   * @returns {string}
+   */
+  function symbolFor(ticker) {
+    if(typeof ticker !== "string") return "";
+    const known = Xtb.symbolOf(ticker.trim().toUpperCase());
+    if(known) return known;
+    // judged as typed (a letter which has capitals of its own, such as ß, is no letter of a symbol), given in capitals
+    const plain = (x) => /^[A-Za-z0-9-]+$/.test(x) && isSymbol(x);
+    const parts = ticker.split(":").map(p => p.trim());
+    if(parts.length > 2) return "";
+    const code = parts[parts.length - 1];
+    const symbol = (() => {
+      if(parts.length === 2) return US_MARKETS.includes(parts[0].toUpperCase()) && plain(code) ? code : "";
+      if(plain(code)) return code;
+      const dot = code.lastIndexOf(".");
+      const base = code.slice(0, dot), ending = code.slice(dot + 1).toUpperCase();
+      return dot < 1 || !plain(base) || !Object.hasOwn(ENDINGS, ending) ? "" : base + ENDINGS[ending];
+    })();
+    return isSymbol(symbol) ? symbol.toUpperCase() : "";
+  }
+
+  /**
    * The series an instrument's prices are asked from: that of a metal, by the name the
-   * service knows its ticker's metal by, else that of its symbol when it may be sent;
-   * null with neither. A metal and a symbol of the same name are two series.
+   * service knows its ticker's metal by (`Categories.metal`), else that of its symbol when
+   * it may be sent; null with neither. A metal and a symbol of the same name are two series.
    * @returns {?{symbol:string, metal:boolean}}
    */
   function series(asset) {
-    if(asset.category === "metals" && Object.hasOwn(METALS, asset.ticker)) {
-      return { symbol: METALS[asset.ticker], metal: true };
-    }
+    const metal = asset.category === "metals" ? Categories.metal(asset.ticker) : undefined;
+    if(metal) return { symbol: metal.service, metal: true };
     return isSymbol(asset.price_symbol) ? { symbol: asset.price_symbol, metal: false } : null;
   }
 
@@ -578,5 +609,5 @@ const PriceHistory = (() => {
     return { results, changed: JSON.stringify(data) !== before };
   }
 
-  return { PAUSE_SECONDS, isSymbol, series, startDay, questions, gaps, takePrices, takeRates, takeAll, finish };
+  return { PAUSE_SECONDS, isSymbol, symbolFor, series, startDay, questions, gaps, takePrices, takeRates, takeAll, finish };
 })();

@@ -385,4 +385,18 @@ const key = (r) => r?.key ?? r;
       return JSON.stringify(x) === before && said.cash === 100 && said.rows.length === 2;
     })());
   }
+  // the symbols at the price service of the tickers the import knows, worked out by hand: what the import gives a new
+  // instrument, what `Xtb.symbolOf` says and what the form's symbol of a ticker typed in a broker's way comes to
+  {
+    const TABLE = { "WEBN.DE": "WEBN.DEX", "ZPRS.DE": "ZPRS.DEX", "EMXC.DE": "EMXC.DEX", "VWCG.DE": "VWCG.DEX", "CNYA.DE": "36BZ.DEX", "2B77.DE": "2B77.DEX",
+      "NKE.US": "NKE", "GPC.US": "GPC", "GALP.PT": "GALP.LIS" };
+    const imported = Object.fromEntries(Object.keys(TABLE).map(t => { const d = equities(); Xtb.apply(d, bought(t)); return [t, d.assets.find(a => a.ticker === t)?.price_symbol]; }));
+    ok("the import gives each ticker of its table the symbol at the price service which the table has",
+      same(imported, TABLE), JSON.stringify(imported));
+    ok("the table's symbol of a ticker is what `Xtb.symbolOf` gives, an empty text for a ticker it does not list or for what is no ticker",
+      Object.entries(TABLE).every(([t, s]) => Xtb.symbolOf(t) === s) && ["NEW.DE", "nke.us", "toString", "__proto__", "", 7, null, undefined].every(t => Xtb.symbolOf(t) === ""));
+    ok("a ticker typed in a broker's way has the symbol the import gives it, and an instrument the import adds of a ticker the table lacks has none, as before",
+      Object.entries(TABLE).every(([t, s]) => PriceHistory.symbolFor(t) === s)
+      && (() => { const d = equities(); Xtb.apply(d, bought("NEW.DE")); return d.assets.find(a => a.ticker === "NEW.DE").price_symbol === ""; })());
+  }
 })().then(() => done(), (e) => { console.log(`  FAIL the suite broke: ${e?.stack ?? e}`); process.exit(1); });
