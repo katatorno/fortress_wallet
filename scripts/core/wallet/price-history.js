@@ -411,8 +411,10 @@ const PriceHistory = (() => {
    * 1e12, and an opening which is empty or such a price; any other is left out and
    * counted. A row of a day after the question's `until`, a session not closed yet, is
    * neither taken nor counted, nor looked into. The newest close becomes the
-   * instrument's price when it is newer than that, and a metal gets the symbol it was
-   * asked under. Every price of the answer is divided by the instrument's `quote_units`
+   * instrument's price when the instrument has none (a price not above 0, whatever day it
+   * carries: one added today with no price takes it) or when the close is newer than the day
+   * its price was set, so that a price above 0 typed as late as the close stays; and a metal
+   * gets the symbol it was asked under. Every price of the answer is divided by the instrument's `quote_units`
    * on its way in, and only there (`_row`): what is stored is in the units the instrument is held in. A series too far from the prices paid is another instrument's: nothing
    * of it is kept; it is held to them with every sound row of the answer, those before
    * the period too, which are taken and counted nowhere else. Nothing is kept either
@@ -449,7 +451,7 @@ const PriceHistory = (() => {
     if(used) {
       // a week's opening belongs to its first day, so a weekly row brings none
       for(const [day, open, close] of good) WalletHistory.addPrice(data, asset.id, day, open, close);
-      if(last && (!asset.price_updated || last[0] > asset.price_updated)) {
+      if(last && (!(asset.price > 0) || !asset.price_updated || last[0] > asset.price_updated)) {
         asset.price = last[2];
         asset.price_updated = last[0];
       }

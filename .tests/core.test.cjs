@@ -51,7 +51,7 @@ const { example } = helpers(loaded);
     "wallet/series.js": ["Base", "Dates"],
     "wallet/settings.js": ["Buckets", "Categories", "Parts", "Rules", "Texts"],
     // I18N: the languages the app has, for the language of a new wallet
-    "wallet/start.js": ["Categories", "I18N", "Parts", "Rates", "Rules", "Settings", "Texts", "Valuation", "WalletFile"],
+    "wallet/start.js": ["Categories", "I18N", "Parts", "PriceHistory", "Rates", "Rules", "Settings", "Texts", "Valuation", "WalletFile"],
     "wallet/texts.js": ["Categories", "I18N"],
     "wallet/transactions.js": ["Base", "Dates", "Rates", "Rules", "Texts"],
     "wallet/valuation.js": ["Dates", "Rates", "Cash", "Series", "Transactions", "Mortgage", "Buckets"],

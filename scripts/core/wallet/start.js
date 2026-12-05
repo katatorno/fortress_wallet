@@ -3,8 +3,9 @@
 // A wallet which holds nothing yet, for a project begun in the page: the language, the currency it counts in, the categories chosen
 // (each with one bucket of its name, their targets brought to 100), the parts it keeps (the cash accounts, the home and the loan) and a
 // budget of 0, as the categories are brought into a wallet by the settings; the change of that set of categories and parts in place,
-// and of the base currency, which is chosen once, before the wallet holds anything; what such a wallet holds as it is filled in; and what
-// the project lacks of what the app knows.
+// and of the base currency, which is chosen once, before the wallet holds anything; what such a wallet holds as it is filled in, with what
+// the prices of its instruments say (how many have none, how many the price service can be asked about); and what the project lacks of
+// what the app knows.
 
 const Start = (() => {
   /** The wallet's budget a new one begins at: nothing to cover, nothing earned, no fund aimed at. */
@@ -152,16 +153,38 @@ const Start = (() => {
   }
 
   /**
-   * What a wallet holds: `categories` its categories in order, each with the number of its `instruments` (sold out
-   * ones too), `parts` the parts the project keeps, `accounts`, `transactions`, `empty` when it holds no instrument, no account, no
-   * transaction, no number of the budget, no amount of a home and none of a loan (the base currency may then be changed), and
-   * `net_worth` in the base currency.
-   * @returns {{categories:Array<{category:string, instruments:number}>, parts:string[], accounts:number, transactions:number, empty:boolean, net_worth:number}}
+   * What the prices of the instruments held say, read from the positions (`Valuation.positions`), not from the instruments' own
+   * `price`: an instrument is held when its quantity is above 0, and has a price when the position's is (a bond counted from its
+   * rates has one, whatever the `price` it was entered with; a general bond entered at 0 has none). `first` is the first category
+   * of the wallet which has an instrument the service can be asked about, the one the price window asks about first.
+   * @param {Array<object>} positions  `Valuation.positions` as of one day
+   * @param {object} data
+   * @returns {{missing:number, askable:number, first:?string}}
    */
-  function contents(data) {
+  function _prices(positions, data) {
+    const held = positions.filter(p => p.quantity > 0);
+    const askable = held.filter(p => PriceHistory.series(p) !== null);
+    return { missing: held.filter(p => !(p.price > 0)).length, askable: askable.length,
+      first: Object.keys(data.categories).find(c => askable.some(p => p.category === c)) ?? null };
+  }
+
+  /**
+   * What a wallet holds: `categories` its categories in order, each with the number of its `instruments` (sold out ones too),
+   * `instruments` the number of all of them, `parts` the parts the project keeps, `accounts`, `transactions`, `empty` when it holds
+   * no instrument, no account, no transaction, no number of the budget, no amount of a home and none of a loan (the base currency
+   * may then be changed), `net_worth` in the base currency, and `prices`, what the prices say of the instruments held (`_prices`, as
+   * of `on`): `missing` the number without a price (net worth counts each as 0), `askable` the number the price service can be
+   * asked about (`PriceHistory.series`: a symbol, or a known metal) and `first` the first category with one of those, or null.
+   * @param {object} data
+   * @param {?string} [on]  the day the prices hold on (today by default)
+   * @returns {{categories:Array<{category:string, instruments:number}>, instruments:number, parts:string[], accounts:number,
+   *   transactions:number, empty:boolean, net_worth:number, prices:{missing:number, askable:number, first:?string}}}
+   */
+  function contents(data, on = null) {
     const categories = Object.keys(data.categories).map(category => ({ category, instruments: data.assets.filter(a => a.category === category).length }));
-    return { categories, parts: Parts.list(data), accounts: data.cash.length, transactions: data.transactions.length,
-      empty: _holdsNothing(data), net_worth: Valuation.summary(data).net_worth };
+    const summary = Valuation.summary(data, on);
+    return { categories, instruments: data.assets.length, parts: Parts.list(data), accounts: data.cash.length,
+      transactions: data.transactions.length, empty: _holdsNothing(data), net_worth: summary.net_worth, prices: _prices(summary.positions, data) };
   }
 
   /**

@@ -366,6 +366,43 @@ const take = (s, d) => ({ question, rows, rates }) => {
     asset(d, "two").price_updated = "2026-02-01";
     PriceHistory.takePrices(d, question("two"), [["2026-01-26", null, "99"]]);
     ok("a price which is newer stays", asset(d, "two").price === 23 && d.prices.two["2026-01-26"][1] === 99);
+    {
+      // an instrument typed today with no price: the closes of the days before it are its price, whatever day it carries
+      const closes = [["2026-01-12", null, "11.5"], ["2026-01-05", null, "11"]];
+      const typed = (fields, stamp = "2026-01-15") => {
+        const w = WalletFile.normalize({ version: WalletFile.FORMAT, settings: { price_api_key: KEY, fx: { USD: 1 } },
+          buckets: { b: { category: "equities", target_pct_in_category: 100 }, m: { category: "metals" } } });
+        s.Instruments.add(w, { bucket: "b", currency: "EUR", opening_quantity: 3, ...fields }, stamp);
+        return w;
+      };
+      const take = (w, kind = "weekly", rows = closes) =>
+        PriceHistory.takePrices(w, PriceHistory.questions(w, SINCE, true).find(q => q.asset_id === w.assets[0].id && q.kind === kind), rows);
+      const at = (w) => [w.assets[0].price, w.assets[0].price_updated];
+      const nike = { name: "Nike", ticker: "NYSE:NKE" };
+      const free = typed(nike);
+      const before = at(free);
+      take(free);
+      ok("an instrument added today with no price takes the newest close for its price, and the day of that close", same(before, [0, "2026-01-15"]) && same(at(free), [11.5, "2026-01-12"]), JSON.stringify([before, at(free)]));
+      const priced = typed({ ...nike, price: 7 });
+      take(priced);
+      ok("one added today with a price keeps it, though the closes are older", same(at(priced), [7, "2026-01-15"]), JSON.stringify(at(priced)));
+      const late = typed(nike);
+      late.assets[0].price_updated = "2026-03-01";
+      take(late);
+      ok("one with no price whose day is later than every close takes the newest close too", same(at(late), [11.5, "2026-01-12"]), JSON.stringify(at(late)));
+      const gold = { name: "Gold", ticker: "XAU", bucket: "m", currency: "USD", unit: "oz" };
+      const rows = [["2026-01-13", null, "3000.127"], ["2026-01-12", null, "2990"]];
+      const bare = typed(gold), kept = typed({ ...gold, price: 2500 });
+      take(bare, "metal", rows); take(kept, "metal", rows);
+      ok("a metal added today with no price takes the newest close in cents, one with a price keeps it", same(at(bare), [3000.13, "2026-01-13"]) && same(at(kept), [2500, "2026-01-15"]), JSON.stringify([at(bare), at(kept)]));
+      ok("the closes are stored by day in each of these cases, the price taken or not",
+        [free, priced, late].every(w => same(w.prices[w.assets[0].id], { "2026-01-05": [null, 11], "2026-01-12": [null, 11.5] }))
+        && [bare, kept].every(w => same(Object.keys(w.prices[w.assets[0].id]), ["2026-01-12", "2026-01-13"])), JSON.stringify([free.prices, bare.prices]));
+      const sold = typed(nike);
+      sold.assets[0].price = 12; sold.assets[0].price_updated = "2026-01-12";
+      take(sold);
+      ok("a price above 0 of the same day as the newest close is not taken over", same(at(sold), [12, "2026-01-12"]), JSON.stringify(at(sold)));
+    }
     const gold = PriceHistory.takePrices(d, question("au", "metal"),
       [["2026-01-13", null, "3000.127"], ["2026-01-12", null, "2990"], ["2026-01-14", null, "0.001"], ["2026-01-15", null, "1e308"]]);
     ok("a metal's prices are kept in cents, by day", same(Object.entries(d.prices.au), [["2026-01-12", [null, 2990]],

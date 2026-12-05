@@ -5,8 +5,12 @@
 // of the data, and what is kept: the kinds of assets and the parts); a step for each category kept (the shares and ETFs with the import of
 // an XTB export, the metals, the bonds), where what is held is entered; a step for each part the project keeps: the accounts, the
 // emergency fund (its target and monthly expenses, and the accounts it lies in) and the loan and the home (with the income); and the
-// end, where the project is saved as a file. A step is put together of the panels the tabs use, none is a copy, and it changes the
-// wallet only through the functions of the logic. After every change the step is drawn again, with the wallet as it is.
+// end, where what the project holds is read off (the number of instruments and accounts, net worth, the categories, what the prices of
+// the instruments held lack, with the way to the price window) and the project is saved as a file. A category's step opens with the way
+// to the price window, the same button as its tab has (`pricesButton`), except the bonds', whose prices are counted from their rates.
+// A step is put together of the panels the tabs use, none is a copy, and it changes the wallet only through the functions of the
+// logic. After every change (a download of prices too) the step is drawn again, with the wallet as it is. The bar which says the changes
+// are only in this tab is not drawn over the steps (`_fileBanner`): the top bar and the last step say where the project is.
 // What is kept, the categories and the parts, is changed in place (`Start.keep`): what was entered stays. The ticks of the first step
 // are not the wallet until "Next", and follow what the wallet gains or loses meanwhile (the plus, the settings: `_syncTicks`). The base
 // currency is chosen once (`Start.base`): the first step changes it while the wallet holds nothing, and once it holds something the
@@ -23,7 +27,9 @@ let _newBase = null;     // the base currency chosen at the first step, until "N
 // table of the category's instruments): `before` the panels which come first (the import of the broker's export, for the
 // equities); `panels` the panels which take the place of the common ones (the equities' tab has its instrument table and the
 // table of its opening stock, the bonds their own: the form of a new bond, the table of the bonds and their periods); `help`
-// the key of a sentence under the first one. A category with no entry shows the common panels alone.
+// the key of a sentence under the first one; `prices: false` leaves out the button which opens the price window, at the top of the step
+// of every other category (the one place which does: a bond's price is counted from its rates, and the service is asked about no bond).
+// A category with no entry shows the common panels alone.
 const _STEP_EXTRAS = {
   equities: {
     before: (app) => [
@@ -33,7 +39,7 @@ const _STEP_EXTRAS = {
     ],
     panels: (app, category) => [addInstrumentPanel(app, [category], true), instrumentTable(app, [category]), openingPanel(app, category)],
   },
-  bonds: { panels: (app, category) => [addBondPanel(app, category, true), bondsPanel(app, category), bondDetailsPanel(app)], help: "new_bonds_help" },
+  bonds: { panels: (app, category) => [addBondPanel(app, category, true), bondsPanel(app, category), bondDetailsPanel(app)], help: "new_bonds_help", prices: false },
 };
 
 /**
@@ -156,9 +162,9 @@ function _helloStep(app) {
 }
 
 /**
- * The step of a category: its help, what the category has besides (see `_STEP_EXTRAS`), the form which adds an instrument and
- * the one table of the instruments it holds (the one of the tab); the equities have the tables of their tab and the bonds
- * their own panels.
+ * The step of a category: the way to the price window (`pricesButton`, asking about this category first), its help, what the
+ * category has besides (see `_STEP_EXTRAS`, which leaves the button out for the bonds), the form which adds an instrument and the one
+ * table of the instruments it holds (the one of the tab); the equities have the tables of their tab and the bonds their own panels.
  */
 function _categoryStep(app, category) {
   const { data, T } = app;
@@ -166,6 +172,7 @@ function _categoryStep(app, category) {
   const label = Texts.categoryLabel(data, category);
   return (
     <stack gap="md">
+      {extra.prices === false ? null : pricesButton(app, category)}
       <small tone="note">{T("new_category_help", { category: label })}</small>
       {extra.help ? <small tone="note">{T(extra.help)}</small> : null}
       {extra.before ? extra.before(app) : null}
@@ -215,33 +222,67 @@ function _loanStep(app) {
   );
 }
 
-/** The last step: what the project holds, saving it as a file or downloading a copy, and where the rest is. */
+/**
+ * What the prices of the instruments held say, as `Start.contents` counts it: how many have no price (net worth counts each as 0,
+ * and the tab of their category is where one is entered) and how many the price service can be asked about, with the button which
+ * opens the price window asking about the first category which has one of them; nothing where neither number is above 0.
+ * @param {object} app
+ * @param {{missing:number, askable:number, first:?string}} prices  `Start.contents(data).prices`
+ * @returns {?Element}
+ */
+function _pricesPanel(app, prices) {
+  const { T } = app;
+  if(!prices.missing && !prices.askable) return null;
+  return (
+    <Panel title={T("new_prices_title")} icon="sell">
+      <stack gap="sm">
+        {prices.missing ? <span>{T("new_prices_missing", { count: prices.missing })}</span> : null}
+        {prices.askable ? <small tone="note">{T("new_prices_ask", { count: prices.askable })}</small> : null}
+        {prices.askable ? pricesButton(app, prices.first) : null}
+      </stack>
+    </Panel>
+  );
+}
+
+/** The one place of the last step which keeps the project: two sentences on where it lies, and the two buttons, to save it as a file or to download a copy. */
+const _keepPanel = (app) => (
+  <Panel title={app.T("new_save_title")} icon="save">
+    <stack gap="sm">
+      <small tone="note">{app.T("new_save_help")}</small>
+      <row gap="sm">
+        <Button variant="primary" icon="save_as" onClick={() => saveProjectAs(app)}>{app.T("btn_save_as_file")}</Button>
+        <Button icon="download" onClick={() => downloadProject(app)}>{app.T("btn_download_copy")}</Button>
+      </row>
+    </stack>
+  </Panel>
+);
+
+/**
+ * The last step: one sentence and what the project holds (the number of instruments, of accounts where the project keeps any, and net
+ * worth, then the instruments of each category), what the prices of the instruments lack, and the one place to keep the project.
+ */
 function _doneStep(app) {
   const { data, T, money } = app;
   const held = Start.contents(data);
+  const accounts = Parts.kept(data, "cash") || Parts.kept(data, "emergency");
   return (
     <stack gap="md">
       <Panel title={T("new_done_title")} icon="task_alt">
         <stack gap="sm">
           <small tone="note">{T("new_done_help")}</small>
+          <div class="metrics">
+            <Metric label={T("new_done_instruments")} value={String(held.instruments)} />
+            {accounts ? <Metric label={T("new_accounts_title")} value={String(held.accounts)} /> : null}
+            <Metric label={T("net_worth")} value={money(held.net_worth)} />
+          </div>
           {held.categories.length
             ? <Table columns={[T("col_category"), T("new_done_instruments")]}
               rows={held.categories.map(c => [Texts.categoryLabel(data, c.category), String(c.instruments)])} />
             : null}
-          {Parts.kept(data, "cash") || Parts.kept(data, "emergency") ? <span>{T("new_done_accounts", { count: held.accounts })}</span> : null}
-          <span>{T("net_worth")}: <strong>{money(held.net_worth)}</strong></span>
         </stack>
       </Panel>
-      <Panel title={T("new_save_title")} icon="save">
-        <stack gap="sm">
-          <small tone="note">{T("new_save_help")}</small>
-          <row gap="sm">
-            <Button variant="primary" icon="save_as" onClick={() => saveProjectAs(app)}>{T("btn_save_as_file")}</Button>
-            <Button icon="download" onClick={() => downloadProject(app)}>{T("btn_download_file")}</Button>
-          </row>
-        </stack>
-      </Panel>
-      <Note level="info">{T("new_done_next")}</Note>
+      {_pricesPanel(app, held.prices)}
+      {_keepPanel(app)}
     </stack>
   );
 }

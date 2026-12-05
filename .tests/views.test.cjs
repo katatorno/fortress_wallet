@@ -18,7 +18,9 @@
 // offering the roles of its part (`Cash.roles(data, part)`), the plus asking
 // `Start.lacks` and keeping no table of ids of its own, every change of what the project keeps made inside `app.attempt`, and the
 // ticks of the first step of a new project matched to the wallet by one function before any is read, and the form of a new bond (the types and their
-// labels from `Bonds.types`, the fields a type asks for, the nominal of the line under the units from the logic, no amount, whole units, no type of a view's own) with the
+// labels from `Bonds.types`, the fields a type asks for, the nominal of the line under the units from the logic, no amount, whole units, no type of a view's own),
+// the prices in a new project (the one button of the price window opening a category's step, left out for the bonds by the table of extras alone, the last step with one place which
+// keeps the project and the numbers of what its prices lack from `Start.contents`, the bar of the download to make left out over the steps by the open view) and the
 // position of `.content` in `styles/app.css`.
 // Run: tonka test fortress_wallet   (or: node .tests/views.test.cjs)
 
@@ -549,6 +551,58 @@ function instrumentMove(texts) {
   return wrong;
 }
 
+/**
+ * The faults of the prices in a new project, in the texts of `NewProject.jsx` and `App.jsx`: the step of a category opens with the one
+ * button of the price window, `pricesButton(app, category)`, which the table `_STEP_EXTRAS` leaves out for the bonds alone (`prices: false`
+ * in the entry of the bonds and in no other; no category named in the step's own function and no button of its own); the last step has one
+ * place which keeps the project (`_keepPanel`: the one function which calls `saveProjectAs` and `downloadProject`, once each) and says what
+ * the prices lack from the numbers `Start.contents` gives (`_pricesPanel` takes them as `prices`, opens the window with the category the logic
+ * names, and sums, filters and looks into the wallet for nothing); and the bar which says the changes are only in this tab is left out
+ * by the state of the app, the open view against the key of the steps (`_appView`, `_STEPS_VIEW`), in that branch alone, and is drawn again
+ * whenever a view is chosen.
+ */
+function stepPrices(texts) {
+  const wrong = [], np = _bare(texts["scripts/NewProject.jsx"] ?? ""), app = _bare(texts["scripts/App.jsx"] ?? "");
+  const step = declText(np, "_categoryStep"), extras = declText(np, "_STEP_EXTRAS"), done = declText(np, "_doneStep");
+  const panel = declText(np, "_pricesPanel"), keep = declText(np, "_keepPanel"), banner = declText(app, "_fileBanner");
+  // the step of a category: the one button, the function the tabs use, the category of the step, left out by the table alone
+  if((step.match(/\bpricesButton\(/g) ?? []).length !== 1 || !/\{extra\.prices === false \? null : pricesButton\(app, category\)\}/.test(step)) {
+    wrong.push("NewProject.jsx: _categoryStep does not open with the one pricesButton(app, category), left out only where the entry of the category says prices: false");
+  }
+  const named = KNOWN_IDS.filter(id => step.includes(`"${id}"`));
+  if(named.length) wrong.push(`NewProject.jsx: _categoryStep names a category (${named.join(", ")}): the table _STEP_EXTRAS is the one place which does`);
+  if(/["']btn_prices["']|cloud_download/.test(np)) wrong.push("NewProject.jsx: a button to the price window of its own: it is pricesButton's");
+  const entries = extras.split(/\n  (?=\w+: \{)/).slice(1).map(e => [/^\w+/.exec(e)[0], e]);
+  const leaving = entries.filter(([, e]) => /\bprices:/.test(e)).map(([name]) => name);
+  if(leaving.join() !== "bonds" || !/\bprices: false\b/.test(entries.find(([name]) => name === "bonds")?.[1] ?? "") || (extras.match(/\bprices:/g) ?? []).length !== 1) {
+    wrong.push(`NewProject.jsx: _STEP_EXTRAS leaves the button out of ${leaving.join(", ") || "no step"}, not of the bonds' alone, once`);
+  }
+  // the last step: one place which keeps the project
+  for(const call of ["saveProjectAs", "downloadProject"]) {
+    if((np.match(new RegExp(`\\b${call}\\(`, "g")) ?? []).length !== 1 || !new RegExp(`\\b${call}\\(`).test(keep)) wrong.push(`NewProject.jsx: ${call} is not called once, in _keepPanel`);
+  }
+  if((np.match(/\b_keepPanel\(/g) ?? []).length !== 1 || !/\b_keepPanel\(app\)/.test(done) || /btn_save_as_file|btn_download_copy/.test(done + panel)) {
+    wrong.push("NewProject.jsx: the last step does not keep the project in one place, _keepPanel, which _doneStep asks once");
+  }
+  // what the prices lack is the logic's: the numbers of Start.contents, and the category it names
+  if(!/\bStart\.contents\(app\.data\)|\bStart\.contents\(data\)/.test(done) || !/\b_pricesPanel\(app, held\.prices\)/.test(done)) wrong.push("NewProject.jsx: _doneStep does not give _pricesPanel the prices of Start.contents");
+  if(!/^function _pricesPanel\(app, prices\)/.test(panel) || !/\bprices\.missing\b/.test(panel) || !/\bprices\.askable\b/.test(panel) || !/\bpricesButton\(app, prices\.first\)/.test(panel)) {
+    wrong.push("NewProject.jsx: _pricesPanel does not read missing and askable from prices, nor open the window with prices.first");
+  }
+  if(/\bValuation\b|\bPriceHistory\b|\.positions\(|\bdata\.assets\b|\.filter\(|\.reduce\(|\.length\b/.test(panel) || /\bValuation\b|\bPriceHistory\b|\.positions\(|\bdata\.assets\b|\.reduce\(/.test(done)) {
+    wrong.push("NewProject.jsx: the last step counts what the prices lack itself: Start.contents does");
+  }
+  // the bar: by the state of the app, in its own branch, and drawn again when a view is chosen
+  const branch = /if\(([^\n]*)\)\s*\{\s*return <Note level="warn" title=\{T\("banner_download_needed"\)/.exec(banner);
+  if(!branch || !/!inSteps\b/.test(branch[1])) wrong.push("App.jsx: the bar of the download to make is not left out by inSteps");
+  const inSteps = /const inSteps = ([^;]*);/.exec(banner);
+  if(!inSteps || !/\b_appView === _STEPS_VIEW\b/.test(inSteps[1]) || /\bT\(|textContent|innerText|document\./.test(inSteps[1])) wrong.push("App.jsx: inSteps is not the open view (_appView) against the key of the steps (_STEPS_VIEW)");
+  if((banner.match(/\b_appView\b/g) ?? []).length !== 1) wrong.push("App.jsx: _fileBanner reads the open view other than once, in inSteps: another bar is left out over the steps");
+  const show = /function show\(key\) \{[\s\S]*?\n  \}/.exec(app)?.[0] ?? "";
+  if(!/\bstatus\.update\(/.test(show)) wrong.push("App.jsx: show does not draw the banner again for the view it opens");
+  return wrong;
+}
+
 /** The ids of the known parts and categories, as a view could write them in a table of its own. */
 const KNOWN_IDS = ["cash", "emergency", "loan", "equities", "metals", "bonds"];
 
@@ -651,6 +705,7 @@ check("the unit of a metal is chosen from the units its list gives it, named by 
 check("the form of a new instrument has the field of the unit only for a category which has a unit, the metals from the logic's list and no field of the symbol, its line under the ticker is the logic's, and the tables show the unit only for such a category", instrumentForms(viewTexts));
 check("the form of a new bond lists the types of the logic, as it labels them, asks the fields the type asks for and writes the line of the nominal from the logic only for a type which has one, has no amount and whole units, adds through app.attempt, writes no type of its own, and the page has a position for .content so that a box ticked low on a long tab does not move it", bondForm(viewTexts, readFileSync(path.join(APP, "styles", "app.css"), "utf8")));
 check("the table of the instruments takes the categories it may move an instrument to as one argument which only the folded table of the bonds' tab is given, offers their buckets after its own with the category of each, and what it says of a move is the save's, not a comparison of its own", instrumentMove({ ...viewTexts }));
+check("the step of a category opens with the one button of the price window, which only the table of extras leaves out, for the bonds; the last step keeps the project in one place and says what the prices lack from the numbers of Start.contents; the bar of the download to make is left out over the steps by the state of the app", stepPrices(viewTexts));
 check("the plus asks the logic what the project lacks, writes no table of ids of its own, stands behind a spacer after the views and has its tooltip", plusOffers(viewTexts["scripts/App.jsx"], viewTexts["scripts/Kept.jsx"]));
 check("every change of what the project keeps, by the plus, by the settings and by the first step, goes through the logic inside app.attempt and writes nothing into the wallet itself", keepWrites(viewTexts));
 check("the ticks of the first step are matched to the wallet by one function, which each draw and the Next of the step ask before they read a tick, so what the plus or the settings change is not undone", tickSync(viewTexts["scripts/NewProject.jsx"]));
@@ -975,6 +1030,94 @@ ok("the search for the move of an instrument finds a table which does not take m
   && moveFaults("scripts/Market.jsx", "instrumentPanels(app, [\"equities\"])", "instrumentPanels(app, [\"equities\"], undefined, [\"bonds\"])") === 1
   && moveFaults("scripts/NewProject.jsx", "instrumentTable(app, [category])", "instrumentTable(app, [category], undefined, [\"bonds\"])") === 1
   && instrumentMove({}).length >= 5);
+const goodStepTexts = {
+  "scripts/NewProject.jsx": [
+    "const _STEP_EXTRAS = {",
+    "  equities: {",
+    "    panels: (app, category) => [addInstrumentPanel(app, [category], true)],",
+    "  },",
+    "  bonds: { panels: (app, category) => [addBondPanel(app, category, true)], help: \"new_bonds_help\", prices: false },",
+    "};",
+    "",
+    "function _categoryStep(app, category) {",
+    "  const extra = Object.hasOwn(_STEP_EXTRAS, category) ? _STEP_EXTRAS[category] : {};",
+    "  return (",
+    "    <stack gap=\"md\">",
+    "      {extra.prices === false ? null : pricesButton(app, category)}",
+    "      <small tone=\"note\">{app.T(\"new_category_help\")}</small>",
+    "    </stack>",
+    "  );",
+    "}",
+    "",
+    "function _pricesPanel(app, prices) {",
+    "  if(!prices.missing && !prices.askable) return null;",
+    "  return <Panel>{prices.missing ? <span>{app.T(\"new_prices_missing\", { count: prices.missing })}</span> : null}{prices.askable ? pricesButton(app, prices.first) : null}</Panel>;",
+    "}",
+    "",
+    "const _keepPanel = (app) => (",
+    "  <Panel>",
+    "    <Button onClick={() => saveProjectAs(app)}>{app.T(\"btn_save_as_file\")}</Button>",
+    "    <Button onClick={() => downloadProject(app)}>{app.T(\"btn_download_copy\")}</Button>",
+    "  </Panel>",
+    ");",
+    "",
+    "function _doneStep(app) {",
+    "  const held = Start.contents(app.data);",
+    "  return <stack>{held.categories.length ? <Table /> : null}{_pricesPanel(app, held.prices)}{_keepPanel(app)}</stack>;",
+    "}",
+    "",
+  ].join("\n"),
+  "scripts/App.jsx": [
+    "const _STEPS_VIEW = \"new\";",
+    "",
+    "function _fileBanner(app, st) {",
+    "  if(st.status === \"conflict\") return null;",
+    "  const inSteps = st.source.kind === \"new\" && _appView === _STEPS_VIEW;",
+    "  if(st.status === \"dirty\" && !st.canSaveInPlace && !inSteps) {",
+    "    return <Note level=\"warn\" title={T(\"banner_download_needed\")} />;",
+    "  }",
+    "  return null;",
+    "}",
+    "",
+    "const App = () => {",
+    "  function show(key) {",
+    "    current = key;",
+    "    _appView = key;",
+    "    refresh();",
+    "    if(Store.state().source.kind === \"new\") status.update(Store.state());",
+    "  }",
+    "};",
+    "",
+  ].join("\n"),
+};
+/** How many faults the rule of the prices in the steps finds in the made-up texts with `from` of `file` changed to `to`. */
+const stepFaults = (file, from, to) => stepPrices({ ...goodStepTexts, [file]: goodStepTexts[file].replace(from, to) }).length;
+const STEP_BUTTON = "{extra.prices === false ? null : pricesButton(app, category)}";
+ok("the search for the prices in the steps finds a step with no button of the price window, one which has it for the bonds too, one whose button asks about another category, a button of its own, a category named in the step's function, the bonds' exception missing or made for another step, a second place which saves or downloads, a last step or a panel of the prices which counts itself or reads the wallet, a button which names its own category, a bar left out by a text or by no condition, another bar left out over the steps, and a view chosen which does not draw the bar again, and spares the right ones and the comments",
+  !stepPrices(goodStepTexts).length
+  && stepFaults("scripts/NewProject.jsx", STEP_BUTTON, "") >= 1
+  && stepFaults("scripts/NewProject.jsx", STEP_BUTTON, "{pricesButton(app, category)}") >= 1
+  && stepFaults("scripts/NewProject.jsx", "pricesButton(app, category)}\n", "pricesButton(app, \"equities\")}\n") >= 1
+  && stepFaults("scripts/NewProject.jsx", STEP_BUTTON, "<Button icon=\"cloud_download\">{app.T(\"btn_prices\")}</Button>") >= 1
+  && stepFaults("scripts/NewProject.jsx", STEP_BUTTON, "{category === \"bonds\" ? null : pricesButton(app, category)}") >= 1
+  && stepFaults("scripts/NewProject.jsx", "  equities: {\n", "  equities: {\n    prices: false,\n") >= 1
+  && stepFaults("scripts/NewProject.jsx", ", prices: false }", " }") >= 1
+  && stepFaults("scripts/NewProject.jsx", ", prices: false }", ", prices: false, help: \"x\", prices: false }") >= 1
+  && stepFaults("scripts/NewProject.jsx", "{_keepPanel(app)}", "{_keepPanel(app)}<Button onClick={() => saveProjectAs(app)} />") >= 1
+  && stepFaults("scripts/NewProject.jsx", "{_keepPanel(app)}", "{_keepPanel(app)}{_keepPanel(app)}") >= 1
+  && stepFaults("scripts/NewProject.jsx", "  if(!prices.missing", "  downloadProject(app);\n  if(!prices.missing") >= 1
+  && stepFaults("scripts/NewProject.jsx", "  if(!prices.missing && !prices.askable) return null;", "  const n = Valuation.positions(app.data).filter(p => !p.price).length;\n  if(!n && !prices.askable) return null;") >= 1
+  && stepFaults("scripts/NewProject.jsx", "const held = Start.contents(app.data);", "const held = { ...Start.contents(app.data), prices: { missing: app.data.assets.filter(a => !a.price).length, askable: 0, first: null } };") >= 1
+  && stepFaults("scripts/NewProject.jsx", "const held = Start.contents(app.data);", "const held = { categories: [], prices: { missing: 0, askable: 0, first: null } };") >= 1
+  && stepFaults("scripts/NewProject.jsx", "pricesButton(app, prices.first)", "pricesButton(app, \"equities\")") >= 1
+  && stepFaults("scripts/NewProject.jsx", "{prices.missing ? <span>", "{prices.askable.length ? <span>") >= 1
+  && stepFaults("scripts/App.jsx", "_appView === _STEPS_VIEW;", "document.querySelector(\".view-title\").textContent === T(\"tab_new_project\");") >= 1
+  && stepFaults("scripts/App.jsx", " && !inSteps) {", ") {") >= 1
+  && stepFaults("scripts/App.jsx", "if(st.status === \"conflict\") return null;", "if(st.status === \"conflict\" && _appView !== _STEPS_VIEW) return null;") >= 1
+  && stepFaults("scripts/App.jsx", "    if(Store.state().source.kind === \"new\") status.update(Store.state());\n", "") === 1
+  && stepFaults("scripts/NewProject.jsx", "function _doneStep(app) {", "// saveProjectAs(app) downloadProject(app) Valuation.positions btn_prices\nfunction _doneStep(app) {") === 0
+  && stepFaults("scripts/NewProject.jsx", "function _pricesPanel(app, prices) {", "/** the numbers are Start.contents's: no filter(), no Valuation */\nfunction _pricesPanel(app, prices) {") === 0
+  && stepPrices({}).length >= 8);
 const goodPlusApp = `function _appPlus(app) {\n  const lacks = Start.lacks(app.data);\n  return [<spacer />, <SidebarBtn icon="add" title={app.T("add_part_title")} />];\n}\n\nconst App = () => {\n  return <Sidebar>{views.map(v => v.nav)}{_appPlus(app)}</Sidebar>;\n};\n`;
 const goodPlusKept = `function openAddToProject(app) {\n  const lacks = Start.lacks(app.data);\n  return lacks;\n}\n`;
 ok("the search for what the plus offers finds a table of ids of its own, a list of the known ones, an offer which does not ask Start.lacks, a plus before the views or with no spacer or no tooltip, and spares the right one",
