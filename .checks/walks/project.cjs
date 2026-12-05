@@ -340,13 +340,26 @@ module.exports = async function walk(h) {
     && s5b.stock === null && JSON.stringify([...(s5b.held || [])].sort()) === q(["New Fund", "Nike Inc", "Prime All Country World"]), s5b);
   // an instrument by hand
   const form = "fold('add_instrument_title')";
-  const typed = [await js(`fill(${form}, t('col_name'), ['Hand Fund'])`), await js(`fill(${form}, t('col_bucket'), [${q(EQ)}, 'EUR'])`), await js(`fill(${form}, t('field_opening_quantity'), ['3', null])`), await js(`fill(${form}, t('field_unit_price'), ['10'])`)];
+  const formsNow = () => js(`(() => { const f = ${form}; const c = [...f.querySelectorAll('input:not([type=file]):not([type=checkbox]), select')];
+    return { n: c.length, text: f.textContent, open: f.open, labels: [...f.querySelectorAll('row > strong')].map(s => s.textContent.trim()), list: c.length === 8 ? [...c[0].options].map(o => [o.value, o.textContent.trim()]) : null, c: c.map(x => [x.value, x.disabled]) }; })()`);
+  const liveOf = async (symbol) => await T("add_symbol_live", { symbol }), none = await T("add_symbol_none");
+  const f5 = await formsNow();
+  check("5. the form of the shares in the step is open, with six fields (name, ticker, bucket, currency, quantity, price) under five labels, the ticker called just so with its example under it, no unit, no symbol and no line of the symbol yet",
+    f5.open && f5.n === 6 && JSON.stringify(f5.labels) === q([await T("col_name"), await T("field_ticker_descr"), await T("col_bucket"), await T("field_opening_quantity"), await T("field_unit_price")])
+    && f5.text.includes(await T("field_ticker_example")) && !f5.text.includes(none) && !f5.text.includes(await liveOf("")), f5);
+  const liveSaid = [];
+  for(const ticker of ["NYSE:NKE", "SWX:WEBG", "GALP.PT"]) { await js(`fill(${form}, t('field_ticker_descr'), [${q(ticker)}])`); liveSaid.push((await formsNow()).text); }
+  check("5. the line under the ticker follows what is typed: NYSE:NKE is asked as NKE, SWX:WEBG has no prices, GALP.PT is GALP.LIS",
+    liveSaid[0].includes(await liveOf("NKE")) && !liveSaid[0].includes(none) && liveSaid[1].includes(none) && !liveSaid[1].includes(await liveOf("NKE")) && liveSaid[2].includes(await liveOf("GALP.LIS")) && !liveSaid[2].includes(none), liveSaid);
+  await js(`fill(${form}, t('field_ticker_descr'), ['NYSE:NKE'])`);
+  const typed = [await js(`fill(${form}, t('col_name'), ['Hand Fund'])`), await js(`fill(${form}, t('col_bucket'), [${q(EQ)}, 'EUR'])`), await js(`fill(${form}, t('field_opening_quantity'), ['3'])`), await js(`fill(${form}, t('field_unit_price'), ['10'])`)];
   await press(`button(t('btn_add'), ${form}).click()`);
   const said5c = await toasts();
   const hand = await js("(() => { const a = Store.get().assets.find(x => x.name === 'Hand Fund'); return a ? [a.category, a.bucket, a.currency, a.opening_quantity, a.price] : null; })()");
   see("5. an instrument typed by hand", [typed, said5c, hand]);
   check("5. an instrument typed into the form is added (said in green) and the step stays", said5c.length === 1 && said5c[0].startsWith("ok | " + await T("flash_instrument_added", { name: "Hand Fund" }))
     && JSON.stringify(hand) === q(["equities", EQ, "EUR", 3, 10]) && await stepIs(2, 7, EQ) && JSON.stringify(await js("gridNames(panel('stock_title'))")) === q(["Hand Fund"]), [said5c, hand]);
+  check("5. the share typed by hand has the ticker typed, the symbol which follows it (NKE) and the unit pcs", await js("(() => { const a = Store.get().assets.find(x => x.name === 'Hand Fund'); return !!a && a.ticker === 'NYSE:NKE' && a.price_symbol === 'NKE' && a.unit === 'pcs'; })()"));
   // its day and price, in the table of what is held
   const dayTyped = await js(`(() => { const r = gridRow(panel('stock_title'), 'Hand Fund'); if(!r) return 'no row'; const d = r.querySelector('input[type=date]'); const n = [...r.querySelectorAll('input[type=number]')]; setVal(d, '2025-03-03'); setVal(n[n.length - 1], '9.5'); return [d.value, n.length]; })()`);
   await press("button(t('btn_save'), panel('stock_title')).click()");
@@ -611,10 +624,24 @@ module.exports = async function walk(h) {
   await next();
   const s15 = await js(`({ order: order(), zone: !!zone(), bonds: !!panel('bonds_title'), same: bare(WalletFile.serialize(Store.get())) === bare(freshText(['metals'])) })`);
   check("12. with the metals alone the project has six steps, and the metals' has the form of a new instrument and the instruments' table, and nothing of the shares or the bonds", await stepIs(2, 6, ME) && s15.same && JSON.stringify(s15.order) === q([`${await T("add_instrument_title")} (open)`, await T("instruments_title")]) && !s15.zone && !s15.bonds, [await step(), s15]);
+  const mf = await formsNow();
+  check("12. the form of the metals in the step begins with the list (gold, silver, the one typed by hand), gold chosen, its name in the wallet's language, its ticker XAU, the ounce and dollars, the three of them locked, and has no symbol, no example of a ticker",
+    mf.open && mf.n === 8 && JSON.stringify(mf.list) === q([["XAU", await T("metal_gold")], ["XAG", await T("metal_silver")], ["", await T("metal_other")]]) && mf.c[0][0] === "XAU" && mf.c[1][0] === await T("metal_gold") && !mf.c[1][1]
+    && mf.c[2][0] === "XAU" && mf.c[2][1] && mf.c[4][0] === "USD" && mf.c[4][1] && mf.c[6][0] === "oz" && mf.c[6][1] && !mf.c[3][1] && !mf.c[5][1] && !mf.c[7][1]
+    && ![await T("field_ticker_example"), await T("col_price_symbol"), await T("add_metal_other_note")].some(x => mf.text.includes(x)), mf);
+  await js(`fill(${form}, t('field_metal'), [''])`);
+  const mo = await formsNow();
+  check("12. choosing the metal typed by hand empties the name and the ticker, unlocks the three fields (the unit says the ounce to begin with) and says in a line that the service has no prices for it",
+    mo.c[1][0] === "" && mo.c[2][0] === "" && mo.c.slice(1).every(([, d]) => !d) && mo.c[6][0] === "oz" && mo.text.includes(await T("add_metal_other_note")), mo);
+  await js(`fill(${form}, t('field_metal'), ['XAG'])`);
+  const ms = await formsNow();
+  check("12. silver gives its name, XAG and the ounce, locked again, and the note of a metal of one's own is gone", ms.c[1][0] === await T("metal_silver") && ms.c[2][0] === "XAG" && ms.c[2][1] && ms.c[4][1] && ms.c[6][1] && !ms.text.includes(await T("add_metal_other_note")), ms);
+  await js(`fill(${form}, t('field_metal'), ['XAU'])`);
   await js(`fill(${form}, t('col_name'), ['Gold coin'])`); await js(`fill(${form}, t('col_bucket'), [${q(ME)}, 'USD'])`); await js(`fill(${form}, t('field_opening_quantity'), ['2', 'oz'])`); await js(`fill(${form}, t('field_unit_price'), ['3000'])`);
   await press(`button(t('btn_add'), ${form}).click()`);
   const said15 = await toasts();
   check("12. a metal typed by hand is added, and the table of what is held appears with it", said15.length === 1 && said15[0].startsWith("ok | ") && JSON.stringify(await js("gridNames(panel('instruments_title'))")) === q(["Gold coin"]) && !(await js("!!panel('stock_title')")) && await stepIs(2, 6, ME), said15);
+  check("12. gold of the list is added under the name typed, with the ticker XAU, dollars, the ounce and no price symbol", await js("(() => { const a = Store.get().assets.find(x => x.name === 'Gold coin'); return !!a && a.ticker === 'XAU' && a.price_symbol === '' && a.unit === 'oz' && a.currency === 'USD'; })()"));
   const withGold = await wallet();
   await back();
   await js(`tick(${q(EQ)}, true)`);
@@ -740,7 +767,7 @@ module.exports = async function walk(h) {
     s27.ask === null && s27.same && s27.base === "PLN" && s27.fx.PLN === 4.3 && s27.opens === 0 && s27.st === "new" && await stepIs(2, 6, EQ), s27);
   steps16.push(await js(`${view}.innerText`));
   // an instrument in dollars is counted in zlotys: 4 of them at 25 dollars, over the rate of the dollar and times that of the zloty
-  await js(`fill(${form}, t('col_name'), ['Dollar Fund'])`); await js(`fill(${form}, t('col_bucket'), [${q(EQ)}, 'USD'])`); await js(`fill(${form}, t('field_opening_quantity'), ['4', null])`); await js(`fill(${form}, t('field_unit_price'), ['25'])`);
+  await js(`fill(${form}, t('col_name'), ['Dollar Fund'])`); await js(`fill(${form}, t('col_bucket'), [${q(EQ)}, 'USD'])`); await js(`fill(${form}, t('field_opening_quantity'), ['4'])`); await js(`fill(${form}, t('field_unit_price'), ['25'])`);
   await press(`button(t('btn_add'), ${form}).click()`);
   const said28 = await toasts();
   const fx28 = await js("Store.get().settings.fx");

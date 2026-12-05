@@ -15,10 +15,10 @@ tonka test fortress_wallet          # or one suite: node .tests/<name>.test.cjs
 | `plan` | the contribution calculator: waterfill, the emergency fund, the prepayment pot, purchases by target, recording a plan, the purchases of one category |
 | `mortgage` | the loan: its schedule, payments and prepayments booked and deleted, the saves of its parameters, what the view shows |
 | `advice` | the hints in every language, each rule one by one, and their order against `advice.golden.json` |
-| `cash` | cash accounts: the save of the table, a new account, closing one, a movement, every balance moving by what its log says, the roles a project can give (and those of a part's tab) |
+| `cash` | cash accounts: the save of the table, a new account, closing one, a movement, every balance moving by what its log says, the roles a project can give |
 | `transactions` | a transaction recorded, what it does to a quantity, what is left of a quantity below a millionth of a unit, transactions removed |
 | `holdings` | the one table of a category's instruments: its rows, what each cost and gained, its save, and the amount and the currency of a purchase |
-| `instruments` | adding an instrument, the save of their table, the category an instrument takes from its bucket, and the opening stock |
+| `instruments` | adding an instrument (its symbol from the ticker, a unit only where there is one), the save of their table, the category an instrument takes from its bucket, and the opening stock |
 | `buckets` | percentages inside a bucket (100% or all 0%), bucket shares (100%), moves and deletions keeping that, the bucket table of the settings, one save of the buckets for both views |
 | `settings` | the settings' save, the categories of a wallet taken out and brought in, and the price service key |
 | `rates` | exchange rates: their save, a new currency, a currency removed, the base currency (the euro, the dollar or the zloty) and an amount into it and back, the cross rate of a day |
@@ -29,12 +29,12 @@ tonka test fortress_wallet          # or one suite: node .tests/<name>.test.cjs
 | `bonds` | the bonds' cost, gain and rows, the save of their table and rates, a new bond, and what the bonds of a currency cost and were worth day by day |
 | `history` | stored prices, the history built from them, what was put in against what it is worth, the rate of a day, and the ranges and axes of the charts |
 | `xlsx` | the .xlsx reader on a small export made up here: a zip, broken, cut and oversized files, all of which end in a refusal of the reader |
-| `xtb` | the records of an XTB export, its import, the preview of it, every refusal, and the bucket of a new instrument |
+| `xtb` | the records of an XTB export, its import, the preview of it, every refusal, the bucket of a new instrument, and the symbols of its table of tickers |
 | `start` | a wallet which holds nothing, for every set of known categories and of parts, the change of the set in place, its refusals, what a wallet holds and what it lacks |
-| `parts` | the three parts a project keeps: the list, the roles and the parts each needs, what a part holds, adding and removing, the entries refused, the plus, the XTB import |
+| `parts` | the parts a project keeps: the list, the roles and the parts each needs, the roles of a part's tab, what a part holds, adding and removing, the entries refused, the plus, the XTB import |
 | `store` | saving the open wallet: autosave, a file changed elsewhere, downloads, a refused change undone, and a project made in the page |
 | `online` | the exchange rates: what is sent, past the browser's cache, what of the answer is taken, and that a wallet replaced meanwhile gets nothing |
-| `prices` | the download of prices and rates with the services stood in for, and `fetch-prices` from end to end |
+| `prices` | the download of prices and rates with the services stood in for, the symbol of a ticker typed by hand, and `fetch-prices` from end to end |
 | `gaps` | what a wallet lacks as of a day, the questions which would bring it, the category which goes first, and what a run leaves remembered |
 | `download` | the page's download with the services stood in for: what is sent, a stop, a limit, a failure, a refused question asked again, what it remembers |
 | `links` | which links in the notes keep their address |
@@ -42,7 +42,7 @@ tonka test fortress_wallet          # or one suite: node .tests/<name>.test.cjs
 | `privacy` | a lint of the sources, the services' addresses and hosts in `online.js` alone and no HTML written from text in the app's own files among them, and the page's policy |
 | `tools` | the copies the tools keep, the import tool end to end, and the day `fetch-prices` starts from |
 | `translations` | every key in every language, placeholders, every key written whole in the code and every text the code names as a key a key, number formats |
-| `views` | what can be read off the text of the views: sources, names, the size of a function, where a refusal is caught, and the kit's names |
+| `views` | what can be read off the text of the views: sources, names, the size of a function, where a refusal is caught, the form of an instrument, and the kit's names |
 | `build` | the built `index.html`, when there is one, and the reader of a page's policy |
 | `checks` | the quick rules of the slow checks: every place of every breakage is in its file once, the shape of each entry, no private file named |
 | `browser` | the check of the browser in `app.html` run in made-up browsers, and the page's code and styles held to its list of what a browser must have |

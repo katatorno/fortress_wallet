@@ -305,7 +305,7 @@ module.exports = async function walk(h) {
   const o12 = await js(`({ open: ${other}.open, text: ${other}.innerText.includes(t('bond_other_help')), listed: gridNames(${other}.querySelector('.panel')), form: !!${add} && ${other}.contains(${add}) })`);
   check("12. the folded part says what it is for and holds the instruments' table and form; none of the bonds with a kind is listed in it", o12.open && o12.text && o12.form && q(o12.listed) === "[]", o12);
   await press(`${add}.querySelector(':scope > summary').click()`, 300);
-  await js(`fill(${add}, t('col_name'), ['Bond Fund'])`); await js(`fill(${add}, t('col_bucket'), [${q(BUCKET)}, 'EUR'])`); await js(`fill(${add}, t('field_opening_quantity'), ['4', null])`); await js(`fill(${add}, t('field_unit_price'), ['50'])`);
+  await js(`fill(${add}, t('col_name'), ['Bond Fund'])`); await js(`fill(${add}, t('col_bucket'), [${q(BUCKET)}, 'EUR'])`); await js(`fill(${add}, t('field_opening_quantity'), ['4'])`); await js(`fill(${add}, t('field_unit_price'), ['50'])`);
   await press(`button(t('btn_add'), ${add}).click()`);
   const said12 = await toasts();
   const s12 = await js(`({ bond: bond('Bond Fund'), row: rowState('Bond Fund'), blocks: blocks(), listed: gridNames(${other}.querySelector('.panel')), eur: hist('EUR'), tabOrder: order().slice(0, 2) })`);

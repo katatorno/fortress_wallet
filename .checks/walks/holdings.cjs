@@ -176,11 +176,13 @@ module.exports = async function walk(h) {
   const form = "fold('add_instrument_title')";
   await press(`${form}.querySelector(':scope > summary').click()`, 300);
   const bucket = await js("Buckets.of(Store.get(), 'metals')[0]");
+  await js(`fill(${form}, t('field_metal'), [''])`); await js(`fill(${form}, t('field_ticker_descr'), ['XPT'])`); // a metal of one's own, not gold or silver of the list
   await js(`fill(${form}, t('col_name'), ['Platinum bar'])`); await js(`fill(${form}, t('col_bucket'), [${q(bucket)}, 'EUR'])`); await js(`fill(${form}, t('field_opening_quantity'), ['2', 'oz'])`); await js(`fill(${form}, t('field_unit_price'), ['900'])`);
   await press(`button(t('btn_add'), ${form}).click()`);
   const said8c = await toasts();
   const s8c = await js("({ names: names(), row: rowState('Platinum bar') })");
   check("8. an instrument added by the folded form stands in the table at once, its quantity a field and paid in its own currency", said8c.length === 1 && said8c[0].startsWith("ok | ") && s8c.names.includes("Platinum bar") && Number(s8c.row?.[K.units].input) === 2 && s8c.row[K.paidIn].select === "EUR", [said8c, s8c]);
+  check("8. the metal typed by hand has the ticker typed, no price symbol and the ounce", await js("(() => { const a = Store.get().assets.find(x => x.name === 'Platinum bar'); return !!a && a.ticker === 'XPT' && a.price_symbol === '' && a.unit === 'oz' && a.category === 'metals'; })()"));
 
   // ---------------------------------------------------------------- 9. instruments with transactions (put into the wallet past the page)
   await js(`(() => { const w = Store.get(); const g = w.assets.find(a => a.name === ${q(M2.name)}), p = w.assets.find(a => a.name === 'Platinum bar');

@@ -30,6 +30,7 @@ const DOCS_TESTS = "docs/tests.md";
 const FILEDIALOG_JSX = "scripts/FileDialog.jsx";
 const HOLDINGS = "scripts/core/wallet/holdings.js";
 const HOLDINGS_JSX = "scripts/Holdings.jsx";
+const INSTRUMENTS = "scripts/core/wallet/instruments.js";
 const MORTGAGE = "scripts/core/wallet/mortgage.js";
 const NEWPROJECT_JSX = "scripts/NewProject.jsx";
 const PARTS = "scripts/core/wallet/parts.js";
@@ -884,4 +885,38 @@ module.exports = [
   ["fund: the hint of a fund with no target does not say what the fund holds", ADVICE, "{ have: Texts.money(data, have), tab: Texts.tr(data, \"tab_emergency\") }", "{ have: Texts.money(data, 0), tab: Texts.tr(data, \"tab_emergency\") }", { suite: "parts" }],
   ["fund: the hint of a fund with no target is given to a fund with a target", ADVICE, "    if(target === 0) {\n", "    if(target >= 0) {\n", { suite: "parts" }],
   ["fund: the hint of the emergency fund counts the fund by itself, with all the cash", ADVICE, "const { have, target, pct, months, missing } = Valuation.emergencyFund(data);", "const { target, pct, months, missing } = Valuation.emergencyFund(data), have = Valuation.summary(data).cash_total;", { suite: "advice" }],
+  // ---- tranche 38: the symbol which follows a ticker, the unit of the categories which have one, the list of the metals
+  ["symbol: a ticker of a market of the United States keeps its market", PRICE_HISTORY, "US_MARKETS.includes(parts[0].toUpperCase()) && plain(code) ? code : \"\";", "US_MARKETS.includes(parts[0].toUpperCase()) && plain(code) ? parts.join(\":\") : \"\";", { suite: "prices" }],
+  ["symbol: a ticker of a market the app does not know gets a symbol", PRICE_HISTORY, "US_MARKETS.includes(parts[0].toUpperCase()) && plain(code) ? code : \"\";", "plain(code) ? code : \"\";", { suite: "prices" }],
+  ["symbol: a market of the United States is left out of the list", PRICE_HISTORY, "const US_MARKETS = [\"NYSE\", \"NASDAQ\", \"NYSEARCA\", \"AMEX\", \"BATS\"];", "const US_MARKETS = [\"NYSE\", \"NASDAQ\", \"NYSEARCA\", \"AMEX\"];", { suite: "prices" }],
+  ["symbol: .PT has no .LIS", PRICE_HISTORY, "PT: \".LIS\"", "PT: \"\"", { suite: "prices" }],
+  ["symbol: .DE has no .DEX", PRICE_HISTORY, "DE: \".DEX\"", "DE: \"\"", { suite: "prices" }],
+  ["symbol: .US keeps its ending", PRICE_HISTORY, "US: \"\", DE:", "US: \".US\", DE:", { suite: "prices" }],
+  ["symbol: an ending of another country is taken for .US", PRICE_HISTORY, "!Object.hasOwn(ENDINGS, ending) ? \"\" : base + ENDINGS[ending];", "!Object.hasOwn(ENDINGS, ending) ? base : base + ENDINGS[ending];", { suite: "prices" }],
+  ["symbol: the result may be one which cannot be sent", PRICE_HISTORY, "return isSymbol(symbol) ? symbol.toUpperCase() : \"\";", "return symbol.toUpperCase();", { suite: "prices" }],
+  ["symbol: the result is not in capitals", PRICE_HISTORY, "return isSymbol(symbol) ? symbol.toUpperCase() : \"\";", "return isSymbol(symbol) ? symbol : \"\";", { suite: "prices" }],
+  ["symbol: a ticker with two colons has the last part", PRICE_HISTORY, "    if(parts.length > 2) return \"\";\n", "", { suite: "prices" }],
+  ["symbol: the table of the import is not asked first", PRICE_HISTORY, "    if(known) return known;\n", "", { suite: "prices" }],
+  ["symbol: a ticker with a space in it is cut at the space", PRICE_HISTORY, "const plain = (x) => /^[A-Za-z0-9-]+$/.test(x) && isSymbol(x);", "const plain = (x) => /^[A-Za-z0-9-]+/.test(x) && isSymbol(x);", { suite: "prices" }],
+  ["symbol: a letter of another alphabet is a letter of a symbol", PRICE_HISTORY, "const plain = (x) => /^[A-Za-z0-9-]+$/.test(x) && isSymbol(x);", "const plain = (x) => /^[\\p{L}0-9-]+$/u.test(x);", { equivalent: "the result is judged by isSymbol at the end, which allows no letter but A to Z: a letter of another alphabet comes to none either way" }],
+  ["symbol: a ticker which is no text has a symbol", PRICE_HISTORY, "    if(typeof ticker !== \"string\") return \"\";\n    const known", "    ticker = String(ticker ?? \"\");\n    const known", { suite: "prices" }],
+  ["instruments: an instrument added ignores the symbol given", INSTRUMENTS, "price_symbol === undefined ? PriceHistory.symbolFor(ticker) : _symbol(price_symbol, undefined, String(name).trim())", "PriceHistory.symbolFor(ticker)", { suite: "instruments" }],
+  ["instruments: an instrument added has no symbol from its ticker", INSTRUMENTS, "price_symbol === undefined ? PriceHistory.symbolFor(ticker) : _symbol(", "price_symbol === undefined ? \"\" : _symbol(", { suite: "instruments" }],
+  ["instruments: an instrument added has the symbol given taken out of its ticker too", INSTRUMENTS, "price_symbol === undefined ? PriceHistory.symbolFor(ticker) : _symbol(price_symbol, undefined, String(name).trim())", "price_symbol === undefined || price_symbol === \"\" ? PriceHistory.symbolFor(ticker) : _symbol(price_symbol, undefined, String(name).trim())", { suite: "instruments" }],
+  ["instruments: an instrument added to a category with no unit takes the unit given", INSTRUMENTS, "unit: Categories.hasUnit(category) ? String(unit || \"pcs\") : \"pcs\",", "unit: String(unit || \"pcs\"),", { suite: "instruments" }],
+  ["instruments: an instrument added to a category with a unit has pcs", INSTRUMENTS, "unit: Categories.hasUnit(category) ? String(unit || \"pcs\") : \"pcs\",", "unit: \"pcs\",", { suite: "instruments" }],
+  ["instruments: an instrument added with no unit to a category which has one has none", INSTRUMENTS, "unit: Categories.hasUnit(category) ? String(unit || \"pcs\") : \"pcs\",", "unit: Categories.hasUnit(category) ? String(unit) : \"pcs\",", { suite: "instruments" }],
+  ["instruments: the category of the unit is not the bucket's", INSTRUMENTS, "unit: Categories.hasUnit(category) ?", "unit: Categories.hasUnit(\"metals\") ?", { suite: "instruments" }],
+  ["categories: the shares have a unit", CATEGORIES, "sold: false, unit: false, help: \"cat_help_equities\"", "sold: false, unit: true, help: \"cat_help_equities\"", { suite: "core" }],
+  ["categories: the metals have no unit", CATEGORIES, "sold: true, unit: true, help: \"cat_help_metals\"", "sold: true, unit: false, help: \"cat_help_metals\"", { suite: "core" }],
+  ["categories: the bonds have a unit", CATEGORIES, "sold: true, unit: false, help: \"cat_help_bonds\"", "sold: true, unit: true, help: \"cat_help_bonds\"", { suite: "core" }],
+  ["categories: a category the app does not know has no unit", CATEGORIES, "_known(id)?.unit ?? true", "_known(id)?.unit ?? false", { suite: "core" }],
+  ["categories: only the metals have a list of metals, not the shares too", CATEGORIES, "sold: false, unit: false, help: \"cat_help_equities\"", "sold: false, unit: false, list: true, help: \"cat_help_equities\"", { suite: "core" }],
+  ["categories: the list of the metals is shared", CATEGORIES, "_known(id)?.list ? METALS.map(m => ({ ...m })) : [];", "_known(id)?.list ? METALS : [];", { suite: "core" }],
+  ["categories: the ticker of gold in the list is not the one the service is asked about", CATEGORIES, "ticker: \"XAU\", name: \"metal_gold\"", "ticker: \"XAUU\", name: \"metal_gold\"", { suite: "prices" }],
+  ["categories: the service has gold under another name than the list says", CATEGORIES, "currency: \"USD\", unit: \"oz\", service: \"GOLD\"", "currency: \"USD\", unit: \"oz\", service: \"GOLDS\"", { suite: "prices" }],
+  ["categories: gold in the list is in euros", CATEGORIES, "currency: \"USD\", unit: \"oz\", service: \"GOLD\"", "currency: \"EUR\", unit: \"oz\", service: \"GOLD\"", { suite: "core" }],
+  ["categories: silver in the list is counted in grams", CATEGORIES, "currency: \"USD\", unit: \"oz\", service: \"SILVER\"", "currency: \"USD\", unit: \"g\", service: \"SILVER\"", { suite: "core" }],
+  ["categories: the list of the metals has platinum too", CATEGORIES, "    Object.freeze({ ticker: \"XAG\", name: \"metal_silver\", currency: \"USD\", unit: \"oz\", service: \"SILVER\" }),\n", "    Object.freeze({ ticker: \"XAG\", name: \"metal_silver\", currency: \"USD\", unit: \"oz\", service: \"SILVER\" }),\n    Object.freeze({ ticker: \"XPT\", name: \"metal_silver\", currency: \"USD\", unit: \"oz\", service: \"PLATINUM\" }),\n", { suite: "core" }],
+  ["categories: a metal of the list is found by a ticker in any case", CATEGORIES, "METALS.find(x => x.ticker === ticker)", "METALS.find(x => x.ticker === String(ticker).toUpperCase())", { suite: "core" }],
 ];

@@ -32,7 +32,7 @@ const targets = (d, bucket, given) => Object.fromEntries(
     const { id, ...rest } = d.assets.at(-1);
     ok("an instrument is added complete, in its bucket's category, at 0%", !!id && !redone.length
       && JSON.stringify(rest) === JSON.stringify({ name: "Platinum", ticker: "XPT", category: "metals", bucket: "metals",
-        currency: "USD", opening_quantity: 2, price: 31.5, unit: "oz", price_updated: "2026-11-27", price_symbol: "",
+        currency: "USD", opening_quantity: 2, price: 31.5, unit: "oz", price_updated: "2026-11-27", price_symbol: "XPT",
         price_asked: {}, bought: null, paid: null, paid_currency: null, bond_kind: null, bond_rates: [], target_in_bucket: 0, alert_price: null }), JSON.stringify(rest));
     ok("the wallet with it opens", opens(d), WalletFile.check(d).join("; "));
   }
@@ -67,6 +67,40 @@ const targets = (d, bucket, given) => Object.fromEntries(
   ok("the wallet's currencies are the euro and those with a rate", Rates.currencies(example()).join() === "EUR,USD,PLN");
   ok("a category's buckets come in their order", Buckets.of(example(), "equities").join() === "fortress,sandbox"
     && !Buckets.of(example(), "nope").length);
+}
+
+// ---------------------------------------------------------------- the symbol which follows the ticker, the unit where there is one
+{
+  const base = { name: "New", ticker: "NYSE:NKE", currency: "EUR", opening_quantity: 1, price: 10, unit: "kg" };
+  const gems = () => { const d = example(); d.categories.gems = { target_pct: 0, buy: false }; d.buckets.gems = { category: "gems", target_pct_in_category: 100 }; return d; };
+  /** The instrument which `add` puts last into a wallet (the example, else `start`), with the wallet. */
+  const added = (change, bucket = "fortress", start = example) => { const d = start(); Instruments.add(d, { ...base, bucket, ...change }, "2026-11-27"); return { d, a: d.assets.at(-1) }; };
+  const symbols = [["NYSE:NKE", "NKE"], ["NKE", "NKE"], ["nke.us", "NKE"], ["WEBN.DE", "WEBN.DEX"], ["GALP.PT", "GALP.LIS"], ["SWX:WEBG", ""], ["", ""], ["BRK.B", ""], [12, ""], [undefined, ""]];
+  ok("an instrument added with no symbol given has the one its ticker gives: the ticker, NKE of NYSE:NKE, WEBN.DEX of WEBN.DE, none for a market or a ticker which is not sure",
+    symbols.every(([ticker, symbol]) => { const { a } = added({ ticker }); return a.price_symbol === symbol && a.ticker === String(ticker ?? "") && opens(added({ ticker }).d); }));
+  ok("a symbol given wins over the ticker: the one given, the empty one and none (null) too",
+    added({ price_symbol: "ABC.DEX" }).a.price_symbol === "ABC.DEX" && added({ price_symbol: "" }).a.price_symbol === "" && added({ price_symbol: null }).a.price_symbol === ""
+    && added({ ticker: "SWX:WEBG", price_symbol: "WEBN.DEX" }).a.price_symbol === "WEBN.DEX" && added({ price_symbol: " abc " }).a.price_symbol === "abc");
+  ok("a symbol given which the price service may not be sent is refused, naming the instrument, and the wallet is as it was",
+    ["A B", "ĄB", "A".repeat(21), "A/B", 12].every(price_symbol => { const key = refusal(d => Instruments.add(d, { ...base, bucket: "fortress", price_symbol }, "2026-11-27")); return key === "err_price_symbol"; })
+    && (() => { try { Instruments.add(example(), { ...base, bucket: "fortress", price_symbol: "A B" }); } catch(e) { return e.vars.name === "New"; } return false; })());
+  ok("the shares and the bonds have the unit pcs whatever unit is given, the metals the one given and a category the app does not know too",
+    ["", "kg", undefined, "oz"].every(unit => added({ unit }, "fortress").a.unit === "pcs" && added({ unit }, "bonds").a.unit === "pcs")
+    && added({ unit: "g" }, "metals").a.unit === "g" && added({ unit: "" }, "metals").a.unit === "pcs" && added({ unit: "g" }, "gems", gems).a.unit === "g");
+  ok("an instrument refused by the form changes nothing, whatever the symbol and the unit it came with",
+    [{ name: "" }, { bucket: "nope" }, { currency: "GBP" }, { price: -5 }, { price_symbol: "A B" }, { name: " ", price_symbol: "ABC", unit: "kg" }]
+      .every(change => { const key = refusal(d => Instruments.add(d, { ...base, bucket: "fortress", ...change }, "2026-11-27")); return key !== null && key !== "data changed" && !key.startsWith("not a rule"); }));
+  {
+    // the save of the table does not follow the ticker: changing a ticker leaves the symbol as it was, the unit stays as the row has it
+    const d = example();
+    const rows = d.assets.map(a => ({ ...a, delete: false }));
+    const nke = rows.find(r => r.id === "nke"); nke.ticker = "NYSE:NKE2"; nke.price_symbol = "NKE";
+    const gpc = rows.find(r => r.id === "gpc"); gpc.ticker = "AMEX:GPC";
+    Instruments.save(d, rows, "2026-11-27");
+    ok("the save of the table gives a changed ticker no symbol of its own: the symbol of a row is the one it holds, and the unit is the row's",
+      asset(d, "nke").price_symbol === "NKE" && asset(d, "gpc").price_symbol === "" && asset(d, "gpc").ticker === "AMEX:GPC"
+      && d.assets.every(a => a.unit === example().assets.find(x => x.id === a.id).unit) && opens(d));
+  }
 }
 
 // ---------------------------------------------------------------- the instrument table

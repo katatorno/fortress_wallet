@@ -113,7 +113,7 @@ const take = (s, d) => ({ question, rows, rates }) => {
 (async () => {
   // -------------------------------------------------------------- the questions
   {
-    const { PriceHistory, WalletFile, Dates } = service();
+    const { PriceHistory, WalletFile, Dates, Categories } = service();
     const d = wallet(WalletFile), before = JSON.stringify(d);
     const list = PriceHistory.questions(d, SINCE, true);
     const words = list.map(q => `${q.asset_id || ""}:${q.skip || q.kind}:${q.symbol || q.currencies || ""}`);
@@ -126,6 +126,39 @@ const take = (s, d) => ({ question, rows, rates }) => {
     ok("listing the questions changes nothing", JSON.stringify(d) === before);
     ok("a symbol is 1 to 20 letters, digits, dots and dashes", ["A", "36BZ.DEX", "brk-b", "A".repeat(20)].every(PriceHistory.isSymbol)
       && !["", "A".repeat(21), "A B", " AB", "AB\n", "A&B", "A_B", "A/B", "A=1", "ĄB", 12, null, ["AB"]].some(PriceHistory.isSymbol));
+    // the symbol which follows a ticker typed by hand, each case worked out by hand: the ticker alone, a market of the United States
+    // before it, the endings of a broker (the table of the import for the tickers it lists), and an empty text for what is not sure
+    const BY_HAND = [
+      ["NKE", "NKE"], ["nke", "NKE"], ["BRK-B", "BRK-B"], ["2B77", "2B77"], ["US", "US"],
+      ["NYSE:NKE", "NKE"], ["NASDAQ:AAPL", "AAPL"], ["NYSEARCA:SPY", "SPY"], ["AMEX:GLD", "GLD"], ["BATS:CBOE", "CBOE"], ["nyse:nke", "NKE"],
+      ["NYSE:BRK-B", "BRK-B"], ["  NYSE:NKE  ", "NKE"], [" NASDAQ : AAPL ", "AAPL"],
+      ["NKE.US", "NKE"], ["GPC.US", "GPC"], ["nke.us", "NKE"], ["MSFT.US", "MSFT"], ["abcd.us", "ABCD"], ["WEBN.DE", "WEBN.DEX"], ["ABCD.DE", "ABCD.DEX"], ["GALP.PT", "GALP.LIS"],
+      ["abcd.pt", "ABCD.LIS"], ["N-KE.PT", "N-KE.LIS"],
+      ["CNYA.DE", "36BZ.DEX"], ["2B77.DE", "2B77.DEX"], ["ZPRS.DE", "ZPRS.DEX"],
+      ["SWX:WEBG", ""], ["ELI:GALP", ""], ["LON:VOD", ""], ["NYSE:BRK.B", ""], ["NYSE:NKE.US", ""], ["A:B:C", ""], [":NKE", ""], ["NYSE:", ""],
+      ["VOD.L", ""], ["BRK.B", ""], ["NKE.UK", ""], ["NKE.", ""], [".US", ""], ["A..US", ""], ["A.B.US", ""],
+      ["", ""], ["   ", ""], ["NYSE NKE", ""], ["N KE", ""], ["NKE!", ""], ["NKE_1", ""], ["NYSE:NK/E", ""], ["ŁÓDŹ", ""], ["ß", ""], ["straße", ""],
+      ["A".repeat(20), "A".repeat(20)], ["A".repeat(21), ""], ["A".repeat(17) + ".DE", ""], ["A".repeat(16) + ".DE", "A".repeat(16) + ".DEX"],
+      [12, ""], [null, ""], [undefined, ""], [["NKE"], ""], [{}, ""], [true, ""],
+    ];
+    const wrong = BY_HAND.filter(([ticker, want]) => PriceHistory.symbolFor(ticker) !== want).map(([t, w]) => JSON.stringify(t) + ": " + JSON.stringify(PriceHistory.symbolFor(t)) + " not " + JSON.stringify(w));
+    ok("the symbol of a ticker typed by hand is the ticker, NYSE:NKE or NKE.US give NKE, WEBN.DE and GALP.PT give WEBN.DEX and GALP.LIS, the tickers of the import's table have its symbols, and a market or an ending it does not know, a space, a sign, a second colon, a text too long or no text give none",
+      !wrong.length, wrong.join("; "));
+    const alphabet = ["A", "b", "0", "-", ".", ":", " ", "ß", "Ä", "!", "_", "N", "Y", "S", "E", "U", "D", "P", "T"];
+    let seed = 7; const next = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+    const random = Array.from({ length: 4000 }, () => Array.from({ length: Math.floor(next() * 9) }, () => alphabet[Math.floor(next() * alphabet.length)]).join(""));
+    const fuzz = [...random, ...["NYSE:", "NASDAQ:", "SWX:", ""].flatMap(m => random.slice(0, 300).map(r => m + r)), ...random.slice(0, 600).map(r => r + ".DE"), ...random.slice(0, 600).map(r => r + ".US")];
+    const bad = fuzz.filter(t => { const s = PriceHistory.symbolFor(t); return s !== "" && (!PriceHistory.isSymbol(s) || s !== s.toUpperCase()); });
+    ok("whatever is typed, the symbol which follows is empty or one the service may be sent, in capitals", !bad.length && fuzz.length > 6000, bad.slice(0, 3).join(" | "));
+    ok("a ticker is judged as it stands: symbolFor changes nothing it is given, and the same ticker gives the same symbol each time",
+      (() => { const t = " nyse:nke "; const x = PriceHistory.symbolFor(t); return t === " nyse:nke " && x === PriceHistory.symbolFor(t) && x === "NKE"; })());
+    const metals = Categories.metalList("metals");
+    ok("the metals the list gives are those the price service is asked about as metals, by the name the list says, and no other ticker, nor a metal ticker of another category, is one",
+      metals.length === 2 && metals.every(m => same(PriceHistory.series({ category: "metals", ticker: m.ticker, price_symbol: "" }), { symbol: m.service, metal: true }))
+      && ["XPT", "XCU", "xau", "toString", "", undefined].every(t => PriceHistory.series({ category: "metals", ticker: t, price_symbol: "" }) === null)
+      && metals.every(m => PriceHistory.series({ category: "equities", ticker: m.ticker, price_symbol: "" }) === null
+        && same(PriceHistory.series({ category: "equities", ticker: m.ticker, price_symbol: "ABC" }), { symbol: "ABC", metal: false })),
+      JSON.stringify(metals));
     const foreign = PriceHistory.questions(wallet(WalletFile, { fx: { "my savings": 2 } }), SINCE);
     ok("a wallet without a currency code has no rates question", foreign.length && !foreign.some(q => q.kind === "rates"),
       JSON.stringify(foreign.at(-1)));

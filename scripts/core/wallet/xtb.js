@@ -32,6 +32,9 @@ const Xtb = (() => {
     DE: "EUR", FR: "EUR", NL: "EUR", BE: "EUR", PT: "EUR", ES: "EUR", IT: "EUR", FI: "EUR", IE: "EUR", AT: "EUR",
   };
 
+  /** The symbol at the price service which the import's table gives a broker's ticker, or an empty text for one it does not list. */
+  const symbolOf = (ticker) => typeof ticker === "string" && Object.hasOwn(KNOWN, ticker) ? KNOWN[ticker].symbol : "";
+
   /** A day from the number a sheet holds it as (days since 1899-12-30). */
   const _serial = (x) => new Date(Math.round((Number(x) - 25569) * 864e5)).toISOString().slice(0, 10);
   const _after = (rows, head) => rows.slice(rows.findIndex(r => r.A === head) + 1);
@@ -240,5 +243,5 @@ const Xtb = (() => {
    */
   const preview = (data, x, buckets = {}) => _import(data, x, buckets).result;
 
-  return { read, apply, preview, currencyOf, NOTE };
+  return { read, apply, preview, currencyOf, symbolOf, NOTE };
 })();

@@ -652,9 +652,9 @@ pl = "„Próg sprzedaży” – aplikacja przypomni, gdy cena go osiągnie (np.
 pt = "O “Alerta de venda” avisa quando o preço o atingir (p. ex. metais preciosos)."
 
 [price_symbol_help]
-en = "The price symbol is the name the price service knows an instrument by; its prices are downloaded under it (gold and silver are asked by their ticker, XAU or XAG). That is the instrument's price series. When a save changes or ends it (another symbol or none; for gold and silver another ticker, or a move out of metals or into them), its stored prices are removed, and with them the date of its current price, unless the price is changed in the same save; the price itself stays. An instrument which had no series, such as one getting its first symbol, loses nothing."
-pl = "Symbol notowań to nazwa, pod którą serwis cen zna instrument; pod nią pobierane są ceny (o złoto i srebro pyta się po tickerze XAU lub XAG). To jest seria notowań instrumentu. Gdy zapis ją zmienia albo kończy (inny symbol lub żaden; dla złota i srebra inny ticker albo przeniesienie poza metale lub do nich), zapisane ceny instrumentu są usuwane, a razem z nimi data jego bieżącej ceny, chyba że cena zmienia się w tym samym zapisie; sama cena zostaje. Instrument, który nie miał serii, np. dostający pierwszy symbol, niczego nie traci."
-pt = "O símbolo de preço é o nome pelo qual o serviço de preços conhece um instrumento; os preços são descarregados com ele (o ouro e a prata são pedidos pelo ticker, XAU ou XAG). É essa a série de preços do instrumento. Quando uma gravação a muda ou termina (outro símbolo ou nenhum; no ouro e na prata outro ticker, ou uma passagem para fora dos metais ou para eles), os preços guardados do instrumento são removidos e, com eles, a data do seu preço atual, salvo se o preço mudar na mesma gravação; o preço fica. Um instrumento que não tinha série, por exemplo ao receber o primeiro símbolo, não perde nada."
+en = "The price symbol is the name the price service knows an instrument by: it comes from the ticker when you add an instrument, and its prices are downloaded under it (gold and silver are asked by their ticker, XAU or XAG). Replacing or clearing a symbol deletes the instrument's stored prices."
+pl = "Symbol notowań to nazwa, pod którą serwis cen zna instrument: przy dodawaniu bierze się z tickera, a ceny pobiera się pod nim (o złoto i srebro pyta się po tickerze, XAU lub XAG). Zmiana albo wyczyszczenie symbolu usuwa zapisane ceny instrumentu."
+pt = "O símbolo de preço é o nome pelo qual o serviço de preços conhece um instrumento: vem do ticker quando se adiciona o instrumento, e os preços são descarregados com ele (o ouro e a prata são pedidos pelo ticker, XAU ou XAG). Mudar ou limpar o símbolo apaga os preços guardados do instrumento."
 
 [err_file_version]
 en = "This wallet file has format version {version}, and the app reads versions up to {supported}. Update the app."
@@ -812,9 +812,54 @@ pl = "Dodaj nowy instrument"
 pt = "Adicionar novo instrumento"
 
 [field_ticker_descr]
-en = "Ticker (descriptive)"
-pl = "Ticker (opisowy)"
-pt = "Ticker (descritivo)"
+en = "Ticker"
+pl = "Ticker"
+pt = "Ticker"
+
+[field_ticker_example]
+en = "The market, a colon and the ticker, with no space: NYSE:NKE. You can leave the market out: NKE."
+pl = "Rynek, dwukropek i ticker, bez spacji: NYSE:NKE. Rynek możesz pominąć: NKE."
+pt = "O mercado, dois pontos e o ticker, sem espaço: NYSE:NKE. Pode deixar o mercado de fora: NKE."
+
+[add_symbol_live]
+en = "Prices are asked for as {symbol}."
+pl = "Ceny pobiera się pod symbolem {symbol}."
+pt = "Os preços são pedidos como {symbol}."
+
+[add_symbol_none]
+en = "No prices will be downloaded for this ticker: you can give a symbol in the table later."
+pl = "Dla tego tickera nie będą pobierane ceny: symbol możesz podać później w tabeli."
+pt = "Para este ticker não serão descarregados preços: pode indicar um símbolo mais tarde, na tabela."
+
+[field_metal]
+en = "Metal"
+pl = "Kruszec"
+pt = "Metal"
+
+[metal_gold]
+en = "Gold"
+pl = "Złoto"
+pt = "Ouro"
+
+[metal_silver]
+en = "Silver"
+pl = "Srebro"
+pt = "Prata"
+
+[metal_other]
+en = "Other (type your own)"
+pl = "Inny (wpisz sam)"
+pt = "Outro (escreva)"
+
+[add_metal_other_note]
+en = "A metal of your own has no prices from the service: type its ticker and its price, and keep the price up to date yourself."
+pl = "Własny kruszec nie ma cen z serwisu: wpisz jego ticker i cenę, a cenę aktualizuj ręcznie."
+pt = "Um metal próprio não tem preços do serviço: escreva o ticker e o preço e mantenha o preço atualizado à mão."
+
+[add_metal_usd_note]
+en = "The price service gives gold and silver in dollars (USD), which this wallet does not have: choose the currency yourself."
+pl = "Serwis cen podaje złoto i srebro w dolarach (USD), których ten portfel nie ma: wybierz walutę samodzielnie."
+pt = "O serviço de preços dá o ouro e a prata em dólares (USD), que esta carteira não tem: escolha a moeda."
 
 [field_opening_quantity]
 en = "Opening quantity"

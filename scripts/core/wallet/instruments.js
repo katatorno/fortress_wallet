@@ -1,7 +1,8 @@
 // scripts/core/wallet/instruments.js
 //
-// Instruments: adding one, the save of their table, which of them are sold out, and the day and
-// the price of the purchase of what each held to begin with.
+// Instruments: adding one (its price symbol from its ticker, its unit only where the category has one),
+// the save of their table, which of them are sold out, and the day and the price of the purchase of what
+// each held to begin with.
 
 const Instruments = (() => {
   /** What the form and the table both give of an instrument; `row` names a row of the table. */
@@ -18,20 +19,26 @@ const Instruments = (() => {
 
   /**
    * Adds an instrument: a name, a bucket (which gives the category), one of the wallet's
-   * currencies, and an opening quantity and a price of 0 or more, empty ones 0. The
+   * currencies, and an opening quantity and a price of 0 or more, empty ones 0. Its price symbol is the one
+   * given (`price_symbol`, which wins even when it is empty: it is empty or a symbol, `PriceHistory.isSymbol`),
+   * else the one its ticker gives (`PriceHistory.symbolFor`: none where that is not sure). Its unit is the
+   * one given only where the category has one (`Categories.hasUnit`), else `pcs`. The
    * bucket's targets are brought back to 100 if needed. Throws Rules.RuleError and
    * leaves the data as it was.
    * @param {{name:string, ticker?:string, bucket:string, currency:string, opening_quantity?:any, price?:any,
-   *   unit?:string}} fields
+   *   unit?:string, price_symbol?:?string}} fields
    * @returns {string[]} the buckets whose targets were recalculated
    */
-  function add(data, { name, ticker = "", bucket, currency, opening_quantity = 0, price = 0, unit = "" }, on = null) {
+  function add(data, { name, ticker = "", bucket, currency, opening_quantity = 0, price = 0, unit = "", price_symbol }, on = null) {
     const date = Rules.date(data, on, "field_date") || Dates.today();
     _checkFields(data, { name, bucket, currency });
+    const category = data.buckets[bucket].category;
     const asset = WalletFile.instrument({
-      name: String(name).trim(), ticker: String(ticker || ""), category: data.buckets[bucket].category, bucket, currency,
+      name: String(name).trim(), ticker: String(ticker || ""), category, bucket, currency,
       opening_quantity: Rules.number(data, opening_quantity || 0, "field_opening_quantity", 0),
-      price: Rules.number(data, price || 0, "field_unit_price", 0), unit: String(unit || "pcs"), price_updated: date,
+      price: Rules.number(data, price || 0, "field_unit_price", 0), unit: Categories.hasUnit(category) ? String(unit || "pcs") : "pcs",
+      price_updated: date,
+      price_symbol: price_symbol === undefined ? PriceHistory.symbolFor(ticker) : _symbol(price_symbol, undefined, String(name).trim()),
     });
     data.assets.push(asset);
     return [bucket].filter(b => Buckets.rebalance(data, b));

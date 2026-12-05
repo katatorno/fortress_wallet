@@ -7,7 +7,10 @@
 // edited here, and an instrument is moved to another bucket here; quantities change
 // through transactions. Targets are set in the bucket itself and recalculated to 100%
 // when its instruments change. An instrument's category is its bucket's: choosing the
-// bucket chooses the category. Every change of an instrument is `Instruments`'.
+// bucket chooses the category. The form says less than the table: its ticker comes with an example and a line which says
+// at once what the prices will be asked for (`PriceHistory.symbolFor`), the symbol is no field of it, the unit is a field
+// only where the category has one (`Categories.hasUnit`) and the metals begin with the list the app knows
+// (`Categories.metalList`). Every change of an instrument is `Instruments`'.
 
 /**
  * The day and the price of the purchase of what each instrument of a category held to begin with, and the
@@ -86,6 +89,7 @@ function instrumentTable(app, categories, only = () => true) {
   const pos = Valuation.positions(data).filter(p => categories.includes(p.category) && !Instruments.soldOut(data, p) && only(p))
     .sort((a, b) => bucketNames.indexOf(a.bucket) - bucketNames.indexOf(b.bucket));
   const alerts = categories.every(c => Categories.sells(c)); // what is only bought has no sell alerts
+  const withUnit = categories.some(c => Categories.hasUnit(c)); // shares and bonds are counted in pieces: no column of the unit
   const grid = (
     <EditGrid rows={pos.map(p => ({ ...p, delete: false }))} columns={[
       { key: "name", label: T("col_name"), width: "11rem" },
@@ -94,7 +98,7 @@ function instrumentTable(app, categories, only = () => true) {
       { key: "price_symbol", label: T("col_price_symbol"), width: "7rem" },
       { key: "currency", label: T("col_currency"), type: "select", options: currencies.map(c => [c, c]) },
       { key: "quantity", label: T("col_quantity"), type: "readonly", align: "right", fmt: (v) => I18N.number(app.L, v, 4) },
-      { key: "unit", label: T("col_unit"), width: "3.5rem" },
+      ...(withUnit ? [{ key: "unit", label: T("col_unit"), width: "3.5rem" }] : []),
       { key: "price", label: T("col_price"), type: "number", step: "0.0001", min: 0, width: "6.5rem" },
       { key: "value_base", label: T("col_value_base"), type: "readonly", align: "right", fmt: (v) => money(v, 2) },
       ...(alerts ? [{ key: "alert_price", label: T("col_alert"), type: "number", width: "6rem" }] : []),
@@ -121,9 +125,74 @@ function instrumentTable(app, categories, only = () => true) {
   );
 }
 
+/** A line of what the form means, in the controls' column. */
+const _formLine = (text) => formNote(<small tone="note">{text}</small>);
+
+/**
+ * Says at once what the ticker typed comes to: the symbol the prices will be asked for under, or that none is downloaded
+ * (`PriceHistory.symbolFor`); nothing while no ticker is typed.
+ * @param {object} app
+ * @param {Element} ticker  the field
+ * @param {Element} line  the line which says it
+ */
+function _showSymbol(app, ticker, line) {
+  const typed = String(ticker.value ?? "").trim();
+  const symbol = PriceHistory.symbolFor(typed);
+  line.textContent = !typed ? "" : symbol ? app.T("add_symbol_live", { symbol }) : app.T("add_symbol_none");
+}
+
+/** The metal chosen in the list of the form, null for the one which is typed. */
+const _metalChosen = (f, metals) => metals.find(m => m.ticker === f.metal.value) ?? null;
+
+/**
+ * Puts the choice made in the list of the metals into the fields: a metal of the list gives the name (in the wallet's language,
+ * to be changed), the ticker, the unit and, where the wallet has its currency, the currency, and the three are shown but not
+ * chosen; "other" empties the fields to be typed (the currency is the first the wallet has, the unit the ounce).
+ * @param {object} app
+ * @param {object} f  the fields of the form
+ * @param {object[]} metals  `Categories.metalList`
+ */
+function _settleMetal(app, f, metals) {
+  const m = _metalChosen(f, metals);
+  const usable = !!m && Rates.currencies(app.data).includes(m.currency);
+  f.ticker.disabled = f.unit.disabled = !!m;
+  f.currency.disabled = usable;
+  if(!m) { f.name.value = ""; f.ticker.value = ""; f.unit.value = metals[0].unit; f.currency.value = Rates.currencies(app.data)[0]; return; }
+  f.name.value = Texts.tr(app.data, m.name);
+  f.ticker.value = m.ticker;
+  f.unit.value = m.unit;
+  if(usable) f.currency.value = m.currency;
+}
+
+/**
+ * The rows of the form for the choice made: the list of the metals with what it says where there is one, the name, the ticker with
+ * its example and the line of the symbol where the ticker is typed to be priced, the bucket and the currency, a line where the
+ * currency is the wallet's to choose though the service gives dollars, the quantity (with the unit where the category has one) and the price.
+ * @returns {Element[]}
+ */
+function _instrumentRows(app, f, metals, live) {
+  const { data, T } = app;
+  const m = f.metal ? _metalChosen(f, metals) : null;
+  const dollarless = !!m && !Rates.currencies(data).includes(m.currency);
+  return [
+    f.metal ? formRow(T("field_metal"), f.metal) : null,
+    f.metal && !m ? _formLine(T("add_metal_other_note")) : null,
+    formRow(T("col_name"), f.name),
+    formRow(T("field_ticker_descr"), f.ticker),
+    f.metal ? null : formNote(<small tone="note">{T("field_ticker_example")}</small>, live),
+    formRow(T("col_bucket"), f.bucket, f.currency),
+    dollarless ? _formLine(T("add_metal_usd_note")) : null,
+    formRow(T("field_opening_quantity"), f.qty, f.unit),
+    formRow(T("field_unit_price"), f.price),
+  ].filter(Boolean);
+}
+
 /**
  * The form which adds an instrument to the buckets of `categories` (`Instruments.add`): a collapsed section, open where
- * `open` says so (the steps of a new project show it open). The tabs and the steps use this one.
+ * `open` says so (the steps of a new project show it open). The tabs and the steps use this one. The ticker has an example
+ * and a line which says at once what the prices will be asked for; there is no field of the symbol (it follows the ticker, as
+ * `Instruments.add` has it); the unit is a field only where the category has one; and the metals begin with the list of those
+ * the app knows (the name, the ticker, the currency and the unit follow the choice) or "other", all typed, whose symbol is none.
  * @param {object} app
  * @param {string[]} categories
  * @param {boolean} [open]
@@ -131,31 +200,31 @@ function instrumentTable(app, categories, only = () => true) {
  */
 function addInstrumentPanel(app, categories, open = false) {
   const { data, T } = app;
-  const currencies = Rates.currencies(data);
-  const bucketOptions = _bucketOptions(app, categories);
+  const metals = categories.length === 1 ? Categories.metalList(categories[0]) : [];
+  const live = <small tone="note"></small>;
   const f = {
-    name: <Input />, ticker: <Input />,
-    bucket: <Select>{options(bucketOptions)}</Select>,
-    currency: <Select>{options(currencies.map(c => [c, c]))}</Select>,
+    metal: metals.length ? <Select value={metals[0].ticker} onChange={() => draw()}>
+      {options([...metals.map(m => [m.ticker, Texts.tr(data, m.name)]), ["", T("metal_other")]])}</Select> : null,
+    name: <Input />, ticker: <Input onChange={() => _showSymbol(app, f.ticker, live)} />,
+    bucket: <Select>{options(_bucketOptions(app, categories))}</Select>,
+    currency: <Select>{options(Rates.currencies(data).map(c => [c, c]))}</Select>,
     qty: <NumberInput value={0} min="0" step="any" />,
     price: <NumberInput value={0} min="0" step="any" />,
-    unit: <Input value="pcs" />,
+    unit: categories.some(c => Categories.hasUnit(c)) ? <Input value={metals[0]?.unit ?? "pcs"} /> : null,
   };
-  return (
-    <Expander title={T("add_instrument_title")} icon="add_circle" open={open}>
-      <stack gap="sm">
-        {formRow(T("col_name"), f.name)}
-        {formRow(T("field_ticker_descr"), f.ticker)}
-        {formRow(T("col_bucket"), f.bucket, f.currency)}
-        {formRow(T("field_opening_quantity"), f.qty, f.unit)}
-        {formRow(T("field_unit_price"), f.price)}
-        <row><Button variant="primary" icon="add" onClick={() => instrumentChange(app, () => ({ buckets: Instruments.add(data, {
-          name: f.name.value, ticker: f.ticker.value, bucket: f.bucket.value, currency: f.currency.value,
-          opening_quantity: f.qty.value, price: f.price.value, unit: f.unit.value,
-        }) }), T("flash_instrument_added", { name: f.name.value.trim() }))}>{T("btn_add")}</Button></row>
-      </stack>
-    </Expander>
+  const add = (
+    <row><Button variant="primary" icon="add" onClick={() => instrumentChange(app, () => ({ buckets: Instruments.add(data, {
+      name: f.name.value, ticker: f.ticker.value, bucket: f.bucket.value, currency: f.currency.value,
+      opening_quantity: f.qty.value, price: f.price.value, ...(f.unit ? { unit: f.unit.value } : {}), ...(f.metal ? { price_symbol: "" } : {}),
+    }) }), T("flash_instrument_added", { name: f.name.value.trim() }))}>{T("btn_add")}</Button></row>
   );
+  const body = <stack gap="sm"></stack>;
+  function draw() {
+    if(f.metal) _settleMetal(app, f, metals);
+    body.replaceChildren(..._instrumentRows(app, f, metals, live), add);
+  }
+  draw();
+  return <Expander title={T("add_instrument_title")} icon="add_circle" open={open}>{body}</Expander>;
 }
 
 /**

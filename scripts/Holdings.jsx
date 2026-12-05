@@ -1,7 +1,7 @@
 // scripts/Holdings.jsx
 //
 // The one table of a category's instruments, for a category which has no view of its own (the metals, any other): first what
-// is read (the name, what is held and how it began: the quantity, the unit, the day it was bought, what was paid for it in the
+// is read (the name, what is held and how it began: the quantity, the unit where the category has one, the day it was bought, what was paid for it in the
 // currency the owner paid in, and that in the base currency at the rate of that day; its price, its currency and what it is worth), then
 // what is changed seldom (the bucket, the ticker, the price symbol, the sell alert where the category is sold, the day of the
 // price) and deleting it. What it shows and saves is `Holdings`'.
@@ -41,6 +41,7 @@ function holdingsPanel(app, category) {
   const currencies = Rates.currencies(data).map(c => [c, c]);
   const buckets = Buckets.of(data, category);
   const alerts = Categories.sells(category); // what is only bought has no sell alerts
+  const withUnit = Categories.hasUnit(category); // a category counted in pieces has no column of the unit
   // the day, the amount and the currency of the purchase are of what there was at the start: none where there was nothing
   const began = (row) => !row.fixed || row.units > 0;
   const dash = () => "–";
@@ -49,7 +50,7 @@ function holdingsPanel(app, category) {
       { key: "name", label: T("col_name"), width: "9rem" },
       { key: "units", label: T("col_quantity"), type: (row) => row.fixed ? "readonly" : "number", min: 0, step: "any", width: "5rem",
         align: "right", wrap: "7rem", fmt: (v, row) => _heldText(app, row) },
-      { key: "unit", label: T("col_unit"), width: "3rem" },
+      ...(withUnit ? [{ key: "unit", label: T("col_unit"), width: "3rem" }] : []),
       { key: "bought", label: T("col_bought"), type: (row) => began(row) ? "date" : "readonly", fmt: dash },
       { key: "paid", label: T("col_paid_amount"), type: (row) => began(row) ? "number" : "readonly", min: 0, step: "any", width: "5.5rem", align: "right", fmt: dash },
       { key: "paid_currency", label: T("col_paid_currency"), type: (row) => began(row) ? "select" : "readonly", options: currencies, width: "5rem", fmt: dash },
