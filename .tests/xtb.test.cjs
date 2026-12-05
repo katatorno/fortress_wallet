@@ -30,6 +30,9 @@ const wallet = () => WalletFile.normalize({
 });
 const equities = () => WalletFile.normalize({ version: WalletFile.FORMAT,
   buckets: { first: { category: "equities" }, last: { category: "equities" } } });
+/** A wallet with buckets of the bonds and none of the equities, and one with a bucket of each: the first and the last of the equities, and the bonds'. */
+const bondsOnly = () => WalletFile.normalize({ version: WalletFile.FORMAT, buckets: { safe: { category: "bonds" } } });
+const withBonds = () => WalletFile.normalize({ version: WalletFile.FORMAT, buckets: { safe: { category: "bonds" }, first: { category: "equities" }, last: { category: "equities" } } });
 const bought = (ticker, more = {}) => ({ date: "2026-03-01", names: { [ticker]: ticker }, closed: [], cash: [],
   lots: [{ id: "1", ticker, side: "BUY", volume: 1, openPrice: 10, openDate: "2026-01-05", price: 12 }], ...more });
 
@@ -205,13 +208,15 @@ const key = (r) => r?.key ?? r;
       && same(r1, r2.done));
     const r3 = await viaFile(zip({ "export.xlsx": file }));
     ok("and so does one wrapped in a zip", WalletFile.serialize(direct) === WalletFile.serialize(r3.d));
-    ok("a ticker the wallet knows by id is its instrument, with its symbol; one of a bond fund among the bonds, one it does not know among the equities, by its market",
+    ok("a ticker the wallet knows by id is its instrument, with its symbol; one it does not know is a new instrument among the equities, with the currency of its market",
       r1.rows.find(r => r.ticker === "NKE.US").id === "nke" && !r1.rows.find(r => r.ticker === "NKE.US").added && r1.rows.find(r => r.ticker === "NKE.US").currency === "USD"
       && r1.rows.find(r => r.ticker === "OLD.US").added && r1.rows.find(r => r.ticker === "OLD.US").bucket === "sandbox");
     const fund = example();
     const fundRows = Xtb.apply(fund, Xtb.read(xtbSheets({ day: "2026-03-01", names: { "LYQ2.DE": "Lyxor Bond" },
       lots: [{ id: 1, ticker: "LYQ2.DE", volume: 2, openPrice: 100, openDay: "2026-01-05", price: 101 }] }))).rows;
-    ok("a bond fund goes among the bonds", fundRows[0].category === "bonds" && fundRows[0].bucket === "bonds" && fundRows[0].added);
+    ok("a bond fund, LYQ2.DE, goes among the equities like any new instrument, in the last bucket of them, though the wallet has a bucket of bonds",
+      fundRows[0].category === "equities" && fundRows[0].bucket === "sandbox" && fundRows[0].added
+      && fund.assets.find(a => a.ticker === "LYQ2.DE").category === "equities" && fund.assets.find(a => a.ticker === "LYQ2.DE").bucket === "sandbox");
   }
 
   // ---------------------------------------------------------------- a refusal changes nothing
@@ -233,7 +238,12 @@ const key = (r) => r?.key ?? r;
     const paid = { ...bought("NEW.DE"), cash: [{ id: "9", type: "Deposit", ticker: "", date: "2026-01-04", amount: 50, comment: "" }] };
     const cases = [
       ["an unknown market", () => bought("VOD.UK"), equities, "err_xtb_market", { ticker: "VOD.UK", market: "UK" }],
-      ["a bond fund and no bucket of bonds", () => bought("LYQ2.DE"), equities, "err_xtb_no_bucket", { ticker: "LYQ2.DE" }],
+      ["a bond fund and no bucket of the equities (the wallet has one of bonds)", () => bought("LYQ2.DE"), bondsOnly, "err_xtb_no_bucket", { ticker: "LYQ2.DE" }],
+      ["a ticker of the table and no bucket of the equities (the wallet has one of bonds)", () => bought("NKE.US"), bondsOnly, "err_xtb_no_bucket", { ticker: "NKE.US" }],
+      ["a ticker the import does not know and no bucket of the equities (the wallet has one of bonds)", () => bought("NEW.DE"), bondsOnly, "err_xtb_no_bucket", { ticker: "NEW.DE" }],
+      ["a bond fund and no bucket at all", () => bought("LYQ2.DE"), () => WalletFile.normalize({ version: WalletFile.FORMAT }), "err_xtb_no_bucket", { ticker: "LYQ2.DE" }],
+      ["a bucket of the bonds chosen for a bond fund", () => bought("LYQ2.DE"), withBonds, "err_xtb_bucket", { ticker: "LYQ2.DE", bucket: "safe" }, { "LYQ2.DE": "safe" }],
+      ["a bucket of the bonds chosen for a new ticker", () => bought("NEW.DE"), withBonds, "err_xtb_bucket", { ticker: "NEW.DE", bucket: "safe" }, { "NEW.DE": "safe" }],
       ["an account kept in another currency than euros", () => paid, inCurrency("PLN"), "err_xtb_account_currency", { currency: "PLN" }],
       ["an export without cash operations into such an account", () => bought("NEW.DE"), inCurrency("USD"), "err_xtb_account_currency", { currency: "USD" }],
       ["an instrument held in another currency than its market's", () => bought("NEW.DE"), dollars, "err_xtb_instrument_currency", { ticker: "NEW.DE", currency: "USD" }],
@@ -289,9 +299,13 @@ const key = (r) => r?.key ?? r;
     const taken = equities();
     Xtb.apply(taken, bought("NEW.DE"));
     ok("a new instrument goes into the last bucket of its category", taken.assets[0].bucket === "last");
-    const noBonds = refusal(d => Xtb.apply(d, bought("LYQ2.DE")));
-    ok("one of a category without a bucket is refused, saying so", noBonds?.key === "err_xtb_no_bucket" && noBonds.vars.ticker === "LYQ2.DE"
-      && noBonds.vars.category === I18N.t("en", "cat_bonds") && I18N.t("en", noBonds.key, noBonds.vars).includes("LYQ2.DE"), JSON.stringify(noBonds));
+    const noShares = refusal(d => Xtb.apply(d, bought("LYQ2.DE")), bondsOnly);
+    ok("a new instrument with no bucket of the equities is refused, saying so, the equities named in the wallet's language", noShares?.key === "err_xtb_no_bucket" && noShares.vars.ticker === "LYQ2.DE"
+      && noShares.vars.category === I18N.t("en", "cat_equities") && I18N.t("en", noShares.key, noShares.vars).includes("LYQ2.DE"), JSON.stringify(noShares));
+    ok("and the equities are named in the wallet's language: in Polish and Portuguese the wallet's own word", ["pl", "pt"].every(language => {
+      const r = refusal(dd => Xtb.apply(dd, bought("LYQ2.DE")), () => { const d = bondsOnly(); d.settings.language = language; return d; });
+      return r?.key === "err_xtb_no_bucket" && r.vars.category === I18N.t(language, "cat_equities") && r.vars.category !== I18N.t("en", "cat_equities");
+    }));
     const chosen = equities();
     const rows = Xtb.apply(chosen, bought("NEW.DE"), { "NEW.DE": "first" }).rows;
     ok("or into the bucket chosen for its ticker, which is among those of its category", chosen.assets[0].bucket === "first" && rows[0].bucket === "first");
@@ -306,6 +320,57 @@ const key = (r) => r?.key ?? r;
       const none = equities();
       Xtb.apply(none, bought("NEW.DE"), null);
       return d.assets[0].bucket === "last" && none.assets[0].bucket === "last";
+    })());
+  }
+
+  // ---------------------------------------------------------------- an ETF of bonds is a share
+  {
+    const tickers = ["WEBN.DE", "NKE.US", "NEW.DE", "LYQ2.DE"]; // one of the table with an instrument the wallet lacks, one of the table, one it does not know, the fund
+    const many = (extra = {}) => ({ ...bought("NEW.DE"), names: Object.fromEntries(tickers.map(t => [t, t])), ...extra,
+      lots: tickers.map((ticker, i) => ({ id: String(i + 1), ticker, side: "BUY", volume: 1, openPrice: 10, openDate: "2026-01-05", price: 12 })) });
+    ok("every new instrument of an import is of the equities, whatever its ticker: one of the table, one it does not know, and LYQ2.DE, with a bucket of bonds in the wallet and without",
+      [withBonds, equities].every(start => {
+        const d = start();
+        const rows = Xtb.apply(d, many()).rows;
+        return rows.length === 4 && rows.every(r => r.added && r.category === "equities" && r.bucket === "last")
+          && tickers.every(t => d.assets.find(a => a.ticker === t)?.category === "equities" && d.assets.find(a => a.ticker === t).bucket === "last");
+      }));
+    ok("the bucket chosen for LYQ2.DE among the equities is the one it goes into, the last of them where none is chosen", (() => {
+      const d = withBonds();
+      const rows = Xtb.apply(d, many(), { "LYQ2.DE": "first" }).rows;
+      return rows.find(r => r.ticker === "LYQ2.DE").bucket === "first" && rows.find(r => r.ticker === "NEW.DE").bucket === "last"
+        && d.assets.find(a => a.ticker === "LYQ2.DE").bucket === "first";
+    })());
+    ok("a preview says the same categories and buckets as the import, with a bucket of bonds in the wallet and without", [withBonds, equities].every(start => {
+      const seen = Xtb.preview(start(), many(), { "LYQ2.DE": "first" }).rows.map(r => [r.ticker, r.category, r.bucket]);
+      const made = Xtb.apply(start(), many(), { "LYQ2.DE": "first" }).rows.map(r => [r.ticker, r.category, r.bucket]);
+      return same(seen, made) && seen.every(([, category]) => category === "equities");
+    }));
+    // a wallet which has the fund among its bonds already (an earlier import put it there, or it was added by hand)
+    const lying = (more = {}) => {
+      const d = withBonds();
+      d.assets.push(WalletFile.instrument({ id: "lyq2de", name: "Lyxor Bond", category: "bonds", bucket: "safe", currency: "EUR", ticker: "LYQ2.DE", ...more }));
+      d.transactions.push({ id: "xtb-1-buy", date: "2025-12-01", asset_id: "lyq2de", type: "buy", quantity: 7, price: 90, currency: null, fee: 0, note: "XTB" });
+      return d;
+    };
+    const fundOnly = { ...bought("LYQ2.DE"), lots: [{ id: "1", ticker: "LYQ2.DE", side: "BUY", volume: 2, openPrice: 100, openDate: "2026-01-05", price: 101 }] };
+    ok("an instrument the wallet has already, LYQ2.DE among the bonds, stays in its bucket of the bonds: found by its ticker or by its id, whatever bucket is chosen", [{}, { ticker: "" }].every(more => {
+      const d = lying(more);
+      const row = Xtb.apply(d, fundOnly, { "LYQ2.DE": "last" }).rows[0];
+      const a = d.assets.find(x => x.id === "lyq2de");
+      return !row.added && row.category === "bonds" && row.bucket === "safe" && a.category === "bonds" && a.bucket === "safe" && d.assets.length === 1;
+    }));
+    ok("and what the import brings in replaces what an earlier one did, as always: the transactions of the earlier one are exchanged for the export's, and the price is the export's", (() => {
+      const d = lying();
+      Xtb.apply(d, fundOnly);
+      const own = d.transactions.filter(t => t.asset_id === "lyq2de");
+      return same(own.map(t => [t.id, t.date, t.quantity, t.price]), [["xtb-1-buy", "2026-01-05", 2, 100]]) && d.assets.find(a => a.id === "lyq2de").price === 101
+        && d.assets.find(a => a.id === "lyq2de").opening_quantity === 0;
+    })());
+    ok("a preview of it says the same: the fund is no new instrument and lies in the bonds, and nothing of the wallet changes", (() => {
+      const d = lying(), before = JSON.stringify(d);
+      const seen = Xtb.preview(d, fundOnly).rows[0];
+      return JSON.stringify(d) === before && !seen.added && seen.category === "bonds" && seen.bucket === "safe" && same(seen, Xtb.apply(lying(), fundOnly).rows[0]);
     })());
   }
 

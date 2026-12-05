@@ -308,22 +308,22 @@ module.exports = async function walk(h) {
   // ---------------------------------------------------------------- 5. the step of the shares
   const s5 = await js(`({ text: ${view}.innerText, order: order(), zone: !!zone(), stock: !!panel('stock_title') })`);
   see("5. the step of the shares", s5.order);
-  check("5. it asks about an account at XTB with the import panel open, then 'or enter by hand' with the form of a new instrument open; no table of what is held while there is nothing",
-    s5.text.includes(await T("new_xtb_question")) && s5.text.includes(await T("new_by_hand")) && s5.text.indexOf(await T("new_xtb_question")) < s5.text.indexOf(await T("new_by_hand"))
+  check("5. it asks about an account at XTB, saying that all the export brings goes among the shares and ETFs, with the import panel open, then 'or enter by hand' with the form of a new instrument open; no table of what is held while there is nothing",
+    s5.text.includes(await T("new_xtb_question")) && s5.text.includes(await T("new_xtb_help")) && s5.text.includes(await T("new_by_hand")) && s5.text.indexOf(await T("new_xtb_question")) < s5.text.indexOf(await T("new_by_hand"))
     && JSON.stringify(s5.order) === q([`${await T("import_title")} (open)`, `${await T("add_instrument_title")} (open)`, await T("instruments_title")]) && s5.zone && !s5.stock && JSON.stringify(await js("gridNames(panel('instruments_title'))")) === "[]", s5);
   await give(fGood);
   const preview = await js("tableOf()");
   const isNew = await T("import_new");
-  const eq = { select: EQ, options: [EQ] }, bo = { select: BO, options: [BO] };
+  const eq = { select: EQ, options: [EQ] };
   const rowsWanted = [
     ["WEBN.DE", "Prime All Country World", isNew, eq, await N(0), await N(5), `${await N(12.34)} EUR`],
     ["NKE.US", "Nike Inc", isNew, eq, await N(0), await N(4), `${await N(75.5)} USD`],
     ["NEW.DE", "New Fund", isNew, eq, await N(0), await N(10), `${await N(21)} EUR`],
-    ["LYQ2.DE", "Euro Bond Fund", isNew, bo, await N(0), await N(5), `${await N(101)} EUR`],
+    ["LYQ2.DE", "Euro Bond Fund", isNew, eq, await N(0), await N(5), `${await N(101)} EUR`],
     ["GALP.PT", "Galp Energia", isNew, eq, await N(0), await N(0), `${await N(16.5)} EUR`],
   ];
   see("5. the preview in the step", preview);
-  check("5. an export given to the panel in the step is previewed: every instrument new, the shares in the shares' bucket, the bond fund in the bonds', before 0", JSON.stringify(preview) === JSON.stringify(rowsWanted) && (await toasts()).length === 0, [preview, rowsWanted]);
+  check("5. an export given to the panel in the step is previewed: every instrument new and in the shares' bucket, the fund of bonds too (the bonds' bucket is not offered), before 0", JSON.stringify(preview) === JSON.stringify(rowsWanted) && (await toasts()).length === 0, [preview, rowsWanted]);
   check("5. a project which keeps the accounts has no note of a part in the preview: nothing is brought in but the instruments", !(await js(`imp().textContent.includes(t('import_part_added', { part: t('tab_cash') }))`)), await js("imp().textContent.slice(0, 200)"));
   const expected = await js(`(async () => { const copy = WalletFile.parse(WalletFile.serialize(Store.get()));
     const x = Xtb.read(await Xlsx.read(bytesOf(${q(goodBytes.toString("base64"))}))); Xtb.apply(copy, x); return WalletFile.serialize(copy); })()`);
@@ -335,9 +335,9 @@ module.exports = async function walk(h) {
   const s5b = await js(`({ order: order(), stock: gridNames(panel('stock_title')), held: gridNames(panel('instruments_title')), st: st().kind, table: !!tableOf() })`);
   see("5. the step after the import", s5b);
   // the step lists what the category holds in the tab's own table, so what the import brought is seen
-  check("5. the step is drawn again and stays the shares' (2 of 7): the panel open and empty, and under the form the instruments' table lists the three shares the import brought which are held",
+  check("5. the step is drawn again and stays the shares' (2 of 7): the panel open and empty, and under the form the instruments' table lists the four instruments the import brought which are held, the fund of bonds among them",
     await stepIs(2, 7, EQ) && s5b.st === "new" && !s5b.table && JSON.stringify(s5b.order) === q([`${await T("import_title")} (open)`, `${await T("add_instrument_title")} (open)`, await T("instruments_title")])
-    && s5b.stock === null && JSON.stringify([...(s5b.held || [])].sort()) === q(["New Fund", "Nike Inc", "Prime All Country World"]), s5b);
+    && s5b.stock === null && JSON.stringify([...(s5b.held || [])].sort()) === q(["Euro Bond Fund", "New Fund", "Nike Inc", "Prime All Country World"]), s5b);
   // an instrument by hand
   const form = "fold('add_instrument_title')";
   const formsNow = () => js(`(() => { const f = ${form}; const c = [...f.querySelectorAll('input:not([type=file]):not([type=checkbox]), select')];
@@ -371,12 +371,12 @@ module.exports = async function walk(h) {
 
   // ---------------------------------------------------------------- 6. the step of the bonds
   await next();
-  const s6 = await js(`({ text: ${view}.innerText, order: order(), zone: !!zone(), bonds: gridNames(panel('bonds_title')), stock: !!panel('stock_title'), details: [...panel('bond_details_title').querySelectorAll('row > strong')].map(x => x.textContent.trim()) })`);
+  const s6 = await js(`({ text: ${view}.innerText, order: order(), zone: !!zone(), bonds: gridNames(panel('bonds_title')), stock: !!panel('stock_title'), details: [...(panel('bond_details_title') || document.createElement('i')).querySelectorAll('row > strong')].map(x => x.textContent.trim()) })`);
   see("6. the step of the bonds", s6);
   // the step is put together of the bonds' own panels
-  check("6. step 3 of 7 is the bonds': the form of a new bond open, the bonds' own table (with the fund the import brought) and their details; no import, no form of an instrument, no opening stock",
-    await stepIs(3, 7, BO) && s6.text.includes(await T("new_bonds_help")) && JSON.stringify(s6.order) === q([`${await T("add_bond_title")} (open)`, await T("bonds_title"), await T("bond_details_title")]) && !s6.zone && !s6.stock
-    && JSON.stringify(s6.bonds) === q(["Euro Bond Fund"]) && JSON.stringify(s6.details) === q(["Euro Bond Fund"]), s6);
+  check("6. step 3 of 7 is the bonds': the form of a new bond open, the bonds' own table, with nothing in it and so no details of a bond (the fund the import brought is a share, held in the step before); no import, no form of an instrument, no opening stock",
+    await stepIs(3, 7, BO) && s6.text.includes(await T("new_bonds_help")) && JSON.stringify(s6.order) === q([`${await T("add_bond_title")} (open)`, await T("bonds_title")]) && !s6.zone && !s6.stock
+    && JSON.stringify(s6.bonds) === "[]" && JSON.stringify(s6.details) === "[]", s6);
   const bform = "fold('add_bond_title')";
   const KINDS6 = ["OTS", "ROR", "DOR", "TOS", "COI", "EDO", "ROS", "ROD"], GENERIC6 = ["government", "bill", "linked", "savings", "corporate", "municipal", "other"];
   const types6 = await js(`(() => { const sel = ${bform}.querySelector('select'); return { values: [...sel.options].map(o => o.value), texts: [...sel.options].map(o => o.textContent.trim()), rows: [...${bform}.querySelectorAll('row > strong')].map(x => x.textContent.trim()) }; })()`);
@@ -527,8 +527,8 @@ module.exports = async function walk(h) {
   const s8 = await js(`(() => { const v = ${view}; const tb = v.querySelector('.table table'); return { text: v.innerText, rows: tb ? [...tb.querySelectorAll('tbody tr')].map(r => [...r.children].map(c => c.textContent.trim())) : null,
     worth: I18N.money(lang(), Valuation.summary(Store.get()).net_worth), footer: document.querySelector('footer, .footer').textContent, save: !!button(t('btn_save_as_file'), v), down: !!button(t('btn_download_file'), v), next: !!button(t('btn_next'), v), back: !!button(t('btn_back'), v) }; })()`);
   see("8. the last step", { rows: s8.rows, worth: s8.worth });
-  check("8. step 7 of 7 says what the project holds: the instruments of each category by my count (5 shares with the one sold and the one typed, 2 bonds), 3 accounts, and the net worth the footer shows",
-    await stepIs(7, 7, await T("new_done_title")) && JSON.stringify(s8.rows) === q([[EQ, "5"], [BO, "2"]]) && s8.text.includes(await T("new_done_accounts", { count: 3 })) && s8.text.includes(`${await T("net_worth")}: ${s8.worth}`) && s8.footer.includes(s8.worth), s8);
+  check("8. step 7 of 7 says what the project holds: the instruments of each category by my count (6 shares: the five of the export, with the one sold and the fund of bonds, and the one typed; 1 bond, the one added in its step), 3 accounts, and the net worth the footer shows",
+    await stepIs(7, 7, await T("new_done_title")) && JSON.stringify(s8.rows) === q([[EQ, "6"], [BO, "1"]]) && s8.text.includes(await T("new_done_accounts", { count: 3 })) && s8.text.includes(`${await T("net_worth")}: ${s8.worth}`) && s8.footer.includes(s8.worth), s8);
   check("8. with the buttons Save as a file and Download, the sentence on where prices are downloaded (it says nothing of the loan any more: that is a step), Back and no Next", s8.save && s8.down && s8.back && !s8.next && s8.text.includes(await T("new_done_next")) && !s8.text.includes(await T("tab_mortgage")) && s8.text.includes(await T("new_save_help")), s8);
   await shot(`new23-done-${LG}.png`);
 
@@ -681,12 +681,13 @@ module.exports = async function walk(h) {
   check("12. the shares ticked beside the metals come into the project, which keeps its gold coin: no question, still new, at the step of the shares (2 of 7)",
     s16.ask === null && JSON.stringify(s16.cats) === q(["equities", "metals"]) && JSON.stringify(s16.assets) === q(["Gold coin"]) && s16.st.kind === "new" && s16.st.unsaved && await stepIs(2, 7, EQ) && s16.rail.includes(await T("tab_market")) && s16.rail.includes(ME)
     && restOf(await wallet()) === restOf(withGold), [s16, await step()]);
-  // the export with a bond fund, into a project which keeps no bonds
+  // the export with a bond fund, into a project which keeps no bonds: the fund is a share, so it is previewed in the shares' bucket and nothing is refused
   const before17 = await wallet();
   await give(fGood);
   const said17 = await toasts();
-  check("12. the export with a bond fund is refused in a project which keeps no bonds, in red, naming the fund and the category; the wallet stays",
-    said17.length === 1 && said17[0] === "err | " + await T("err_xtb_no_bucket", { ticker: "LYQ2.DE", category: BO }) && await js("!tableOf()") && await wallet() === before17, said17);
+  const preview17 = await js("tableOf()");
+  check("12. the export with a bond fund is previewed in a project which keeps no bonds, the fund in the shares' bucket like every instrument, with nothing said and the wallet as it was",
+    said17.length === 0 && !!preview17 && preview17.length === 5 && preview17.every(r => JSON.stringify(r[3]) === JSON.stringify(eq)) && preview17[3][0] === "LYQ2.DE" && await wallet() === before17, [said17, preview17]);
   // the export with a share in francs: refused for the lack of a rate, mended by a currency added in the page
   await give(fFranc);
   const said18 = await toasts();

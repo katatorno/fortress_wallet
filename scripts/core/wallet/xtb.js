@@ -2,7 +2,8 @@
 //
 // The import of an XTB account export: the records its sheets hold (`Xlsx` reads the file), and what putting them
 // into a wallet does: a transaction per lot bought and sold, the account's cash with its log, the prices paid as
-// price points and the broker's current prices. Importing again replaces what an earlier import brought in. A
+// price points and the broker's current prices. Every instrument it adds goes among the equities, the ETF of a bond fund too;
+// one the wallet has already stays where it lies. Importing again replaces what an earlier import brought in. A
 // refusal is a `Rules.RuleError`, checked before anything of the wallet is changed.
 
 const Xtb = (() => {
@@ -24,7 +25,6 @@ const Xtb = (() => {
     "GPC.US": { id: "gpc", symbol: "GPC" },
     "GALP.PT": { id: "galp", symbol: "GALP.LIS" },
   };
-  const BOND_FUNDS = ["LYQ2.DE"];
   // the currency of a market, by the ticker's ending; a market not named here is refused rather than
   // guessed (London, for one, quotes in pence)
   const MARKETS = {
@@ -146,7 +146,8 @@ const Xtb = (() => {
       const held = x.lots.filter(l => l.ticker === ticker);
       const gone = x.closed.filter(l => l.ticker === ticker);
       if(added) {
-        const category = BOND_FUNDS.includes(ticker) ? "bonds" : "equities";
+        // every instrument an import adds is a share: an ETF which holds bonds is traded and priced as one, and the app keeps no list of such funds
+        const category = "equities";
         const own = Buckets.of(work, category);
         if(!own.length) throw new Rules.RuleError("err_xtb_no_bucket", { ticker, category: Texts.categoryLabel(data, category) });
         const chosen = buckets && Object.hasOwn(buckets, ticker) ? buckets[ticker] : null;
@@ -218,16 +219,18 @@ const Xtb = (() => {
   /**
    * Puts an export into the wallet: replaces what an earlier import brought in (transactions and cash operations whose
    * ids start with `xtb-`), sets the opening quantity of every instrument of the export to 0, as it holds all of its
-   * lots, adds the instruments the wallet lacks, and puts the account's cash and its log in (the account is cash: a project which does
+   * lots, adds the instruments the wallet lacks (each among the equities, whatever its ticker, in the bucket of the equities chosen for
+   * it or the last; one the wallet has already, by id or by ticker, is left in its bucket, whatever its category), and puts the account's
+   * cash and its log in (the account is cash: a project which does
    * not keep the cash accounts comes to keep them, and the result says so). Everything is checked
    * before anything is changed: it throws Rules.RuleError and leaves the wallet as it was when the account is
-   * kept in another currency than euros, a ticker's market is not known, a new instrument has no bucket of its
-   * category (or `buckets` gives it one of another), an instrument is held in another currency than its market's,
+   * kept in another currency than euros, a ticker's market is not known, the wallet has no bucket of the equities for a new instrument
+   * (or `buckets` gives it one which is not one of them), an instrument is held in another currency than its market's,
    * the quantity held after the import is not the export's, or the wallet it leaves would not open.
    * @param {object} data  the wallet
    * @param {object} x  `read`'s records
-   * @param {Object<string,string>} [buckets]  the bucket of a ticker whose instrument the wallet does not have yet; the
-   *   last bucket of its category where a ticker has none
+   * @param {Object<string,string>} [buckets]  the bucket of the equities of a ticker whose instrument the wallet does not have yet;
+   *   the last bucket of the equities where a ticker has none
    * @returns {Imported}
    */
   function apply(data, x, buckets = {}) {

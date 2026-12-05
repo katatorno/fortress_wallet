@@ -156,6 +156,24 @@ ok("number formats", I18N.money("en", 12345.6) === "€12,346" && I18N.money("pl
     ["EUR", "USD", "PLN"].every(c => langs.every(l => I18N.money(l, NaN, 0, c) === "–" && I18N.money(l, Infinity, 2, c) === "–"))
     && I18N.money("en", -0.4, 0, "USD") === "$0" && I18N.money("pl", -0.4, 0, "PLN") === `0${N}zł`);
 }
+// the texts of the move of an instrument to the equities, and of the import which puts everything there
+{
+  const places = (key) => langs.map(l => [...I18N.placeholders(strings[key][l])].sort().join());
+  const same = (key, names) => places(key).every(p => p === [...names].sort().join());
+  const moved = "flash_instrument_moved";
+  ok("the sentence which says where an instrument went has its name and its category in every language, and is no warning (no prefix warn_)",
+    langs.every(l => !!strings[moved]?.[l]) && same(moved, ["category", "name"]) && !moved.startsWith("warn_"));
+  ok("its key stands beside flash_instrument_added and flash_instruments_saved, and is a prefix of no key of the file and has none for a prefix",
+    ["flash_instrument_added", "flash_instruments_saved"].every(k => !!strings[k])
+    && !Object.keys(strings).some(k => k !== moved && (k.startsWith(moved) || moved.startsWith(k))));
+  ok("the help of the folded panel of the bonds' tab names the category and the tab an instrument moves to, in every language, and its title has no place to fill",
+    same("bond_other_help", ["category", "tab"]) && same("bond_other_title", []));
+  const old = /bond fund|fundusz obligacji|fundo de obriga/i;
+  ok("no text of that panel and of the import's help says any more that a bond fund is among the bonds: the import puts everything among the equities, in every language",
+    ["bond_other_title", "bond_other_help", "new_xtb_help", "import_help", "import_again_help", "import_preview_help"].every(k => !strings[k] || langs.every(l => !old.test(strings[k][l]))) && same("new_xtb_help", []));
+  ok("the help of the folded panel says in every language that an ETF of bonds is a share, with the Bucket column to choose in",
+    langs.every(l => strings.bond_other_help[l].includes(strings.col_bucket[l]) && /ETF/.test(strings.bond_other_help[l])));
+}
 ok("unknown language falls back to English", I18N.t("xx", "tab_dashboard") === strings.tab_dashboard.en);
 ok("nothing given counts as 0, a value that is no number shows as –", I18N.number("en", undefined) === "0"
   && I18N.money("pl", null).replace(/\s/g, " ") === "0 €" && I18N.money("en", NaN) === "–" && I18N.number("pl", "abc", 2) === "–"

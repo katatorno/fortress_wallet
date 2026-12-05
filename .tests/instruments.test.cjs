@@ -404,6 +404,59 @@ const targets = (d, bucket, given) => Object.fromEntries(
   ok("after a deletion the bucket is back at 100%", near(sum(d, "fortress"), 100, 1e-9));
   ok("nothing is ever left out of balance", !Buckets.badTargets(d.buckets, d.assets).length);
 }
+
+// ---------------------------------------------------------------- the instruments a save moves to another category
+{
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  /** Shares a (50%) and b (50%) in the bucket "shares", bonds c (60%) and d (40%) in "safe", and an empty bucket of the bonds, "safe2". */
+  const world = () => {
+    const at = (id, name, category, bucket, target) => WalletFile.instrument({ id, name, category, bucket, currency: "EUR", price: 10, target_in_bucket: target });
+    return WalletFile.normalize({ version: WalletFile.FORMAT,
+      buckets: { shares: { category: "equities", target_pct_in_category: 100 }, safe: { category: "bonds", target_pct_in_category: 100 }, safe2: { category: "bonds" } },
+      assets: [at("a", "Share A", "equities", "shares", 50), at("b", "Share B", "equities", "shares", 50), at("c", "Bond C", "bonds", "safe", 60), at("d", "Fund D", "bonds", "safe", 40)] });
+  };
+  const rows = (d, change = {}) => d.assets.map(a => ({ ...a, delete: false, ...(change[a.id] || {}) }));
+  const at = (d, id) => d.assets.find(a => a.id === id);
+
+  let d = world();
+  let saved = Instruments.save(d, rows(d, { d: { bucket: "shares" } }), "2026-11-27");
+  ok("an instrument moved from a bucket of the bonds to one of the equities is told as { name, category } with the id of the new category, and is of it",
+    same(saved.moved, [{ name: "Fund D", category: "equities" }]) && at(d, "d").category === "equities" && at(d, "d").bucket === "shares");
+  ok("it starts at 0% there, the bucket it left is back at 100% (Bond C 60% to 100%) and the one it came to stays at 100% (so only the first is named)",
+    at(d, "d").target_in_bucket === 0 && at(d, "c").target_in_bucket === 100 && at(d, "a").target_in_bucket === 50 && at(d, "b").target_in_bucket === 50
+    && same(saved.buckets, ["safe"]) && same(saved.cleared, []) && opens(d), JSON.stringify(saved));
+
+  d = world();
+  saved = Instruments.save(d, rows(d, { d: { bucket: "shares" }, b: { bucket: "safe" } }), "2026-11-27");
+  ok("two instruments exchanged between a bucket of the bonds and one of the equities are both told, in the order of the rows (the wallet's), each with its new category",
+    same(saved.moved, [{ name: "Share B", category: "bonds" }, { name: "Fund D", category: "equities" }]), JSON.stringify(saved.moved));
+  ok("and both buckets are recalculated and named: the equities a 50% to 100%, the bonds c 60% to 100%, the two moved at 0%",
+    same([...saved.buckets].sort(), ["safe", "shares"]) && at(d, "a").target_in_bucket === 100 && at(d, "c").target_in_bucket === 100
+    && at(d, "d").target_in_bucket === 0 && at(d, "b").target_in_bucket === 0 && opens(d), JSON.stringify(saved.buckets));
+  d = world();
+  saved = Instruments.save(d, rows(d, { b: { bucket: "safe" }, d: { bucket: "shares" } }).reverse(), "2026-11-27");
+  ok("the order of the rows is the order of the answer, the other way round too", same(saved.moved.map(m => m.name), ["Fund D", "Share B"]));
+
+  d = world();
+  saved = Instruments.save(d, rows(d, { c: { bucket: "safe2", name: "Bond C, renamed" }, d: { bucket: "shares" } }), "2026-11-27");
+  ok("the name told is the name as saved, and a move to another bucket of the category it is in is no move of category", same(saved.moved, [{ name: "Fund D", category: "equities" }])
+    && at(d, "c").bucket === "safe2" && at(d, "c").category === "bonds" && at(d, "c").name === "Bond C, renamed");
+
+  d = world();
+  const inside = Instruments.save(d, rows(d, { c: { bucket: "safe2" }, a: { bucket: "shares" } }), "2026-11-27");
+  ok("a move inside a category, and a row left as it is, are told as no move: the list is empty", same(inside.moved, []) && at(d, "c").bucket === "safe2");
+  d = world();
+  ok("a table saved as it was shown tells none, and so does a price changed", same(Instruments.save(d, rows(d)).moved, []) && same(Instruments.save(d, rows(d, { c: { price: 11 } }), "2026-11-27").moved, []));
+  d = world();
+  ok("a deleted instrument is told as no move, its bucket recalculated", same(Instruments.save(d, rows(d, { d: { delete: true } })).moved, []) && !at(d, "d") && at(d, "c").target_in_bucket === 100);
+  d = world();
+  ok("a deleted one and a moved one in a table: only the moved one is told", same(Instruments.save(d, rows(d, { d: { delete: true }, c: { bucket: "shares" } })).moved, [{ name: "Bond C", category: "equities" }]));
+
+  const refused = (change) => refusal(dd => Instruments.save(dd, rows(dd, change), "2026-11-27"), world);
+  ok("a row which is refused changes nothing, whatever moves the other rows make, and no list of moves is made", refused({ d: { bucket: "shares" }, b: { price: -1 } }) === "err_value_min"
+    && refused({ d: { bucket: "shares" }, a: { bucket: "nowhere" } }) === "warn_bucket_required" && refused({ d: { bucket: "shares" }, b: { name: "" } }) === "warn_name_required"
+    && refused({ d: { bucket: "shares" }, c: { currency: "XXX" } }) === "err_value_choice");
+}
 // ---------------------------------------------------------------- the opening stock
 {
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);

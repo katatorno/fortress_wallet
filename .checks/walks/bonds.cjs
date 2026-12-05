@@ -330,7 +330,7 @@ module.exports = async function walk(h) {
   // ---------------------------------------------------------------- 12. what is no retail bond
   const other = "fold('bond_other_title')", add = "fold('add_instrument_title')";
   await press(`${other}.querySelector(':scope > summary').click()`, 300);
-  const o12 = await js(`({ open: ${other}.open, text: ${other}.innerText.includes(t('bond_other_help')), listed: gridNames(${other}.querySelector('.panel')), form: !!${add} && ${other}.contains(${add}) })`);
+  const o12 = await js(`({ open: ${other}.open, text: ${other}.innerText.includes(t('bond_other_help', { category: Texts.categoryLabel(Store.get(), 'equities'), tab: t('tab_market') })), listed: gridNames(${other}.querySelector('.panel')), form: !!${add} && ${other}.contains(${add}) })`);
   check("12. the folded part says what it is for and holds the instruments' table and form; none of the bonds with a kind is listed in it", o12.open && o12.text && o12.form && q(o12.listed) === "[]", o12);
   await press(`${add}.querySelector(':scope > summary').click()`, 300);
   await js(`fill(${add}, t('col_name'), ['Bond Fund'])`); await js(`fill(${add}, t('col_bucket'), [${q(BUCKET)}, 'EUR'])`); await js(`fill(${add}, t('field_opening_quantity'), ['4'])`); await js(`fill(${add}, t('field_unit_price'), ['50'])`);
@@ -499,6 +499,64 @@ module.exports = async function walk(h) {
   const window15 = await js("dlg() ? dlgText() : null");
   check("15a. its button opens the price window, and nothing is sent until it is confirmed there", !!window15 && window15.includes(await T("prices_title")) && net.filter(x => x.phase !== "probe").length === 0, window15 && window15.slice(0, 200));
   await js("dlg() && button(t('btn_close'), dlg()) && button(t('btn_close'), dlg()).click()"); await quiet();
+
+  // ---------------------------------------------------------------- 15b. an instrument with no kind of series moved to the shares
+  // the wallet is the one of 15a, in which "Bond Fund" (4 units at 50 euros, bought on 3.2.2025 for 48) has no kind of series; its bucket is moved in the folded table
+  await tab(BO);
+  const EQC = await js("Texts.categoryLabel(Store.get(), 'equities')");
+  const EQB = await js("Buckets.of(Store.get(), 'equities')"), BOB = await js("Buckets.of(Store.get(), 'bonds')");
+  const hidden = "fold('bond_other_title')", hiddenGrid = `${hidden}.querySelector('.panel')`, fundRow = `gridRow(${hiddenGrid}, 'Bond Fund')`;
+  const bucketSelect = (row) => `[...${row}.querySelectorAll('select')].find(x => [...x.options].some(o => o.value === ${q(BUCKET)}))`;
+  await press(`${hidden}.querySelector(':scope > summary').click()`, 300);
+  const col15b = await js(`(() => { const s = ${bucketSelect(fundRow)}; return s ? { value: s.value, options: [...s.options].map(o => [o.value, o.textContent.trim()]) } : null; })()`);
+  const wantOptions = [...BOB.map(b => [b, `${b} (${BO})`]), ...EQB.map(b => [b, `${b} (${EQC})`])];
+  const formOptions = await js(`[...ctrls(fold('add_instrument_title'), t('col_bucket'))[0].options].map(o => [o.value, o.textContent.trim()])`);
+  see("15b. the Bucket column of the folded table and the bucket of its form", [col15b, formOptions]);
+  check("15b. in the folded table the Bucket column lists the buckets of the bonds and then those of the equities, each with its category in brackets, the instrument's own chosen",
+    EQB.length >= 2 && !!col15b && col15b.value === BUCKET && q(col15b.options) === q(wantOptions), [col15b, wantOptions]);
+  check("15b. the form of a new instrument in the same folded part offers the buckets of the bonds alone, with no category named", q(formOptions) === q(BOB.map(b => [b, b])), formOptions);
+  const sum15b = await js("(() => { const s = Valuation.summary(Store.get()); return { eq: s.categories.equities, bo: s.categories.bonds, net: s.net_worth }; })()");
+  const target = EQB[EQB.length - 1];
+  await js(`setVal(${bucketSelect(fundRow)}, ${q(target)})`);
+  await press(`button(t('btn_save_instruments'), ${hiddenGrid}).click()`);
+  const said15b = await toasts();
+  const movedText = await T("flash_instrument_moved", { name: "Bond Fund", category: EQC }), savedText = await T("flash_instruments_saved");
+  const mv15 = await js(`(() => { const a = Store.get().assets.find(x => x.name === 'Bond Fund'), s = Valuation.summary(Store.get());
+    return { asset: a ? [a.category, a.bucket, a.target_in_bucket, a.currency, a.opening_quantity, a.price, a.bought, a.paid] : null, eq: s.categories.equities, bo: s.categories.bonds, net: s.net_worth,
+      inBonds: gridNames(panel('bonds_title')).includes('Bond Fund'), inHidden: gridNames(${hiddenGrid}).includes('Bond Fund'), blocks: blocks(), eur: hist('EUR'), opens: WalletFile.check(Store.get()).length }; })()`);
+  see("15b. after the move", [said15b, mv15]);
+  check("15b. one choice and one save moves it: said in green, the save's words and then that it moved to the equities, by name",
+    said15b.length === 1 && said15b[0].startsWith("ok | " + savedText) && said15b[0].includes(movedText) && said15b[0].indexOf(savedText) < said15b[0].indexOf(movedText) && mv15.opens === 0, said15b);
+  check("15b. it is an instrument of the equities now, in the bucket chosen at 0% of it, with its currency, units, price, day and price paid as they were",
+    q(mv15.asset) === q(["equities", target, 0, "EUR", 4, 50, "2025-02-03", 48]), mv15.asset);
+  check("15b. it is gone from the bonds' table, from the folded one and from the details; the euros' bonds have 3 000 put in and worth 3 000 (the government bond alone), by my count",
+    !mv15.inBonds && !mv15.inHidden && !mv15.blocks.includes("Bond Fund") && q(mv15.eur.metrics) === q([await amt(3000, "EUR"), await amt(3000, "EUR"), await gainText(0, 3000, "EUR")]), [mv15.inBonds, mv15.inHidden, mv15.blocks, mv15.eur.metrics]);
+  check("15b. its 200 euros are in the shares now: the equities are worth 200 more, the bonds 200 less, and the net worth is what it was",
+    r2(mv15.eq - sum15b.eq) === 200 && r2(sum15b.bo - mv15.bo) === 200 && r2(mv15.net - sum15b.net) === 0, [sum15b, mv15.eq, mv15.bo, mv15.net]);
+  await tab(await T("tab_market"));
+  const m15b = await js(`(() => { const rows = [...document.querySelectorAll('.view .edit-grid tbody tr')].filter(r => r.children[0].querySelector('input')?.value === 'Bond Fund');
+    const s = rows[0] && [...rows[0].querySelectorAll('select')].find(x => [...x.options].some(o => o.value === ${q(target)}));
+    return { rows: rows.length, bucket: s ? { value: s.value, options: [...s.options].map(o => [o.value, o.textContent.trim()]) } : null }; })()`);
+  see("15b. the instrument in the market's tab", m15b);
+  check("15b. the market's tab lists it, in the bucket chosen, and its Bucket column offers the buckets of the equities alone, with no category named (the table of the market moves nothing to another category)",
+    m15b.rows === 1 && !!m15b.bucket && m15b.bucket.value === target && q(m15b.bucket.options) === q(EQB.map(b => [b, b])), m15b);
+  // a project which keeps no shares: nothing to move to
+  const bonly = JSON.parse(await wallet());
+  bonly.assets = bonly.assets.filter(a => a.category !== "equities");
+  for(const b of Object.keys(bonly.buckets)) if(bonly.buckets[b].category === "equities") delete bonly.buckets[b];
+  delete bonly.categories.equities;
+  bonly.transactions = bonly.transactions.filter(t => bonly.assets.some(a => a.id === t.asset_id));
+  await js("(async () => { LocalFile.open = async () => ({ text: " + q(JSON.stringify(bonly)) + ", name: 'bonly.json' }); const ok = await Store.openLocal(); mountApp(); return ok; })()");
+  await quiet();
+  await tab(BO);
+  await press(`${hidden}.querySelector(':scope > summary').click()`, 300);
+  const o15c = await js(`(() => { const r = gridRow(${hiddenGrid}, 'Plain pa'); const s = r && [...r.querySelectorAll('select')].find(x => [...x.options].some(o => o.value === ${q(BUCKET)})); return { names: gridNames(${hiddenGrid}), options: s ? [...s.options].map(o => [o.value, o.textContent.trim()]) : null,
+    form: [...ctrls(fold('add_instrument_title'), t('col_bucket'))[0].options].map(o => [o.value, o.textContent.trim()]) }; })()`);
+  see("15b. a project with no shares: the folded table", o15c);
+  check("15b. in a project which keeps no shares the Bucket column of the folded table lists the buckets of the bonds alone with no category named, and so does the form: no way to move an instrument out of the bonds",
+    o15c.names.includes("Plain pa") && q(o15c.options) === q(BOB.map(b => [b, b])) && q(o15c.form) === q(BOB.map(b => [b, b])), o15c);
+  await js(`${hidden}.scrollIntoView({ block: 'start' })`); await quiet();
+  await shot(`bonds40b-no-shares-${LG}.png`);
 
   // ---------------------------------------------------------------- 16. elsewhere
   const marks = [];

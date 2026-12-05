@@ -124,18 +124,19 @@ module.exports = async function walk(h) {
   const isNew = await T("import_new");
   const N = async (v) => js(`num(${v})`);
   // my own count of what the export holds, against what the wallet has: the two the wallet knows by the table of
-  // tickers (its names stay), two it lacks (a fund of shares, a fund of bonds), and one sold in full
+  // tickers (its names stay), two it lacks (a fund of shares, a fund of bonds: both new ones are shares, with the buckets
+  // of the equities to choose from and the last one chosen, the wallet having a bucket of bonds which is never offered), and one sold in full
   const rowsWanted = async (newBucket, first) => [
     ["WEBN.DE", "Prime All Country World", "", "fortress", await N(first ? 115.15 : 5), await N(5), `${await N(12.34)} EUR`],
     ["NKE.US", "Nike", "", "sandbox", await N(first ? 1 : 4), await N(4), `${await N(75.5)} USD`],
     ["NEW.DE", "New Fund", first ? isNew : "", first ? { select: newBucket, options: ["fortress", "sandbox"] } : newBucket, await N(first ? 0 : 10), await N(10), `${await N(21)} EUR`],
-    ["LYQ2.DE", "Euro Bond Fund", first ? isNew : "", first ? { select: "bonds", options: ["bonds"] } : "bonds", await N(first ? 0 : 5), await N(5), `${await N(101)} EUR`],
+    ["LYQ2.DE", "Euro Bond Fund", first ? isNew : "", first ? { select: "sandbox", options: ["fortress", "sandbox"] } : "sandbox", await N(first ? 0 : 5), await N(5), `${await N(101)} EUR`],
     ["GALP.PT", "GALP", "", "sandbox", await N(first ? 1 : 0), await N(0), `${await N(16.5)} EUR`],
   ];
   check("2. a chosen export is read and shown as a table: ticker, name, whether it is new, bucket, quantity before and after, price",
     !!shownT && JSON.stringify(shownT.heads) === JSON.stringify(heads), shownT?.heads);
   let wanted = await rowsWanted("sandbox", true);
-  check("2. its rows are my count: the wallet's own instruments under their names and buckets, the two new ones marked, each with the buckets of its category to choose from and the last one chosen",
+  check("2. its rows are my count: the wallet's own instruments under their names and buckets, the two new ones marked (the fund of bonds too), each with the buckets of the equities to choose from, never the bucket of the bonds, and the last one chosen",
     !!shownT && JSON.stringify(shownT.rows) === JSON.stringify(wanted), [shownT?.rows, wanted]);
   const sum = await js(`t('import_summary', { operations: 4, cash: I18N.money(lang(), 971.23, 2), first: Dates.dayMonthYear('2024-01-15') })`);
   const body2 = await js("imp().textContent");
@@ -181,7 +182,7 @@ module.exports = async function walk(h) {
       cash: w.cash.filter(c => c.id === 'xtb').map(c => [c.currency, c.amount, c.role].join(' ')), log: w.cash_log.map(l => [l.id, l.date, l.account_id, l.amount, l.note].join(' ')).sort(),
       others: w.cash.filter(c => c.id !== 'xtb').map(c => c.amount), opens: WalletFile.check(w).length }; })()`);
   see("4. what the wallet holds after it", facts);
-  const factsWanted = { held: [5, 4, 10, 5, 0, 0.69], fresh: ["equities", "fortress", "EUR", "New Fund", "NEW.DE", 21, "bonds", "bonds", "EUR"],
+  const factsWanted = { held: [5, 4, 10, 5, 0, 0.69], fresh: ["equities", "fortress", "EUR", "New Fund", "NEW.DE", 21, "equities", "sandbox", "EUR"],
     webg: ["Prime All Country World", "WEBN.DE", 0, 12.34, "2026-11-28", "fortress"], galp: [0, 16.5, "2025-02-03"],
     trades: ["xtb-1001-buy 2024-03-01 webg buy 3 10.5", "xtb-1002-buy 2025-02-03 webg buy 2 11", "xtb-1003-buy 2025-06-30 nke buy 4 70", "xtb-1004-buy 2025-11-11 newde buy 10 20",
       "xtb-1005-buy 2024-07-19 lyq2de buy 5 100", "xtb-900-0-buy 2024-01-15 galp buy 6 15", "xtb-900-0-sell 2025-02-03 galp sell 6 16.5"].sort(), own: ["t1"],
@@ -192,6 +193,16 @@ module.exports = async function walk(h) {
   const redrawn = await js(`({ folded: !!imp() && imp().open === false, table: !!tableOf(), listed: [...document.querySelectorAll('.view .edit-grid tbody tr')].some(r => [...r.querySelectorAll('input')].some(i => i.value === 'New Fund')),
     gone: [...document.querySelectorAll('.view .edit-grid tbody tr')].some(r => [...r.querySelectorAll('input')].some(i => i.value === 'GALP')) })`);
   check("4. the page is drawn again: the panel folded and empty, the new fund among the instruments, the one sold in full no longer", redrawn.folded && !redrawn.table && redrawn.listed && !redrawn.gone, redrawn);
+  // the fund of bonds is a share: its row is in the market's table, with the bucket chosen for it, and no table of the bonds' tab has it
+  const rowsOf = (name) => js(`[...document.querySelectorAll('.view .edit-grid tbody tr')].filter(r => ${name === null ? "true" : `[...r.querySelectorAll('input')].some(i => i.value === ${q(name)})`}).length`);
+  const fundBucket = await js(`(() => { const r = [...document.querySelectorAll('.view .edit-grid tbody tr')].find(r => [...r.querySelectorAll('input')].some(i => i.value === 'Euro Bond Fund')); const s = r && r.querySelector('select'); return s ? s.value : null; })()`);
+  const fundInMarket = await rowsOf("Euro Bond Fund");
+  await tab(await js("Texts.categoryLabel(Store.get(), 'bonds')"));
+  const [fundInBonds, rowsInBonds] = [await rowsOf("Euro Bond Fund"), await rowsOf(null)];
+  await tab(market);
+  see("4. the bond fund of the export: its rows in the market's tab, its bucket there, its rows in the bonds' tab and the rows of that tab", [fundInMarket, fundBucket, fundInBonds, rowsInBonds]);
+  check("4. the fund of bonds of the export is a row of the market's table, in the bucket sandbox, and no row of the tables of the bonds' tab, which holds rows",
+    fundInMarket === 1 && fundBucket === "sandbox" && fundInBonds === 0 && rowsInBonds > 0, [fundInMarket, fundBucket, fundInBonds, rowsInBonds]);
 
   // ---------------------------------------------------------------- 5. the same export once more, chosen and dropped
   await unfold();

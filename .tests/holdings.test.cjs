@@ -122,7 +122,7 @@ const edited = (changes, on = ON, d = world()) => {
     const d = world();
     const before = JSON.stringify(d);
     const result = Holdings.save(d, "metals", Holdings.rows(d, "metals"), ON);
-    return JSON.stringify(d) === before && same(result, { buckets: [], cleared: [] });
+    return JSON.stringify(d) === before && same(result, { buckets: [], cleared: [], moved: [] });
   })());
   ok("the price of a unit which is not a round amount stays as it is: 3 units at 0.3333 are shown as 1 and saved as 1", (() => {
     const d = world();
@@ -281,7 +281,7 @@ const edited = (changes, on = ON, d = world()) => {
   ok("an instrument of another category, and an id there is none of, are refused", key(d => Holdings.save(d, "metals", [{ ...Holdings.rows(d, "equities")[0] }], ON)) === "err_value_choice"
     && key(d => Holdings.save(d, "metals", [{ ...Holdings.rows(d, "metals")[0], id: "nope" }], ON)) === "err_value_choice"
     && key(d => Holdings.save(d, "metals", [{ ...Holdings.rows(d, "metals")[0], id: undefined }], ON)) === "err_value_choice");
-  ok("rows which are none change nothing: no rows", (() => { const d = world(); const before = JSON.stringify(d); const r = Holdings.save(d, "metals", [], ON); return JSON.stringify(d) === before && same(r, { buckets: [], cleared: [] }); })());
+  ok("rows which are none change nothing: no rows", (() => { const d = world(); const before = JSON.stringify(d); const r = Holdings.save(d, "metals", [], ON); return JSON.stringify(d) === before && same(r, { buckets: [], cleared: [], moved: [] }); })());
   ok("instruments not among the rows stay as they are", (() => { const d = world(); const e = JSON.stringify(d.assets.find(a => a.id === "r")); Holdings.save(d, "metals", Holdings.rows(d, "metals").filter(r => r.id === "g").map(r => ({ ...r, paid: 10 })), ON); return JSON.stringify(d.assets.find(a => a.id === "r")) === e; })());
   ok("a row of an instrument sold out is accepted too", (() => {
     const start = () => { const d = world(); d.transactions.push(move("p", "sell", 3, 950, "2026-03-05")); d.assets.find(a => a.id === "p").target_in_bucket = 0; return d; };

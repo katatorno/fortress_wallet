@@ -78,11 +78,13 @@ const Instruments = (() => {
    * a metal which stops being one or one which becomes one), loses what is remembered
    * as asked about it (`price_asked`) and its stored prices, which nothing else may go
    * on from, and with those the day of its price, unless the save changes the price;
-   * the price stays. One asked about as nothing before loses nothing. Throws
-   * Rules.RuleError and leaves the data as it was.
+   * the price stays. One asked about as nothing before loses nothing. A bucket of another category moves an
+   * instrument to that category, and the result says so. Throws Rules.RuleError and leaves the data as it was.
    * @param {object[]} rows  an instrument each: id, delete and the editable fields
-   * @returns {{buckets: string[], cleared: string[]}}  the buckets whose targets were
-   *   recalculated, and the names of the instruments whose stored prices were removed
+   * @returns {{buckets: string[], cleared: string[], moved: Array<{name:string, category:string}>}}  the buckets whose targets were
+   *   recalculated, the names of the instruments whose stored prices were removed, and the instruments which changed
+   *   their category (a move to a bucket of the category they are in, a row left as it is and a deletion are none of them):
+   *   the `name` as saved and the id of the new `category`, in the order of the rows
    */
   function save(data, rows, on = null) {
     const date = Rules.date(data, on, "field_date") || Dates.today();
@@ -98,11 +100,11 @@ const Instruments = (() => {
         : { price_symbol: _symbol(r.price_symbol, byId[r.id].price_symbol, row) };
       return { r, a: byId[r.id], price, symbol };
     });
-    const gone = new Set(), changed = new Set(), cleared = [];
+    const gone = new Set(), changed = new Set(), cleared = [], moved = [];
     for(const { r, a, price, symbol } of checked) {
       if(r.delete) { gone.add(r.id); changed.add(a.bucket); continue; }
-      const moved = r.bucket !== a.bucket;
-      if(moved) changed.add(a.bucket).add(r.bucket);
+      const away = r.bucket !== a.bucket, was = a.category;
+      if(away) changed.add(a.bucket).add(r.bucket);
       const repriced = Math.abs(price - Number(a.price)) > 1e-9;
       if(repriced) a.price_updated = date;
       const had = PriceHistory.series(a);
@@ -110,9 +112,10 @@ const Instruments = (() => {
         // the category is the bucket's: an instrument is never in a bucket of another one
         name: r.name, ticker: String(r.ticker || ""), category: data.buckets[r.bucket].category, bucket: r.bucket,
         currency: r.currency, unit: String(r.unit || "pcs"), price,
-        target_in_bucket: moved ? 0 : a.target_in_bucket, alert_price: r.alert_price || null,
+        target_in_bucket: away ? 0 : a.target_in_bucket, alert_price: r.alert_price || null,
         ...symbol,
       });
+      if(a.category !== was) moved.push({ name: a.name, category: a.category });
       if(_left(had, PriceHistory.series(a))) {
         a.price_asked = {}; // what was asked about was the old series
         if(Object.hasOwn(data.prices, a.id) && Object.keys(data.prices[a.id]).length) {
@@ -125,7 +128,7 @@ const Instruments = (() => {
     }
     data.assets = data.assets.filter(a => !gone.has(a.id));
     data.transactions = data.transactions.filter(t => !gone.has(t.asset_id));
-    return { buckets: [...changed].filter(b => Buckets.rebalance(data, b)), cleared };
+    return { buckets: [...changed].filter(b => Buckets.rebalance(data, b)), cleared, moved };
   }
 
   /** Nothing is held any more, and no percentage points at it. */

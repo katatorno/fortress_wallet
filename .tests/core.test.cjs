@@ -262,7 +262,7 @@ const { example } = helpers(loaded);
   // a file which writes the id of one says why here. Any other is one more place to change when a category comes.
   const NAMING = [
     "scripts/App.jsx",                      // which view a category's tab has: the market for the equities
-    "scripts/Category.jsx",                 // the bonds' tab holds the table of the bonds and the years
+    "scripts/Category.jsx",                 // the bonds' tab holds the table of the bonds and the years, and names the equities its folded table moves an instrument to
     "scripts/Market.jsx",                   // the market is the view of the equities alone
     "scripts/NewProject.jsx",               // what the step of a known category shows beyond the common panels: the import for the equities, the bonds' own table for the bonds
     "scripts/Widgets.jsx",                  // how the known categories look: the one table of the views
@@ -272,7 +272,7 @@ const { example } = helpers(loaded);
     "scripts/core/wallet/price-history.js", // the price series of a metal, which the service has by its name
     "scripts/core/wallet/series.js",        // the retail treasury series are those of the bonds' category alone
     "scripts/core/wallet/wallet-file.js",   // the old Polish names of the three, which a migration renames
-    "scripts/core/wallet/xtb.js",           // an import puts a bond fund among the bonds and the rest among the equities
+    "scripts/core/wallet/xtb.js",           // an import puts every instrument it adds among the equities
   ];
   /** The files among `sources` which write the id of a known category: quoted, as the key of an object, or after a dot. */
   const naming = (sources, ids) => Object.entries(sources)
@@ -287,6 +287,18 @@ const { example } = helpers(loaded);
     "word.jsx": 'const w = "equities_x"; const bondsOf = 1; // "metals"' };
   ok("the search for a known category's id finds it quoted, as a key and after a dot, and not as part of a word or in a comment",
     naming(probe, loaded.Categories.ids).join() === "dot.jsx,key.jsx,quoted.jsx");
+
+  // ---- no list of funds
+
+  // An ETF which holds bonds is a share: the import puts every instrument it adds among the equities, and the app knows no fund of bonds by
+  // its ticker. A file which writes such a list, or the ticker of one the import used to know, is a place which would put it back.
+  /** The files among `sources` which write a list of bond funds, or LYQ2, the ticker of the one the import once put among the bonds, outside a comment. */
+  const fundLists = (sources) => Object.entries(sources).filter(([, source]) => /\bBOND_FUNDS\b|\bbondFunds?\b|\bLYQ2\b/i.test(code(source))).map(([f]) => f).sort();
+  check("no file of the app, of the kit or of the tools writes a list of bond funds or the ticker of one: the import puts every instrument it adds among the equities", fundLists(written)
+    .map(f => `${f}: writes a list of bond funds or the ticker of one`));
+  ok("the search for a list of bond funds finds one under any name, and the ticker of the old one, and not a mention in a comment or another ticker",
+    fundLists({ "a.js": 'const BOND_FUNDS = ["X"];', "b.js": 'const bondFunds = [];', "c.js": 'if(ticker === "LYQ2.DE") return "bonds";', "d.js": '// LYQ2.DE and BOND_FUNDS were here\nconst x = 1;',
+      "e.js": 'const t = "WEBN.DE", u = "LYQ3.DE";', "f.js": 'const f = { bondFund: 1 };' }).join() === "a.js,b.js,c.js,f.js");
 
   // ---- the quotation's units: where they are known
 

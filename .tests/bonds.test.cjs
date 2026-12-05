@@ -734,12 +734,12 @@ const move = (id, type, quantity, price, date, fee = 0) => ({ id: `t${Math.rando
   ok("the bucket must be a bucket of the bonds: another one, one there is none of, and a list are refused", key({ ...full, bucket: "b" }) === "err_value_choice"
     && key({ ...full, bucket: "nope" }) === "err_value_choice" && key({ ...full, bucket: ["o"] }) === "err_value_choice" && key({ ...full, bucket: "o" }) === null);
   ok("a wallet with no bucket of bonds is refused, with a text of its own", key(full, () => wallet([equity("e")], { buckets: { b: { category: "equities", target_pct_in_category: 100 } } })) === "err_bond_needs_bucket");
-  ok("the day given as today must be one of the calendar", (() => { const e = base(); try { Bonds.addGeneric(e, full, "2026-02-30"); return false; } catch(x) { return x.key === "err_date"; } })());
+  ok("a general bond: the day given as today must be one of the calendar", (() => { const e = base(); try { Bonds.addGeneric(e, full, "2026-02-30"); return false; } catch(x) { return x.key === "err_date"; } })());
   ok("a refusal leaves the wallet as it was, whatever else is wrong: a good type with a bad day, units and bucket change nothing, and the first fault named is the first checked",
     key({ ...full, bought: "2099-01-01", units: 0, bucket: "nope", currency: "GBP" }) === "err_value_choice" && key({ ...full, bought: "2099-01-01", units: 0, bucket: "nope" }) === "err_day_future"
     && key({ ...full, units: 0, bucket: "nope" }) === "err_bond_positive" && key({ ...full, units: 1.5, price: -1, bucket: "nope" }) === "err_bond_units_whole"
     && key({ ...full, price: -1, bucket: "nope" }) === "err_value_min" && key({ ...full, maturity: "2020-01-01", bucket: "nope" }) === "err_bond_maturity");
-  ok("the words of the refusals are in every language", ["en", "pl", "pt"].every(language => [{ ...full, type: "x" }, { ...full, name: "" }, { ...full, currency: "GBP" }, { ...full, units: 0 },
+  ok("a general bond: the words of the refusals are in every language", ["en", "pl", "pt"].every(language => [{ ...full, type: "x" }, { ...full, name: "" }, { ...full, currency: "GBP" }, { ...full, units: 0 },
     { ...full, units: 2.5 }, { ...full, price: -1 }, { ...full, maturity: "2020-01-01" }, { ...full, bought: "2099-01-01" }].every(f => {
     const e = base();
     e.settings.language = language;
@@ -760,7 +760,7 @@ const move = (id, type, quantity, price, date, fee = 0) => ({ id: `t${Math.rando
     Bonds.addGeneric(e, { ...full, name: "EDO1033" }, ON);
     return Bonds.add(e, { kind: "EDO", bought: "2023-10-12", units: 1 }, ON).name === "EDO1033 (2)";
   })());
-  ok("the percentages of the bucket are brought back to 100 when it needs it, and the result says which bucket", (() => {
+  ok("a general bond: the percentages of the bucket are brought back to 100 when it needs it, and the result says which bucket", (() => {
     const e = wallet([equity("e"), bond("k", { opening_quantity: 1, target_in_bucket: 100, bucket: "o" })]);
     const r = Bonds.addGeneric(e, { ...full, bucket: "o" }, ON);
     return Array.isArray(r.buckets) && opens(e) && JSON.stringify(WalletFile.parse(WalletFile.serialize(e))) === JSON.stringify(e);
