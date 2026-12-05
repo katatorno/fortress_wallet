@@ -11,6 +11,7 @@ let _appRoot = null;        // the app standing on the page
 let _appView = "dashboard"; // the open view, kept over a rebuild
 let _appSource = null;      // the source of the wallet the open view was last chosen for: a new one starts a new project at its steps
 let _appCurrent = null;     // the context of the app built last, for what opens once the page holds it
+const _STEPS_VIEW = "new";  // the key of the view of a new project's steps
 
 /**
  * Builds the whole app again (after opening another wallet, changing language or a
@@ -50,7 +51,7 @@ function _appViews(app, recBadge) {
   const { data, T } = app;
   const kept = (id, view) => Parts.kept(data, id) ? [view] : [];
   return [
-    ...(Store.state().source.kind === "new" ? [{ key: "new", icon: "rocket_launch", title: T("tab_new_project"), render: NewProjectView }] : []),
+    ...(Store.state().source.kind === "new" ? [{ key: _STEPS_VIEW, icon: "rocket_launch", title: T("tab_new_project"), render: NewProjectView }] : []),
     { key: "dashboard", icon: "dashboard", title: T("tab_dashboard"), render: DashboardView },
     ...Object.keys(data.categories).map(c => _categoryTab(app, c)),
     ...kept("cash", { key: "cash", icon: "account_balance_wallet", title: T("tab_cash"), render: CashView }),
@@ -168,7 +169,11 @@ async function _openRemembered(app, handle) {
   catch(e) { Alert.err(T("err_remembered", { name: handle.name, error: e.message })); }
 }
 
-/** The banner above the view for the state of the file `st`: a conflict, a failure, the example, a download to make; or null. */
+/**
+ * The banner above the view for the state of the file `st`: a conflict, a failure, the example, a download to make; or null. The
+ * download to make is not said over the steps of a new project (the open view, `_appView`, is theirs while the project is in no file): the
+ * top bar and the last step say where the project is and how to keep it.
+ */
 function _fileBanner(app, st) {
   const { T } = app;
   const btn = (icon, label, fn, variant) => <Button size="sm" variant={variant} icon={icon} onClick={fn}>{label}</Button>;
@@ -196,7 +201,8 @@ function _fileBanner(app, st) {
     });
     return <Note level="info" title={T("banner_example")}>{actions}</Note>;
   }
-  if(st.status === "dirty" && !st.canSaveInPlace) {
+  const inSteps = st.source.kind === "new" && _appView === _STEPS_VIEW;
+  if(st.status === "dirty" && !st.canSaveInPlace && !inSteps) {
     return <Note level="warn" title={T("banner_download_needed")}>
       <row gap="sm">
         {btn("download", T("btn_download_copy"), () => downloadProject(app), "primary")}
@@ -300,7 +306,7 @@ const App = () => {
   // the view open before the rebuild may be gone: a category taken out, another wallet
   let current = views.some(v => v.key === _appView) ? _appView : "dashboard";
   const source = Store.state().source;
-  if(source.kind === "new" && source !== _appSource) current = "new"; // a project just begun starts at its steps
+  if(source.kind === "new" && source !== _appSource) current = _STEPS_VIEW; // a project just begun starts at its steps
   _appSource = source;
   for(const v of views) v.nav = <SidebarBtn icon={v.icon} title={v.title} badge={v.badge} onClick={() => show(v.key)} />;
 
@@ -316,6 +322,7 @@ const App = () => {
     _appView = key;
     for(const v of views) v.nav.active = v.key === key;
     refresh();
+    if(Store.state().source.kind === "new") status.update(Store.state()); // the banner of a new project depends on the view open
     content.scrollTop = 0;
   }
 

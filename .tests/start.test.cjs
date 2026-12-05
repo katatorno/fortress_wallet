@@ -3,7 +3,8 @@
 // A wallet which holds nothing (scripts/core/wallet/start.js): the one `Start.fresh` makes for every set of
 // categories and every language (their order, their buckets, their targets brought to 100, the budget at 0), that it
 // is the wallet the settings make by bringing the categories into an empty one, what it refuses, the change of the
-// set of categories in place (`Start.keep`), and what `Start.contents` says a wallet holds as it is filled in. The parts the
+// set of categories in place (`Start.keep`), and what `Start.contents` says a wallet holds as it is filled in, the prices of what it holds
+// among it (how many instruments have none, how many the price service can be asked about, which category first). The parts the
 // project keeps go with them: every list of parts for `fresh` and `keep`, what a part which holds something does and what
 // each refusal leaves.
 //
@@ -11,8 +12,8 @@
 // both orders (the app's order, a bucket of the category's name, the targets brought to 100, a budget of 0), that it is
 // the wallet the settings make by bringing the categories in, its refusals (a language which is no text too), the change
 // of the set of categories in place (from any set to any other: what comes in, what cannot go, what stays, the targets
-// and the order, nothing changed by the set the wallet has, and the same wallet as `fresh` made of none), and what a
-// wallet holds.
+// and the order, nothing changed by the set the wallet has, and the same wallet as `fresh` made of none), what a
+// wallet holds, and what the prices of the instruments held say (held, with a price, to be asked about; on a day made up).
 // Run: tonka test fortress_wallet   (or: node .tests/start.test.cjs)
 
 const fs = require("node:fs");
@@ -21,7 +22,7 @@ const vm = require("node:vm");
 const { APP, CORE_FILES, loadCore } = require("../tools/wallet.cjs");
 
 const core = loadCore();
-const { Categories, I18N, Parts, Rules, Settings, Start, Texts, WalletFile } = core;
+const { Bonds, Categories, I18N, Instruments, Parts, PriceHistory, Rules, Settings, Start, Texts, WalletFile } = core;
 const { ok, done, helpers } = require("./check.cjs");
 const { example, opens } = helpers(core);
 
@@ -312,8 +313,9 @@ function sharesOf(targets, chosen = IDS, from = null) {
   const held = Start.contents(d);
   ok("a wallet of nothing holds nothing: each category with no instrument, no account, no transaction, a net worth of 0, and is empty",
     same(held, { categories: [{ category: "equities", instruments: 0 }, { category: "metals", instruments: 0 }, { category: "bonds", instruments: 0 }],
-      parts: ["cash", "emergency", "loan"], accounts: 0, transactions: 0, empty: true, net_worth: 0 })
-    && same(Start.contents(Start.fresh("en", [])), { categories: [], parts: ["cash", "emergency", "loan"], accounts: 0, transactions: 0, empty: true, net_worth: 0 }));
+      instruments: 0, parts: ["cash", "emergency", "loan"], accounts: 0, transactions: 0, empty: true, net_worth: 0, prices: { missing: 0, askable: 0, first: null } })
+    && same(Start.contents(Start.fresh("en", [])), { categories: [], instruments: 0, parts: ["cash", "emergency", "loan"], accounts: 0, transactions: 0, empty: true, net_worth: 0,
+      prices: { missing: 0, askable: 0, first: null } }));
   const e = Start.fresh("en", IDS);
   e.assets.push(WalletFile.instrument({ id: "w", name: "W", category: "equities", bucket: "Equities", currency: "EUR", opening_quantity: 2, price: 10 }),
     WalletFile.instrument({ id: "m", name: "M", category: "metals", bucket: "Metals", currency: "EUR", opening_quantity: 1, price: 5 }),
@@ -331,6 +333,94 @@ function sharesOf(targets, chosen = IDS, from = null) {
   ok("the example holds what it holds: its categories in order, its accounts and transactions", same(ex.categories.map(c => c.category), ["equities", "metals", "bonds"])
     && ex.accounts === example().cash.length && ex.transactions === example().transactions.length && ex.empty === false && ex.categories.every(c => c.instruments >= 0)
     && ex.categories.reduce((s, c) => s + c.instruments, 0) === example().assets.length);
+}
+
+// ---------------------------------------------------------------- what the prices of a project say
+{
+  const ON = "2026-06-15"; // a day made up: nothing here depends on the real one
+  const prices = (d) => Start.contents(d, ON).prices;
+  let n = 0;
+  /** An instrument of the shares, held (1 piece) and priced (1) unless the fields say otherwise. */
+  const piece = (fields) => WalletFile.instrument({ id: `i${++n}`, name: `I${n}`, category: "equities", bucket: "Equities", currency: "EUR", opening_quantity: 1, price: 1, ...fields });
+  const metal = (fields) => piece({ category: "metals", bucket: "Metals", ...fields });
+  const wallet = (assets, ids = IDS) => { const d = Start.fresh("en", ids); d.assets.push(...assets); return d; };
+  const nothing = { missing: 0, askable: 0, first: null };
+
+  ok("a project with no instrument has no price missing and none to ask about, in any set of categories", SETS.every(set => same(prices(Start.fresh("en", set)), nothing)));
+  ok("the shares without a price are counted: a held share at 0 has none, one at a price has, whatever its symbol", same(prices(wallet([piece({ price: 0 }), piece({ price: 0 }), piece({ price: 4 })])), { missing: 2, askable: 0, first: null }));
+  ok("a share is asked about when it has a symbol, priced or not, and not when it has none",
+    same(prices(wallet([piece({ price: 5, price_symbol: "AAA" }), piece({ price: 0, price_symbol: "BBB" }), piece({ price: 0 }), piece({ price: 5 })])), { missing: 2, askable: 2, first: "equities" }));
+  ok("a text which is no symbol is not asked about", same(prices(wallet([piece({ price: 0, price_symbol: "no symbol!" })])), { missing: 1, askable: 0, first: null }));
+  ok("a metal the service knows is asked about with no symbol (gold by its ticker), a metal of one's own is not", same(prices(wallet([metal({ ticker: "XAU", price: 0 }), metal({ ticker: "ZZZ", price: 0 })])), { missing: 2, askable: 1, first: "metals" })
+    && same(prices(wallet([metal({ ticker: "XAG", price: 30 }), metal({ ticker: "ZZZ", price: 30 })])), { missing: 0, askable: 1, first: "metals" }));
+  ok("an instrument which is not held is counted in neither: none bought, or all sold out",
+    same(prices(wallet([piece({ opening_quantity: 0, price: 0, price_symbol: "AAA" }), piece({ opening_quantity: 0, price: 0 })])), nothing));
+  {
+    const d = wallet([piece({ id: "bought", opening_quantity: 0, price: 0, price_symbol: "AAA" }), piece({ id: "sold", opening_quantity: 3, price: 0, price_symbol: "BBB" })]);
+    d.transactions.push({ id: "t1", date: "2026-01-01", asset_id: "bought", type: "buy", quantity: 2, price: 1, fee: 0, note: "" },
+      { id: "t2", date: "2026-01-02", asset_id: "sold", type: "sell", quantity: 3, price: 1, fee: 0, note: "" });
+    ok("held is what the transactions leave: an instrument bought by a transaction is counted, one sold out by a transaction is not", same(prices(d), { missing: 1, askable: 1, first: "equities" }));
+  }
+  ok("the category to ask first is the first of the wallet which has an instrument to ask about, not that of the first instrument",
+    same(prices(wallet([piece({ price: 0 }), metal({ ticker: "XAU" })])), { missing: 1, askable: 1, first: "metals" })
+    && same(prices(wallet([metal({ ticker: "XAU" }), piece({ price_symbol: "AAA" })])), { missing: 0, askable: 2, first: "equities" }));
+  {
+    const polish = Start.fresh("en", ["bonds"], "PLN");
+    const kind = Bonds.add(polish, { kind: "EDO", bought: "2025-01-10", units: 10 }, ON), counted = polish.assets.find(a => a.id === kind.id);
+    Bonds.saveRates(polish, kind.id, [5.5]);
+    counted.price = 0;
+    const bare = Bonds.add(polish, { kind: "EDO", bought: "2025-02-10", units: 5 }, ON), plain = polish.assets.find(a => a.id === bare.id);
+    plain.price = 0;
+    ok("a Polish bond counted from its rates has a price whatever the price field holds, one with no rates and a price of 0 has none",
+      Start.contents(polish, ON).net_worth > 0 && same(Start.contents(Start.fresh("en", ["bonds"], "PLN"), ON).prices, nothing) && same(prices(polish), { missing: 1, askable: 0, first: null })
+      && polish.assets.find(a => a.id === counted.id).price === 0 && polish.assets.find(a => a.id === plain.id).price === 0);
+    plain.price = 100;
+    ok("a Polish bond with no rates is priced by the price entered (a new one is entered at 100)", same(prices(polish), nothing));
+  }
+  ok("a general bond at a price of 0 has none, at a price it has, and neither is asked about unless it has a symbol", (() => {
+    const d = Start.fresh("en", ["bonds"], "EUR");
+    Bonds.addGeneric(d, { type: "government", name: "Free", currency: "EUR", bought: "2026-01-05", units: 4, price: 0 }, ON);
+    Bonds.addGeneric(d, { type: "corporate", name: "Paid", currency: "EUR", bought: "2026-01-05", units: 4, price: 98 }, ON);
+    const was = prices(d);
+    d.assets[1].price_symbol = "BND";
+    return same(was, { missing: 1, askable: 0, first: null }) && same(prices(d), { missing: 1, askable: 1, first: "bonds" });
+  })());
+  ok("the numbers follow a download: a price which arrives takes the instrument out of the missing, and the net worth follows it", (() => {
+    const d = wallet([piece({ price: 0, price_symbol: "AAA", opening_quantity: 2 })]);
+    const before = Start.contents(d, ON), shares = d.assets[0];
+    shares.price = 7;
+    const after = Start.contents(d, ON);
+    return before.prices.missing === 1 && before.net_worth === 0 && after.prices.missing === 0 && after.prices.askable === 1 && after.net_worth === 14;
+  })());
+  ok("the numbers follow a real download: a share and a gold typed on the day with no price are missing (one in the shares, one in the metals), and once the answers are taken nothing is missing, the prices are the newest closes and the net worth is the quantities at them", (() => {
+    const d = wallet([]);
+    Instruments.add(d, { name: "Nike", bucket: "Equities", currency: "EUR", ticker: "NYSE:NKE", opening_quantity: 3 }, ON);
+    Instruments.add(d, { name: "Gold", bucket: "Precious metals", currency: "EUR", ticker: "XAU", unit: "oz", opening_quantity: 2 }, ON);
+    const before = Start.contents(d, ON);
+    const asked = PriceHistory.gaps(d, ON).list.filter(x => !x.skip && x.kind !== "rates");
+    const rows = (x) => x.kind === "metal" ? [["2025-09-10", null, "1900"], ["2025-09-17", null, "2000"]] : [["2025-09-10", null, "12"], ["2025-09-17", null, "12.5"]];
+    PriceHistory.takeAll(d, asked.map(question => ({ question, rows: rows(question) })));
+    const after = Start.contents(d, ON), [nike, gold] = d.assets;
+    return same(before.prices, { missing: 2, askable: 2, first: "equities" }) && before.net_worth === 0 && asked.some(x => x.kind === "metal") && asked.some(x => x.kind !== "metal")
+      && same(after.prices, { missing: 0, askable: 2, first: "equities" }) && nike.price === 12.5 && nike.price_updated === "2025-09-17" && gold.price === 2000 && gold.price_updated === "2025-09-17" && after.net_worth === 3 * 12.5 + 2 * 2000;
+  })());
+  ok("the number of instruments is all of them, sold out or without a price too", Start.contents(wallet([piece({ opening_quantity: 0 }), piece({ price: 0 }), metal({ ticker: "XAU" })]), ON).instruments === 3);
+  ok("the net worth is counted on the day given, as the prices of a bond counted from its rates are: 100 a unit before it was bought, 105 a year on", (() => {
+    const polish = Start.fresh("en", ["bonds"], "PLN"), made = Bonds.add(polish, { kind: "EDO", bought: "2025-03-02", units: 1 }, ON);
+    Bonds.saveRates(polish, made.id, [5]);
+    polish.assets[0].price = 0;
+    const worth = (day) => Start.contents(polish, day).net_worth;
+    return worth("2025-03-01") === 100 && worth("2025-06-01") === 101.25 && worth("2026-06-15") === 105 && Start.contents(polish, "2025-03-01").prices.missing === 0;
+  })());
+  ok("the prices of a wallet do not change what the rest of its contents say: the wallet with its numbers has the same categories, parts, accounts and net worth as without them", (() => {
+    const d = wallet([piece({ price: 3, price_symbol: "AAA" }), metal({ ticker: "XAU", price: 0 })]);
+    const held = Start.contents(d, ON), { prices: _, instruments, ...rest } = held;
+    return same(Object.keys(held), ["categories", "instruments", "parts", "accounts", "transactions", "empty", "net_worth", "prices"])
+      && same(rest, { categories: [{ category: "equities", instruments: 1 }, { category: "metals", instruments: 1 }, { category: "bonds", instruments: 0 }], parts: ["cash", "emergency", "loan"],
+        accounts: 0, transactions: 0, empty: false, net_worth: 3 }) && instruments === 2;
+  })());
+  ok("the example has every instrument priced, and the service can be asked about its two metals (gold and silver) alone: its shares carry no symbol, its bond has the price it was entered with",
+    same(prices(example()), { missing: 0, askable: 2, first: "metals" }));
 }
 
 // ---------------------------------------------------------------- the parts of a project

@@ -2,7 +2,7 @@
 //
 // locales/translations.toml: every key has every language, placeholders match the
 // English text, every key stands whole in the code, between quotes, and every text the
-// code names as a key is one.
+// code names as a key is one; the texts of the last step of a new project (the Prices panel, where the project is kept).
 // Run: tonka test fortress_wallet   (or: node .tests/translations.test.cjs)
 
 const { readFileSync, readdirSync } = require("node:fs");
@@ -31,6 +31,18 @@ for(const [key, entry] of Object.entries(strings)) {
 }
 ok("every key has every language", !missing.length, missing.join(", "));
 ok("placeholders match English", !mismatched.length, mismatched.join("\n       "));
+
+// the texts of the last step of a new project: the sentences of the Prices panel say how many, the text which says where the project is kept
+// is short, and what the step had before is gone
+{
+  const sentences = (text) => text.split(/(?<=[.!?])\s+/).filter(Boolean).length;
+  ok("the sentences of the Prices panel of the last step say how many, with {count}, in every language, and none has the prefix which makes a refusal a warning",
+    ["new_prices_missing", "new_prices_ask"].every(key => langs.every(l => strings[key]?.[l]?.includes("{count}") && !key.startsWith("warn_"))));
+  ok("the text which says where the project is kept, in the last step, is short in every language: two sentences and no more than 225 characters",
+    langs.every(l => sentences(strings.new_save_help[l]) === 2 && strings.new_save_help[l].length <= 225) && langs.every(l => sentences(strings.new_done_help[l]) === 1));
+  ok("what the last step said before is gone: the sentence of the prices button, the count of the accounts as a sentence and the second button's old text",
+    ["new_done_next", "new_done_accounts", "btn_download_file"].every(key => !Object.hasOwn(strings, key)));
+}
 
 // the keys the code names, read off the text of the app's scripts
 function walk(dir) {

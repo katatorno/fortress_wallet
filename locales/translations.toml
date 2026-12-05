@@ -3901,19 +3901,29 @@ pl = "Gotowe"
 pt = "Pronto"
 
 [new_done_help]
-en = "This is what the project holds now."
-pl = "Tyle projekt trzyma teraz."
-pt = "Isto é o que o projeto tem agora."
+en = "This is what the project holds now: check it, then keep it in a file."
+pl = "Tyle projekt trzyma teraz: sprawdź to i zachowaj go w pliku."
+pt = "Isto é o que o projeto tem agora: confira e guarde-o num ficheiro."
 
 [new_done_instruments]
 en = "Instruments"
 pl = "Instrumenty"
 pt = "Instrumentos"
 
-[new_done_accounts]
-en = "Accounts: {count}"
-pl = "Konta: {count}"
-pt = "Contas: {count}"
+[new_prices_title]
+en = "Prices"
+pl = "Ceny"
+pt = "Preços"
+
+[new_prices_missing]
+en = "Instruments without a price: {count}. Net worth counts them as 0: enter a price in the tab of their category."
+pl = "Instrumenty bez ceny: {count}. W majątku netto liczą się jako 0: wpisz cenę w zakładce ich kategorii."
+pt = "Instrumentos sem preço: {count}. No património líquido contam como 0: indique um preço no separador da sua categoria."
+
+[new_prices_ask]
+en = "Prices can be downloaded for {count} of the instruments you hold."
+pl = "Notowania można pobrać dla {count} z posiadanych instrumentów."
+pt = "Pode descarregar as cotações de {count} dos instrumentos que tem."
 
 [new_save_title]
 en = "Keep the project"
@@ -3921,29 +3931,19 @@ pl = "Zachowaj projekt"
 pt = "Guardar o projeto"
 
 [new_save_help]
-en = "The project is in no file yet. Save it as a file on this device and the page saves every change into it by itself (Chrome and Edge on a computer); elsewhere the file is downloaded, and every later change asks for a new download."
-pl = "Projektu nie ma jeszcze w żadnym pliku. Zapisz go jako plik na tym urządzeniu, a strona sama zapisze w nim każdą zmianę (Chrome i Edge na komputerze); gdzie indziej plik zostanie pobrany, a każda następna zmiana poprosi o nowe pobranie."
-pt = "O projeto ainda não está em nenhum ficheiro. Guarde-o como ficheiro neste dispositivo e a página guarda cada alteração por si (Chrome e Edge num computador); noutros navegadores o ficheiro é descarregado, e cada alteração seguinte pede um novo descarregamento."
+en = "The project is only in this browser tab so far. Save it as a file: in Chrome and Edge on a computer the page then writes every change into it; elsewhere every change asks for a new download."
+pl = "Projekt jest na razie tylko w tej karcie przeglądarki. Zapisz go jako plik: w Chrome i Edge na komputerze strona sama zapisuje w nim każdą zmianę, gdzie indziej każda zmiana prosi o nowe pobranie."
+pt = "O projeto está, por agora, só neste separador do navegador. Guarde-o como ficheiro: no Chrome e no Edge num computador a página escreve nele cada alteração; noutros navegadores cada alteração pede um novo descarregamento."
 
 [btn_save_as_file]
 en = "Save as a file"
 pl = "Zapisz jako plik"
 pt = "Guardar como ficheiro"
 
-[new_done_next]
-en = "Prices come with the Download prices button at the top of a category's tab."
-pl = "Ceny pobierzesz przyciskiem Pobierz notowania na górze zakładki kategorii."
-pt = "Os preços vêm com o botão Descarregar cotações no topo do separador de uma categoria."
-
 [new_loan_help]
 en = "If you have a loan or a home to enter, do it here, the same as in the Mortgage & home tab. You can go on with nothing entered."
 pl = "Jeśli masz kredyt albo dom do wpisania, zrób to tutaj, tak jak w zakładce Kredyt i dom. Możesz iść dalej, nic nie wpisując."
 pt = "Se tem um crédito ou uma casa a registar, faça-o aqui, como no separador Crédito e casa. Pode continuar sem registar nada."
-
-[btn_download_file]
-en = "Download"
-pl = "Pobierz"
-pt = "Descarregar"
 
 [browser_title]
 en = "What this browser can do"
