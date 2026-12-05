@@ -3545,20 +3545,85 @@ en = "Hello"
 pl = "Cześć"
 pt = "Olá"
 
-[new_hello_text]
-en = "Fortress Wallet keeps your wallet in a file on this device, and the page sends it nowhere. It asks the outside for prices and exchange rates only when you switch that on. Here you say what you keep and enter it; everything can be changed later in the tabs."
-pl = "Fortress Wallet trzyma Twój portfel w pliku na tym urządzeniu, a strona nigdzie go nie wysyła. Po ceny i kursy pyta na zewnątrz dopiero wtedy, gdy sam to włączysz. Tutaj mówisz, co trzymasz, i to wpisujesz; wszystko da się potem zmienić w zakładkach."
-pt = "O Fortress Wallet guarda a sua carteira num ficheiro neste dispositivo, e a página não a envia para lado nenhum. Só pede preços e taxas de câmbio ao exterior quando o ativar. Aqui diz o que tem e introduz-o; tudo pode ser alterado depois nos separadores."
+[new_about_title]
+en = "What a project is"
+pl = "Czym jest projekt"
+pt = "O que é um projeto"
+
+[new_about_text]
+en = "A project is one file on this device. It holds everything this page knows about your money."
+pl = "Projekt to jeden plik na tym urządzeniu. Trzyma wszystko, co ta strona wie o Twoich pieniądzach."
+pt = "Um projeto é um único ficheiro neste dispositivo. Guarda tudo o que esta página sabe sobre o seu dinheiro."
+
+[new_about_more]
+en = "You can change nearly everything later (the base currency is the exception). More in the tabs “{settings}” and “{privacy}”."
+pl = "Prawie wszystko da się potem zmienić (wyjątek to waluta główna). Więcej w zakładkach „{settings}” i „{privacy}”."
+pt = "Quase tudo se pode mudar depois (a exceção é a moeda principal). Mais nos separadores «{settings}» e «{privacy}»."
+
+[new_basics_title]
+en = "The basics"
+pl = "Podstawy"
+pt = "O essencial"
+
+[set_theme]
+en = "Theme"
+pl = "Motyw"
+pt = "Tema"
+
+[theme_choice_system]
+en = "Like the system"
+pl = "Jak w systemie"
+pt = "Como o sistema"
+
+[theme_choice_light]
+en = "Light"
+pl = "Jasny"
+pt = "Claro"
+
+[theme_choice_dark]
+en = "Dark"
+pl = "Ciemny"
+pt = "Escuro"
+
+[new_privacy_title]
+en = "Your data and privacy"
+pl = "Twoje dane i prywatność"
+pt = "Os seus dados e a privacidade"
+
+[new_privacy_where]
+en = "The project is a file on this device, and the page sends it nowhere."
+pl = "Projekt jest plikiem na tym urządzeniu, a strona nigdzie go nie wysyła."
+pt = "O projeto é um ficheiro neste dispositivo, e a página não o envia para lado nenhum."
+
+[new_privacy_out]
+en = "Exchange rates and prices come from outside services, and only when you ask for them. The services get the currency codes and the symbols of your instruments, the price service your key as well, never an amount."
+pl = "Kursy walut i ceny pochodzą z zewnętrznych serwisów i tylko wtedy, gdy o nie poprosisz. Serwisy dostają kody walut i symbole instrumentów, serwis cen także Twój klucz, nigdy żadnej kwoty."
+pt = "As taxas de câmbio e os preços vêm de serviços externos, e só quando os pede. Os serviços recebem os códigos das moedas e os símbolos dos instrumentos, o serviço de preços também a chave, nunca um montante."
+
+[new_privacy_open]
+en = "The file is not encrypted: whoever has it can read it, and the API key too, if you add one."
+pl = "Plik nie jest zaszyfrowany: kto go ma, może go przeczytać, razem z kluczem API, jeśli go dodasz."
+pt = "O ficheiro não está cifrado: quem o tiver pode lê-lo, e à chave de API também, se a acrescentar."
 
 [new_keep_title]
-en = "What do you keep?"
-pl = "Co trzymasz?"
-pt = "O que tem?"
+en = "What do you own?"
+pl = "Co posiadasz?"
+pt = "O que possui?"
 
 [new_keep_help]
-en = "Tick what you hold. Each one gets a tab of its own and a bucket of its name. You can change the choice later, back at this step: what you entered stays, and a category which already holds an instrument cannot be taken out."
-pl = "Zaznacz, co trzymasz. Każda rzecz dostaje własną zakładkę i koszyk o swojej nazwie. Wybór możesz zmienić później, wracając do tego kroku: to, co wpisałeś, zostaje, a kategorii, w której jest już instrument, nie da się zdjąć."
-pt = "Assinale o que tem. Cada uma tem um separador próprio e um grupo com o seu nome. Pode mudar a escolha mais tarde, ao voltar a este passo: o que introduziu fica, e uma categoria que já tem um instrumento não pode ser retirada."
+en = "Tick the kinds of assets you hold. Each one gets a tab of its own. You can come back to this step later and change the ticks: what you entered stays, but a kind which already holds an instrument cannot be removed."
+pl = "Zaznacz rodzaje majątku, które posiadasz. Każdy dostaje własną zakładkę. Możesz wrócić do tego kroku i zmienić zaznaczenie: to, co wpisano, zostaje, ale rodzaju, w którym jest już instrument, nie da się usunąć."
+pt = "Assinale os tipos de ativos que possui. Cada um ganha um separador próprio. Pode voltar a este passo mais tarde e mudar a escolha: o que introduziu fica, mas um tipo que já tenha um instrumento não pode ser retirado."
+
+[welcome_what]
+en = "Fortress Wallet adds up what you own: shares, metals, bonds, cash, a home and its loan."
+pl = "Fortress Wallet podlicza Twój majątek: akcje, metale, obligacje, gotówkę, dom i kredyt."
+pt = "O Fortress Wallet soma o que possui: ações, metais, obrigações, dinheiro, uma casa e o respetivo crédito."
+
+[welcome_data]
+en = "It runs in your browser and keeps everything in a file on your device; it asks the outside only for exchange rates and prices, and only when you tell it to."
+pl = "Działa w przeglądarce i trzyma wszystko w pliku na Twoim urządzeniu; z zewnątrz pobiera tylko kursy walut i ceny, i tylko na Twoje polecenie."
+pt = "Funciona no navegador e guarda tudo num ficheiro no seu dispositivo; só vai buscar ao exterior as taxas de câmbio e os preços, e apenas quando o pedir."
 
 [new_base_help]
 en = "The currency the wallet counts in, chosen once: the amounts you type and every worth are in it. Euro, dollar or zloty."

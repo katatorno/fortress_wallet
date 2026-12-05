@@ -1,7 +1,8 @@
 // .checks/walks/project.cjs
 //
-// A project begun in the page: the window "Project" which the page opens by itself at its start (once, and nothing kept for it),
-// its three ways in, a new project led through its steps (what is kept, the broker's export, an instrument, a bond, an account,
+// A project begun in the page: the window of a first visit which the page opens by itself at its start (once, and nothing kept for it: the name
+// of the page, two sentences, the three ways in, the focus on the example, Escape), the window "Project" opened later, a new project led
+// through its steps (the first one's four frames and its theme, what is kept, the broker's export, an instrument, a bond, an account,
 // a currency, the budget, the loan and the home), back to the first step, a copy downloaded, saved as a file (the browser's file
 // functions stood in) and written by itself after, the metals alone, the refusals.
 
@@ -37,9 +38,27 @@ module.exports = async function walk(h) {
   const TS = (key) => core.I18N.t(startLang, key);
   const at0 = await openModals();
   const browser0 = await inBrowser();
+  // the window of a first visit: what is in it, read from the page (the sentences of the description are counted at their full stops)
+  const winState = () => js(`(() => { const m = [...document.querySelectorAll('.modal')].find(x => x.opened); if(!m) return null;
+    const body = m.querySelector('.modal-body'), kids = [...(body.firstElementChild?.children ?? [])], intro = kids.find(k => k.tagName === 'SPAN');
+    return { title: m.querySelector('.modal-title')?.textContent.trim() ?? '', buttons: [...body.querySelectorAll('button')].map(b => b.textContent.trim()), kids: kids.map(k => k.tagName.toLowerCase()),
+      intro: intro ? intro.textContent.trim() : null, sentences: intro ? intro.textContent.trim().split(/(?<=[.!?])\\s+/).filter(Boolean).length : 0,
+      panels: body.querySelectorAll('.panel').length, notes: body.querySelectorAll('.note, [level]').length, text: body.innerText,
+      focus: body.contains(document.activeElement) ? document.activeElement.textContent.trim() : null }; })()`);
+  await waitFor("(() => { const m = [...document.querySelectorAll('.modal')].find(x => x.opened); return !!m && m.querySelector('.modal-body').contains(document.activeElement); })()", 3000);
+  const first0 = await winState();
+  const SITE = "Fortress Wallet";
+  const ORDER0 = [TS("btn_load_example"), TS("btn_new_project"), TS("btn_open_local")];
   see("0. the window at the start", at0);
-  check("0. a page which remembers no project has opened exactly one window by itself, the window Project, offering the three ways in: open a project, new project, open the example",
-    at0.length === 1 && at0[0].title.includes(TS("file_title")) && [TS("btn_open_local"), TS("btn_new_project"), TS("btn_load_example")].every(label => at0[0].buttons.some(b => b.endsWith(label))), at0);
+  see("0. the window of a first visit", { ...first0, text: undefined });
+  check("0. a page which remembers no project has opened exactly one window by itself, offering the three ways in: open the example, new project, open a project, in that order",
+    at0.length === 1 && first0.buttons.length === 3 && ORDER0.every((label, i) => first0.buttons[i].endsWith(label)), [at0, first0]);
+  check("0. its title is the name of the page, not the title of the Project window", first0.title === SITE && first0.title !== TS("file_title"), first0.title);
+  check("0. on top of the three ways in stand two sentences which say what the page is, the two keys of the texts, one after the other, and nothing else is above the buttons",
+    first0.intro === TS("welcome_what") + " " + TS("welcome_data") && first0.sentences === 2 && JSON.stringify(first0.kids) === q(["span", "row"]), first0);
+  check("0. in it nothing of the save is shown: no state of the save, no Save as, no download of a copy, no frame",
+    first0.panels === 0 && first0.notes === 0 && !first0.text.includes(TS("source_example")) && !first0.buttons.some(b => b.endsWith(TS("btn_save_as")) || b.endsWith(TS("btn_download_copy"))), first0);
+  check("0. the keyboard is at the example: the button which opens it has the focus", first0.focus !== null && first0.focus.endsWith(TS("btn_load_example")), first0.focus);
   check("0. behind it the example is open, saved nowhere", await js("Store.state().source.kind") === "example" && (await js("document.querySelector('.banner-slot').textContent")).includes(core.I18N.t(LG, "banner_example")), await js("document.querySelector('.banner-slot').textContent"));
   await h.closeProjectWindow();
   const gone0 = await openModals();
@@ -50,8 +69,13 @@ module.exports = async function walk(h) {
   const browser1 = await inBrowser();
   await h.reload();
   const again = await openModals();
-  check("0. a page loaded again opens it again, once", again.length === 1 && again[0].title.includes(TS("file_title")), again);
-  await h.closeProjectWindow();
+  check("0. a page loaded again opens it again, once", again.length === 1 && again[0].title.includes(SITE), again);
+  // Esc closes it, as the close button did: the example stays as it was, with its banner
+  for(const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  await waitFor("![...document.querySelectorAll('.modal')].some(m => m.opened)", 5000);
+  await quiet();
+  const banner0 = await js("document.querySelector('.banner-slot').textContent");
+  check("0. Escape closes the window of a first visit and leaves the example open, as it was, with its banner", (await openModals()).length === 0 && await js("Store.state().source.kind") === "example" && banner0.includes(core.I18N.t(LG, "banner_example")), [await openModals(), banner0]);
   const browser2 = await inBrowser();
   see("0. what the page keeps in the browser", browser2);
   check("0. nothing is kept in the browser for it: the local and session storage, the cookies and the databases are the same with the window open, after it is closed and after a page loaded again",
@@ -169,7 +193,7 @@ module.exports = async function walk(h) {
     JSON.stringify(words) === JSON.stringify(WORDS) && await T("file_title") === WORDS[0] && await js("!!button(t('btn_file'), document.querySelector('.topbar, header'))"), words);
   check("1. the window opens from the top bar", await openProject() === true);
   const win = await js(`(() => { const d = dlg(); const b = [...d.querySelectorAll('.modal-body button')]; const label = (x) => x.textContent.trim();
-    const three = [t('btn_open_local'), t('btn_new_project'), t('btn_load_example')].map(l => b.find(x => label(x).endsWith(l)));
+    const three = [t('btn_load_example'), t('btn_new_project'), t('btn_open_local')].map(l => b.find(x => label(x).endsWith(l)));
     const rest = [t('btn_save_as'), t('btn_download_copy')].map(l => b.find(x => label(x).endsWith(l)));
     const top = (x) => Math.round(x.getBoundingClientRect().top), left = (x) => Math.round(x.getBoundingClientRect().left);
     return { title: d.querySelector('.modal-title, .modal-head, header')?.textContent.trim() ?? '', all: b.map(label).length, three: three.map(x => !!x), sameLine: new Set(three.map(x => x && top(x))).size === 1,
@@ -177,9 +201,11 @@ module.exports = async function walk(h) {
       before: three.every(x => rest.every(r => r && x && (x.compareDocumentPosition(r) & Node.DOCUMENT_POSITION_FOLLOWING))),
       noteAfter: !!d.querySelector('.modal-body .note, .modal-body [level]') , text: d.querySelector('.modal-body').innerText }; })()`);
   see("1. the window", { ...win, text: win.text.replace(/\s+/g, " ").slice(0, 300) });
-  check("1. at its top the three ways in stand side by side in that order; under them the state of the save, Save as and the download of a copy",
+  check("1. at its top the three ways in stand side by side in the order of the window of a first visit (the example, a new project, a project of this device); under them the state of the save, Save as and the download of a copy",
     win.title.includes(WORDS[0]) && win.three.every(Boolean) && win.sameLine && win.inOrder && win.sameParent && win.before && win.all === 5
     && win.text.includes(await T("source_example")) && win.text.indexOf(await T("source_example")) > win.text.indexOf(WORDS[3]), win);
+  check("1. the window opened later is called Project, not by the name of the page, and has no description above the buttons: the two sentences of a first visit are not in it",
+    win.title !== SITE && !win.text.includes(await T("welcome_what")) && !win.text.includes(await T("welcome_data")), win);
 
   // ---------------------------------------------------------------- 2. a new project
   const exampleText = await wallet();
@@ -207,9 +233,20 @@ module.exports = async function walk(h) {
   const [EQ, ME, BO] = labels;
   const s3 = await js(`({ text: ${view}.innerText, ticks: ticks(), select: [...${view}.querySelectorAll('select')].map(s => [s.value, [...s.options].map(o => o.value).sort().join()]), back: !!button(t('btn_back'), ${view}), next: !!button(t('btn_next'), ${view}), order: order() })`);
   see("3. the first step", { ticks: s3.ticks, select: s3.select, order: s3.order });
-  check("3. it says what the app is, offers the language (the page's is chosen), the currency the wallet counts in (the euro is chosen: the list is section 16's) and a switch for each category the app knows, by its name, none set; Next and no Back",
-    s3.text.includes(await T("new_hello_text")) && s3.text.includes(await T("new_keep_help")) && JSON.stringify(s3.ticks) === q(labels.map(l => [l, false]))
-    && s3.select.length === 2 && s3.select[0][0] === LG && s3.select[0][1] === "en,pl,pt" && s3.select[1][0] === "EUR" && s3.select[1][1] === "EUR,PLN,USD" && !s3.back && s3.next, s3);
+  check("3. it says what a project is, offers the language (the page's is chosen), the theme (the page's, the dark one) and the currency the wallet counts in (the euro is chosen: the list is section 16's), and a switch for each category the app knows, by its name, none set; Next and no Back",
+    s3.text.includes(await T("new_about_text")) && s3.text.includes(await T("new_keep_help")) && JSON.stringify(s3.ticks) === q(labels.map(l => [l, false]))
+    && s3.select.length === 3 && s3.select[0][0] === LG && s3.select[0][1] === "en,pl,pt" && s3.select[1][0] === "dark" && s3.select[1][1] === "dark,light,system"
+    && s3.select[2][0] === "EUR" && s3.select[2][1] === "EUR,PLN,USD" && !s3.back && s3.next, s3);
+  const frames = await js(`(() => { const ps = [...${view}.querySelectorAll('.panel')]; return { titles: ps.map(p => p.querySelector('.panel-title')?.textContent.trim()), nested: ps.filter(p => p.parentElement.closest('.panel')).length,
+    parents: new Set(ps.map(p => p.parentElement)).size, about: ps[0]?.innerText ?? '', privacy: ps[2]?.innerText ?? '', all: ${view}.innerText }; })()`);
+  see("3. the frames of the first step", frames.titles);
+  check("3. the first step is four separate frames side by side, in this order: what a project is, the basics, the privacy of the data, what the project covers; none is inside another",
+    JSON.stringify(frames.titles) === q([await T("new_about_title"), await T("new_basics_title"), await T("new_privacy_title"), await T("new_keep_title")]) && frames.nested === 0 && frames.parents === 1, frames);
+  const privacyTexts = [await T("new_privacy_where"), await T("new_privacy_out"), await T("new_privacy_open")];
+  check("3. the first frame names the two tabs to read on in by their own titles, and the frame of the privacy holds its three sentences, the file's not being encrypted among them",
+    frames.about.includes(await T("new_about_more", { settings: await T("tab_settings"), privacy: await T("tab_privacy") })) && privacyTexts.every(x => frames.privacy.includes(x)), frames);
+  check("3. the sentence nobody understood is gone, in every language: nothing of 'Here you say what you keep' stands in the step",
+    ["Here you say what you keep", "Tutaj mówisz, co trzymasz", "Aqui diz o que tem"].every(old => !frames.all.includes(old)), frames.all.slice(0, 200));
   // the language chosen in the step: the page is built again in it, the step and what was ticked stay
   await js(`tick(${q(EQ)}, true)`);
   const other = { en: "pl", pl: "pt", pt: "en" }[LG];
@@ -221,6 +258,39 @@ module.exports = async function walk(h) {
   check("3. another language chosen in the step builds the page again in it, at the same step and with the switch which was set; chosen back, the same",
     inOther.lang === other && inOther.st === "new" && inOther.step[0] === core.I18N.t(other, "new_step_of", { step: 1, total: 4 }) && inOther.rail0 === core.I18N.t(other, "tab_new_project")
     && JSON.stringify(inOther.ticks) === "[true,false,false]" && backIn.lang === LG && JSON.stringify(backIn.ticks) === "[true,false,false]", [inOther, backIn]);
+
+  // ---------------------------------------------------------------- 3b. the theme in the first step
+  // The list of themes, the theme button of the top bar, the page's theme and the wallet's `settings.theme` always say the same: a choice in the
+  // list shows at once and is kept in the wallet by the one function the button uses; the button changes the list too. No download is asked for.
+  await js(`window.themeList = () => [...document.querySelectorAll('.view select')].find(s => [...s.options].some(o => o.value === 'system')) || null;
+    window.themeButton = () => [...(document.querySelector('.topbar, header') || document).querySelectorAll('button')].find(b => [t('theme_light'), t('theme_dark')].includes(b.getAttribute('aria-label'))) || null;
+    window.themeState = () => { const list = themeList(), btn = themeButton(); return { list: list ? list.value : null, options: list ? [...list.options].map(o => o.value).join() : null, attr: document.documentElement.dataset.theme ?? null,
+      wallet: Store.get().settings.theme, dark: Theme.isDark(), button: btn ? btn.getAttribute('aria-label') : null, icon: btn?.querySelector('.icon')?.textContent.trim() ?? null }; };
+    true`);
+  // what the page says of a theme in each place: the list and the wallet name the choice, the page and the button what is showing and what a click brings
+  const themeIs = async (choice, showing) => {
+    const s = await js("themeState()");
+    const click = await T(showing === "dark" ? "theme_light" : "theme_dark"); // the tooltip of the button names what a click brings
+    return s.list === choice && s.wallet === choice && s.attr === (choice === "system" ? null : choice) && s.dark === (showing === "dark")
+      && s.button === click && s.icon === (showing === "dark" ? "dark_mode" : "light_mode") ? true : s;
+  };
+  const unsaved3 = await js("st()");
+  check("3. the list of themes shows the theme the page has, the dark one chosen before the project was begun, and the button of the top bar says the same: dark showing, light on a click",
+    await themeIs("dark", "dark") === true && (await js("themeState()")).options === "system,light,dark", await js("themeState()"));
+  await press("setVal(themeList(), 'light')", 400);
+  check("3. light chosen in the list shows at once: the page, the wallet's setting, the icon and the tooltip of the button of the top bar are all light", await themeIs("light", "light") === true, await js("themeState()"));
+  await press("setVal(themeList(), 'system')", 400);
+  const systemShows = await js("Theme.isDark() ? 'dark' : 'light'");
+  check("3. the system's theme chosen in the list takes the page's theme back (no theme of its own on the page), the wallet keeps 'system', and the button shows what the system shows", await themeIs("system", systemShows) === true, await js("themeState()"));
+  await press("themeButton().click()", 400);
+  const afterClick = systemShows === "dark" ? "light" : "dark";
+  check("3. the button of the top bar changes the theme the other way and the list follows it, with the wallet's setting: a click on the system's light gives dark", await themeIs(afterClick, afterClick) === true, await js("themeState()"));
+  await press("themeButton().click()", 400);
+  const afterTwo = afterClick === "dark" ? "light" : "dark";
+  check("3. a second click gives the other one again, the list again following", await themeIs(afterTwo, afterTwo) === true, await js("themeState()"));
+  await press("setVal(themeList(), 'dark')", 400);
+  check("3. dark chosen in the list again: all four say dark, and none of it asked for a download or opened a message: the project is as unsaved as before, its source new",
+    await themeIs("dark", "dark") === true && JSON.stringify(await js("st()")) === JSON.stringify(unsaved3) && (await toasts()).length === 0, [await js("themeState()"), await js("st()"), unsaved3]);
 
   // ---------------------------------------------------------------- 4. what is kept: shares and bonds
   await js(`tick(${q(BO)}, true)`);
@@ -394,6 +464,9 @@ module.exports = async function walk(h) {
   const full = await wallet();
   const s9 = await js("({ ticks: ticks(), step: stepLine() })");
   check("9. Back five times is the first step again, with the two switches of the project set", await stepIs(1, 6, await T("new_hello_title")) && JSON.stringify(s9.ticks) === q([[EQ, true], [ME, false], [BO, true]]), s9);
+  const s9c = await js(`({ selects: [...${view}.querySelectorAll('select')].map(s => [s.value, s.disabled]) })`);
+  check("9. at the first step again the other choices are as they were left too: the page's language, the dark theme (the list, the page, the wallet's setting and the button of the top bar say it) and the euro, its list inactive as the project holds something",
+    s9c.selects.length === 3 && s9c.selects[0][0] === LG && s9c.selects[1][0] === "dark" && s9c.selects[2][0] === "EUR" && s9c.selects[2][1] === true && await themeIs("dark", "dark") === true, s9c);
   await next();
   check("9. Next with the same choice asks nothing, changes nothing of the wallet and goes on to step 2", await js("question()") === null && await wallet() === full && await stepIs(2, 6, EQ), [await js("question()"), await step()]);
   await back();

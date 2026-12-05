@@ -90,7 +90,7 @@ const readsName = (code, name) => new RegExp(`(?<![\\w$.])${name.replace(/\$/g, 
 
 // what the page gives a script, and the words which stand before a bracket in code
 const BUILT_IN = ["AbortController", "Array", "Boolean", "Date", "Error", "Event", "Map", "Number", "Object", "Promise", "ResizeObserver",
-  "Set", "String", "URL", "Uint8Array", "clearInterval", "clearTimeout", "setInterval", "setTimeout"];
+  "Set", "String", "URL", "Uint8Array", "clearInterval", "clearTimeout", "requestAnimationFrame", "setInterval", "setTimeout"];
 const KEYWORDS = ["await", "catch", "delete", "for", "function", "if", "return", "switch", "throw", "typeof", "void", "while"];
 
 /** What each of `files` (`{ file: text }`) makes of its text: its code, and what it declares and binds. */
@@ -198,6 +198,69 @@ const chartsWithoutCurrency = (views) => Object.entries(views).flatMap(([file, {
     return /(?<![\w$.])currency\s*=/.test(code.slice(m.index, end)) ? [] : [file + ": <" + m[1] + "> has no currency="];
   }));
 
+/** The keys `T("…")` a text names, in the order they are written. */
+const keysIn = (text) => [...text.matchAll(/\bT\("(\w+)"/g)].map(m => m[1]);
+
+/** The body of the function `name` declared in `text`, nested or not, from its brace to the brace which closes it; "" where there is none. */
+function bodyOf(text, name) {
+  const m = new RegExp(`function\\s+${name}\\s*\\(`).exec(text);
+  return m ? inside(text, text.indexOf("{", m.index + m[0].length)) : "";
+}
+
+/** The three ways in of the Project window, in the order the window of a first visit and the later one both show them. */
+const WAYS_IN = ["btn_load_example", "btn_new_project", "btn_open_local"];
+
+/**
+ * The faults of the ways in of the Project window in the text of `FileDialog.jsx`: `entries()` writes them in the order of `WAYS_IN`, each
+ * is written once in the file (not a second set for the other window), and `entries()` is called twice at least (by both windows).
+ */
+function waysIn(text) {
+  const order = keysIn(bodyOf(text, "entries")).filter(key => WAYS_IN.includes(key));
+  const written = keysIn(text).filter(key => WAYS_IN.includes(key)).length;
+  const calls = (scan(text).code.match(/(?<![\w$.])entries\(\)/g) || []).length - 1; // the declaration is no call
+  return [
+    ...(order.join() === WAYS_IN.join() ? [] : [`entries() writes the ways in as ${order.join(", ") || "none"}, not as ${WAYS_IN.join(", ")}`]),
+    ...(written === WAYS_IN.length ? [] : [`the ways in are written ${written} times in the file, once each is the rule: a window has no set of its own`]),
+    ...(calls >= 2 ? [] : [`entries() is called ${calls} times: the window of a first visit and the later one both call it`]),
+  ];
+}
+
+/** The four frames of the first step of a new project, in the order `_helloStep` puts them: three of their own, and under them what the project covers. */
+const FRAMES = ["_helloAbout", "_helloBasics", "_helloPrivacy", "_helloKeep"];
+
+/**
+ * The faults of the first step in the text of `NewProject.jsx`: `_helloStep` calls the four frames one after another and draws none itself, each
+ * draws one `Panel` of its own and holds no other frame, and the keys of the privacy stand in the privacy frame and nowhere else.
+ */
+function helloFrames(text) {
+  const step = bodyOf(text, "_helloStep");
+  const called = [...step.matchAll(/\{(_hello\w+)\(app\)\}/g)].map(m => m[1]);
+  const wrong = called.join() === FRAMES.join() ? [] : [`_helloStep puts ${called.join(", ") || "nothing"} one after another, not ${FRAMES.join(", ")}`];
+  if(/<Panel[\s>]/.test(step)) wrong.push("_helloStep draws a frame of its own: the frames are the four it calls");
+  for(const name of FRAMES) {
+    const body = bodyOf(text, name), panels = (body.match(/<Panel[\s>]/g) || []).length;
+    if(panels !== 1) wrong.push(`${name} draws ${panels} frames, one of its own is the rule`);
+    if(/\{_hello\w+\(app\)\}/.test(body)) wrong.push(`${name} holds another frame inside its own`);
+    const privacy = keysIn(body).filter(key => key.startsWith("new_privacy_"));
+    if(name === "_helloPrivacy" ? privacy.length < 3 : privacy.length) wrong.push(`${name} ${name === "_helloPrivacy" ? "does not hold" : "holds"} the keys of the privacy`);
+  }
+  return wrong;
+}
+
+/**
+ * The faults of the choice of the theme: the list of themes (`themeSelect` in `Basics.jsx`) and the theme button (`_themeButton` in `App.jsx`) both choose
+ * through `chooseTheme`, which is the one place which shows the theme and keeps it in the wallet, and neither sets the theme itself.
+ * @param {{basics: string, app: string}} texts  the texts of the two files
+ */
+function themePath({ basics, app }) {
+  const wrong = [];
+  for(const [who, body] of [["the list of themes", bodyOf(basics, "themeSelect")], ["the theme button", bodyOf(app, "_themeButton")]]) {
+    if(!/(?<![\w$.])chooseTheme\(/.test(body)) wrong.push(`${who} does not choose through chooseTheme`);
+    if(/\bTheme\.(?:set|toggle)\(|\bsettings\.theme\s*=/.test(body)) wrong.push(`${who} shows or keeps the theme by itself`);
+  }
+  return wrong;
+}
+
 // ---------------------------------------------------------------- the sources
 
 const scripts = walk(path.join(APP, "scripts")).filter(f => /\.jsx?$/.test(f));
@@ -220,6 +283,9 @@ check("a view XView stands in X.jsx, and its file gives the others nothing but i
 check("no view file needs another, not round a circle either", circles(views));
 check("no function at the top level of a view's file is longer than 100 lines", tooLong(viewTexts));
 check("every chart which draws amounts of money is given the currency the wallet counts in: no amount is written with a euro sign by default", chartsWithoutCurrency(views));
+check("the Project window shows the three ways in in one order, the example, a new project, a project of this device, from the one function both windows call", waysIn(viewTexts["scripts/FileDialog.jsx"]));
+check("the first step of a new project is four frames in this order: what a project is, the basics, the privacy of the data, what the project covers; the privacy is a frame of its own", helloFrames(viewTexts["scripts/NewProject.jsx"]));
+check("the list of themes and the theme button of the top bar choose the theme through the one function, and neither shows it or keeps it by itself", themePath({ basics: viewTexts["scripts/Basics.jsx"], app: viewTexts["scripts/App.jsx"] }));
 // where a view meets a RuleError itself: the others show a refusal through app.attempt, and a view which catches and
 // shows one its own way is not held to the colour and the words of the rest
 const CATCHES = {
@@ -285,6 +351,36 @@ ok("the names of a kit module are read off the object it returns, with each item
 ok("the search for a kit name finds one the kit does not give, and not one it gives, a property of another thing or a comment", kitMisses(made({
   "a.jsx": "const A = () => { Alert.ok(1); Alert.info(2); x.Alert.nope(); Theme.set(); Theme.paint(); UI.markup(); }; // Alert.gone()\n",
 }), { Alert: kitNames(kitText), Theme: ["set"], UI: ["markup"] }).join() === "a.jsx: Alert.info,a.jsx: Theme.paint");
+/** The text of a dialog file whose `entries()` writes `ways` and which calls it `calls` times, with `more` after it. */
+const dialog = (ways, calls = 2, more = "") => `function openFileDialog(app) {\n  function entries() {\n    return <row>${ways.map(k => `<Button>{T("${k}")}</Button>`).join("")}</row>;\n  }\n  ${"entries();\n  ".repeat(calls)}}\n${more}`;
+ok("the search for the ways in of the window finds another order, a way written twice, a set of buttons outside entries() and one call of it, and spares the right order called twice",
+  !waysIn(dialog(WAYS_IN)).length && waysIn(dialog([WAYS_IN[1], WAYS_IN[0], WAYS_IN[2]])).length === 1 && waysIn(dialog([...WAYS_IN].reverse())).length === 1
+  && waysIn(dialog([...WAYS_IN, WAYS_IN[0]])).length === 2 && waysIn(dialog(WAYS_IN, 2, "const x = <Button>{T(\"btn_new_project\")}</Button>;")).length === 1
+  && waysIn(dialog(WAYS_IN, 1)).length === 1 && waysIn(dialog(WAYS_IN, 0)).length === 1 && waysIn("function openFileDialog(app) {}").length === 3);
+/** The text of a first step: `step` is what `_helloStep` holds, `frames` the body of each frame by name (the good one where it is not given). */
+const hello = (step, frames = {}) => {
+  const own = { _helloAbout: "<Panel>{T(\"a\")}</Panel>", _helloBasics: "<Panel>{T(\"b\")}</Panel>",
+    _helloPrivacy: "<Panel>{T(\"new_privacy_title\")}{T(\"new_privacy_where\")}{T(\"new_privacy_out\")}{T(\"new_privacy_open\")}</Panel>", _helloKeep: "<Panel>{T(\"k\")}</Panel>", ...frames };
+  return `function _helloStep(app) {\n  return <stack>${step}</stack>;\n}\n` + FRAMES.map(name => `function ${name}(app) {\n  return ${own[name]};\n}\n`).join("");
+};
+const goodStep = FRAMES.map(name => `{${name}(app)}`).join("");
+ok("the search for the frames of the first step finds them in another order, the privacy inside another frame, a frame drawn by the step itself, a frame with two panels and the keys of the privacy outside its frame, and spares the right ones",
+  !helloFrames(hello(goodStep)).length
+  && helloFrames(hello("{_helloAbout(app)}{_helloPrivacy(app)}{_helloBasics(app)}{_helloKeep(app)}")).length === 1
+  && helloFrames(hello("{_helloAbout(app)}{_helloBasics(app)}{_helloKeep(app)}", { _helloBasics: "<Panel>{T(\"b\")}{_helloPrivacy(app)}</Panel>" })).length === 2
+  && helloFrames(hello("{_helloAbout(app)}{_helloBasics(app)}<Panel>{_helloPrivacy(app)}</Panel>{_helloKeep(app)}")).length === 1
+  && helloFrames(hello(goodStep, { _helloAbout: "<Panel>{T(\"a\")}</Panel><Panel>{T(\"a2\")}</Panel>" })).length === 1
+  && helloFrames(hello(goodStep, { _helloBasics: "<Panel>{T(\"b\")}{T(\"new_privacy_open\")}</Panel>" })).length === 1
+  && helloFrames(hello(goodStep, { _helloPrivacy: "<Panel>{T(\"new_privacy_title\")}</Panel>" })).length === 1
+  && helloFrames("const x = 1;").length >= 4);
+const goodTheme = { basics: "function themeSelect(app) {\n  const list = <Select onChange={(v) => chooseTheme(app, v)} />;\n  return list;\n}\n",
+  app: "function _themeButton(app) {\n  const b = <IconBtn onClick={() => chooseTheme(app, Theme.isDark() ? \"light\" : \"dark\")} />;\n  return b;\n}\n" };
+ok("the search for the choice of the theme finds a list or a button which does not choose through chooseTheme, one which shows or keeps the theme itself, and spares the right ones",
+  !themePath(goodTheme).length
+  && themePath({ ...goodTheme, basics: goodTheme.basics.replace("chooseTheme(app, v)", "Theme.set(v)") }).length === 2
+  && themePath({ ...goodTheme, app: goodTheme.app.replace(/chooseTheme\(app, [^)]*\)[^)]*\)/, "Theme.toggle()") }).length === 2
+  && themePath({ ...goodTheme, basics: goodTheme.basics.replace("chooseTheme(app, v)", "{ chooseTheme(app, v); app.data.settings.theme = v; }") }).length === 1
+  && themePath({ basics: "", app: "" }).length === 2);
 ok("the search reads a template's expression, a regular expression and a comment as they are", unsourcedCalls(made({
   "a.jsx": "const A = () => `x ${lost()} fn(a)`; const r = /(a+)b(/; // gone()\n/* gone() */ const s = 'it(' + \"x(\";\n",
 }), here).join() === "a.jsx: lost(");

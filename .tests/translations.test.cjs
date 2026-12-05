@@ -104,6 +104,24 @@ ok("the search for a key which is not written whole finds one", unwritten(probe,
 ok("the search for a text named as a key finds one which is none: asked for, in a choice, or only looking like one",
   strangers(probe, wanted, NOT_KEYS).join() === "view.jsx: tab_gone,view.jsx: nope_missing,view.jsx: tab_");
 
+{
+  // the first visit and the first step of a new project
+  const FIRST = ["welcome_what", "welcome_data", "new_about_title", "new_about_text", "new_about_more", "new_basics_title", "set_theme", "theme_choice_system", "theme_choice_light",
+    "theme_choice_dark", "new_privacy_title", "new_privacy_where", "new_privacy_out", "new_privacy_open", "new_keep_title", "new_keep_help"];
+  const OLD = ["Here you say what you keep", "Tutaj mówisz, co trzymasz", "Aqui diz o que tem"];
+  /** The sentences of a text: what the full stops, question marks and exclamation marks which are followed by a space or end it part. */
+  const sentences = (text) => text.split(/(?<=[.!?])\s+/).filter(Boolean).length;
+  ok("the count of sentences takes a full stop, a question mark and an exclamation mark for the end of one, and a colon or a semicolon for none", sentences("One. Two? Three!") === 3 && sentences("One: two; three, four") === 1 && sentences("A b.") === 1);
+  ok("the texts of the first visit and of the first step are in the three languages, and none of them is a warning (no prefix warn_)",
+    FIRST.every(key => Object.hasOwn(strings, key) && langs.every(l => typeof strings[key][l] === "string" && strings[key][l].trim()) && !key.startsWith("warn_")), FIRST.filter(key => !Object.hasOwn(strings, key)).join(", "));
+  ok("the window of a first visit says two sentences in every language, one in each of its two texts, so that the description cannot be longer",
+    langs.every(l => sentences(strings.welcome_what[l]) === 1 && sentences(strings.welcome_data[l]) === 1), langs.map(l => `${l}: ${sentences(strings.welcome_what[l])} + ${sentences(strings.welcome_data[l])}`).join(", "));
+  ok("the pointer to the two tabs in the first step has two places for their titles, settings and privacy, in every language", langs.every(l => [...I18N.placeholders(strings.new_about_more[l])].sort().join() === "privacy,settings"));
+  ok("the sentence nobody understood is gone: its key is no key and no text of the file says it in any language",
+    !Object.hasOwn(strings, "new_hello_text") && !Object.entries(strings).some(([key, entry]) => key !== I18N.META && langs.some(l => typeof entry[l] === "string" && OLD.some(old => entry[l].includes(old)))));
+  ok("no text of the first visit and the first step promises a button which the page has not got (a plus to add a kind later)", !FIRST.some(key => langs.some(l => /[+]|\bplus\b/i.test(strings[key][l]))));
+}
+
 ok("number formats", I18N.money("en", 12345.6) === "€12,346" && I18N.money("pl", 12345.6) === "12 346 €"
   && I18N.money("pt", -1500.5, 2) === "-1 500,50 €");
 {

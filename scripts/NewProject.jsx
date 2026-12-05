@@ -1,7 +1,8 @@
 // scripts/NewProject.jsx
 //
 // The view "New project", first in the rail while the project is in no file. It leads through the questions: a
-// greeting with the language, the currency the wallet counts in and what is kept; a step for each category kept (the shares and ETFs with the import of
+// first step of four frames (what a project is, the basics: the language, the theme and the currency the wallet counts in, the privacy
+// of the data, and what is kept); a step for each category kept (the shares and ETFs with the import of
 // an XTB export, the metals, the bonds), where what is held is entered; the accounts and the budget; the loan and the home,
 // which can be left empty; and the end, where the project is saved as a file. A step is put together of the panels the tabs use, none is a copy, and it changes the
 // wallet only through the functions of the logic. After every change the step is drawn again, with the wallet as it is.
@@ -9,7 +10,7 @@
 // changes it while the wallet holds nothing, and once it holds something the choice is shown, not offered.
 
 let _newSource = null;   // the source of the project the steps are for: another one starts at the first step
-let _newStep = "hello";  // the step open: "hello", a category's id, "accounts", "loan" or "done"
+let _newStep = "hello";  // the step open: "hello" (the first one), a category's id, "accounts", "loan" or "done"
 let _newKept = null;     // the categories ticked at the first step, until "Next" brings the wallet to them
 let _newBase = null;     // the base currency chosen at the first step, until "Next" brings the wallet to it
 
@@ -33,12 +34,24 @@ const _STEP_EXTRAS = {
 /** The steps of a project in order: the greeting, a step for each known category the wallet has, the accounts and the budget, the loan and the home, the end. */
 const _newSteps = (data) => ["hello", ...Categories.ids.filter(c => Object.hasOwn(data.categories, c)), "accounts", "loan", "done"];
 
+/** The first frame of the first step: what a project is, and the two tabs to read on in (named by their own titles). */
+function _helloAbout(app) {
+  const { T } = app;
+  return (
+    <Panel title={T("new_about_title")} icon="description">
+      <stack gap="xs">
+        <span>{T("new_about_text")}</span>
+        <small tone="note">{T("new_about_more", { settings: T("tab_settings"), privacy: T("tab_privacy") })}</small>
+      </stack>
+    </Panel>
+  );
+}
+
 /**
- * The first step: what the app is, the language, the base currency and what is kept (a switch for each known category). The base
- * currency is a list while the wallet holds nothing; where it holds something (a step was left and came back to) the list is
- * inactive and says the currency is chosen.
+ * The second frame: the basics of the project, the language, the theme and the base currency. The base currency is a list while the
+ * wallet holds nothing; where it holds something (a step was left and came back to) the list is inactive and says the currency is chosen.
  */
-function _helloStep(app) {
+function _helloBasics(app) {
   const { data, T } = app;
   const free = Start.contents(data).empty, chosen = free ? _newBase ?? app.base : app.base;
   const baseList = (
@@ -46,6 +59,36 @@ function _helloStep(app) {
       {options(Rates.BASES.map(c => [c, c]))}
     </Select>
   );
+  return (
+    <Panel title={T("new_basics_title")} icon="tune">
+      <stack gap="sm">
+        {formRow(T("set_language"), languageSelect(app))}
+        {formRow(T("set_theme"), themeSelect(app))}
+        {formRow(T("set_base_currency"), baseList)}
+        <small tone="note">{free ? T("new_base_help") : T("new_base_chosen", { currency: app.base })}</small>
+        {free && chosen !== "EUR" ? <Note level="info">{T("new_base_note", { currency: chosen })}</Note> : null}
+      </stack>
+    </Panel>
+  );
+}
+
+/** The third frame, a frame of its own: where the data lies, what leaves the device and when, and that the file is not encrypted. */
+function _helloPrivacy(app) {
+  const { T } = app;
+  return (
+    <Panel title={T("new_privacy_title")} icon="shield">
+      <stack gap="xs">
+        <span>{T("new_privacy_where")}</span>
+        <span>{T("new_privacy_out")}</span>
+        <span>{T("new_privacy_open")}</span>
+      </stack>
+    </Panel>
+  );
+}
+
+/** The last frame of the first step, under the three: what the project covers, a switch for each known category. */
+function _helloKeep(app) {
+  const { data, T } = app;
   const kept = _newKept ?? Object.keys(data.categories);
   _newKept = [...kept];
   const boxes = Categories.ids.map(c => (
@@ -53,22 +96,23 @@ function _helloStep(app) {
       onChange={(on) => { _newKept = on ? [...new Set([..._newKept, c])] : _newKept.filter(x => x !== c); }} />
   ));
   return (
+    <Panel title={T("new_keep_title")} icon="inventory_2">
+      <stack gap="sm">
+        <small tone="note">{T("new_keep_help")}</small>
+        <stack gap="xs">{boxes}</stack>
+      </stack>
+    </Panel>
+  );
+}
+
+/** The first step, four frames in this order: what a project is, the basics, the privacy of the data, and what the project covers. */
+function _helloStep(app) {
+  return (
     <stack gap="md">
-      <Panel title={T("new_hello_title")} icon="waving_hand">
-        <stack gap="sm">
-          <span>{T("new_hello_text")}</span>
-          {formRow(T("set_language"), languageSelect(app))}
-          {formRow(T("set_base_currency"), baseList)}
-          <small tone="note">{free ? T("new_base_help") : T("new_base_chosen", { currency: app.base })}</small>
-          {free && chosen !== "EUR" ? <Note level="info">{T("new_base_note", { currency: chosen })}</Note> : null}
-        </stack>
-      </Panel>
-      <Panel title={T("new_keep_title")} icon="inventory_2">
-        <stack gap="sm">
-          <small tone="note">{T("new_keep_help")}</small>
-          <stack gap="xs">{boxes}</stack>
-        </stack>
-      </Panel>
+      {_helloAbout(app)}
+      {_helloBasics(app)}
+      {_helloPrivacy(app)}
+      {_helloKeep(app)}
     </stack>
   );
 }
