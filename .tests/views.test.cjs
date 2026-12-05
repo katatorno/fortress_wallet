@@ -494,6 +494,61 @@ function bondForm(texts, css) {
   return wrong;
 }
 
+/** The arguments of every call of `name(` in `code`, each call an array of the texts between its commas at the top level. */
+function callsOf(code, name) {
+  const calls = [];
+  for(const m of code.matchAll(new RegExp(`(?<![\\w$.])(?<!function\\s+)${name}\\(`, "g"))) {
+    const body = inside(code, m.index + m[0].length - 1), args = [];
+    let depth = 0, from = 0;
+    for(let i = 0; i < body.length; i++) {
+      if("([{".includes(body[i])) depth++;
+      else if(")]}".includes(body[i])) depth--;
+      else if(body[i] === "," && depth === 0) { args.push(body.slice(from, i).trim()); from = i + 1; }
+    }
+    if(body.trim()) args.push(body.slice(from).trim());
+    calls.push(args);
+  }
+  return calls;
+}
+
+/**
+ * The faults of the move of an instrument from the bonds' tab to the equities, in the texts of the views: the table of the instruments takes the
+ * categories it may move an instrument to as one argument, `moveTo`, and asks the one function `_bucketOptions` for the buckets of them, which
+ * says the category of each bucket when there are several; only the folded table of the bonds' tab (`Category.jsx`) is given one, and the form
+ * which adds an instrument is not; `instrumentChange` says where an instrument went from the `moved` the save gives, naming the category by
+ * `Texts.categoryLabel`, and compares no list of its own before and after; the table writes no category and no list of buckets of its own.
+ */
+function instrumentMove(texts) {
+  const wrong = [], ins = _bare(texts["scripts/Instruments.jsx"] ?? ""), cat = _bare(texts["scripts/Category.jsx"] ?? "");
+  const table = declText(ins, "instrumentTable"), change = declText(ins, "instrumentChange"), options = declText(ins, "_bucketOptions"), panels = declText(ins, "instrumentPanels"), form = declText(ins, "addInstrumentPanel");
+  if(!/^function instrumentTable\(app, categories, only = \(\) => true, moveTo = \[\]\)/.test(table)) wrong.push("Instruments.jsx: instrumentTable does not take moveTo as its fourth argument, empty by default");
+  if((table.match(/\bmoveTo\b/g) ?? []).length !== 2 || !/options: _bucketOptions\(app, categories, moveTo\)/.test(table)) wrong.push("Instruments.jsx: the column of the bucket does not take the buckets it may move to from _bucketOptions(app, categories, moveTo), the one place");
+  const own = KNOWN_IDS.filter(id => table.includes(`"${id}"`));
+  if(own.length) wrong.push(`Instruments.jsx: instrumentTable writes a category of its own (${own.join(", ")}): the categories to move to are given`);
+  if(/\bBuckets\.of\([^)]*moveTo|\bmoveTo\.(?:flatMap|map)\(/.test(table)) wrong.push("Instruments.jsx: instrumentTable lists the buckets to move to itself");
+  if(!/function _bucketOptions\(app, categories, more = \[\]\)/.test(options) || !/const all = \[...categories, ...more\.filter\(c => [\s\S]*?Buckets\.of\(data, c\)\.length\)/.test(options)
+    || !/const several = all\.length > 1;/.test(options) || !/Texts\.categoryLabel\(data, data\.buckets\[b\]\.category\)/.test(options)) {
+    wrong.push("Instruments.jsx: _bucketOptions does not offer the buckets of the categories to move to after the others, only where the wallet has some, each saying its category where there are several");
+  }
+  const options2 = callsOf(ins, "_bucketOptions").filter(a => a.length);
+  if(options2.length !== 2 || options2.filter(a => a.length === 3).length !== 1 || options2.filter(a => a.length === 2).length !== 1) wrong.push("Instruments.jsx: _bucketOptions is not asked for with the categories to move to by the table alone (the form asks for the buckets of its own categories)");
+  if(!/instrumentTable\(app, categories, only, moveTo\)/.test(panels) || !/addInstrumentPanel\(app, categories\)/.test(panels) || /moveTo/.test(form)) wrong.push("Instruments.jsx: instrumentPanels does not give moveTo to the table alone");
+  if(!/const \{ buckets, cleared = \[\], moved = \[\] \} = done;/.test(change) || !/moved\.map\(m => T\("flash_instrument_moved", \{ name: m\.name, category: Texts\.categoryLabel\(data, m\.category\) \}\)\)/.test(change)) {
+    wrong.push("Instruments.jsx: instrumentChange does not say where an instrument went from the moved of the result, the category by Texts.categoryLabel");
+  }
+  if(/\bValuation\b|\bdata\.assets\b|\.positions\(|\.category\s*[!=]==?/.test(change)) wrong.push("Instruments.jsx: instrumentChange compares lists or categories itself: what moved is the logic's to say");
+  for(const [file, text] of Object.entries(texts)) {
+    if(file === "scripts/Instruments.jsx") continue;
+    for(const args of [...callsOf(_bare(text), "instrumentTable"), ...callsOf(_bare(text), "instrumentPanels")]) {
+      if(args.length > 3 && file !== "scripts/Category.jsx") wrong.push(`${file}: gives the categories to move to to a table of instruments: only the folded table of the bonds' tab has them`);
+    }
+  }
+  const mine = [...callsOf(cat, "instrumentTable"), ...callsOf(cat, "instrumentPanels")];
+  if(mine.length !== 1 || mine[0].length !== 4 || !/^\[\w+\]$/.test(mine[0][3])) wrong.push("Category.jsx: the folded table of the bonds' tab is not given the one category to move to, as an array");
+  if(/\baddInstrumentPanel\([^)]*\bshares\b/.test(cat)) wrong.push("Category.jsx: the form which adds an instrument is given the categories to move to");
+  return wrong;
+}
+
 /** The ids of the known parts and categories, as a view could write them in a table of its own. */
 const KNOWN_IDS = ["cash", "emergency", "loan", "equities", "metals", "bonds"];
 
@@ -595,6 +650,7 @@ check("the form of a new account offers the roles of its part, from Cash.roles(d
 check("the unit of a metal is chosen from the units its list gives it, named by their own keys, with the line of the gram for a unit which is not the ounce, the note under the table of a category which has a list, and no unit or number of grams in an ounce written in any view", unitChoice(viewTexts));
 check("the form of a new instrument has the field of the unit only for a category which has a unit, the metals from the logic's list and no field of the symbol, its line under the ticker is the logic's, and the tables show the unit only for such a category", instrumentForms(viewTexts));
 check("the form of a new bond lists the types of the logic, as it labels them, asks the fields the type asks for and writes the line of the nominal from the logic only for a type which has one, has no amount and whole units, adds through app.attempt, writes no type of its own, and the page has a position for .content so that a box ticked low on a long tab does not move it", bondForm(viewTexts, readFileSync(path.join(APP, "styles", "app.css"), "utf8")));
+check("the table of the instruments takes the categories it may move an instrument to as one argument which only the folded table of the bonds' tab is given, offers their buckets after its own with the category of each, and what it says of a move is the save's, not a comparison of its own", instrumentMove({ ...viewTexts }));
 check("the plus asks the logic what the project lacks, writes no table of ids of its own, stands behind a spacer after the views and has its tooltip", plusOffers(viewTexts["scripts/App.jsx"], viewTexts["scripts/Kept.jsx"]));
 check("every change of what the project keeps, by the plus, by the settings and by the first step, goes through the logic inside app.attempt and writes nothing into the wallet itself", keepWrites(viewTexts));
 check("the ticks of the first step are matched to the wallet by one function, which each draw and the Next of the step ask before they read a tick, so what the plus or the settings change is not undone", tickSync(viewTexts["scripts/NewProject.jsx"]));
@@ -882,6 +938,43 @@ ok("the search for the form of a new bond finds types of the view's own, a list 
   && bondFaults("scripts/Bonds.jsx", "units: <NumberInput", "units: <NumberInput", "/* .content { position: relative; } */") === 1
   && bondFaults("scripts/Bonds.jsx", "units: <NumberInput", "units: <NumberInput", ".content { position: relative; }\n.x { }\n.content { color: red; }") === 0
   && bondForm({}, goodContentCss).length >= 8 && bondForm({}, "").length >= 9);
+const goodMoveTexts = {
+  "scripts/Instruments.jsx": "function instrumentChange(app, make, message) {\n  const { data, T } = app;\n  const { buckets, cleared = [], moved = [] } = done;\n  app.commit([message, buckets.length ? 1 : null,\n    ...moved.map(m => T(\"flash_instrument_moved\", { name: m.name, category: Texts.categoryLabel(data, m.category) })),\n    cleared.length ? 2 : null].filter(Boolean));\n}\n\n"
+    + "function _bucketOptions(app, categories, more = []) {\n  const { data } = app;\n  const all = [...categories, ...more.filter(c => !categories.includes(c) && Buckets.of(data, c).length)];\n  const several = all.length > 1;\n  return all.flatMap(c => Buckets.of(data, c)).map(b => [b, several ? `${b} (${Texts.categoryLabel(data, data.buckets[b].category)})` : b]);\n}\n\n"
+    + "function instrumentTable(app, categories, only = () => true, moveTo = []) {\n  const bucketNames = categories.flatMap(c => Buckets.of(data, c));\n  return [{ key: \"bucket\", options: _bucketOptions(app, categories, moveTo) }];\n}\n\n"
+    + "function addInstrumentPanel(app, categories, open = false) {\n  const f = { bucket: options(_bucketOptions(app, categories)) };\n  return f;\n}\n\n"
+    + "function instrumentPanels(app, categories, only, moveTo) {\n  return [instrumentTable(app, categories, only, moveTo), addInstrumentPanel(app, categories)];\n}\n",
+  "scripts/Category.jsx": "function _bondsTab(app, category) {\n  const shares = \"equities\";\n  return [instrumentPanels(app, [category], (p) => p.kind === null, [shares])];\n}\n",
+  "scripts/Market.jsx": "const MarketView = (app) => <stack>{instrumentPanels(app, [\"equities\"])}</stack>;\n",
+  "scripts/NewProject.jsx": "const steps = { equities: { panels: (app, category) => [addInstrumentPanel(app, [category], true), instrumentTable(app, [category]), openingPanel(app, category)] } };\n",
+};
+/** How many faults the rule of the move finds in the made-up texts with `from` of `file` changed to `to`. */
+const moveFaults = (file, from, to) => instrumentMove({ ...goodMoveTexts, [file]: goodMoveTexts[file].replace(from, to) }).length;
+ok("the search for the move of an instrument finds a table which does not take moveTo, one with a list of buckets or a category of its own, a column which does not ask the one function or a function which does not say the category of each bucket or does not offer them after the others, a form or a table of another view given the categories to move to, a message which compares lists itself or does not read the result, and spares the right one",
+  !instrumentMove(goodMoveTexts).length
+  && moveFaults("scripts/Instruments.jsx", "only = () => true, moveTo = []", "only = () => true") >= 1
+  && moveFaults("scripts/Instruments.jsx", "options: _bucketOptions(app, categories, moveTo)", "options: _bucketOptions(app, categories)") >= 1
+  && moveFaults("scripts/Instruments.jsx", "options: _bucketOptions(app, categories, moveTo)", "options: _bucketOptions(app, categories, [\"equities\"])") >= 1
+  && moveFaults("scripts/Instruments.jsx", "options: _bucketOptions(app, categories, moveTo)", "options: [..._bucketOptions(app, categories), ...moveTo.flatMap(c => Buckets.of(data, c))]") >= 1
+  && moveFaults("scripts/Instruments.jsx", "const bucketNames", "const here = [\"equities\"], bucketNames") >= 1
+  && moveFaults("scripts/Instruments.jsx", "const several = all.length > 1;", "const several = categories.length > 1;") === 1
+  && moveFaults("scripts/Instruments.jsx", "Texts.categoryLabel(data, data.buckets[b].category)", "data.buckets[b].category") === 1
+  && moveFaults("scripts/Instruments.jsx", "more.filter(c => !categories.includes(c) && Buckets.of(data, c).length)", "more") === 1
+  && moveFaults("scripts/Instruments.jsx", "const all = [...categories, ...more.filter", "const all = [...more, ...categories].filter(() => true || more.filter") >= 1
+  && moveFaults("scripts/Instruments.jsx", "addInstrumentPanel(app, categories)];", "addInstrumentPanel(app, categories, moveTo)];") >= 1
+  && moveFaults("scripts/Instruments.jsx", "instrumentTable(app, categories, only, moveTo), addInstrumentPanel", "instrumentTable(app, categories, only), addInstrumentPanel") === 1
+  && moveFaults("scripts/Instruments.jsx", "const f = { bucket: options(_bucketOptions(app, categories)) };", "const f = { bucket: options(_bucketOptions(app, categories, moveTo)) };") >= 1
+  && moveFaults("scripts/Instruments.jsx", "moved = [] } = done;", "} = done;") >= 1
+  && moveFaults("scripts/Instruments.jsx", "...moved.map(m =>", "...[].map(m =>") >= 1
+  && moveFaults("scripts/Instruments.jsx", "category: Texts.categoryLabel(data, m.category)", "category: m.category") >= 1
+  && moveFaults("scripts/Instruments.jsx", "  const { data, T } = app;\n  const { buckets", "  const { data, T } = app;\n  const was = Valuation.positions(data);\n  const { buckets") === 1
+  && moveFaults("scripts/Instruments.jsx", "cleared.length ? 2 : null", "data.assets.length ? 2 : null") === 1
+  && moveFaults("scripts/Category.jsx", "[shares])]", "[shares], 3)]") >= 1
+  && moveFaults("scripts/Category.jsx", "(p) => p.kind === null, [shares])", "(p) => p.kind === null)") >= 1
+  && moveFaults("scripts/Category.jsx", "[shares]", "shares") >= 1
+  && moveFaults("scripts/Market.jsx", "instrumentPanels(app, [\"equities\"])", "instrumentPanels(app, [\"equities\"], undefined, [\"bonds\"])") === 1
+  && moveFaults("scripts/NewProject.jsx", "instrumentTable(app, [category])", "instrumentTable(app, [category], undefined, [\"bonds\"])") === 1
+  && instrumentMove({}).length >= 5);
 const goodPlusApp = `function _appPlus(app) {\n  const lacks = Start.lacks(app.data);\n  return [<spacer />, <SidebarBtn icon="add" title={app.T("add_part_title")} />];\n}\n\nconst App = () => {\n  return <Sidebar>{views.map(v => v.nav)}{_appPlus(app)}</Sidebar>;\n};\n`;
 const goodPlusKept = `function openAddToProject(app) {\n  const lacks = Start.lacks(app.data);\n  return lacks;\n}\n`;
 ok("the search for what the plus offers finds a table of ids of its own, a list of the known ones, an offer which does not ask Start.lacks, a plus before the views or with no spacer or no tooltip, and spares the right one",

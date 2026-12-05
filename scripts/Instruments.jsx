@@ -2,9 +2,9 @@
 //
 // The instrument table and the add form, used by the market view for equities and by
 // the view of every other category (Category.jsx; in the bonds' tab the table lists the instruments with no kind of
-// series alone), both by the steps of a new project too (the form open there), and the table of the opening stock: the
+// series alone, and its bucket column offers the buckets of the equities too, as the way to move a fund there), both by the steps of a new project too (the form open there), and the table of the opening stock: the
 // day and the price of the purchase of what each held to begin with. Prices and price symbols are
-// edited here, and an instrument is moved to another bucket here; quantities change
+// edited here, and an instrument is moved to another bucket here (one of another category moves it there, and the message says so); quantities change
 // through transactions. Targets are set in the bucket itself and recalculated to 100%
 // when its instruments change. An instrument's category is its bucket's: choosing the
 // bucket chooses the category. The form says less than the table: its ticker comes with an example and a line which says
@@ -48,41 +48,49 @@ function openingPanel(app, category) {
 }
 
 /**
- * Makes a change of the instruments (of the table, the form, and the one table of a category), commits it and says in which buckets the percentages were recalculated, and
- * whose stored prices were removed; a refusal is shown and nothing changes.
+ * Makes a change of the instruments (of the table, the form, and the one table of a category), commits it and says in which buckets the percentages were recalculated,
+ * to which category each instrument went which the save moved (the result's `moved`), and whose stored prices were removed; a refusal is shown and nothing changes.
  * @param {object} app
- * @param {() => {buckets:string[], cleared?:string[]}} make
+ * @param {() => {buckets:string[], cleared?:string[], moved?:Array<{name:string, category:string}>}} make
  * @param {string} message
  */
 function instrumentChange(app, make, message) {
-  const { T } = app;
+  const { data, T } = app;
   let done;
   if(!app.attempt(() => { done = make(); })) return;
-  const { buckets, cleared = [] } = done;
+  const { buckets, cleared = [], moved = [] } = done;
   app.commit([
     message,
     buckets.length ? T("flash_rebalanced", { buckets: buckets.join(", ") }) : null,
+    ...moved.map(m => T("flash_instrument_moved", { name: m.name, category: Texts.categoryLabel(data, m.category) })),
     cleared.length ? T("flash_prices_removed", { names: cleared.join(", ") }) : null,
   ].filter(Boolean).join(" "));
 }
 
-/** The buckets of `categories` as the options of a select, in the buckets' order; with several categories each says its own. */
-function _bucketOptions(app, categories) {
+/**
+ * The buckets of `categories` as the options of a select, in the buckets' order, and after them those of the categories of `more` which the wallet has
+ * buckets of (what the table may move an instrument to); with several categories each says its own.
+ */
+function _bucketOptions(app, categories, more = []) {
   const { data } = app;
-  const several = categories.length > 1;
-  return categories.flatMap(c => Buckets.of(data, c))
+  const all = [...categories, ...more.filter(c => !categories.includes(c) && Buckets.of(data, c).length)];
+  const several = all.length > 1;
+  return all.flatMap(c => Buckets.of(data, c))
     .map(b => [b, several ? `${b} (${Texts.categoryLabel(data, data.buckets[b].category)})` : b]);
 }
 
 /**
  * The table of the instruments of `categories` which are not sold out, listed bucket by bucket, with its save. `only`
- * says which of them it lists (a position each), all by default.
+ * says which of them it lists (a position each), all by default. `moveTo` are categories whose buckets the column of the bucket
+ * offers besides those of `categories`, after them and each saying its category: choosing one and saving moves the instrument there
+ * (`Instruments.save`), and the message says where it went. The rows are only those of `categories`.
  * @param {object} app
  * @param {string[]} categories
  * @param {(position:object) => boolean} [only]
+ * @param {string[]} [moveTo]
  * @returns {Element}
  */
-function instrumentTable(app, categories, only = () => true) {
+function instrumentTable(app, categories, only = () => true, moveTo = []) {
   const { data, T, money } = app;
   const currencies = Rates.currencies(data);
   const bucketNames = categories.flatMap(c => Buckets.of(data, c));
@@ -94,7 +102,7 @@ function instrumentTable(app, categories, only = () => true) {
   const grid = (
     <EditGrid rows={pos.map(p => ({ ...p, delete: false }))} columns={[
       { key: "name", label: T("col_name"), width: "11rem" },
-      { key: "bucket", label: T("col_bucket"), type: "select", options: _bucketOptions(app, categories) },
+      { key: "bucket", label: T("col_bucket"), type: "select", options: _bucketOptions(app, categories, moveTo) },
       { key: "ticker", label: T("col_ticker"), width: "7rem" },
       { key: "price_symbol", label: T("col_price_symbol"), width: "7rem" },
       { key: "currency", label: T("col_currency"), type: "select", options: currencies.map(c => [c, c]) },
@@ -244,8 +252,9 @@ function addInstrumentPanel(app, categories, open = false) {
  * @param {object} app
  * @param {string[]} categories  whose instruments are listed and can be added
  * @param {(position:object) => boolean} [only]  which of them the table lists, all by default
+ * @param {string[]} [moveTo]  the categories whose buckets the table offers as the move of an instrument, the form not
  * @returns {Element[]} the table panel and the add form
  */
-function instrumentPanels(app, categories, only) {
-  return [instrumentTable(app, categories, only), addInstrumentPanel(app, categories)];
+function instrumentPanels(app, categories, only, moveTo) {
+  return [instrumentTable(app, categories, only, moveTo), addInstrumentPanel(app, categories)];
 }

@@ -99,7 +99,7 @@ fortress_wallet/
 │   ├── Settings.jsx          # the view of the settings
 │   ├── Privacy.jsx           # the view of data & privacy
 │   ├── Holdings.jsx          # the one table of the instruments of a category with no view of its own, and its save
-│   ├── Instruments.jsx       # the instrument table and the add form of the equities' and bonds' tabs (the form of the others too, and of the steps), and the table of the equities' opening stock
+│   ├── Instruments.jsx       # the instrument table and the add form of the equities' and bonds' tabs (the form of the others too, and of the steps; the table lists the buckets of other categories too where a tab says an instrument may move there), and the table of the equities' opening stock
 │   ├── Buckets.jsx           # a category's buckets: their shares and the instruments' targets, and the editors of both
 │   ├── Bonds.jsx             # the panels of the bonds' tab: what they put in and are worth, their table, their periods, the form of a new bond (its types from the logic)
 │   ├── Portfolio.jsx         # what was put into a category's instruments against what they are worth, over time

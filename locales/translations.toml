@@ -228,6 +228,11 @@ en = "Added: {name}"
 pl = "Dodano: {name}"
 pt = "Adicionado: {name}"
 
+[flash_instrument_moved]
+en = "{name} moved to {category}."
+pl = "{name} przeniesiono do kategorii {category}."
+pt = "{name} passou para a categoria {category}."
+
 [flash_accounts_saved]
 en = "Accounts saved."
 pl = "Konta zapisane."
@@ -3306,14 +3311,14 @@ pl = "Dodano obligację {name}."
 pt = "Obrigação {name} adicionada."
 
 [bond_other_title]
-en = "Instruments which are not retail bonds (a bond fund from an import)"
-pl = "Instrumenty niebędące obligacjami detalicznymi (fundusz obligacji z importu)"
-pt = "Instrumentos que não são obrigações de retalho (um fundo de obrigações de uma importação)"
+en = "Instruments with no kind of series"
+pl = "Instrumenty bez rodzaju serii"
+pt = "Instrumentos sem tipo de série"
 
 [bond_other_help]
-en = "The bonds above have a kind of series and a price counted from rates. What has none, such as a bond fund from the XTB import, is an instrument like any other: its table and its form are here."
-pl = "Obligacje wyżej mają rodzaj serii i cenę liczoną ze stóp. To, co ich nie ma, na przykład fundusz obligacji z importu z XTB, jest zwykłym instrumentem: jego tabela i formularz są tutaj."
-pt = "As obrigações acima têm um tipo de série e um preço calculado pelas taxas. O que não tem, como um fundo de obrigações da importação da XTB, é um instrumento como outro qualquer: a tabela e o formulário estão aqui."
+en = "These have no kind of series, so no price counted from rates: you enter the price, or it comes from a price symbol. An ETF which holds bonds is a share: choose a bucket of {category} in the Bucket column and save, and it moves to the {tab} tab."
+pl = "Te nie mają rodzaju serii, więc nie mają ceny liczonej ze stóp: cenę się wpisuje albo przychodzi z symbolu cen. ETF, który trzyma obligacje, jest akcją: wybierz w kolumnie Koszyk koszyk kategorii {category} i zapisz, a przejdzie do zakładki „{tab}”."
+pt = "Estes não têm tipo de série, por isso não têm um preço calculado pelas taxas: o preço indica-se à mão ou vem de um símbolo de preços. Um ETF que contém obrigações é uma ação: escolha na coluna Grupo um grupo de {category}, guarde, e ele passa para o separador «{tab}»."
 
 [bond_kind_ots]
 en = "OTS · 3 months"
@@ -3861,9 +3866,9 @@ pl = "Masz konto w XTB?"
 pt = "Tem uma conta na XTB?"
 
 [new_xtb_help]
-en = "Then put in its export: the instruments, the quantities and the prices paid come from it. A bond fund in it goes among the bonds, so keep that category too."
-pl = "Wtedy wrzuć jego eksport: stąd wezmą się instrumenty, ilości i ceny zakupu. Fundusz obligacji z eksportu trafia do obligacji, więc zaznacz też tę kategorię."
-pt = "Então carregue a sua exportação: dela vêm os instrumentos, as quantidades e os preços pagos. Um fundo de obrigações nela vai para as obrigações, por isso assinale também essa categoria."
+en = "Then put in its export: the instruments, the quantities and the prices paid come from it. Everything in it goes among the shares and ETFs, an ETF of bonds too."
+pl = "Wtedy wrzuć jego eksport: stąd wezmą się instrumenty, ilości i ceny zakupu. Wszystko z niego trafia do akcji i ETF-ów, także ETF z obligacjami."
+pt = "Então carregue a sua exportação: dela vêm os instrumentos, as quantidades e os preços pagos. Tudo o que ela traz vai para as ações e os ETF, também um ETF de obrigações."
 
 [new_by_hand]
 en = "or enter by hand"

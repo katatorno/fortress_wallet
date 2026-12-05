@@ -109,7 +109,7 @@ const Holdings = (() => {
    * @param {string} category
    * @param {Array<object>} rows  as `rows` gives them, changed
    * @param {?string} [on]  the day of a changed price and the last day of a purchase, today by default
-   * @returns {{buckets:string[], cleared:string[]}} as `Instruments.save`
+   * @returns {{buckets:string[], cleared:string[], moved:Array<{name:string, category:string}>}} as `Instruments.save`
    */
   function save(data, category, rows, on = null) {
     const today = Rules.date(data, on, "field_date") || Dates.today();

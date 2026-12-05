@@ -270,9 +270,9 @@ function currencySection() {
 
 /** C. A wallet built from nothing. */
 function buildSection() {
-  const off = { thrown: [], opens: [], kept: [], odd: [] };
+  const off = { thrown: [], opens: [], kept: [], odd: [], shares: [] };
   const seen = {};
-  let steps = 0, wallets = 0;
+  let steps = 0, wallets = 0, imports = 0;
   const DAYS = ["2023-05-10", "2024-01-15", "2025-02-03", "2025-11-11"];
   for(let i = 0; i < Math.ceil(RUNS / 5); i++) {
     const w = Start.fresh(pick(LANGS), pick(SUBSETS));
@@ -280,7 +280,7 @@ function buildSection() {
     for(let s = 0; s < 14; s++) {
       const buckets = Object.keys(w.buckets), currencies = ["EUR", ...Object.keys(w.settings.fx)];
       const kind = pick(["account", "account", "instrument", "instrument", "opening", "buy", "sell", "deposit", "budget", "import", "rates", "snapshot", "bonds", "holdings", "bond", "genericbond"]);
-      const before = JSON.stringify(w);
+      const before = JSON.stringify(w), had = new Set(w.assets.map(a => a.id));
       let r;
       try {
         r = refused(() => {
@@ -307,6 +307,11 @@ function buildSection() {
       steps++;
       bump(seen, `${kind}: ${r.error ? "refused (" + r.error.key + ")" : "made"}`);
       if(r.error) { if(JSON.stringify(w) !== before) off.kept.push(`wallet ${i}, step ${s} (${kind}): refused with ${r.error.key}, yet the wallet changed`); continue; }
+      // an import adds instruments to the equities, whatever they are (an ETF of bonds too) and whatever else the wallet keeps
+      if(kind === "import") {
+        imports++;
+        for(const a of w.assets.filter(a => !had.has(a.id) && a.category !== "equities")) off.shares.push(`wallet ${i}, step ${s} (import): the new instrument ${a.ticker} went among the ${a.category}`);
+      }
       const found = WalletFile.check(w);
       if(found.length) { off.opens.push(`wallet ${i}, step ${s} (${kind}): the wallet would not open: ${found[0]}`); break; }
       try { WalletFile.parse(WalletFile.serialize(w)); } catch(e) { off.opens.push(`wallet ${i}, step ${s} (${kind}): its file does not open: ${String(e.message).slice(0, 100)}`); break; }
@@ -321,6 +326,7 @@ function buildSection() {
   say(!off.opens.length, "after every change the wallet opens, as a wallet and as a file" + show(off.opens));
   say(!off.kept.length, "a refused change leaves it as it was" + show(off.kept));
   say(!off.odd.length, "and what the logic says of it stays numbers" + show(off.odd));
+  say(!off.shares.length && imports > 0, `an import never puts a new instrument anywhere but among the equities, the fund of bonds LYQ2.DE too, in a wallet which keeps bonds or not (${imports} imports made)` + show(off.shares));
 }
 
 /** D. The store with a wallet which is in no file yet. */
