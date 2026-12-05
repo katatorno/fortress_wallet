@@ -43,7 +43,8 @@ function _categoryTab(app, c) {
 
 /**
  * The views of the rail in order: the steps of a new project while the wallet is in no file, the dashboard, one for each
- * category the wallet has, the cash accounts and the home with its loan where the project keeps them (`Parts.kept`), and the rest.
+ * category the wallet has, the cash accounts, the emergency fund and the home with its loan where the project keeps them
+ * (`Parts.kept`), and the rest.
  */
 function _appViews(app, recBadge) {
   const { data, T } = app;
@@ -53,6 +54,7 @@ function _appViews(app, recBadge) {
     { key: "dashboard", icon: "dashboard", title: T("tab_dashboard"), render: DashboardView },
     ...Object.keys(data.categories).map(c => _categoryTab(app, c)),
     ...kept("cash", { key: "cash", icon: "account_balance_wallet", title: T("tab_cash"), render: CashView }),
+    ...kept("emergency", { key: "emergency", icon: "health_and_safety", title: T("tab_emergency"), render: EmergencyView }),
     { key: "transactions", icon: "receipt_long", title: T("tab_transactions"), render: TransactionsView },
     { key: "calculator", icon: "calculate", title: T("tab_calculator"), render: CalculatorView },
     ...kept("loan", { key: "mortgage", icon: "home", title: T("tab_mortgage"), render: MortgageView }),

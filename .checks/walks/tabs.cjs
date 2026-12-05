@@ -29,10 +29,10 @@ module.exports = async function walk(h) {
     window.deleteInstruments = (names) => { const p = panelOf(t('instruments_title')); for(const r of p.querySelectorAll('.edit-grid tbody tr')) if(names.includes(r.querySelector('input').value)) { const boxes = r.querySelectorAll('input[type=checkbox]'); boxes[boxes.length - 1].click(); }
       p.querySelector('.checkbox-input').click(); saveInstruments(); };
     true`);
-  const TXT = await js(`({ dashboard: t('tab_dashboard'), market: t('tab_market'), metals: t('cat_metals'), bonds: t('cat_bonds'), equities: t('cat_equities'), cash: t('tab_cash'), transactions: t('tab_transactions'),
+  const TXT = await js(`({ dashboard: t('tab_dashboard'), market: t('tab_market'), metals: t('cat_metals'), bonds: t('cat_bonds'), equities: t('cat_equities'), cash: t('tab_cash'), emergency: t('tab_emergency'), fundStatus: t('fund_status_title'), fundBudget: t('fund_budget_title'), fundAccounts: t('fund_accounts_title'), cashTitle: t('cash_title'), addAccount: t('add_account_title'), transactions: t('tab_transactions'),
     calculator: t('tab_calculator'), mortgage: t('tab_mortgage'), recommendations: t('tab_recommendations'), settings: t('tab_settings'), privacy: t('tab_privacy'), errView: t('err_view'),
     fx: t('fx_title'), prices: t('btn_prices'), instruments: t('instruments_title'), other: t('tab_other'), saved: t('flash_settings_saved'), plus: t('add_part_title') })`);
-  const fixed = [TXT.cash, TXT.transactions, TXT.calculator, TXT.mortgage, TXT.recommendations, TXT.settings, TXT.privacy];
+  const fixed = [TXT.cash, TXT.emergency, TXT.transactions, TXT.calculator, TXT.mortgage, TXT.recommendations, TXT.settings, TXT.privacy];
   // the plus ends the rail while the wallet lacks a category the app knows: Add to the project
   const plusFor = (set) => set.length < 3 ? [TXT.plus] : [];
   const tabOf = { equities: TXT.market, metals: TXT.metals, bonds: TXT.bonds };
@@ -57,6 +57,16 @@ module.exports = async function walk(h) {
   await js(`openTab(${JSON.stringify(TXT.metals)})`); await quiet(); await shot("tabs-metals.png"); await js(`openTab(${JSON.stringify(TXT.bonds)})`); await quiet(); await shot("tabs-bonds.png");
   check("every tab of the example draws, under its own heading, and no error is logged", allA.every(v => !v.broke && v.heading === v.label) && !errors.length, [allA.filter(v => v.broke || v.heading !== v.label).map(v => v.label), errors]);
   check("the rail: the dashboard, a tab for each category in the wallet's order (equities on the market), then the others", JSON.stringify(railA) === JSON.stringify([TXT.dashboard, TXT.market, TXT.metals, TXT.bonds, ...fixed]), railA);
+  // the accounts of the example lie in the tab of their part: the emergency fund's in its own, the others in the cash tab, none in both
+  const emergencyA = allA.find(v => v.label === TXT.emergency), cashA = allA.find(v => v.label === TXT.cash);
+  const accountsIn = async (label, title) => { await js(`openTab(${JSON.stringify(label)})`); await quiet(); return js(`(() => { const p = panelOf(t(${JSON.stringify(title)})); return p ? [...p.querySelectorAll('.edit-grid tbody tr')].map(r => r.children[0].querySelector('input').value) : null; })()`); };
+  const fundNames = await accountsIn(TXT.emergency, "fund_accounts_title"), cashNames = await accountsIn(TXT.cash, "cash_title");
+  check("the tab of the emergency fund holds, in order, where the fund stands, its budget, the table of its accounts (the example's emergency account) and the form of a new one; the cash tab holds the table of the other accounts and the form of a new one, and nothing of the fund",
+    !!emergencyA && !!cashA && JSON.stringify(emergencyA.panels.slice(0, 3)) === JSON.stringify([TXT.fundStatus, TXT.fundBudget, TXT.fundAccounts]) && emergencyA.panels.length === 4 && emergencyA.panels[3].endsWith(TXT.addAccount)
+    && cashA.panels[0] === TXT.cashTitle && cashA.panels.length === 2 && cashA.panels[1].endsWith(TXT.addAccount)
+    && JSON.stringify(fundNames) === JSON.stringify(example.cash.filter(a => a.role === "emergency").map(a => a.name))
+    && JSON.stringify(cashNames) === JSON.stringify(example.cash.filter(a => a.role !== "emergency").map(a => a.name)) && fundNames.length > 0 && cashNames.length > 0,
+    [emergencyA?.panels, cashA?.panels, fundNames, cashNames]);
   const names = (c) => example.assets.filter(a => a.category === c).map(a => a.name);
   const tab = (label) => allA.find(v => v.label === label) || {};
   check("each category's tab lists that category's instruments and no other", JSON.stringify(tab(TXT.metals).instruments) === JSON.stringify(names("metals")) && JSON.stringify(tab(TXT.bonds).instruments) === "[]"

@@ -3,9 +3,11 @@
 // A project begun in the page: the window of a first visit which the page opens by itself at its start (once, and nothing kept for it: the name
 // of the page, two sentences, the three ways in, the focus on the example, Escape), the window "Project" opened later, a new project led
 // through its steps (the first one's four frames and its theme, what is kept, the broker's export, an instrument, a bond, an account,
-// a currency, the budget, the loan and the home), back to the first step, a copy downloaded, saved as a file (the browser's file
-// functions stood in) and written by itself after, the metals alone, the refusals, the parts of a project (the loan left out, the plus
-// which brings in what is lacking, the settings which take a part out only while it holds nothing, the export which brings the accounts in).
+// a currency, the emergency fund with its target and monthly expenses, the loan and the home with the income), back to the first step, a copy
+// downloaded, saved as a file (the browser's file functions stood in) and written by itself after, the metals alone, the refusals, the parts
+// of a project (the loan left out, the plus which brings in what is lacking, the settings which take a part out only while it holds nothing,
+// the export which brings the accounts in, the emergency fund alone with its tab, its step and the movements on its accounts, an account
+// which changes its role and goes to the other tab, the fund taken out and brought in again, no category and the fund alone).
 
 "use strict";
 
@@ -220,7 +222,7 @@ module.exports = async function walk(h) {
     !s2.dlg && s2.ask === null && s2.same && s2.cats.length === 0 && s2.lang === LG && await wallet() !== exampleText, s2);
   check("2. the wallet of a new project holds the theme of the page, the dark one chosen before it (not the default, system)", s2.theme === "dark", s2.theme);
   check("2. its source is new, without a name; it is unsaved from the start and saved nowhere by itself", JSON.stringify(s2.st) === q({ kind: "new", name: "", status: "dirty", unsaved: true, inPlace: false }), s2.st);
-  check("2. the view New project is the first of the rail and the one open, at step 1 of 3 (hello, budget, done: the loan is not kept at first)", s2.rail[0] === tNew && s2.heading === tNew && await stepIs(1, 3, await T("new_hello_title")), [s2.rail, s2.heading, await step()]);
+  check("2. the view New project is the first of the rail and the one open, at step 1 of 4 (hello, the accounts, the emergency fund, done: the loan is not kept at first)", s2.rail[0] === tNew && s2.heading === tNew && await stepIs(1, 4, await T("new_hello_title")), [s2.rail, s2.heading, await step()]);
   const where = await js("said()");
   await openProject();
   const noteNew = await js("dlg().querySelector('.modal-body').innerText");
@@ -232,11 +234,11 @@ module.exports = async function walk(h) {
   // ---------------------------------------------------------------- 3. the first step
   const labels = await js("Categories.ids.map(c => Texts.categoryLabel(Store.get(), c))");
   const [EQ, ME, BO] = labels;
-  const [CASH, LOAN] = await js("Parts.ids.map(id => t(Parts.nameKey(id)))");
+  const [CASH, EMERGENCY, LOAN] = await js("Parts.ids.map(id => t(Parts.nameKey(id)))");
   const s3 = await js(`({ text: ${view}.innerText, ticks: ticks(), select: [...${view}.querySelectorAll('select')].map(s => [s.value, [...s.options].map(o => o.value).sort().join()]), back: !!button(t('btn_back'), ${view}), next: !!button(t('btn_next'), ${view}), order: order() })`);
   see("3. the first step", { ticks: s3.ticks, select: s3.select, order: s3.order });
-  check("3. it says what a project is, offers the language (the page's is chosen), the theme (the page's, the dark one) and the currency the wallet counts in (the euro is chosen: the list is section 16's), a switch for each category the app knows, by its name, none set, and one for each part, the accounts set and the home and the loan not; Next and no Back",
-    s3.text.includes(await T("new_about_text")) && s3.text.includes(await T("new_keep_help")) && JSON.stringify(s3.ticks) === q([...labels.map(l => [l, false]), [CASH, true], [LOAN, false]])
+  check("3. it says what a project is, offers the language (the page's is chosen), the theme (the page's, the dark one) and the currency the wallet counts in (the euro is chosen: the list is section 16's), a switch for each category the app knows, by its name, none set, and one for each part, the accounts and the emergency fund set and the home and the loan not; Next and no Back",
+    s3.text.includes(await T("new_about_text")) && s3.text.includes(await T("new_keep_help")) && JSON.stringify(s3.ticks) === q([...labels.map(l => [l, false]), [CASH, true], [EMERGENCY, true], [LOAN, false]])
     && s3.select.length === 3 && s3.select[0][0] === LG && s3.select[0][1] === "en,pl,pt" && s3.select[1][0] === "dark" && s3.select[1][1] === "dark,light,system"
     && s3.select[2][0] === "EUR" && s3.select[2][1] === "EUR,PLN,USD" && !s3.back && s3.next, s3);
   const frames = await js(`(() => { const ps = [...${view}.querySelectorAll('.panel')]; return { titles: ps.map(p => p.querySelector('.panel-title')?.textContent.trim()), nested: ps.filter(p => p.parentElement.closest('.panel')).length,
@@ -258,8 +260,8 @@ module.exports = async function walk(h) {
   const backIn = await js(`({ lang: lang(), ticks: ticks().map(x => x[1]) })`);
   see("3. with another language chosen in the step", inOther);
   check("3. another language chosen in the step builds the page again in it, at the same step and with the switch which was set; chosen back, the same",
-    inOther.lang === other && inOther.st === "new" && inOther.step[0] === core.I18N.t(other, "new_step_of", { step: 1, total: 3 }) && inOther.rail0 === core.I18N.t(other, "tab_new_project")
-    && JSON.stringify(inOther.ticks) === "[true,false,false,true,false]" && backIn.lang === LG && JSON.stringify(backIn.ticks) === "[true,false,false,true,false]", [inOther, backIn]);
+    inOther.lang === other && inOther.st === "new" && inOther.step[0] === core.I18N.t(other, "new_step_of", { step: 1, total: 4 }) && inOther.rail0 === core.I18N.t(other, "tab_new_project")
+    && JSON.stringify(inOther.ticks) === "[true,false,false,true,true,false]" && backIn.lang === LG && JSON.stringify(backIn.ticks) === "[true,false,false,true,true,false]", [inOther, backIn]);
 
   // ---------------------------------------------------------------- 3b. the theme in the first step
   // The list of themes, the theme button of the top bar, the page's theme and the wallet's `settings.theme` always say the same: a choice in the
@@ -301,7 +303,7 @@ module.exports = async function walk(h) {
   see("4. after Next", s4);
   check("4. Next makes the project again with the two categories chosen (Start.fresh's wallet, to the letter: a bucket of each one's name, targets 88 and 12), asking nothing as it held nothing",
     s4.ask === null && s4.same && JSON.stringify(s4.cats) === q(["equities", "bonds"]) && JSON.stringify(s4.buckets) === q([EQ, BO]) && JSON.stringify(s4.targets) === "[88,12]" && s4.st.kind === "new" && s4.st.unsaved, s4);
-  check("4. the page shows step 2 of 6, the shares', and each category has its tab", await stepIs(2, 6, EQ) && s4.rail[0] === tNew && s4.rail.includes(await T("tab_market")) && s4.rail.includes(BO) && !s4.rail.includes(ME), [await step(), s4.rail]);
+  check("4. the page shows step 2 of 7, the shares', and each category has its tab", await stepIs(2, 7, EQ) && s4.rail[0] === tNew && s4.rail.includes(await T("tab_market")) && s4.rail.includes(BO) && !s4.rail.includes(ME), [await step(), s4.rail]);
 
   // ---------------------------------------------------------------- 5. the step of the shares
   const s5 = await js(`({ text: ${view}.innerText, order: order(), zone: !!zone(), stock: !!panel('stock_title') })`);
@@ -333,8 +335,8 @@ module.exports = async function walk(h) {
   const s5b = await js(`({ order: order(), stock: gridNames(panel('stock_title')), held: gridNames(panel('instruments_title')), st: st().kind, table: !!tableOf() })`);
   see("5. the step after the import", s5b);
   // the step lists what the category holds in the tab's own table, so what the import brought is seen
-  check("5. the step is drawn again and stays the shares' (2 of 6): the panel open and empty, and under the form the instruments' table lists the three shares the import brought which are held",
-    await stepIs(2, 6, EQ) && s5b.st === "new" && !s5b.table && JSON.stringify(s5b.order) === q([`${await T("import_title")} (open)`, `${await T("add_instrument_title")} (open)`, await T("instruments_title")])
+  check("5. the step is drawn again and stays the shares' (2 of 7): the panel open and empty, and under the form the instruments' table lists the three shares the import brought which are held",
+    await stepIs(2, 7, EQ) && s5b.st === "new" && !s5b.table && JSON.stringify(s5b.order) === q([`${await T("import_title")} (open)`, `${await T("add_instrument_title")} (open)`, await T("instruments_title")])
     && s5b.stock === null && JSON.stringify([...(s5b.held || [])].sort()) === q(["New Fund", "Nike Inc", "Prime All Country World"]), s5b);
   // an instrument by hand
   const form = "fold('add_instrument_title')";
@@ -344,13 +346,13 @@ module.exports = async function walk(h) {
   const hand = await js("(() => { const a = Store.get().assets.find(x => x.name === 'Hand Fund'); return a ? [a.category, a.bucket, a.currency, a.opening_quantity, a.price] : null; })()");
   see("5. an instrument typed by hand", [typed, said5c, hand]);
   check("5. an instrument typed into the form is added (said in green) and the step stays", said5c.length === 1 && said5c[0].startsWith("ok | " + await T("flash_instrument_added", { name: "Hand Fund" }))
-    && JSON.stringify(hand) === q(["equities", EQ, "EUR", 3, 10]) && await stepIs(2, 6, EQ) && JSON.stringify(await js("gridNames(panel('stock_title'))")) === q(["Hand Fund"]), [said5c, hand]);
+    && JSON.stringify(hand) === q(["equities", EQ, "EUR", 3, 10]) && await stepIs(2, 7, EQ) && JSON.stringify(await js("gridNames(panel('stock_title'))")) === q(["Hand Fund"]), [said5c, hand]);
   // its day and price, in the table of what is held
   const dayTyped = await js(`(() => { const r = gridRow(panel('stock_title'), 'Hand Fund'); if(!r) return 'no row'; const d = r.querySelector('input[type=date]'); const n = [...r.querySelectorAll('input[type=number]')]; setVal(d, '2025-03-03'); setVal(n[n.length - 1], '9.5'); return [d.value, n.length]; })()`);
   await press("button(t('btn_save'), panel('stock_title')).click()");
   const said5d = await toasts();
   const handDay = await js("(() => { const a = Store.get().assets.find(x => x.name === 'Hand Fund'); return [a.bought ?? null, a.paid ?? null]; })()");
-  check("5. the day and the price of its purchase are saved from the table of what is held (the tab's own table)", said5d.length === 1 && said5d[0] === "ok | " + await T("flash_stock_saved") && JSON.stringify(handDay) === q(["2025-03-03", 9.5]) && await stepIs(2, 6, EQ), [dayTyped, said5d, handDay]);
+  check("5. the day and the price of its purchase are saved from the table of what is held (the tab's own table)", said5d.length === 1 && said5d[0] === "ok | " + await T("flash_stock_saved") && JSON.stringify(handDay) === q(["2025-03-03", 9.5]) && await stepIs(2, 7, EQ), [dayTyped, said5d, handDay]);
   await js(`${view}.scrollIntoView({ block: 'start' })`); await quiet();
   await shot(`new23-shares-${LG}.png`);
 
@@ -359,8 +361,8 @@ module.exports = async function walk(h) {
   const s6 = await js(`({ text: ${view}.innerText, order: order(), zone: !!zone(), bonds: gridNames(panel('bonds_title')), stock: !!panel('stock_title'), details: [...panel('bond_details_title').querySelectorAll('row > strong')].map(x => x.textContent.trim()) })`);
   see("6. the step of the bonds", s6);
   // the step is put together of the bonds' own panels
-  check("6. step 3 of 6 is the bonds': the form of a new bond open, the bonds' own table (with the fund the import brought) and their details; no import, no form of an instrument, no opening stock",
-    await stepIs(3, 6, BO) && s6.text.includes(await T("new_bonds_help")) && JSON.stringify(s6.order) === q([`${await T("add_bond_title")} (open)`, await T("bonds_title"), await T("bond_details_title")]) && !s6.zone && !s6.stock
+  check("6. step 3 of 7 is the bonds': the form of a new bond open, the bonds' own table (with the fund the import brought) and their details; no import, no form of an instrument, no opening stock",
+    await stepIs(3, 7, BO) && s6.text.includes(await T("new_bonds_help")) && JSON.stringify(s6.order) === q([`${await T("add_bond_title")} (open)`, await T("bonds_title"), await T("bond_details_title")]) && !s6.zone && !s6.stock
     && JSON.stringify(s6.bonds) === q(["Euro Bond Fund"]) && JSON.stringify(s6.details) === q(["Euro Bond Fund"]), s6);
   const bform = "fold('add_bond_title')";
   await js(`fill(${bform}, t('col_bought'), ['2024-01-12'])`); await js(`fill(${bform}, t('col_units'), ['10'])`);
@@ -369,17 +371,16 @@ module.exports = async function walk(h) {
   const bondRow = await js(`(() => { const r = gridRow(panel('bonds_title'), 'EDO0134'); return r ? [r.querySelector('select').value, ...[...r.querySelectorAll('input[type=date]')].map(i => i.value)] : null; })()`);
   see("6. a bond added by the form: its kind and days", [said6, bondRow]);
   check("6. a ten-year bond added by the form (EDO, 12 January 2024, 10 units) is named after its series, EDO0134, and stands in the bonds' table with its kind and its days; the form is open again and the step stays",
-    said6.length === 1 && said6[0].startsWith("ok | " + await T("flash_bond_added", { name: "EDO0134" })) && JSON.stringify(bondRow) === q(["EDO", "2024-01-12", "2034-01-12"]) && await stepIs(3, 6, BO) && await js(`${bform}.open`), [said6, bondRow]);
+    said6.length === 1 && said6[0].startsWith("ok | " + await T("flash_bond_added", { name: "EDO0134" })) && JSON.stringify(bondRow) === q(["EDO", "2024-01-12", "2034-01-12"]) && await stepIs(3, 7, BO) && await js(`${bform}.open`), [said6, bondRow]);
 
-  // ---------------------------------------------------------------- 7. accounts, budget and a currency
+  // ---------------------------------------------------------------- 7. accounts and a currency
   await next();
   const tAccounts = await T("new_accounts_title");
-  const s7 = await js(`({ order: order(), accounts: gridNames(panel('cash_title')), budget: panel('settings_budget_title') ? [...panel('settings_budget_title').querySelectorAll('row > strong')].map(x => x.textContent.trim()) : null,
-    fields: panel('settings_budget_title')?.querySelectorAll('input').length, save: !!button(t('btn_save'), panel('settings_budget_title')) })`);
+  const s7 = await js(`({ order: order(), accounts: gridNames(panel('cash_title')), budget: !!panel('settings_budget_title'), roles: [...ctrls(fold('add_account_title'), t('col_role'))[0].options].map(o => o.value), offered: Cash.roles(Store.get()) })`);
   see("7. the step of the accounts", s7);
-  check("7. step 4 of 6: the table of the accounts (the broker's is there), the form of a new account open, three fields of the budget with a save of their own, the form of a new currency open",
-    await stepIs(4, 6, tAccounts) && JSON.stringify(s7.order) === q([await T("cash_title"), `${await T("add_account_title")} (open)`, await T("settings_budget_title"), `${await T("add_currency_title")} (open)`])
-    && JSON.stringify(s7.accounts) === q(["XTB"]) && JSON.stringify(s7.budget) === q([await T("set_emergency_target"), await T("set_monthly_expenses"), await T("set_net_income")]) && s7.fields === 3 && s7.save, s7);
+  check("7. step 4 of 7: the table of the accounts (the broker's is there), the form of a new account open with every role the project can give (the emergency fund's among them), the form of a new currency open, and no budget: its numbers are in the steps of the emergency fund and the loan",
+    await stepIs(4, 7, tAccounts) && JSON.stringify(s7.order) === q([await T("cash_title"), `${await T("add_account_title")} (open)`, `${await T("add_currency_title")} (open)`])
+    && JSON.stringify(s7.accounts) === q(["XTB"]) && !s7.budget && JSON.stringify(s7.roles) === q(s7.offered) && s7.roles.includes("emergency") && s7.roles.length > 1, s7);
   const acc = "fold('add_account_title')";
   const before7 = await wallet();
   await js(`fill(${acc}, t('col_account'), [''])`);
@@ -391,16 +392,9 @@ module.exports = async function walk(h) {
   const said7b = await toasts();
   const made7 = await js("(() => { const w = Store.get(), a = w.cash.at(-1); return { acc: [a.name, a.role, a.currency, a.amount], log: w.cash_log.filter(l => l.account_id === a.id).length, count: w.cash.length, names: gridNames(panel('cash_title')) }; })()");
   see("7. an account typed by hand", [said7b, made7]);
-  check("7. an account typed into the form is opened: the last one, its name trimmed, its balance in cents, no movement logged; said in green, listed in the table, the step stays",
+  check("7. an account typed into the form is opened: the last one, its name trimmed, its balance in cents, no movement logged; said in green; with the role of the emergency fund it is not in the table of the cash accounts, which lists the broker's alone; the step stays",
     said7b.length === 1 && said7b[0] === "ok | " + await T("flash_account_added", { name: "Poduszka" }) && JSON.stringify(made7.acc) === q(["Poduszka", "emergency", "PLN", 1500.13]) && made7.log === 0 && made7.count === 2
-    && JSON.stringify(made7.names) === q(["XTB", "Poduszka"]) && await stepIs(4, 6, tAccounts), [said7b, made7]);
-  const bud = "panel('settings_budget_title')";
-  const kept = await js("(() => { const s = Store.get().settings; return [s.prepay_share_pct, s.min_prepayment, s.alt_safe_yield_pct, s.drift_alert_pp, s.stale_days]; })()");
-  await js(`fill(${bud}, t('set_emergency_target'), ['6000'])`); await js(`fill(${bud}, t('set_monthly_expenses'), ['1500'])`); await js(`fill(${bud}, t('set_net_income'), ['2500'])`);
-  await press(`button(t('btn_save'), ${bud}).click()`);
-  const said7c = await toasts();
-  const budget = await js("(() => { const s = Store.get().settings; return { three: [s.emergency_target, s.monthly_expenses, s.net_income], rest: [s.prepay_share_pct, s.min_prepayment, s.alt_safe_yield_pct, s.drift_alert_pp, s.stale_days] }; })()");
-  check("7. the three numbers of the budget are saved by their own button, the other settings as they were", said7c.length === 1 && said7c[0] === "ok | " + await T("flash_settings_saved") && JSON.stringify(budget.three) === "[6000,1500,2500]" && JSON.stringify(budget.rest) === JSON.stringify(kept) && await stepIs(4, 6, tAccounts), [said7c, budget]);
+    && JSON.stringify(made7.names) === q(["XTB"]) && await stepIs(4, 7, tAccounts), [said7b, made7]);
   const cur = "fold('add_currency_title')";
   const before7d = await wallet();
   const refusals = [];
@@ -417,7 +411,41 @@ module.exports = async function walk(h) {
   const said7e = await toasts();
   const s7e = await js(`({ fx: Store.get().settings.fx.CHF ?? null, offered: [...ctrls(${acc}, t('col_role'))[1].options].map(o => o.value) })`);
   check("7. a code typed in small letters with spaces is added in capitals with its rate (said in green), and the form of an account offers it at once",
-    said7e.length === 1 && said7e[0] === "ok | " + await T("flash_currency_added", { currency: "CHF" }) && s7e.fx === 0.94 && s7e.offered.includes("CHF") && await stepIs(4, 6, tAccounts), [said7e, s7e]);
+    said7e.length === 1 && said7e[0] === "ok | " + await T("flash_currency_added", { currency: "CHF" }) && s7e.fx === 0.94 && s7e.offered.includes("CHF") && await stepIs(4, 7, tAccounts), [said7e, s7e]);
+
+  // ---------------------------------------------------------------- 7a. the emergency fund
+  // The step is the panels of the tab "Emergency fund" (`emergencyPanels`), not a copy: where the fund stands, the target and the monthly expenses
+  // with a save of their own, the table of its accounts and the form of a new one (open in the step, folded in the tab).
+  const tEmergency = await T("tab_emergency");
+  const unfolded = (order) => order.map(x => x.replace(/ \((open|folded)\)$/, ""));
+  const before7a = await wallet();
+  await next();
+  const s7a = await js(`({ text: ${view}.innerText, order: order(), accounts: gridNames(panel('fund_accounts_title')), cash: gridNames(panel('cash_title')),
+    budget: panel('fund_budget_title') ? [...panel('fund_budget_title').querySelectorAll('row > strong')].map(x => x.textContent.trim()) : null,
+    fields: panel('fund_budget_title')?.querySelectorAll('input').length, save: !!button(t('btn_save'), panel('fund_budget_title')),
+    role: ctrls(fold('add_account_title'), t('col_role'))[0]?.value ?? null, back: !!button(t('btn_back'), ${view}), next: !!button(t('btn_next'), ${view}) })`);
+  await tab(tEmergency);
+  const tab7a = await js("order()");
+  await tab(tNew);
+  see("7a. the step of the emergency fund", { order: s7a.order, tab: tab7a });
+  check("7a. step 5 of 7 is the emergency fund's, titled as the tab, with its help, Back and Next, and the wallet is as it was",
+    await stepIs(5, 7, tEmergency) && s7a.text.includes(await T("new_fund_help")) && s7a.back && s7a.next && await wallet() === before7a, [await step(), s7a.text.slice(0, 200)]);
+  check("7a. it shows the panels of the tab and no others: where the fund stands, the budget of two fields, the table of its accounts and the form of a new one, open in the step and folded in the tab",
+    JSON.stringify(s7a.order) === q([await T("fund_status_title"), await T("fund_budget_title"), await T("fund_accounts_title"), `${await T("add_account_title")} (open)`])
+    && JSON.stringify(unfolded(s7a.order)) === JSON.stringify(unfolded(tab7a)) && tab7a.at(-1) === `${await T("add_account_title")} (folded)`, [s7a.order, tab7a]);
+  check("7a. the table holds the account of the emergency role typed in the step before, not the cash account of the broker; the form begins at that role; the budget has the target and the monthly expenses and a save of its own, no more",
+    JSON.stringify(s7a.accounts) === q(["Poduszka"]) && s7a.cash === null && s7a.role === "emergency"
+    && JSON.stringify(s7a.budget) === q([await T("set_emergency_target"), await T("set_monthly_expenses")]) && s7a.fields === 2 && s7a.save, s7a);
+  const bud = "panel('fund_budget_title')";
+  const kept = await js("(() => { const s = Store.get().settings; return [s.net_income, s.prepay_share_pct, s.min_prepayment, s.alt_safe_yield_pct, s.drift_alert_pp, s.stale_days]; })()");
+  await js(`fill(${bud}, t('set_emergency_target'), ['6000'])`); await js(`fill(${bud}, t('set_monthly_expenses'), ['1500'])`);
+  await press(`button(t('btn_save'), ${bud}).click()`);
+  const said7c = await toasts();
+  const budget = await js("(() => { const s = Store.get().settings; return { two: [s.emergency_target, s.monthly_expenses], rest: [s.net_income, s.prepay_share_pct, s.min_prepayment, s.alt_safe_yield_pct, s.drift_alert_pp, s.stale_days], fund: Valuation.emergencyFund(Store.get()).target }; })()");
+  const status7 = await js("(() => { const f = Valuation.emergencyFund(Store.get()); const m = (x) => I18N.money(lang(), x, 0, Rates.base(Store.get())); return { text: panel('fund_status_title').innerText, missing: m(f.missing), pct: Texts.num(Store.get(), f.pct, 0) + ' %', sums: Math.abs(f.have + f.missing - 6000) < 0.005 }; })()");
+  check("7a. the two numbers are saved by the panel's own button, the other settings (the income too) as they were, the step stays, and the panel of where the fund stands counts to the target at once (what is missing is the target less what the accounts hold, and the share is shown)",
+    said7c.length === 1 && said7c[0] === "ok | " + await T("flash_settings_saved") && JSON.stringify(budget.two) === "[6000,1500]" && JSON.stringify(budget.rest) === JSON.stringify(kept) && budget.fund === 6000
+    && status7.sums && status7.text.includes(status7.missing) && status7.text.includes(status7.pct) && await stepIs(5, 7, tEmergency), [said7c, budget, status7]);
 
   // ---------------------------------------------------------------- 7b. the loan and the home
   // The step is the panels of the tab "Mortgage & home" (`loanPanels`), not a copy: its panels and folded forms are those the tab
@@ -431,14 +459,25 @@ module.exports = async function walk(h) {
   const stepOrder = s7b.order;
   const tabs7b = await tabOrder();
   see("7b. the step of the loan", { order: stepOrder, tab: tabs7b });
-  check("7b. step 5 of 6 is the loan's, titled as the tab (Mortgage & home), with its help, Back and Next",
-    await stepIs(5, 6, tLoan) && s7b.text.includes(await T("new_loan_help")) && s7b.back && s7b.next, [await step(), s7b.text.slice(0, 200)]);
-  check("7b. it shows the panels of the tab and no others: with no loan entered the same panels and folded forms in the same order as the tab itself shows",
-    stepOrder.length > 0 && JSON.stringify(stepOrder) === JSON.stringify(tabs7b) && stepOrder.includes(`${await T("mortgage_params_title")} (open)`), [stepOrder, tabs7b]);
-  check("7b. the tab of the loan opened beside the steps leaves the step where it was (the loan's)", await stepIs(5, 6, tLoan));
+  check("7b. step 6 of 7 is the loan's, titled as the tab (Mortgage & home), with its help, Back and Next",
+    await stepIs(6, 7, tLoan) && s7b.text.includes(await T("new_loan_help")) && s7b.back && s7b.next, [await step(), s7b.text.slice(0, 200)]);
+  check("7b. it shows the income panel and then the panels of the tab and no others: with no loan entered the same panels and folded forms in the same order as the tab itself shows",
+    stepOrder.length > 1 && stepOrder[0] === await T("new_income_title") && JSON.stringify(stepOrder.slice(1)) === JSON.stringify(tabs7b) && stepOrder.includes(`${await T("mortgage_params_title")} (open)`), [stepOrder, tabs7b]);
+  check("7b. the tab of the loan opened beside the steps leaves the step where it was (the loan's)", await stepIs(6, 7, tLoan));
   await next();
-  check("7b. the step is passed with nothing entered: Next goes to the last step and the wallet is as it was", await stepIs(6, 6, await T("new_done_title")) && await wallet() === before7b, await step());
+  check("7b. the step is passed with nothing entered: Next goes to the last step and the wallet is as it was", await stepIs(7, 7, await T("new_done_title")) && await wallet() === before7b, await step());
   await back();
+  // the income, in a panel of its own above those of the tab: saved by its own button, the other settings (the emergency fund's among them) as they were
+  const inc = "panel('new_income_title')";
+  const keptInc = await js("(() => { const s = Store.get().settings; return [s.emergency_target, s.monthly_expenses, s.prepay_share_pct, s.min_prepayment, s.alt_safe_yield_pct, s.drift_alert_pp, s.stale_days]; })()");
+  const incFields = await js(`[...${inc}.querySelectorAll('row > strong')].map(x => x.textContent.trim())`);
+  await js(`fill(${inc}, t('set_net_income'), ['2500'])`);
+  await press(`button(t('btn_save'), ${inc}).click()`);
+  const said7i = await toasts();
+  const income7 = await js("(() => { const s = Store.get().settings; return { income: s.net_income, rest: [s.emergency_target, s.monthly_expenses, s.prepay_share_pct, s.min_prepayment, s.alt_safe_yield_pct, s.drift_alert_pp, s.stale_days] }; })()");
+  check("7b. the income is the one number of the step besides the loan's panels, saved by its own button: the other settings, the emergency fund's among them, as they were, and the step stays",
+    JSON.stringify(incFields) === q([await T("set_net_income")]) && said7i.length === 1 && said7i[0] === "ok | " + await T("flash_settings_saved") && income7.income === 2500
+    && JSON.stringify(income7.rest) === JSON.stringify(keptInc) && await stepIs(6, 7, tLoan), [incFields, said7i, income7]);
   const params = "fold('mortgage_params_title')";
   const typed7b = [await js(`fill(${params}, t('field_loan_amount'), ['100000'])`), await js(`fill(${params}, t('field_rate'), ['3.5'])`), await js(`fill(${params}, t('field_term'), ['240'])`)];
   await press(`button(t('btn_save_params'), ${params}).click()`);
@@ -446,32 +485,32 @@ module.exports = async function walk(h) {
   const loan = await js("(() => { const m = Store.get().mortgage; return [m.amount, m.rate_pct, m.term_months, WalletFile.check(Store.get()).length]; })()");
   see("7b. a loan typed in the step", [typed7b, said7b2, loan]);
   check("7b. a loan typed into the step is saved (said in green): the amount, the rate and the term are in the wallet, which opens, and the step stays",
-    said7b2.length === 1 && said7b2[0] === "ok | " + await T("flash_params_saved") && JSON.stringify(loan) === "[100000,3.5,240,0]" && await stepIs(5, 6, tLoan), [typed7b, said7b2, loan]);
+    said7b2.length === 1 && said7b2[0] === "ok | " + await T("flash_params_saved") && JSON.stringify(loan) === "[100000,3.5,240,0]" && await stepIs(6, 7, tLoan), [typed7b, said7b2, loan]);
   const stepAfter = await loanOrder();
   const tabAfter = await tabOrder();
   check("7b. with a loan entered the step shows the panels of the tab again, and there are more of them (payments, prepayment, events, charts, simulator): the same list in the same order as the tab's",
-    stepAfter.length > stepOrder.length && JSON.stringify(stepAfter) === JSON.stringify(tabAfter) && await stepIs(5, 6, tLoan), [stepAfter, tabAfter]);
+    stepAfter.length > stepOrder.length && JSON.stringify(stepAfter.slice(1)) === JSON.stringify(tabAfter) && await stepIs(6, 7, tLoan), [stepAfter, tabAfter]);
 
   // ---------------------------------------------------------------- 8. done
   await next();
   const s8 = await js(`(() => { const v = ${view}; const tb = v.querySelector('.table table'); return { text: v.innerText, rows: tb ? [...tb.querySelectorAll('tbody tr')].map(r => [...r.children].map(c => c.textContent.trim())) : null,
     worth: I18N.money(lang(), Valuation.summary(Store.get()).net_worth), footer: document.querySelector('footer, .footer').textContent, save: !!button(t('btn_save_as_file'), v), down: !!button(t('btn_download_file'), v), next: !!button(t('btn_next'), v), back: !!button(t('btn_back'), v) }; })()`);
   see("8. the last step", { rows: s8.rows, worth: s8.worth });
-  check("8. step 6 of 6 says what the project holds: the instruments of each category by my count (5 shares with the one sold and the one typed, 2 bonds), 2 accounts, and the net worth the footer shows",
-    await stepIs(6, 6, await T("new_done_title")) && JSON.stringify(s8.rows) === q([[EQ, "5"], [BO, "2"]]) && s8.text.includes(await T("new_done_accounts", { count: 2 })) && s8.text.includes(`${await T("net_worth")}: ${s8.worth}`) && s8.footer.includes(s8.worth), s8);
+  check("8. step 7 of 7 says what the project holds: the instruments of each category by my count (5 shares with the one sold and the one typed, 2 bonds), 2 accounts, and the net worth the footer shows",
+    await stepIs(7, 7, await T("new_done_title")) && JSON.stringify(s8.rows) === q([[EQ, "5"], [BO, "2"]]) && s8.text.includes(await T("new_done_accounts", { count: 2 })) && s8.text.includes(`${await T("net_worth")}: ${s8.worth}`) && s8.footer.includes(s8.worth), s8);
   check("8. with the buttons Save as a file and Download, the sentence on where prices are downloaded (it says nothing of the loan any more: that is a step), Back and no Next", s8.save && s8.down && s8.back && !s8.next && s8.text.includes(await T("new_done_next")) && !s8.text.includes(await T("tab_mortgage")) && s8.text.includes(await T("new_save_help")), s8);
   await shot(`new23-done-${LG}.png`);
 
   // ---------------------------------------------------------------- 9. back to the first step
-  for(let k = 0; k < 5; k++) await back();
+  for(let k = 0; k < 6; k++) await back();
   const full = await wallet();
   const s9 = await js("({ ticks: ticks(), step: stepLine() })");
-  check("9. Back five times is the first step again, with the switches of the project set: its two categories and its two parts", await stepIs(1, 6, await T("new_hello_title")) && JSON.stringify(s9.ticks) === q([[EQ, true], [ME, false], [BO, true], [CASH, true], [LOAN, true]]), s9);
+  check("9. Back six times is the first step again, with the switches of the project set: its two categories and its three parts", await stepIs(1, 7, await T("new_hello_title")) && JSON.stringify(s9.ticks) === q([[EQ, true], [ME, false], [BO, true], [CASH, true], [EMERGENCY, true], [LOAN, true]]), s9);
   const s9c = await js(`({ selects: [...${view}.querySelectorAll('select')].map(s => [s.value, s.disabled]) })`);
   check("9. at the first step again the other choices are as they were left too: the page's language, the dark theme (the list, the page, the wallet's setting and the button of the top bar say it) and the euro, its list inactive as the project holds something",
     s9c.selects.length === 3 && s9c.selects[0][0] === LG && s9c.selects[1][0] === "dark" && s9c.selects[2][0] === "EUR" && s9c.selects[2][1] === true && await themeIs("dark", "dark") === true, s9c);
   await next();
-  check("9. Next with the same choice asks nothing, changes nothing of the wallet and goes on to step 2", await js("question()") === null && await wallet() === full && await stepIs(2, 6, EQ), [await js("question()"), await step()]);
+  check("9. Next with the same choice asks nothing, changes nothing of the wallet and goes on to step 2", await js("question()") === null && await wallet() === full && await stepIs(2, 7, EQ), [await js("question()"), await step()]);
   await back();
   // another choice changes the set of categories in place, asks nothing and loses nothing
   const restOf = (text) => { const w = JSON.parse(text); delete w.categories; delete w.buckets; delete w.history; return JSON.stringify(w); };
@@ -481,7 +520,7 @@ module.exports = async function walk(h) {
   see("9. with another choice, over a project which holds something", { ...s9b, step: await step() });
   check("9. Next with the metals ticked too asks nothing and brings the metals into the project as it is: three categories in the app's order with the known targets brought to 100 (75, 15, 10), a bucket of the metals' name, a tab for them, and everything entered so far as it was",
     s9b.ask === null && JSON.stringify(s9b.cats) === q(["equities", "metals", "bonds"]) && JSON.stringify(s9b.targets) === "[75,15,10]" && s9b.buckets.includes(ME) && s9b.rail.includes(ME) && s9b.st === "new"
-    && restOf(await wallet()) === restOf(full) && await stepIs(2, 7, EQ), [s9b, await step()]);
+    && restOf(await wallet()) === restOf(full) && await stepIs(2, 8, EQ), [s9b, await step()]);
   await back();
   await js(`tick(${q(EQ)}, false)`);
   const before9c = await wallet();
@@ -489,47 +528,47 @@ module.exports = async function walk(h) {
   const refused9 = await toasts();
   see("9. the shares unticked", refused9);
   check("9. Next with the shares unticked is refused in red, as the shares hold instruments, in words which name them; the wallet stays, and so does the step",
-    refused9.length === 1 && refused9[0].startsWith("err | ") && refused9[0].includes(EQ) && await wallet() === before9c && await stepIs(1, 7, await T("new_hello_title")), [refused9, await step()]);
+    refused9.length === 1 && refused9[0].startsWith("err | ") && refused9[0].includes(EQ) && await wallet() === before9c && await stepIs(1, 8, await T("new_hello_title")), [refused9, await step()]);
   await js(`tick(${q(EQ)}, true)`); await js(`tick(${q(LOAN)}, false)`);
   const before9e = await wallet();
   await next();
   const refused9e = await toasts();
   check("9. Next with the loan unticked is refused in red, as the loan holds what was entered for it, in words which name the part and what it holds; the wallet stays, and so does the step",
-    refused9e.length === 1 && refused9e[0].startsWith("err | ") && refused9e[0].includes(LOAN) && refused9e[0].includes(await T("part_found_loan")) && await wallet() === before9e && await stepIs(1, 7, await T("new_hello_title")), [refused9e, await step()]);
+    refused9e.length === 1 && refused9e[0].startsWith("err | ") && refused9e[0].includes(LOAN) && refused9e[0].includes(await T("part_found_loan")) && await wallet() === before9e && await stepIs(1, 8, await T("new_hello_title")), [refused9e, await step()]);
   await js(`tick(${q(LOAN)}, true)`); await js(`tick(${q(CASH)}, false)`);
   await next();
   const refused9f = await toasts();
   check("9. and with the accounts unticked, as they hold the accounts entered; the wallet stays",
-    refused9f.length === 1 && refused9f[0].startsWith("err | ") && refused9f[0].includes(CASH) && refused9f[0].includes(await T("part_found_accounts", { count: await js("Store.get().cash.length") })) && await wallet() === before9e && await stepIs(1, 7, await T("new_hello_title")), [refused9f, await step()]);
+    refused9f.length === 1 && refused9f[0].startsWith("err | ") && refused9f[0].includes(CASH) && refused9f[0].includes(await T("part_found_accounts", { count: await js("Store.get().cash.filter(c => Parts.inPart(c, 'cash')).length") })) && await wallet() === before9e && await stepIs(1, 8, await T("new_hello_title")), [refused9f, await step()]);
   await js(`tick(${q(CASH)}, true)`);
   await js(`tick(${q(EQ)}, true)`); await js(`tick(${q(ME)}, false)`);
   await next();
   const s9d = await js(`({ cats: Object.keys(Store.get().categories), targets: Object.values(Store.get().categories).map(c => c.target_pct), rail: rail() })`);
   check("9. the metals unticked again (they hold nothing) go out in place: the two categories with 88 and 12 as before, their tab gone, the rest of the wallet as it was",
-    JSON.stringify(s9d.cats) === q(["equities", "bonds"]) && JSON.stringify(s9d.targets) === "[88,12]" && !s9d.rail.includes(ME) && restOf(await wallet()) === restOf(full) && await stepIs(2, 6, EQ), [s9d, await step()]);
+    JSON.stringify(s9d.cats) === q(["equities", "bonds"]) && JSON.stringify(s9d.targets) === "[88,12]" && !s9d.rail.includes(ME) && restOf(await wallet()) === restOf(full) && await stepIs(2, 7, EQ), [s9d, await step()]);
   await back();
 
   // ---------------------------------------------------------------- 10. a copy downloaded
-  for(let k = 0; k < 5; k++) await next();
-  check("10. Next five times is the last step again, the wallet untouched", await stepIs(6, 6, await T("new_done_title")) && restOf(await wallet()) === restOf(full), await step());
+  for(let k = 0; k < 6; k++) await next();
+  check("10. Next six times is the last step again, the wallet untouched", await stepIs(7, 7, await T("new_done_title")) && restOf(await wallet()) === restOf(full), await step());
   await press(`button(t('btn_download_file'), ${view}).click()`);
   const said10 = await toasts();
   const s10 = await js("({ downloads: disk.downloads.length, same: disk.downloads[0]?.text === WalletFile.serialize(Store.get()), st: st(), rail0: rail()[0], leaving: leaving(), step: stepLine() })");
   see("10. after Download", [said10, s10]);
   check("10. Download hands the wallet over and it counts as saved, so leaving asks no more; it stays a new project at its last step",
     said10.length === 1 && said10[0] === "ok | " + await T("flash_downloaded") && s10.downloads === 1 && s10.same && JSON.stringify(s10.st) === q({ kind: "new", name: "", status: "saved", unsaved: false, inPlace: false }) && s10.rail0 === tNew && s10.leaving === false
-    && await stepIs(6, 6, await T("new_done_title")), s10);
-  await back(); await back();
+    && await stepIs(7, 7, await T("new_done_title")), s10);
+  await back(); await back(); await back();
   await js(`fill(${acc}, t('col_account'), ['Druga'])`); await js(`fill(${acc}, t('col_amount'), ['5'])`);
   await press(`button(t('btn_add'), ${acc}).click()`); await toasts();
   check("10. a change after it is unsaved again, and nothing is written by itself", JSON.stringify(await js("st()")) === q({ kind: "new", name: "", status: "dirty", unsaved: true, inPlace: false }) && await js("leaving() && disk.writes.length === 0"), await js("st()"));
-  await next(); await next();
+  await next(); await next(); await next();
 
   // ---------------------------------------------------------------- 11. saved as a file
   await press(`button(t('btn_save_as_file'), ${view}).click()`);
   const said11 = await toasts();
   check("11. Save as a file given up (no file chosen) says nothing and leaves the project new and unsaved, at its last step",
-    said11.length === 0 && await js("disk.asked.length") === 1 && JSON.stringify(await js("st()")) === q({ kind: "new", name: "", status: "dirty", unsaved: true, inPlace: false }) && await stepIs(6, 6, await T("new_done_title")), [said11, await js("st()")]);
+    said11.length === 0 && await js("disk.asked.length") === 1 && JSON.stringify(await js("st()")) === q({ kind: "new", name: "", status: "dirty", unsaved: true, inPlace: false }) && await stepIs(7, 7, await T("new_done_title")), [said11, await js("st()")]);
   await js("disk.mode = 'handle'");
   await press(`button(t('btn_save_as_file'), ${view}).click()`, 900);
   const said12 = await toasts();
@@ -558,23 +597,23 @@ module.exports = async function walk(h) {
   await inProject("btn_new_project");
   const s14 = await js(`({ ask: question(), dlg: !!dlg(), st: st(), same: WalletFile.serialize(Store.get()) === freshText([], Parts.usual), rail0: rail()[0], ticks: ticks() })`);
   check("12. New project over the saved file asks nothing and begins a second project at its first step, with no switch set (not where the first one ended)",
-    s14.ask === null && !s14.dlg && s14.same && s14.st.kind === "new" && s14.rail0 === tNew && await stepIs(1, 3, await T("new_hello_title")) && JSON.stringify(s14.ticks) === q([...labels.map(l => [l, false]), [CASH, true], [LOAN, false]]), [s14, await step()]);
+    s14.ask === null && !s14.dlg && s14.same && s14.st.kind === "new" && s14.rail0 === tNew && await stepIs(1, 4, await T("new_hello_title")) && JSON.stringify(s14.ticks) === q([...labels.map(l => [l, false]), [CASH, true], [EMERGENCY, true], [LOAN, false]]), [s14, await step()]);
   await js(`tick(${q(ME)}, true)`); await js(`tick(${q(LOAN)}, true)`);
   await next();
   const s15 = await js(`({ order: order(), zone: !!zone(), bonds: !!panel('bonds_title'), same: bare(WalletFile.serialize(Store.get())) === bare(freshText(['metals'])) })`);
-  check("12. with the metals alone the project has five steps, and the metals' has the form of a new instrument and the instruments' table, and nothing of the shares or the bonds", await stepIs(2, 5, ME) && s15.same && JSON.stringify(s15.order) === q([`${await T("add_instrument_title")} (open)`, await T("instruments_title")]) && !s15.zone && !s15.bonds, [await step(), s15]);
+  check("12. with the metals alone the project has six steps, and the metals' has the form of a new instrument and the instruments' table, and nothing of the shares or the bonds", await stepIs(2, 6, ME) && s15.same && JSON.stringify(s15.order) === q([`${await T("add_instrument_title")} (open)`, await T("instruments_title")]) && !s15.zone && !s15.bonds, [await step(), s15]);
   await js(`fill(${form}, t('col_name'), ['Gold coin'])`); await js(`fill(${form}, t('col_bucket'), [${q(ME)}, 'USD'])`); await js(`fill(${form}, t('field_opening_quantity'), ['2', 'oz'])`); await js(`fill(${form}, t('field_unit_price'), ['3000'])`);
   await press(`button(t('btn_add'), ${form}).click()`);
   const said15 = await toasts();
-  check("12. a metal typed by hand is added, and the table of what is held appears with it", said15.length === 1 && said15[0].startsWith("ok | ") && JSON.stringify(await js("gridNames(panel('instruments_title'))")) === q(["Gold coin"]) && !(await js("!!panel('stock_title')")) && await stepIs(2, 5, ME), said15);
+  check("12. a metal typed by hand is added, and the table of what is held appears with it", said15.length === 1 && said15[0].startsWith("ok | ") && JSON.stringify(await js("gridNames(panel('instruments_title'))")) === q(["Gold coin"]) && !(await js("!!panel('stock_title')")) && await stepIs(2, 6, ME), said15);
   const withGold = await wallet();
   await back();
   await js(`tick(${q(EQ)}, true)`);
   await next();
   const s16 = await js(`({ ask: question(), cats: Object.keys(Store.get().categories), st: st(), assets: Store.get().assets.map(a => a.name), rail: rail() })`);
   see("12. another choice taken", s16);
-  check("12. the shares ticked beside the metals come into the project, which keeps its gold coin: no question, still new, at the step of the shares (2 of 5)",
-    s16.ask === null && JSON.stringify(s16.cats) === q(["equities", "metals"]) && JSON.stringify(s16.assets) === q(["Gold coin"]) && s16.st.kind === "new" && s16.st.unsaved && await stepIs(2, 6, EQ) && s16.rail.includes(await T("tab_market")) && s16.rail.includes(ME)
+  check("12. the shares ticked beside the metals come into the project, which keeps its gold coin: no question, still new, at the step of the shares (2 of 7)",
+    s16.ask === null && JSON.stringify(s16.cats) === q(["equities", "metals"]) && JSON.stringify(s16.assets) === q(["Gold coin"]) && s16.st.kind === "new" && s16.st.unsaved && await stepIs(2, 7, EQ) && s16.rail.includes(await T("tab_market")) && s16.rail.includes(ME)
     && restOf(await wallet()) === restOf(withGold), [s16, await step()]);
   // the export with a bond fund, into a project which keeps no bonds
   const before17 = await wallet();
@@ -609,7 +648,7 @@ module.exports = async function walk(h) {
   check("13. New project over the unsaved project asks about the changes which would be lost; answered no, the project stays as it is, at its step",
     asked0 === "wrn | " + await T("ask_discard") && await js("st().kind") === "new" && await wallet() === held13, [asked0, await js("st()")]);
   if(await js("!!dlg()")) await closeProject();
-  check("13. and the step is the one it was at (the shares', 2 of 6)", await stepIs(2, 6, EQ), await step());
+  check("13. and the step is the one it was at (the shares', 2 of 7)", await stepIs(2, 7, EQ), await step());
   await openProject();
   await inProject("btn_load_example");
   const asked3 = await js("question()");
@@ -621,7 +660,7 @@ module.exports = async function walk(h) {
   await press("answer(true)", 1100);
   const s20 = await js("({ st: st(), rail: rail(), heading: document.querySelector('.view-title').textContent, leaving: leaving() })");
   check("13. answered yes, the example opens: no view New project, the dashboard shown, nothing unsaved", s20.st.kind === "example" && !s20.rail.includes(tNew) && s20.heading === await T("tab_dashboard") && !s20.leaving && !s20.st.unsaved, s20);
-  check("13. the example keeps both parts and all three kinds, so its rail has the tab of the accounts and the tab of the loan and no plus at the bottom", s20.rail.includes(await T("tab_cash")) && s20.rail.includes(await T("tab_mortgage")) && !s20.rail.includes(await T("add_part_title")), s20.rail);
+  check("13. the example keeps all three parts and all three kinds, so its rail has the tab of the accounts, the tab of the emergency fund and the tab of the loan and no plus at the bottom", s20.rail.includes(await T("tab_cash")) && s20.rail.includes(await T("tab_emergency")) && s20.rail.includes(await T("tab_mortgage")) && !s20.rail.includes(await T("add_part_title")), s20.rail);
 
   // ---------------------------------------------------------------- 14. the folded forms in the tabs of the example
   await toasts();
@@ -683,13 +722,13 @@ module.exports = async function walk(h) {
   await press(`setVal(baseSelect(), 'PLN')`, 600);
   const s26 = await js(`({ text: ${view}.innerText, base: baseState(), wallet: Store.get().settings.base_currency })`);
   check("16. the zloty chosen in the list says that its rate is a substitute until the rates are downloaded, and the wallet is not changed before Next: it still counts in euros, at the first step",
-    s26.base.value === "PLN" && !s26.base.disabled && s26.text.includes(await T("new_base_note", PLN)) && s26.wallet === "EUR" && await stepIs(1, 3, await T("new_hello_title")), s26);
+    s26.base.value === "PLN" && !s26.base.disabled && s26.text.includes(await T("new_base_note", PLN)) && s26.wallet === "EUR" && await stepIs(1, 4, await T("new_hello_title")), s26);
   await js(`tick(${q(EQ)}, true)`); await js(`tick(${q(LOAN)}, true)`);
   await next();
   const s27 = await js(`({ ask: question(), same: bare(WalletFile.serialize(Store.get())) === bare(freshIn(['equities'], 'PLN')), base: Store.get().settings.base_currency, fx: Store.get().settings.fx, opens: WalletFile.check(Store.get()).length, st: st().kind })`);
   see("16. after Next", s27);
   check("16. Next makes the project in zlotys with the shares kept, asking nothing: Start.fresh's wallet for the zloty, to the letter, with the substitute rate of the zloty (4.3 for a euro) and a file which opens",
-    s27.ask === null && s27.same && s27.base === "PLN" && s27.fx.PLN === 4.3 && s27.opens === 0 && s27.st === "new" && await stepIs(2, 5, EQ), s27);
+    s27.ask === null && s27.same && s27.base === "PLN" && s27.fx.PLN === 4.3 && s27.opens === 0 && s27.st === "new" && await stepIs(2, 6, EQ), s27);
   steps16.push(await js(`${view}.innerText`));
   // an instrument in dollars is counted in zlotys: 4 of them at 25 dollars, over the rate of the dollar and times that of the zloty
   await js(`fill(${form}, t('col_name'), ['Dollar Fund'])`); await js(`fill(${form}, t('col_bucket'), [${q(EQ)}, 'USD'])`); await js(`fill(${form}, t('field_opening_quantity'), ['4', null])`); await js(`fill(${form}, t('field_unit_price'), ['25'])`);
@@ -705,49 +744,53 @@ module.exports = async function walk(h) {
   await next();
   const s29 = await js(`({ text: ${view}.innerText, currency: ctrls(${acc}, t('col_role'))[1]?.value ?? null, offered: [...(ctrls(${acc}, t('col_role'))[1]?.options ?? [])].map(o => o.value) })`);
   steps16.push(s29.text);
-  check("16. the step of the accounts names the zloty in the headings of the budget, and the form of a new account has the zloty chosen as its currency, the dollar and the euro offered beside it",
-    await stepIs(3, 5, await T("new_accounts_title")) && [await T("set_emergency_target", PLN), await T("set_monthly_expenses", PLN), await T("set_net_income", PLN)].every(x => s29.text.includes(x))
-    && s29.currency === "PLN" && ["EUR", "USD", "PLN"].every(c => s29.offered.includes(c)), s29);
+  check("16. the step of the accounts has the zloty chosen as the currency of the form of a new account, the dollar and the euro offered beside it, and no budget (3 of 6)",
+    await stepIs(3, 6, await T("new_accounts_title")) && s29.currency === "PLN" && ["EUR", "USD", "PLN"].every(c => s29.offered.includes(c)) && !s29.text.includes(await T("settings_budget_title")), s29);
   await js(`fill(${acc}, t('col_account'), ['Poduszka'])`); await js(`fill(${acc}, t('col_role'), ['emergency', null])`); await js(`fill(${acc}, t('col_amount'), ['1500'])`);
   await press(`button(t('btn_add'), ${acc}).click()`);
   const said30 = await toasts();
   const made30 = await js("(() => { const a = Store.get().cash.at(-1); return [a.name, a.role, a.currency, a.amount]; })()");
   check("16. an account typed with no other currency chosen is in zlotys", said30.length === 1 && said30[0].startsWith("ok | ") && JSON.stringify(made30) === q(["Poduszka", "emergency", "PLN", 1500]), [said30, made30]);
   await next();
+  const s30e = await js(`({ text: ${view}.innerText, accounts: gridNames(panel('fund_accounts_title')) })`);
+  steps16.push(s30e.text);
+  check("16. the step of the emergency fund names the zloty in the headings of its target and its monthly expenses, and its table holds the account typed before",
+    await stepIs(4, 6, await T("tab_emergency")) && [await T("set_emergency_target", PLN), await T("set_monthly_expenses", PLN)].every(x => s30e.text.includes(x)) && JSON.stringify(s30e.accounts) === q(["Poduszka"]), s30e.text.slice(0, 300));
+  await next();
   const s31 = await js(`({ text: ${view}.innerText })`);
   steps16.push(s31.text);
-  check("16. the step of the loan names the zloty in the heading of the amount of the loan", await stepIs(4, 5, await T("tab_mortgage")) && s31.text.includes(await T("field_loan_amount", PLN)), s31.text.slice(0, 300));
+  check("16. the step of the loan names the zloty in the headings of the income and the amount of the loan", await stepIs(5, 6, await T("tab_mortgage")) && s31.text.includes(await T("field_loan_amount", PLN)) && s31.text.includes(await T("set_net_income", PLN)), s31.text.slice(0, 300));
   await next();
   const worth32 = 1500 + worth28;
   const s32 = await js(`({ text: ${view}.innerText, footer: document.querySelector('footer, .footer').textContent })`);
   steps16.push(s32.text, s32.footer);
   see("16. the last step", [zl(worth32), s32.footer.slice(0, 120)]);
   check("16. the last step says the net worth in zlotys, the account and the dollar fund counted by the rates of the wallet, and so does the footer",
-    await stepIs(5, 5, await T("new_done_title")) && s32.text.includes(`${await T("net_worth")}: ${zl(worth32)}`) && s32.footer.includes(zl(worth32)), [zl(worth32), s32.text.slice(0, 300), s32.footer.slice(0, 160)]);
+    await stepIs(6, 6, await T("new_done_title")) && s32.text.includes(`${await T("net_worth")}: ${zl(worth32)}`) && s32.footer.includes(zl(worth32)), [zl(worth32), s32.text.slice(0, 300), s32.footer.slice(0, 160)]);
   check("16. no step of the project in zlotys shows the sign of the euro", steps16.every(x => !x.includes("€")), steps16.filter(x => x.includes("€")).map(x => x.slice(0, 120)));
   // back to the first step: the wallet holds something, so the list is inactive and says the currency is chosen
-  for(let k = 0; k < 4; k++) await back();
+  for(let k = 0; k < 5; k++) await back();
   const full16 = await wallet();
   const s33 = await js(`({ base: baseState(), text: ${view}.innerText })`);
   see("16. the first step again", s33.base);
   check("16. back at the first step the list is inactive with the zloty in it, and the page says the currency is chosen and the wallet already holds something, with no note about a substitute rate",
-    await stepIs(1, 5, await T("new_hello_title")) && JSON.stringify(s33.base) === q({ value: "PLN", disabled: true, options: "EUR,USD,PLN" }) && s33.text.includes(await T("new_base_chosen", PLN))
+    await stepIs(1, 6, await T("new_hello_title")) && JSON.stringify(s33.base) === q({ value: "PLN", disabled: true, options: "EUR,USD,PLN" }) && s33.text.includes(await T("new_base_chosen", PLN))
     && !s33.text.includes(await T("new_base_help")) && !s33.text.includes(await T("new_base_note", PLN)), s33);
   await next();
-  check("16. Next with the currency as it is asks nothing, changes nothing of the wallet and goes on to step 2", await js("question()") === null && await wallet() === full16 && await stepIs(2, 5, EQ), [await js("question()"), await step()]);
+  check("16. Next with the currency as it is asks nothing, changes nothing of the wallet and goes on to step 2", await js("question()") === null && await wallet() === full16 && await stepIs(2, 6, EQ), [await js("question()"), await step()]);
   await back();
   // a change forced into the inactive list (no person can make it): refused in red, with the page's words, the wallet and the step as they were
   await press(`setVal(baseSelect(), 'USD')`, 400);
   await next();
   const refused16 = await toasts();
   check("16. a change of the currency forced into the list is refused in red, as the wallet holds something, and nothing changes: the wallet, the step, the zloty in the list",
-    refused16.length === 1 && refused16[0] === "err | " + await T("err_base_held") && await wallet() === full16 && await stepIs(1, 5, await T("new_hello_title")) && (await js("baseState()")).value === "PLN", [refused16, await step()]);
+    refused16.length === 1 && refused16[0] === "err | " + await T("err_base_held") && await wallet() === full16 && await stepIs(1, 6, await T("new_hello_title")) && (await js("baseState()")).value === "PLN", [refused16, await step()]);
   await press(`setVal(baseSelect(), 'PLN')`, 400);
   await next();
-  check("16. the list put back to the zloty, Next goes on as before", await wallet() === full16 && await stepIs(2, 5, EQ), await step());
+  check("16. the list put back to the zloty, Next goes on as before", await wallet() === full16 && await stepIs(2, 6, EQ), await step());
 
   // ---------------------------------------------------------------- 17. the parts of a project: what it keeps, and the plus which brings in the rest
-  // A project begun in the page keeps the cash accounts and not the home and the loan, and its rail says so: no tab of the loan, no home among the
+  // A project begun in the page keeps the cash accounts and the emergency fund and not the home and the loan, and its rail says so: no tab of the loan, no home among the
   // numbers of the dashboard. The plus at the bottom of the rail opens a window which lists only what the project lacks, the kinds of assets and the
   // parts, each with a line of what it gives; "Add" brings one in with a tab of its own, builds the app again, and the plus goes when nothing is lacking.
   await js(`window.plusButton = () => [...document.querySelectorAll('.sidebar button')].find(b => b.getAttribute('aria-label') === t('add_part_title')) || null;
@@ -766,25 +809,35 @@ module.exports = async function walk(h) {
     const others = [...document.querySelectorAll('.sidebar button')].filter(b => b !== p);
     return { lowest: others.every(b => b.getBoundingClientRect().top < top), apart: top - Math.max(...others.map(b => b.getBoundingClientRect().bottom)) > 24 }; })() })`);
   see("17. a new project: its parts and its rail", s34);
-  check("17. a new project begun in the page keeps the accounts and not the home and the loan: its parts are the accounts alone, the rail has the tab of the accounts and none of the loan, and at the bottom of it, under the others and apart from them, the plus, named Add to the project",
-    JSON.stringify(s34.parts) === q(["cash"]) && s34.rail.includes(CASH) && !s34.rail.includes(LOAN) && s34.rail.at(-1) === tPlus && !!s34.plus && s34.plus.lowest && s34.plus.apart, s34);
+  check("17. a new project begun in the page keeps the accounts and the emergency fund and not the home and the loan: its parts are those two, the rail has their tabs and none of the loan, and at the bottom of it, under the others and apart from them, the plus, named Add to the project",
+    JSON.stringify(s34.parts) === q(["cash", "emergency"]) && s34.rail.includes(CASH) && s34.rail.includes(EMERGENCY) && !s34.rail.includes(LOAN) && s34.rail.at(-1) === tPlus && !!s34.plus && s34.plus.lowest && s34.plus.apart, s34);
   await tab(await T("tab_dashboard"));
   const m34 = await js("metricsText()");
   await tab(await T("tab_transactions"));
   const x34 = await js("({ form: !!panel('cash_op_title'), history: !!panel('tx_history_title') })");
   await tab(tNew);
-  check("17. without the loan the dashboard shows no home (no deposit, no equity, no balance of a loan) and keeps the other cash, and the tab of the transactions has the form of a cash movement, as the project keeps the accounts",
-    [await T("home_equity"), await T("mortgage_balance"), await T("house_deposit")].every(x => !m34.includes(x)) && m34.includes(await T("other_cash")) && m34.includes(await T("net_worth")) && x34.form && x34.history, [m34, x34]);
-  check("17. at the first step the accounts are ticked and the home and the loan are not, each with a line of what it gives, and the two groups have their headings",
-    JSON.stringify(await js("ticks()")) === q([...labels.map(l => [l, false]), [CASH, true], [LOAN, false]])
-    && await js(`(() => { const t0 = ${view}.innerText; return [t('new_kinds_heading'), t('new_parts_heading'), t('part_cash_help'), t('part_loan_help')].every(x => t0.includes(x)); })()`), await js("ticks()"));
+  check("17. without the loan the dashboard shows no home (no deposit, no equity, no balance of a loan) and keeps the other cash and shows the emergency fund, and the tab of the transactions has the form of a cash movement, as the project keeps the accounts",
+    [await T("home_equity"), await T("mortgage_balance"), await T("house_deposit")].every(x => !m34.includes(x)) && m34.includes(await T("other_cash")) && m34.includes(await js("Texts.roleLabel(Store.get(), 'emergency')")) && m34.includes(await T("net_worth")) && x34.form && x34.history, [m34, x34]);
+  // no category: the exchange rates are in the tab of the accounts, and the tab of the fund, which keeps them where the accounts are not kept, has none
+  await tab(EMERGENCY);
+  const fund34 = await js("order()");
+  await tab(CASH);
+  const cash34 = await js("order()");
+  await tab(tNew);
+  const [tFx34, tCur34, tAdd34] = [await T("fx_title"), await T("add_currency_title"), await T("add_account_title")];
+  check("17. a project with the accounts and the emergency fund and no category has the exchange rates once, in the tab of the accounts after the form of a new account, and the tab of the fund has its own panels and no rates",
+    JSON.stringify(cash34) === q([await T("cash_title"), `${tAdd34} (folded)`, tFx34, `${tCur34} (folded)`])
+    && JSON.stringify(fund34) === q([await T("fund_status_title"), await T("fund_budget_title"), await T("fund_accounts_title"), `${tAdd34} (folded)`]), [cash34, fund34]);
+  check("17. at the first step the accounts and the emergency fund are ticked and the home and the loan are not, each with a line of what it gives, and the two groups have their headings",
+    JSON.stringify(await js("ticks()")) === q([...labels.map(l => [l, false]), [CASH, true], [EMERGENCY, true], [LOAN, false]])
+    && await js(`(() => { const t0 = ${view}.innerText; return [t('new_kinds_heading'), t('new_parts_heading'), t('part_cash_help'), t('part_emergency_help'), t('part_loan_help')].every(x => t0.includes(x)); })()`), await js("ticks()"));
   await js(`tick(${q(EQ)}, true)`);
   await next();
-  const s35 = await js(`({ same: bare(WalletFile.serialize(Store.get())) === bare(freshText(['equities'], ['cash'])), rail: rail() })`);
-  check("17. Next with the shares ticked and the loan not makes the wallet Start.fresh makes for them with the accounts alone, to the letter: four steps (the first, the shares, the budget, the end), no tab of the loan, the plus still at the bottom",
-    s35.same && await stepIs(2, 4, EQ) && !s35.rail.includes(LOAN) && s35.rail.at(-1) === tPlus, [s35, await step()]);
+  const s35 = await js(`({ same: bare(WalletFile.serialize(Store.get())) === bare(freshText(['equities'], ['cash', 'emergency'])), rail: rail() })`);
+  check("17. Next with the shares ticked and the loan not makes the wallet Start.fresh makes for them with the accounts and the emergency fund, to the letter: five steps (the first, the shares, the accounts, the emergency fund, the end), no tab of the loan, the plus still at the bottom",
+    s35.same && await stepIs(2, 5, EQ) && !s35.rail.includes(LOAN) && s35.rail.at(-1) === tPlus, [s35, await step()]);
   await next();
-  check("17. the step after the shares is the accounts and the budget (3 of 4), as the project keeps the accounts", await stepIs(3, 4, await T("new_accounts_title")), await step());
+  check("17. the step after the shares is the accounts (3 of 5), as the project keeps them", await stepIs(3, 5, await T("new_accounts_title")), await step());
   // the window of the plus
   await press("plusButton().click()", 800);
   const w1 = await js(`({ title: dlg()?.querySelector('.modal-title, .modal-head, header')?.textContent.trim() ?? '', rows: lackRows(), heads: lackHeads(), text: dlg()?.textContent ?? '' })`);
@@ -798,9 +851,9 @@ module.exports = async function walk(h) {
   await tab(await T("tab_dashboard"));
   const m36 = await js("metricsText()");
   await tab(tNew);
-  check("17. Add on the loan closes the window, says in green that its tab is in the bar, and builds the app again: both parts are kept, the rail has the tab of the loan, the new project is still at the same step (3 of 5, the loan's step has come in), and the dashboard shows the home",
-    said36.length === 1 && said36[0] === "ok | " + await T("flash_part_added", { part: LOAN }) && JSON.stringify(s36.parts) === q(["cash", "loan"]) && s36.rail.includes(LOAN) && !s36.win && s36.kind === "new"
-    && await stepIs(3, 5, await T("new_accounts_title")) && m36.includes(await T("house_deposit")), [said36, s36, m36]);
+  check("17. Add on the loan closes the window, says in green that its tab is in the bar, and builds the app again: all three parts are kept, the rail has the tab of the loan, the new project is still at the same step (3 of 6, the loan's step has come in), and the dashboard shows the home",
+    said36.length === 1 && said36[0] === "ok | " + await T("flash_part_added", { part: LOAN }) && JSON.stringify(s36.parts) === q(["cash", "emergency", "loan"]) && s36.rail.includes(LOAN) && !s36.win && s36.kind === "new"
+    && await stepIs(3, 6, await T("new_accounts_title")) && m36.includes(await T("house_deposit")), [said36, s36, m36]);
   // a kind of assets: it comes in last, with the target the window said
   await press("plusButton().click()", 800);
   const w2 = await js("({ rows: lackRows(), heads: lackHeads() })");
@@ -810,20 +863,20 @@ module.exports = async function walk(h) {
   const s37 = await js(`({ cats: Object.keys(Store.get().categories), targets: Object.values(Store.get().categories).map(c => c.target_pct), buckets: Object.keys(Store.get().buckets), rail: rail(), opens: WalletFile.check(Store.get()).length })`);
   check("17. Add on the metals brings them in last, said in green with the target: the shares keep their 100 %, the metals come with 0 %, a bucket of their name and a tab of their own; the plus stays, for the bonds; the file opens",
     said37.length === 1 && said37[0] === "ok | " + await T("flash_category_added", { category: ME, target: 0, settings: tSettings }) && JSON.stringify(s37.cats) === q(["equities", "metals"]) && JSON.stringify(s37.targets) === "[100,0]"
-    && s37.buckets.includes(ME) && s37.rail.includes(ME) && s37.rail.at(-1) === tPlus && s37.opens === 0 && await stepIs(4, 6, await T("new_accounts_title")), [said37, s37]);
+    && s37.buckets.includes(ME) && s37.rail.includes(ME) && s37.rail.at(-1) === tPlus && s37.opens === 0 && await stepIs(4, 7, await T("new_accounts_title")), [said37, s37]);
   await press("plusButton().click()", 800);
   await press(`lackAdd(${q(BO)})`, 1300);
   const said38 = await toasts();
   const s38 = await js(`({ cats: Object.keys(Store.get().categories), targets: Object.values(Store.get().categories).map(c => c.target_pct), rail: rail(), plus: !!plusButton(), lacks: Start.lacks(Store.get()) })`);
   check("17. Add on the bonds brings in the last of what the app knows, and the plus goes: the project lacks nothing, the rail ends with the privacy and the targets are 100, 0 and 0",
     said38.length === 1 && said38[0] === "ok | " + await T("flash_category_added", { category: BO, target: 0, settings: tSettings }) && JSON.stringify(s38.cats) === q(["equities", "metals", "bonds"]) && JSON.stringify(s38.targets) === "[100,0,0]"
-    && !s38.plus && s38.rail.at(-1) === await T("tab_privacy") && s38.lacks.categories.length === 0 && s38.lacks.parts.length === 0 && await stepIs(5, 7, await T("new_accounts_title")), [said38, s38]);
+    && !s38.plus && s38.rail.at(-1) === await T("tab_privacy") && s38.lacks.categories.length === 0 && s38.lacks.parts.length === 0 && await stepIs(5, 8, await T("new_accounts_title")), [said38, s38]);
 
   // ---------------------------------------------------------------- 18. the parts in the settings: a part goes only while it holds nothing
   await tab(tSettings);
-  const s39 = await js(`({ ticks: tickIn('settings_parts_title'), text: panel('settings_parts_title').textContent, loan: [t('set_prepay_share'), t('set_min_prepayment'), t('set_alt_yield')].map(x => ${view}.textContent.includes(x)), other: [t('set_drift'), t('set_stale_days')].map(x => ${view}.textContent.includes(x)) })`);
-  check("18. the settings have a panel What the project keeps with a tick for each part, both set, and a line of what each gives; the fields of the budget about the loan are there, as the project keeps it",
-    JSON.stringify(s39.ticks) === q([[CASH, true], [LOAN, true]]) && [await T("settings_parts_help"), await T("part_cash_help"), await T("part_loan_help")].every(x => s39.text.includes(x)) && s39.loan.every(Boolean) && s39.other.every(Boolean), s39);
+  const s39 = await js(`({ ticks: tickIn('settings_parts_title'), text: panel('settings_parts_title').textContent, loan: [t('set_prepay_share'), t('set_min_prepayment'), t('set_alt_yield')].map(x => ${view}.textContent.includes(x)), other: [t('set_drift'), t('set_stale_days')].map(x => ${view}.textContent.includes(x)), fund: [t('set_emergency_target'), t('set_monthly_expenses')].map(x => ${view}.textContent.includes(x)) })`);
+  check("18. the settings have a panel What the project keeps with a tick for each part, all set, and a line of what each gives; the fields of the budget about the emergency fund and about the loan are there, as the project keeps them",
+    JSON.stringify(s39.ticks) === q([[CASH, true], [EMERGENCY, true], [LOAN, true]]) && [await T("settings_parts_help"), await T("part_cash_help"), await T("part_emergency_help"), await T("part_loan_help")].every(x => s39.text.includes(x)) && s39.loan.every(Boolean) && s39.fund.every(Boolean) && s39.other.every(Boolean), s39);
   // an account which holds nothing is still an account: the part holds it
   await tab(CASH);
   await press(`${acc}.querySelector('summary').click()`, 300);
@@ -842,7 +895,7 @@ module.exports = async function walk(h) {
     refused40.length === 1 && refused40[0] === "err | " + await T("err_part_holds", { part: CASH, what: await T("part_found_accounts", { count: hold40 }) }) && await wallet() === held40 && (await js("rail()")).includes(CASH), [refused40, hold40]);
   const after40 = await js(`({ ticks: tickIn('settings_parts_title'), typed: ctrls(panel('settings_budget_title'), t('set_emergency_target')).map(x => x.value) })`);
   check("18. after the refusal the panel shows what the project keeps, the accounts ticked again, and the number typed in another panel of the settings is still there: only the ticks were drawn again",
-    JSON.stringify(after40.ticks) === q([[CASH, true], [LOAN, true]]) && JSON.stringify(after40.typed) === q(["4321"]), after40);
+    JSON.stringify(after40.ticks) === q([[CASH, true], [EMERGENCY, true], [LOAN, true]]) && JSON.stringify(after40.typed) === q(["4321"]), after40);
   // the account is closed in the table of the accounts (what the page has for it), and then the part goes
   await tab(CASH);
   await js(`gridRow(panel('cash_title'), 'Konto').querySelector('input[type=checkbox]').click()`);
@@ -854,39 +907,74 @@ module.exports = async function walk(h) {
   await press(`button(t('btn_save'), panel('settings_parts_title')).click()`, 900);
   const said42 = await toasts();
   const s42 = await js(`({ parts: Store.get().parts, rail: rail(), view: document.querySelector('.view-title').textContent, ticks: tickIn('settings_parts_title'), cash: Store.get().cash.length })`);
-  check("18. with the account closed the same save is made: said in green, the app is built again, the accounts are gone from the project (parts: the loan alone), the rail has no tab of them, and the settings stay open with the accounts unticked",
-    said41.length === 1 && said42.length === 1 && said42[0] === "ok | " + await T("flash_settings_saved") && JSON.stringify(s42.parts) === q(["loan"]) && !s42.rail.includes(CASH) && s42.view === tSettings
-    && JSON.stringify(s42.ticks) === q([[CASH, false], [LOAN, true]]) && s42.cash === 0, [said41, said42, s42]);
+  check("18. with the account closed the same save is made: said in green, the app is built again, the accounts are gone from the project (parts: the emergency fund and the loan), the rail has no tab of them, and the settings stay open with the accounts unticked",
+    said41.length === 1 && said42.length === 1 && said42[0] === "ok | " + await T("flash_settings_saved") && JSON.stringify(s42.parts) === q(["emergency", "loan"]) && !s42.rail.includes(CASH) && s42.view === tSettings
+    && JSON.stringify(s42.ticks) === q([[CASH, false], [EMERGENCY, true], [LOAN, true]]) && s42.cash === 0, [said41, said42, s42]);
   await tab(await T("tab_dashboard"));
   const m42 = await js("metricsText()");
   await tab(await T("tab_transactions"));
   const x42 = await js("({ form: !!panel('cash_op_title'), history: !!panel('tx_history_title') })");
-  check("18. without the accounts the dashboard has no other cash, and the tab of the transactions has no form of a cash movement", !m42.includes(await T("other_cash")) && !x42.form && x42.history, [m42, x42]);
+  check("18. without the accounts the dashboard has no other cash, and the tab of the transactions keeps the form of a cash movement, as the emergency fund is kept", !m42.includes(await T("other_cash")) && x42.form && x42.history, [m42, x42]);
   await tab(tNew);
-  const s43 = await js(`({ order: order(), text: ${view}.innerText })`);
-  check("18. the step of the budget is called Budget now and is the budget alone: the three numbers and the form of a new currency, no table of accounts and no form of an account, and the sentence of the budget",
-    await stepIs(5, 7, await T("new_budget_title")) && JSON.stringify(s43.order) === q([await T("settings_budget_title"), `${await T("add_currency_title")} (open)`]) && s43.text.includes(await T("new_budget_help")), [await step(), s43.order]);
-  await next(); await next();
+  const s43 = await js(`({ text: ${view}.innerText })`);
+  check("18. the step of the accounts is gone with the part and the project is back at the first step, seven steps now (the first, the three kinds, the emergency fund, the loan, the end), with no step of the budget",
+    await stepIs(1, 7, await T("new_hello_title")) && !s43.text.includes(await T("new_accounts_title")), [await step(), s43.text.slice(0, 200)]);
+  for(let k = 0; k < 6; k++) await next();
   const done43 = await js(`${view}.innerText`);
-  check("18. the last step says nothing of accounts where the project keeps none", await stepIs(7, 7, await T("new_done_title")) && !done43.includes(await T("new_done_accounts", { count: 0 })), done43.slice(0, 300));
+  check("18. the last step (7 of 7) counts the accounts, none, as the emergency fund is kept and may hold them", await stepIs(7, 7, await T("new_done_title")) && done43.includes(await T("new_done_accounts", { count: 0 })), done43.slice(0, 300));
   await back(); await back();
-  // the loan too: nothing was entered in it
+  // the emergency fund holds its accounts and its target: it goes only when it holds neither
+  await js(`fill(${acc}, t('col_account'), ['Poduszka'])`); await js(`fill(${acc}, t('col_amount'), ['0'])`);
+  await press(`button(t('btn_add'), ${acc}).click()`);
+  const said60 = await toasts();
+  const s60 = await js(`({ fund: gridNames(panel('fund_accounts_title')), role: Store.get().cash.at(-1).role, holds: Parts.holds(Store.get(), 'emergency'), cash: Parts.holds(Store.get(), 'cash') })`);
+  check("18. an account of the emergency fund opened in its step with nothing in it stands in the fund's table, and the fund holds it, the cash does not",
+    said60.length === 1 && said60[0] === "ok | " + await T("flash_account_added", { name: "Poduszka" }) && JSON.stringify(s60.fund) === q(["Poduszka"]) && s60.role === "emergency" && s60.holds === true && s60.cash === false, [said60, s60]);
   await tab(tSettings);
+  const held60 = await wallet();
+  await js(`untickIn('settings_parts_title', ${q(EMERGENCY)}, false)`);
+  await press(`button(t('btn_save'), panel('settings_parts_title')).click()`);
+  const refused60 = await toasts();
+  check("18. the emergency fund unticked and saved is refused in red while its account is there, the words naming the part and what it holds; the wallet as it was and its tab still in the rail",
+    refused60.length === 1 && refused60[0] === "err | " + await T("err_part_holds", { part: EMERGENCY, what: await T("part_found_emergency", { count: 1 }) }) && await wallet() === held60 && (await js("rail()")).includes(EMERGENCY), [refused60]);
+  await tab(EMERGENCY);
+  await js(`gridRow(panel('fund_accounts_title'), 'Poduszka').querySelector('input[type=checkbox]').click()`);
+  await js(`tick(${q(await T("confirm_close_accounts"))}, true)`);
+  await press(`button(t('btn_save_cash'), panel('fund_accounts_title')).click()`);
+  const said61 = await toasts();
+  await js(`fill(panel('fund_budget_title'), t('set_emergency_target'), ['500'])`);
+  await press(`button(t('btn_save'), panel('fund_budget_title')).click()`);
+  const said62 = await toasts();
+  await tab(tSettings);
+  const held62 = await wallet();
+  await js(`untickIn('settings_parts_title', ${q(EMERGENCY)}, false)`);
+  await press(`button(t('btn_save'), panel('settings_parts_title')).click()`);
+  const refused62 = await toasts();
+  check("18. with the account closed a target of 500 holds the fund as well: refused in red, the words naming the part and the target; the wallet as it was",
+    said61.length === 1 && said62.length === 1 && said62[0] === "ok | " + await T("flash_settings_saved") && refused62.length === 1 && refused62[0] === "err | " + await T("err_part_holds", { part: EMERGENCY, what: await T("part_found_target") }) && await wallet() === held62, [said61, said62, refused62]);
+  await tab(EMERGENCY);
+  await js(`fill(panel('fund_budget_title'), t('set_emergency_target'), ['0'])`);
+  await press(`button(t('btn_save'), panel('fund_budget_title')).click()`);
+  await toasts();
+  // the fund holds nothing now and the loan never held anything: both go in one save
+  await tab(tSettings);
+  await js(`untickIn('settings_parts_title', ${q(EMERGENCY)}, false)`);
   await js(`untickIn('settings_parts_title', ${q(LOAN)}, false)`);
   await press(`button(t('btn_save'), panel('settings_parts_title')).click()`, 900);
   const said44 = await toasts();
-  const s44 = await js(`({ parts: Store.get().parts, rail: rail(), loan: [t('set_prepay_share'), t('set_min_prepayment'), t('set_alt_yield')].map(x => ${view}.textContent.includes(x)), other: [t('set_drift'), t('set_stale_days'), t('set_emergency_target')].map(x => ${view}.textContent.includes(x)), opens: WalletFile.check(Store.get()).length })`);
-  check("18. the loan holds nothing, so it goes as well: a project with no part at all, its rail with neither tab, the fields of the budget about the loan gone from the settings and the others kept; the file opens",
-    said44.length === 1 && said44[0] === "ok | " + await T("flash_settings_saved") && JSON.stringify(s44.parts) === "[]" && !s44.rail.includes(CASH) && !s44.rail.includes(LOAN) && s44.loan.every(x => !x) && s44.other.every(Boolean) && s44.opens === 0, [said44, s44]);
+  const s44 = await js(`({ parts: Store.get().parts, rail: rail(), loan: [t('set_prepay_share'), t('set_min_prepayment'), t('set_alt_yield')].map(x => ${view}.textContent.includes(x)), fund: [t('set_emergency_target'), t('set_monthly_expenses')].map(x => ${view}.textContent.includes(x)), other: [t('set_drift'), t('set_stale_days')].map(x => ${view}.textContent.includes(x)), opens: WalletFile.check(Store.get()).length })`);
+  check("18. the emergency fund holds nothing now and the loan never held anything, so both go: a project with no part at all, its rail with no tab of a part, the fields of the budget about them gone from the settings and the others kept; the file opens",
+    said44.length === 1 && said44[0] === "ok | " + await T("flash_settings_saved") && JSON.stringify(s44.parts) === "[]" && !s44.rail.includes(CASH) && !s44.rail.includes(EMERGENCY) && !s44.rail.includes(LOAN)
+    && s44.loan.every(x => !x) && s44.fund.every(x => !x) && s44.other.every(Boolean) && s44.opens === 0, [said44, s44]);
   await press("plusButton().click()", 800);
   const w3 = await js("({ rows: lackRows(), heads: lackHeads() })");
   await press("dlg().querySelector('button')?.click()", 500);
-  check("18. the window of the plus lists the two parts again, and no kind of assets: the project keeps all three", JSON.stringify(w3.rows) === q([CASH, LOAN]) && JSON.stringify(w3.heads) === q([await T("new_parts_heading")]), w3);
+  check("18. the window of the plus lists the three parts again, and no kind of assets: the project keeps all three", JSON.stringify(w3.rows) === q([CASH, EMERGENCY, LOAN]) && JSON.stringify(w3.heads) === q([await T("new_parts_heading")]), w3);
 
   // ---------------------------------------------------------------- 19. the broker's export in a project without accounts
   await tab(tNew);
-  for(let k = 0; k < 3; k++) await back();
-  check("19. back at the step of the shares (2 of 6): hello, the three kinds, the budget and the end", await stepIs(2, 6, EQ), await step());
+  const toStep = async (n, total, title) => { for(let k = 0; k < 12 && !(await stepIs(n, total, title)); k++) { const s = await step(); await (Number(s[0].match(/\d+/)[0]) < n ? next() : back()); } return stepIs(n, total, title); };
+  check("19. at the step of the shares (2 of 5): hello, the three kinds and the end", await toStep(2, 5, EQ), await step());
   await give(fGood);
   const p45 = await js("tableOf()");
   const noted = await js(`imp().textContent.includes(t('import_part_added', { part: t('tab_cash') }))`);
@@ -908,31 +996,31 @@ module.exports = async function walk(h) {
   await js(`window.foldWith = (key, vars) => [...document.querySelectorAll('.view details')].find(d => headOf(d) === t(key, vars)) || null; true`);
   const HELLO = await T("new_hello_title");
   const tk = async () => JSON.stringify(await js("ticks()"));
-  const ticks20 = (eq, me, bo, cash, loan) => q([[EQ, eq], [ME, me], [BO, bo], [CASH, cash], [LOAN, loan]]);
+  const ticks20 = (eq, me, bo, cash, emergency, loan) => q([[EQ, eq], [ME, me], [BO, bo], [CASH, cash], [EMERGENCY, emergency], [LOAN, loan]]);
   const kept20 = () => js("({ parts: Store.get().parts, cats: Object.keys(Store.get().categories), opens: WalletFile.check(Store.get()).length })");
-  check("20. a new project is at its first step with the accounts ticked and nothing else", await tk() === ticks20(false, false, false, true, false) && await stepIs(1, 3, HELLO), [await tk(), await step()]);
+  check("20. a new project is at its first step with the accounts and the emergency fund ticked and nothing else", await tk() === ticks20(false, false, false, true, true, false) && await stepIs(1, 4, HELLO), [await tk(), await step()]);
   await js(`tick(${q(EQ)}, true)`); // a tick of the person's own, not applied until Next
   await press("plusButton().click()", 800);
   await press(`lackAdd(${q(LOAN)})`, 1300);
   const said46 = await toasts();
   const s46 = await kept20(), t46 = await tk();
-  check("20. the plus at the first step brings in the home and the loan, and the step ticks them at once, while the shares ticked and not yet applied stay ticked: the wallet has the two parts and no category",
-    said46.length === 1 && said46[0] === "ok | " + await T("flash_part_added", { part: LOAN }) && JSON.stringify(s46.parts) === q(["cash", "loan"]) && s46.cats.length === 0
-    && t46 === ticks20(true, false, false, true, true) && await stepIs(1, 4, HELLO), [said46, s46, t46]);
+  check("20. the plus at the first step brings in the home and the loan, and the step ticks them at once, while the shares ticked and not yet applied stay ticked: the wallet has the three parts and no category",
+    said46.length === 1 && said46[0] === "ok | " + await T("flash_part_added", { part: LOAN }) && JSON.stringify(s46.parts) === q(["cash", "emergency", "loan"]) && s46.cats.length === 0
+    && t46 === ticks20(true, false, false, true, true, true) && await stepIs(1, 5, HELLO), [said46, s46, t46]);
   await press("plusButton().click()", 800);
   await press(`lackAdd(${q(ME)})`, 1300);
   const said47 = await toasts();
   const s47 = await kept20(), t47 = await tk();
   check("20. the metals the plus brings in next are ticked as well, and the shares still are: the wallet has the metals alone, with the target of a first kind, and the step is at its place",
     said47.length === 1 && said47[0] === "ok | " + await T("flash_category_added", { category: ME, target: 100, settings: tSettings }) && JSON.stringify(s47.cats) === q(["metals"])
-    && t47 === ticks20(true, true, false, true, true) && await stepIs(1, 5, HELLO), [said47, s47, t47, await step()]);
+    && t47 === ticks20(true, true, false, true, true, true) && await stepIs(1, 6, HELLO), [said47, s47, t47, await step()]);
   await next();
   const s48 = await kept20();
-  check("20. Next keeps what the plus brought in and brings in the shares ticked: both parts, the shares and the metals, six steps (the first, the shares, the metals, the budget, the loan, the end), and the file opens",
-    JSON.stringify(s48.parts) === q(["cash", "loan"]) && JSON.stringify(s48.cats) === q(["equities", "metals"]) && s48.opens === 0 && await stepIs(2, 6, EQ), [s48, await step()]);
+  check("20. Next keeps what the plus brought in and brings in the shares ticked: all three parts, the shares and the metals, seven steps (the first, the shares, the metals, the accounts, the emergency fund, the loan, the end), and the file opens",
+    JSON.stringify(s48.parts) === q(["cash", "emergency", "loan"]) && JSON.stringify(s48.cats) === q(["equities", "metals"]) && s48.opens === 0 && await stepIs(2, 7, EQ), [s48, await step()]);
   // the settings change the parts while the first step is open
   await back();
-  check("20. back at the first step the ticks are the wallet's: the shares, the metals, the accounts and the loan", await stepIs(1, 6, HELLO) && await tk() === ticks20(true, true, false, true, true), [await tk(), await step()]);
+  check("20. back at the first step the ticks are the wallet's: the shares, the metals, the accounts, the emergency fund and the loan", await stepIs(1, 7, HELLO) && await tk() === ticks20(true, true, false, true, true, true), [await tk(), await step()]);
   await js(`tick(${q(BO)}, true)`); // another tick of the person's own, not applied
   await tab(tSettings);
   await js(`untickIn('settings_parts_title', ${q(CASH)}, false)`);
@@ -941,11 +1029,11 @@ module.exports = async function walk(h) {
   await tab(tNew);
   const s49 = await kept20(), t49 = await tk();
   check("20. the accounts taken out in the settings meanwhile are unticked at the first step on return, and the bonds ticked and not yet applied are still ticked, with the others as they were",
-    said49.length === 1 && said49[0] === "ok | " + await T("flash_settings_saved") && JSON.stringify(s49.parts) === q(["loan"]) && t49 === ticks20(true, true, true, false, true) && await stepIs(1, 6, HELLO), [said49, s49, t49]);
+    said49.length === 1 && said49[0] === "ok | " + await T("flash_settings_saved") && JSON.stringify(s49.parts) === q(["emergency", "loan"]) && t49 === ticks20(true, true, true, false, true, true) && await stepIs(1, 6, HELLO), [said49, s49, t49]);
   await next();
   const s50 = await kept20();
-  check("20. Next leaves what the settings did and brings in the bonds: the loan alone, the three kinds, seven steps; the change of the settings is not undone, and the file opens",
-    JSON.stringify(s50.parts) === q(["loan"]) && JSON.stringify(s50.cats) === q(["equities", "metals", "bonds"]) && s50.opens === 0 && await stepIs(2, 7, EQ), [s50, await step()]);
+  check("20. Next leaves what the settings did and brings in the bonds: the emergency fund and the loan, the three kinds, seven steps; the change of the settings is not undone, and the file opens",
+    JSON.stringify(s50.parts) === q(["emergency", "loan"]) && JSON.stringify(s50.cats) === q(["equities", "metals", "bonds"]) && s50.opens === 0 && await stepIs(2, 7, EQ), [s50, await step()]);
 
   // the loan filled by the forms of its tab: the price, the amount, the bank's payment and one payment booked
   await tab(LOAN);
@@ -972,7 +1060,7 @@ module.exports = async function walk(h) {
   const after53 = await js(`({ ticks: tickIn('settings_parts_title'), typed: ctrls(panel('settings_budget_title'), t('set_emergency_target')).map(x => x.value), rail: rail() })`);
   check("20. the loan unticked and saved is refused in red, the words naming the part and what it holds (the home, the loan, the events); the wallet is as it was, the tab is still in the rail, the loan is ticked again and the number typed in another panel is still there",
     refused53.length === 1 && refused53[0] === "err | " + await T("err_part_holds", { part: LOAN, what: what53 }) && await wallet() === held53 && after53.rail.includes(LOAN)
-    && JSON.stringify(after53.ticks) === q([[CASH, false], [LOAN, true]]) && JSON.stringify(after53.typed) === q(["4321"]), [refused53, what53, after53]);
+    && JSON.stringify(after53.ticks) === q([[CASH, false], [EMERGENCY, true], [LOAN, true]]) && JSON.stringify(after53.typed) === q(["4321"]), [refused53, what53, after53]);
   // the loan emptied by the same forms: the event deleted by the button of the tab, the amounts 0, the bank's payment cleared
   await tab(LOAN);
   const EVENTS = "foldWith('events_title', { count: 1 })";
@@ -995,7 +1083,144 @@ module.exports = async function walk(h) {
   const s56 = await js(`(() => { const w = Store.get(), f = Start.fresh(lang(), [], 'EUR', []); return { parts: w.parts, rail: rail(), view: document.querySelector('.view-title').textContent,
     same: JSON.stringify([w.house, w.mortgage]) === JSON.stringify([f.house, f.mortgage]), opens: WalletFile.check(w).length }; })()`);
   check("20. with the loan emptied the same save is made: said in green, the loan is gone from the project, its tab from the rail, the home and the loan are those of a new wallet, and the file opens",
-    said56.length === 1 && said56[0] === "ok | " + await T("flash_settings_saved") && JSON.stringify(s56.parts) === "[]" && !s56.rail.includes(LOAN) && !s56.rail.includes(CASH) && s56.view === tSettings && s56.same && s56.opens === 0, [said56, s56]);
+    said56.length === 1 && said56[0] === "ok | " + await T("flash_settings_saved") && JSON.stringify(s56.parts) === q(["emergency"]) && !s56.rail.includes(LOAN) && !s56.rail.includes(CASH) && s56.view === tSettings && s56.same && s56.opens === 0, [said56, s56]);
+
+  // ---------------------------------------------------------------- 21. the emergency fund
+  // A project which keeps the emergency fund and not the cash accounts: its tab, its form of a new account with the one role it can give, a movement
+  // on its account, what the fund holds, and the plus which brings the accounts in; an account which changes its role and goes to the other tab
+  // with the words which say so; the fund taken out once it holds nothing, and what goes with it; then a new project which does not keep it.
+  const fundLabel = await js("Texts.roleLabel(Store.get(), 'emergency')");
+  const only21 = await js(`({ parts: Store.get().parts, rail: rail() })`);
+  await press("plusButton().click()", 800);
+  const w21 = await js("({ rows: lackRows(), heads: lackHeads() })");
+  await press("dlg().querySelector('button')?.click()", 500);
+  check("21. a project which keeps the emergency fund alone has its tab and neither the cash tab nor the loan's, and the plus offers the other two parts, the accounts and the loan",
+    JSON.stringify(only21.parts) === q(["emergency"]) && only21.rail.includes(EMERGENCY) && !only21.rail.includes(CASH) && !only21.rail.includes(LOAN) && JSON.stringify(w21.rows) === q([CASH, LOAN]), [only21, w21]);
+  await tab(EMERGENCY);
+  const tab21 = await js(`({ order: order(), role: rowIn(fold('add_account_title'), t('col_role')) !== null, table: gridNames(panel('fund_accounts_title')) })`);
+  check("21. its tab has where the fund stands, the budget of two fields, the table of its accounts (none yet) and the folded form of a new one, which offers no role: the one the project can give is the fund's",
+    JSON.stringify(tab21.order) === q([await T("fund_status_title"), await T("fund_budget_title"), await T("fund_accounts_title"), `${await T("add_account_title")} (folded)`]) && !tab21.role && JSON.stringify(tab21.table) === "[]", tab21);
+  await press(`${acc}.querySelector('summary').click()`, 300);
+  await js(`fill(${acc}, t('col_account'), ['Fundusz'])`); await js(`fill(${acc}, t('col_amount'), ['800'])`);
+  await press(`button(t('btn_add'), ${acc}).click()`);
+  const said71 = await toasts();
+  const s71 = await js(`({ last: (() => { const a = Store.get().cash.at(-1); return [a.name, a.role, a.amount]; })(), table: gridNames(panel('fund_accounts_title')), status: panel('fund_status_title').innerText, fund: Valuation.emergencyFund(Store.get()).have })`);
+  check("21. an account typed into that form has the role of the emergency fund and 800 in it: said in green, in the table of the fund, and the panel of where the fund stands counts it",
+    said71.length === 1 && said71[0] === "ok | " + await T("flash_account_added", { name: "Fundusz" }) && JSON.stringify(s71.last) === q(["Fundusz", "emergency", 800]) && JSON.stringify(s71.table) === q(["Fundusz"])
+    && s71.fund === 800 && s71.status.includes(await js("I18N.money(lang(), 800, 0, Rates.base(Store.get()))")), [said71, s71]);
+  await tab(await T("tab_transactions"));
+  const form21 = await js(`({ form: !!panel('cash_op_title'), accounts: panel('cash_op_title') ? [...panel('cash_op_title').querySelector('select').options].map(o => o.textContent.trim()) : null })`);
+  await js(`fill(panel('cash_op_title'), t('field_amount_signed'), ['50'])`);
+  await press(`button(t('btn_save'), panel('cash_op_title')).click()`);
+  const said72 = await toasts();
+  const s72 = await js(`({ balance: Store.get().cash.find(c => c.name === 'Fundusz').amount, log: Store.get().cash_log.length, holds: Parts.holds(Store.get(), 'emergency') })`);
+  check("21. the tab of the transactions has the form of a cash movement where only the emergency fund is kept, listing its account; a deposit of 50 is booked on it, said in green",
+    form21.form && JSON.stringify(form21.accounts) === q(["Fundusz"]) && said72.length === 1 && said72[0] === "ok | " + await T("flash_cash_op", { amount: await js("Texts.amount(Store.get(), 50, 'EUR')") })
+    && s72.balance === 850 && s72.log === 1 && s72.holds === true, [form21, said72, s72]);
+  await tab(await T("tab_dashboard"));
+  const m73 = await js("metricsText()");
+  await tab(await T("tab_calculator"));
+  const calc73 = await js("ticks().map(x => x[0])");
+  check("21. the dashboard shows the emergency fund and no other cash, and the calculator has the field which fills the fund first",
+    m73.includes(fundLabel) && !m73.includes(await T("other_cash")) && calc73.includes(await T("calc_fill_emergency")), [m73, calc73]);
+  await tab(tSettings);
+  const held74 = await wallet();
+  await js(`untickIn('settings_parts_title', ${q(EMERGENCY)}, false)`);
+  await press(`button(t('btn_save'), panel('settings_parts_title')).click()`);
+  const refused74 = await toasts();
+  const what74 = [await T("part_found_emergency", { count: 1 }), await T("part_found_movements", { count: 1 })].join(", ");
+  check("21. the emergency fund unticked and saved is refused in red while its account and the movement on it are there, the words naming the part and both; the wallet as it was, the tab still in the rail",
+    refused74.length === 1 && refused74[0] === "err | " + await T("err_part_holds", { part: EMERGENCY, what: what74 }) && await wallet() === held74 && (await js("rail()")).includes(EMERGENCY), [refused74, what74]);
+  await press("plusButton().click()", 800);
+  await press(`lackAdd(${q(CASH)})`, 1300);
+  const said75 = await toasts();
+  await tab(CASH);
+  const s75 = await js(`({ parts: Store.get().parts, rail: rail(), cash: gridNames(panel('cash_title')), roles: [...ctrls(fold('add_account_title'), t('col_role'))[0].options].map(o => o.value) })`);
+  check("21. the plus brings the accounts in beside the emergency fund: their tab comes before the fund's in the rail, their table is empty (the fund's account is the fund's) and their form offers the two roles the project can give, the fund's and the plain one",
+    said75.length === 1 && said75[0] === "ok | " + await T("flash_part_added", { part: CASH }) && JSON.stringify(s75.parts) === q(["cash", "emergency"]) && s75.rail.indexOf(CASH) >= 0 && s75.rail.indexOf(CASH) < s75.rail.indexOf(EMERGENCY)
+    && JSON.stringify(s75.cash) === "[]" && JSON.stringify([...s75.roles].sort()) === q(["emergency", "other"]), [said75, s75]);
+  await tab(EMERGENCY);
+  await js(`(() => { const r = gridRow(panel('fund_accounts_title'), 'Fundusz'); const s = [...r.querySelectorAll('select')].find(x => [...x.options].some(o => o.value === 'other')); setVal(s, 'other'); })()`);
+  await press(`button(t('btn_save_cash'), panel('fund_accounts_title')).click()`);
+  const said76 = await toasts();
+  const s76 = await js(`({ fund: gridNames(panel('fund_accounts_title')), role: Store.get().cash.find(c => c.name === 'Fundusz').role, log: Store.get().cash_log.length, balance: Store.get().cash.find(c => c.name === 'Fundusz').amount })`);
+  await tab(CASH);
+  const cash76 = await js("gridNames(panel('cash_title'))");
+  check("21. the role of the fund's account changed to the plain one and saved: the table of the fund is empty, the table of the cash has the account, the balance and the movement are as they were, and the message says in which tab it lies now",
+    said76.length === 1 && said76[0] === "ok | " + [await T("flash_cash_saved"), await T("flash_account_moved", { name: "Fundusz", tab: CASH })].join(" ") && JSON.stringify(s76.fund) === "[]"
+    && s76.role === "other" && s76.balance === 850 && s76.log === 1 && JSON.stringify(cash76) === q(["Fundusz"]), [said76, s76, cash76]);
+  await tab(tSettings);
+  await js(`untickIn('settings_parts_title', ${q(EMERGENCY)}, false)`);
+  await press(`button(t('btn_save'), panel('settings_parts_title')).click()`, 900);
+  const said77 = await toasts();
+  const s77 = await js(`({ parts: Store.get().parts, rail: rail(), fields: [t('set_emergency_target'), t('set_monthly_expenses')].map(x => ${view}.textContent.includes(x)), opens: WalletFile.check(Store.get()).length, acc: Store.get().cash.map(c => c.name) })`);
+  await tab(await T("tab_dashboard"));
+  const m77 = await js("metricsText()");
+  await tab(await T("tab_calculator"));
+  const calc77 = await js("ticks().map(x => x[0])");
+  check("21. the fund holds nothing now and goes: said in green, the project keeps the accounts alone, the tab of the fund is gone from the rail and its two fields from the settings, the dashboard shows no fund, the calculator no field for it, and the account and its movement stay",
+    said77.length === 1 && said77[0] === "ok | " + await T("flash_settings_saved") && JSON.stringify(s77.parts) === q(["cash"]) && !s77.rail.includes(EMERGENCY) && s77.fields.every(x => !x) && s77.opens === 0 && JSON.stringify(s77.acc) === q(["Fundusz"])
+    && !m77.includes(fundLabel) && m77.includes(await T("other_cash")) && !calc77.includes(await T("calc_fill_emergency")), [said77, s77, m77, calc77]);
+  await tab(CASH);
+  const head77 = await js("[...panel('cash_title').querySelectorAll('.edit-grid thead th')].map(th => th.textContent.trim())");
+  check("21. the table of the accounts of a project which can give one role only (the plain one) has no column of the role: account, currency, amount and the tick to close it",
+    JSON.stringify(head77) === q([await T("col_account"), await T("col_currency"), await T("col_amount"), await T("col_delete")]), head77);
+  await press("plusButton().click()", 800);
+  const w77 = await js("({ rows: lackRows(), heads: lackHeads() })");
+  await press("dlg().querySelector('button')?.click()", 500);
+  check("21. the plus offers the emergency fund and the loan again", JSON.stringify(w77.rows) === q([EMERGENCY, LOAN]), w77);
+  // a new project which does not keep the fund: the same things are absent from the start
+  await openProject();
+  await inProject("btn_new_project");
+  if(await js("!!question()")) await press("answer(true)", 900);
+  await js(`tick(${q(EMERGENCY)}, false)`); await js(`tick(${q(EQ)}, true)`);
+  await next();
+  const s78 = await js(`({ parts: Store.get().parts, rail: rail(), opens: WalletFile.check(Store.get()).length })`);
+  await tab(await T("tab_dashboard"));
+  const m78 = await js("metricsText()");
+  await tab(tSettings);
+  const set78 = await js(`[t('set_emergency_target'), t('set_monthly_expenses')].map(x => ${view}.textContent.includes(x))`);
+  await tab(await T("tab_calculator"));
+  const calc78 = await js("ticks().map(x => x[0])");
+  await tab(tNew);
+  check("21. a new project with the emergency fund unticked at the first step keeps the accounts alone: no tab of the fund, none on the dashboard, no target or monthly expenses in the settings, no field for the fund in the calculator, four steps (the first, the shares, the accounts, the end), and the file opens",
+    JSON.stringify(s78.parts) === q(["cash"]) && !s78.rail.includes(EMERGENCY) && !m78.includes(fundLabel) && set78.every(x => !x) && !calc78.includes(await T("calc_fill_emergency")) && await stepIs(2, 4, EQ) && s78.opens === 0, [s78, m78, set78, calc78, await step()]);
+  await back();
+  const t79 = await tk();
+  await press("plusButton().click()", 800);
+  const w79 = await js("({ rows: lackRows() })");
+  await press(`lackAdd(${q(EMERGENCY)})`, 1300);
+  const said79 = await toasts();
+  const t79b = await tk(), s79 = await kept20();
+  check("21. back at the first step the ticks are the wallet's (the shares and the accounts, not the fund); the plus offers the fund with the metals, the bonds and the loan, and what it brings in is ticked at once beside the others: the wallet keeps the accounts and the fund and the shares",
+    t79 === ticks20(true, false, false, true, false, false) && JSON.stringify(w79.rows) === q([ME, BO, EMERGENCY, LOAN]) && said79.length === 1 && said79[0] === "ok | " + await T("flash_part_added", { part: EMERGENCY })
+    && t79b === ticks20(true, false, false, true, true, false) && JSON.stringify(s79.parts) === q(["cash", "emergency"]) && s79.opens === 0 && await stepIs(1, 5, HELLO), [t79, w79, said79, t79b, s79, await step()]);
+
+  // ---------------------------------------------------------------- 22. the emergency fund alone and no category
+  // Nothing else of the project has the exchange rates or the form of a new currency: the step has the form (the accounts step is not there)
+  // and the tab has the panel of the rates after its own, as the cash tab has where no category is.
+  await openProject();
+  await inProject("btn_new_project");
+  if(await js("!!question()")) await press("answer(true)", 900);
+  await js(`tick(${q(CASH)}, false)`);
+  await next();
+  const s80 = await js(`({ parts: Store.get().parts, cats: Object.keys(Store.get().categories), rail: rail(), order: order() })`);
+  await tab(EMERGENCY);
+  const tab80 = await js("order()");
+  await tab(tNew);
+  const [tStatus, tBudget, tFundAccounts, tAdd, tRates, tCurrency] = [await T("fund_status_title"), await T("fund_budget_title"), await T("fund_accounts_title"), await T("add_account_title"), await T("fx_title"), await T("add_currency_title")];
+  check("22. a project which keeps the emergency fund alone and no category has its step, three in all, with the form of a new currency after the panels of the tab (no accounts step has it), and its tab, with the exchange rates after its own panels and no tab of the accounts in the rail",
+    JSON.stringify(s80.parts) === q(["emergency"]) && s80.cats.length === 0 && s80.rail.includes(EMERGENCY) && !s80.rail.includes(CASH) && await stepIs(2, 3, EMERGENCY)
+    && JSON.stringify(s80.order) === q([tStatus, tBudget, tFundAccounts, `${tAdd} (open)`, `${tCurrency} (open)`])
+    && JSON.stringify(tab80) === q([tStatus, tBudget, tFundAccounts, `${tAdd} (folded)`, tRates, `${tCurrency} (folded)`]), [s80, tab80, await step()]);
+  // two days of history: the chart of the net worth draws the line of the cash where only the fund is kept, as the sum of the accounts is the fund
+  await js(`(() => { Store.get().history = [{ date: "2026-10-01", investments: 0, cash: 2000, house_equity: 0, mortgage: 0, net_worth: 2000 }, { date: "2026-11-01", investments: 0, cash: 2500, house_equity: 0, mortgage: 0, net_worth: 2500 }]; return true; })()`);
+  await tab(await T("tab_dashboard"));
+  const legend80 = await js("[...panel('chart_history').querySelectorAll('.chart-legend > *')].map(it => it.textContent.trim())");
+  await tab(tNew);
+  const [lWorth80, lInvested80, lCash80] = [await T("net_worth"), await T("investments"), await T("cash")];
+  check("22. the history of the net worth of a project which keeps the emergency fund alone draws the line of the cash beside the net worth and the investments",
+    legend80.length === 3 && [lWorth80, lInvested80, lCash80].every(l => legend80.some(x => x.startsWith(l))), legend80);
 
   check("nothing of this was sent to either service", net.filter(x => x.phase !== "probe").length === 0, net.filter(x => x.phase !== "probe").map(bare));
   check("no error was logged", !errors.length, errors.slice(0, 5));

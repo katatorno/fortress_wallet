@@ -12,22 +12,25 @@
 // of a bond, the currency of the purchase, a rate which is none refused in the words of a share, the version
 // docs/format.md names is the current one, the file with its numbers and text kept by a round trip, old category ids
 // migrated, a file of version 10 which gets a currency of null for each transaction, the refusals of a currency of a
-// price, the parts of a project (a file of version 12 gets both, a list of them is refused for what is no list, no known
-// part or a part twice, and a part out of the list may hold nothing).
+// price, the parts of a project (a file of version 12 gets all three, one of version 13 gets the emergency fund between the two
+// parts it had, with a list of its own, the loan too where an account of the prepayment pot or the home fund needs it; a list of
+// them is refused for what is no list, no known part or a part twice, and a part out of the list may hold nothing: an account of a
+// role which needs it, the target and the expenses of the emergency fund too, each refusal naming the place and the part, in every
+// language; the budget a file lacks is given to a project which keeps the emergency fund and is 0 for one which does not).
 // Run: tonka test fortress_wallet   (or: node .tests/format.test.cjs)
 
 const { readFileSync } = require("node:fs");
 const path = require("node:path");
 const { APP, loadCore } = require("../tools/wallet.cjs");
 
-const { Buckets, Cash, Instruments, Mortgage, Plan, Transactions, Valuation, WalletFile, WalletHistory } = loadCore();
+const { Buckets, Cash, I18N, Instruments, Mortgage, Parts, Plan, Transactions, Valuation, WalletFile, WalletHistory } = loadCore();
 const text = readFileSync(path.join(APP, "data", "wallet.example.json"), "utf8");
 const example = () => WalletFile.parse(text);
 
 const { ok, done, near } = require("./check.cjs");
 
 // ---------------------------------------------------------------- the current format
-const VERSION = 13;
+const VERSION = 14;
 const words = (s) => s.split(" ");
 const SHAPE = {
   file: words("version settings categories parts buckets assets transactions cash cash_log house mortgage history strategy_notes "
@@ -62,6 +65,10 @@ function unknown(d) {
 }
 
 const HOW = "the format changed: raise WalletFile.FORMAT, add a migration, update SHAPE";
+const PARTS = ["cash", "emergency", "loan"];
+const LISTS = [0, 1, 2, 3, 4, 5, 6, 7].map(mask => PARTS.filter((id, i) => mask >> i & 1)); // every list of parts, in the app's order
+/** What a list of parts of version 13 becomes in version 14: the emergency fund joins, between the two. */
+const PARTS_OF = { "": ["emergency"], cash: ["cash", "emergency"], loan: ["emergency", "loan"], "cash,loan": ["cash", "emergency", "loan"] };
 ok("this test describes the current version", WalletFile.FORMAT === VERSION, HOW);
 ok("the example declares the current version", JSON.parse(text).version === VERSION);
 /** The version of the format a document (docs/format.md) says is the current one: the number after "now" in the row of `version`. */
@@ -286,10 +293,10 @@ ok("the example carries no price service key", JSON.parse(text).settings.price_a
   const thirteen = WalletFile.parse(JSON.stringify(twelveFile));
   const { version: v13, parts: grown13, ...kept13 } = thirteen;
   const { version: v12b, ...same13 } = twelveFile;
-  ok("a file of version 12 opens in the current version keeping both parts, cash and loan, and is otherwise what it was",
-    v13 === VERSION && v12b === 12 && JSON.stringify(grown13) === '["cash","loan"]' && JSON.stringify(kept13) === JSON.stringify(same13),
+  ok("a file of version 12 opens in the current version keeping all three parts, cash, emergency and loan, and is otherwise what it was",
+    v13 === VERSION && v12b === 12 && JSON.stringify(grown13) === '["cash","emergency","loan"]' && JSON.stringify(kept13) === JSON.stringify(same13),
     JSON.stringify(grown13));
-  ok("a file of version 12 holding no account and no home still gets both parts: the migration asks nothing", (() => {
+  ok("a file of version 12 holding no account and no home still gets all three parts: the migration asks nothing", (() => {
     const bare = JSON.parse(text);
     bare.version = 12;
     delete bare.parts;
@@ -297,25 +304,104 @@ ok("the example carries no price service key", JSON.parse(text).settings.price_a
     bare.cash_log = [];
     bare.house = { purchase_price: 0, value: 0, deposit_paid: 0, deed_date: null };
     bare.mortgage = { amount: 0, rate_pct: 0, term_months: 360, first_payment_date: null, bank_payment: null, prepayment_fee_pct: 1, default_mode: "reduce_term", events: [] };
-    return JSON.stringify(WalletFile.parse(JSON.stringify(bare)).parts) === '["cash","loan"]';
+    return JSON.stringify(WalletFile.parse(JSON.stringify(bare)).parts) === '["cash","emergency","loan"]';
   })());
   ok("a file of version 12 is worth what it was after opening, in every figure, and writing it and reading it again changes nothing",
     JSON.stringify(Valuation.summary(thirteen)) === JSON.stringify(Valuation.summary(example())) && worth(thirteen) === worth(example())
     && WalletFile.serialize(WalletFile.parse(WalletFile.serialize(thirteen))) === WalletFile.serialize(thirteen));
-  ok("a file of the current version without the key opens keeping both parts, and a new wallet keeps both", (() => {
+  ok("a file of the current version without the key opens keeping all three parts, and a new wallet keeps all three", (() => {
     const raw = JSON.parse(text);
     delete raw.parts;
-    return raw.version === VERSION && JSON.stringify(WalletFile.parse(JSON.stringify(raw)).parts) === '["cash","loan"]'
-      && JSON.stringify(WalletFile.normalize({ version: VERSION }).parts) === '["cash","loan"]';
+    return raw.version === VERSION && JSON.stringify(WalletFile.parse(JSON.stringify(raw)).parts) === '["cash","emergency","loan"]'
+      && JSON.stringify(WalletFile.normalize({ version: VERSION }).parts) === '["cash","emergency","loan"]';
   })());
   ok("an empty list of parts is a project of none, kept through writing and reading", (() => {
     const d = WalletFile.normalize({ version: VERSION, parts: [], cash: [] });
     return JSON.stringify(WalletFile.parse(WalletFile.serialize(d)).parts) === "[]" && !WalletFile.check(d).length;
   })());
-  ok("each list of parts, in the order of the app, is kept through writing and reading", [[], ["cash"], ["loan"], ["cash", "loan"]].every(list => {
-    const d = WalletFile.normalize({ version: VERSION, parts: list, cash: list.includes("cash") ? [{ id: "a", name: "A", role: "other", currency: "EUR", amount: 1 }] : [] });
+  ok("each list of parts, in the order of the app, is kept through writing and reading", LISTS.every(list => {
+    const d = WalletFile.normalize({ version: VERSION, parts: list, cash: [
+      ...(list.includes("cash") ? [{ id: "a", name: "A", role: "other", currency: "EUR", amount: 1 }] : []),
+      ...(list.includes("emergency") ? [{ id: "e", name: "E", role: "emergency", currency: "EUR", amount: 1 }] : [])] });
     return JSON.stringify(WalletFile.parse(WalletFile.serialize(d)).parts) === JSON.stringify(list);
   }));
+
+  // a file of version 13: it keeps the emergency fund, as it kept it before, and is worth what it was
+  const lists13 = [[], ["cash"], ["loan"], ["cash", "loan"]];
+  /** A file of version 13 of the example which keeps the parts of `list` and holds nothing of the others (made by hand, as the example's accounts are of all three roles). */
+  const file13 = (list, withLoanAccounts = false) => {
+    const raw = JSON.parse(text);
+    raw.version = 13;
+    raw.parts = list;
+    raw.cash = list.includes("cash") ? raw.cash.filter(c => withLoanAccounts || (c.role !== "prepay" && c.role !== "home")) : [];
+    raw.cash_log = [];
+    if(!list.includes("loan")) {
+      raw.house = { purchase_price: 0, value: 0, deposit_paid: 0, deed_date: null };
+      raw.mortgage = { amount: 0, rate_pct: 0, term_months: 360, first_payment_date: null, bank_payment: null, prepayment_fee_pct: 1, default_mode: "reduce_term", events: [] };
+    }
+    return raw;
+  };
+  const without = (raw) => { const { version, parts, ...rest } = raw; return JSON.stringify(rest); };
+  ok("a file of version 13 opens keeping the emergency fund, in the app's order between the parts it had, whatever the list it had: none, cash, loan or both, and is otherwise what it was", lists13.every(list => {
+    const raw = file13(list), opened = WalletFile.parse(JSON.stringify(raw));
+    return opened.version === VERSION && JSON.stringify(opened.parts) === JSON.stringify(PARTS_OF[list.join()]) && without(opened) === without(raw);
+  }));
+  ok("a file of version 13 which lists its parts in another order, or twice-named ones, is not tidied up by the migration: the emergency fund goes before the loan where there is one, and the refusal of a part twice stands", (() => {
+    const raw = file13(["cash", "loan"]);
+    raw.parts = ["loan", "cash"];
+    const opened = WalletFile.parse(JSON.stringify(raw));
+    const twice = file13(["cash", "loan"]);
+    twice.parts = ["cash", "cash", "loan"];
+    let said = "";
+    try { WalletFile.parse(JSON.stringify(twice)); } catch(e) { said = e.message; }
+    return JSON.stringify(opened.parts) === '["emergency","loan","cash"]' && said.includes("parts[1]");
+  })());
+  ok("a file of version 13 which names the emergency fund already is not given it twice", (() => {
+    const raw = file13(["cash", "loan"]);
+    raw.parts = ["cash", "emergency", "loan"];
+    return JSON.stringify(WalletFile.parse(JSON.stringify(raw)).parts) === '["cash","emergency","loan"]';
+  })());
+  ok("a file of version 13 without the list keeps all three parts, and with an account of the prepayment pot or of the home fund and no loan keeps the loan too, empty, so that the account is where it was: nothing else of the file changes", (() => {
+    const raw = file13(["cash", "loan"]);
+    delete raw.parts;
+    const lacking = file13(["cash"], true);
+    const opened = WalletFile.parse(JSON.stringify(lacking));
+    const plain = file13(["cash"]);
+    return JSON.stringify(WalletFile.parse(JSON.stringify(raw)).parts) === '["cash","emergency","loan"]'
+      && JSON.stringify(opened.parts) === '["cash","emergency","loan"]' && without(opened) === without(lacking) && !opened.mortgage.amount && !Parts.holds(opened, "loan") === false
+      && JSON.stringify(WalletFile.parse(JSON.stringify(plain)).parts) === '["cash","emergency"]';
+  })());
+  ok("a file of version 13 is worth what it was after opening, in every figure, for every list of parts it could have, and writing it and reading it again changes nothing", lists13.every(list => {
+    const raw = file13(list, true), opened = WalletFile.parse(JSON.stringify(raw)), back = WalletFile.parse(WalletFile.serialize(opened));
+    const asNow = JSON.parse(JSON.stringify(raw)); asNow.version = VERSION; asNow.parts = opened.parts;
+    return JSON.stringify(Valuation.summary(opened)) === JSON.stringify(Valuation.summary(WalletFile.parse(JSON.stringify(asNow)))) && WalletFile.serialize(back) === WalletFile.serialize(opened);
+  }));
+  ok("the migration of version 13 has a list of its own: where the list of the parts the app knows has changed since, it still gives what it gave, the emergency fund and, for an account which needs it, the loan", (() => {
+    const later = loadCore();
+    later.Parts.ids = Object.freeze(["cash", "loan", "garden"]);
+    const a = later.WalletFile.normalize(file13(["cash", "loan"])), b = later.WalletFile.normalize(file13(["cash"], true));
+    return JSON.stringify(a.parts) === '["cash","emergency","loan"]' && JSON.stringify(b.parts) === '["cash","emergency","loan"]';
+  })());
+  ok("a file of version 12 or older goes through both steps: the list of cash and loan, then the emergency fund between them", [1, 6, 11, 12].every(version => {
+    const raw = file13(["cash", "loan"], true);
+    raw.version = version;
+    delete raw.parts;
+    if(version < 12) delete raw.settings.base_currency;
+    return JSON.stringify(WalletFile.parse(JSON.stringify(raw)).parts) === '["cash","emergency","loan"]';
+  }));
+
+  // the budget a file lacks is for the project which keeps the emergency fund
+  ok("a file which lacks the target and the monthly expenses is given 10000 and 1650 where the project keeps the emergency fund, and 0 and 0 where it does not, and opens either way", LISTS.every(list => {
+    const raw = { version: VERSION, parts: list, cash: [] };
+    const d = WalletFile.parse(JSON.stringify(raw)), kept = list.includes("emergency");
+    return d.settings.emergency_target === (kept ? 10000 : 0) && d.settings.monthly_expenses === (kept ? 1650 : 0) && d.settings.net_income === 2600 && !WalletFile.check(d).length;
+  }));
+  ok("a file with no list of parts and no budget keeps all three parts and is given the budget; the budget a file has stays, whatever the project keeps", (() => {
+    const d = WalletFile.normalize({ version: VERSION });
+    const own = WalletFile.normalize({ version: VERSION, parts: ["cash"], settings: { emergency_target: 0, monthly_expenses: 0 } });
+    const dear = WalletFile.normalize({ version: VERSION, parts: ["loan"], settings: { emergency_target: 7, monthly_expenses: 3 } });
+    return d.settings.emergency_target === 10000 && d.settings.monthly_expenses === 1650 && own.settings.emergency_target === 0 && dear.settings.emergency_target === 7 && dear.settings.monthly_expenses === 3;
+  })());
   ok("the base currency of the wallet, each of the three, is kept through writing and reading", ["EUR", "USD", "PLN"].every(currency => {
     const d = example();
     d.settings.base_currency = currency;
@@ -460,12 +546,24 @@ ok("the example carries no price service key", JSON.parse(text).settings.price_a
     ["a part named twice", (r) => { r.parts = ["cash", "loan", "cash"]; }, "parts[2]"],
     ["accounts in a project which does not keep cash", (r) => { r.parts = ["loan"]; }, "cash"],
     ["a cash movement in a project which does not keep cash", (r) => { r.parts = ["loan"]; r.cash = []; r.cash_log = [{ id: "m", date: "2026-01-02", account_id: "home", amount: 5, note: "" }]; }, "cash_log"],
-    ["a price of the home in a project which does not keep the loan", (r) => { r.parts = ["cash"]; r.house.value = 0; r.house.deposit_paid = 0; r.mortgage = {}; }, "house.purchase_price"],
-    ["a value of the home in a project which does not keep the loan", (r) => { r.parts = ["cash"]; r.house.purchase_price = 0; r.house.deposit_paid = 0; r.mortgage = {}; }, "house.value"],
-    ["a deposit in a project which does not keep the loan", (r) => { r.parts = ["cash"]; r.house.purchase_price = 0; r.house.value = 0; r.mortgage = {}; }, "house.deposit_paid"],
-    ["an amount of the loan in a project which does not keep it", (r) => { r.parts = ["cash"]; r.house = {}; r.mortgage.events = []; r.mortgage.bank_payment = null; }, "mortgage.amount"],
-    ["a payment of the contract in a project which does not keep the loan", (r) => { r.parts = ["cash"]; r.house = {}; r.mortgage.amount = 0; r.mortgage.events = []; r.mortgage.bank_payment = 900; }, "mortgage.bank_payment"],
-    ["an event of the loan in a project which does not keep it", (r) => { r.parts = ["cash"]; r.house = {}; r.mortgage.amount = 0; r.mortgage.bank_payment = null; r.mortgage.events = [{ id: "e", date: "2027-04-01", type: "payment", amount: 900, interest: 300, principal: 600, fee_pct: 0, mode: "reduce_term", note: "" }]; }, "mortgage.events"],
+    ["a price of the home in a project which does not keep the loan", (r) => { r.parts = ["cash", "emergency"]; r.house.value = 0; r.house.deposit_paid = 0; r.mortgage = {}; }, "house.purchase_price"],
+    ["a value of the home in a project which does not keep the loan", (r) => { r.parts = ["cash", "emergency"]; r.house.purchase_price = 0; r.house.deposit_paid = 0; r.mortgage = {}; }, "house.value"],
+    ["a deposit in a project which does not keep the loan", (r) => { r.parts = ["cash", "emergency"]; r.house.purchase_price = 0; r.house.value = 0; r.mortgage = {}; }, "house.deposit_paid"],
+    // the emergency fund's accounts, movements, target and expenses; the accounts of the prepayment pot and of the home fund need the loan too
+    ["an account of the emergency fund in a project which does not keep it", (r) => { r.parts = ["cash", "loan"]; r.settings.emergency_target = 0; r.settings.monthly_expenses = 0; }, "cash"],
+    ["a movement of an account of the emergency fund in a project which does not keep it", (r) => {
+      r.parts = ["cash", "loan"]; r.cash = r.cash.filter(c => c.role !== "emergency"); r.settings.emergency_target = 0; r.settings.monthly_expenses = 0;
+      r.cash.push({ id: "fund", name: "Fund", role: "emergency", currency: "EUR", amount: 0 }); r.cash_log = [{ id: "m", date: "2026-01-02", account_id: "fund", amount: 5, note: "" }];
+    }, "cash_log"],
+    ["a target of the emergency fund in a project which does not keep it", (r) => { r.parts = ["cash", "loan"]; r.cash = r.cash.filter(c => c.role !== "emergency"); r.settings.monthly_expenses = 0; }, "settings.emergency_target"],
+    ["monthly expenses in a project which does not keep the emergency fund", (r) => { r.parts = ["cash", "loan"]; r.cash = r.cash.filter(c => c.role !== "emergency"); r.settings.emergency_target = 0; }, "settings.monthly_expenses"],
+    ["an account of the prepayment pot in a project which does not keep the loan", (r) => { r.parts = ["cash", "emergency"]; r.house = {}; r.mortgage = { events: [] }; r.cash = r.cash.filter(c => c.role !== "home"); }, "cash"],
+    ["an account of the home fund in a project which does not keep the loan", (r) => { r.parts = ["cash", "emergency"]; r.house = {}; r.mortgage = { events: [] }; r.cash = r.cash.filter(c => c.role !== "prepay"); }, "cash"],
+    ["an account of the prepayment pot in a project which does not keep cash", (r) => { r.parts = ["emergency", "loan"]; r.cash = r.cash.filter(c => c.role === "prepay"); }, "cash"],
+    ["an account of the emergency fund and of the home fund in a project which keeps neither part", (r) => { r.parts = ["cash"]; }, "settings.emergency_target"],
+    ["an amount of the loan in a project which does not keep it", (r) => { r.parts = ["cash", "emergency"]; r.house = {}; r.mortgage.events = []; r.mortgage.bank_payment = null; }, "mortgage.amount"],
+    ["a payment of the contract in a project which does not keep the loan", (r) => { r.parts = ["cash", "emergency"]; r.house = {}; r.mortgage.amount = 0; r.mortgage.events = []; r.mortgage.bank_payment = 900; }, "mortgage.bank_payment"],
+    ["an event of the loan in a project which does not keep it", (r) => { r.parts = ["cash", "emergency"]; r.house = {}; r.mortgage.amount = 0; r.mortgage.bank_payment = null; r.mortgage.events = [{ id: "e", date: "2027-04-01", type: "payment", amount: 900, interest: 300, principal: 600, fee_pct: 0, mode: "reduce_term", note: "" }]; }, "mortgage.events"],
     ["rates that are no list", (r) => { r.assets[0].bond_rates = "7"; }, "assets[0].bond_rates"],
     ["rates that are null", (r) => { r.assets[0].bond_rates = null; }, "assets[0].bond_rates"],
     ["rates that are an object", (r) => { r.assets[0].bond_rates = { 0: 7 }; }, "assets[0].bond_rates"],
@@ -513,6 +611,19 @@ ok("the example carries no price service key", JSON.parse(text).settings.price_a
   for(const [name, change, where] of cases) {
     const message = refusal(change);
     ok(`${name} is refused, naming where`, !!message && message.includes(where), message || "opened");
+  }
+  // the refusal of a place names the part which does not keep it, in the language of the file
+  for(const language of ["en", "pl", "pt"]) {
+    const name = (id) => I18N.t(language, Parts.nameKey(id));
+    const said = (parts, change) => refusal((r) => { r.settings.language = language; r.parts = parts; change(r); });
+    const noFund = said(["cash", "loan"], (r) => { r.settings.emergency_target = 0; r.settings.monthly_expenses = 0; });
+    const noLoan = said(["cash", "emergency"], (r) => { r.house = {}; r.mortgage = { events: [] }; r.cash = r.cash.filter(c => c.role === "prepay"); });
+    const noCash = said(["emergency", "loan"], (r) => { r.cash = r.cash.filter(c => c.role === "prepay"); });
+    ok(`a part which is not kept is named where a place is refused for it, and the place, in ${language}`,
+      !!noFund && noFund.includes("cash: ") && noFund.includes(name("emergency")) && !noFund.includes(name("loan"))
+      && !!noLoan && noLoan.includes("cash: ") && noLoan.includes(name("loan")) && !noLoan.includes(name("emergency")) && !noLoan.includes(name("cash"))
+      && !!noCash && noCash.includes("cash: ") && noCash.includes(name("cash")) && !noCash.includes(name("emergency")),
+      `${noFund}\n       ${noLoan}\n       ${noCash}`);
   }
   // a rate which is none is refused in the words of a share, in each language of the file
   for(const [language, said] of [["en", "a number from 0 to 100 expected"], ["pl", "oczekiwano liczby od 0 do 100"],

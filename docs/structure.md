@@ -45,8 +45,8 @@ fortress_wallet/
 │   │   │   ├── texts.js      #   texts, numbers and amounts in the wallet's language
 │   │   │   ├── rules.js      #   the refusal of a change and its level, checks of typed numbers and dates
 │   │   │   ├── categories.js #   the categories the app knows: their order, the key of their names and of a line of what each is, the targets of a new file, which are sold
-│   │   │   ├── parts.js      #   the parts a project keeps besides its categories, the cash accounts and the home with its loan: the list, what a part holds,
-│   │   │   │                 #     adding one, taking one out only while it holds nothing, the refusal of an entry into one the project does not keep
+│   │   │   ├── parts.js      #   the parts a project keeps besides its categories, the cash accounts, the emergency fund and the home with its loan: the list, the one table of the parts
+│   │   │   │                 #     an account's role needs, what a part holds, adding one, taking one out only while it holds nothing, the refusal of an entry into one the project does not keep
 │   │   │   ├── rates.js      #   exchange rates and their save, the rate of a day (the cross rate of the base currency), the currencies, the base currency and an amount into it and back
 │   │   │   ├── cash.js       #   cash accounts, their movements in cents and their table
 │   │   │   ├── transactions.js #  buy, sell, adjust, remove; quantities
@@ -89,7 +89,8 @@ fortress_wallet/
 │   ├── Market.jsx            # the view of the equities
 │   ├── Category.jsx          # the view of any other category
 │   ├── Cash.jsx              # the view of the cash accounts (a tab only where the project keeps them)
-│   ├── NewProject.jsx        # the view of a new project: its steps (the loan only where the project keeps it), put together of the panels the tabs use
+│   ├── Emergency.jsx         # the view of the emergency fund (a tab only where the project keeps it), put together of the panels of Fund.jsx
+│   ├── NewProject.jsx        # the view of a new project: its steps (one for each part the project keeps), put together of the panels the tabs use
 │   ├── Transactions.jsx      # the view of buying, selling and cash movements
 │   ├── Calculator.jsx        # the view of the contribution calculator
 │   ├── Mortgage.jsx          # the view of the home and the mortgage (a tab only where the project keeps them): the panels of Loan.jsx one under another
@@ -104,8 +105,9 @@ fortress_wallet/
 │   ├── Portfolio.jsx         # what was put into a category's instruments against what they are worth, over time
 │   ├── Import.jsx            # the import of an XTB export: the field for the file, the preview, the button
 │   ├── Rates.jsx             # the exchange rates panel, at the bottom of every category's tab, with the way to remove a currency, and the form of a new currency
-│   ├── Accounts.jsx          # the accounts' table (with the tick which closes one) and the form of a new account: of the cash view and of the steps
-│   ├── Basics.jsx            # the choices of the language and of the theme and the fields of the budget: of the settings view and of the steps
+│   ├── Fund.jsx              # the panels of the emergency fund (where it stands, its target and monthly expenses with a save of their own, its accounts and the form of a new one): of its tab and of its step
+│   ├── Accounts.jsx          # the accounts' table (with the tick which closes one) and the form of a new account, of the accounts of one part: of the cash view, the emergency fund's view and the steps
+│   ├── Basics.jsx            # the choices of the language and of the theme and the fields of the budget, each linked to its part by one table: of the settings view and of the steps
 │   ├── Kept.jsx              # what the project keeps: the tick of each part (of the first step and of the settings), the settings' panel for it, and the window of the plus
 │   ├── Plan.jsx              # a contribution plan as a table
 │   ├── FileDialog.jsx        # the Project window and the window of a first visit: example, new, open; save as, download a copy
@@ -221,7 +223,7 @@ The views are the `.jsx` files of `scripts/` and `app.jsx`, loaded by name, so t
 
 ### Adding a known part
 
-A part the app knows is a row in `Parts` (`scripts/core/wallet/parts.js`: its id, the key of its name, which is the title of its tab, the key of the line which says what it gives, whether a project begun in the page keeps it at first), what it holds in `_found` of the same file (the one place which says that a part holds something; the file check, `Start` and the refusals all read it), and what a project without it leaves out in the views, each by asking `Parts.kept`. Besides them: the entries into the part which refuse with `Parts.need`, the keys of the texts (`part_<id>_help`, `part_found_…`), the migration of the file format, and the tests which list the parts (`parts.test`, `format.test`, `start.test`).
+A part the app knows is a row in `Parts` (`scripts/core/wallet/parts.js`: its id, the key of its name, which is the title of its tab, the key of the line which says what it gives, whether a project begun in the page keeps it at first), what it holds in `_found` of the same file (the one place which says that a part holds something; the file check, `Start` and the refusals all read it), and what a project without it leaves out in the views, each by asking `Parts.kept`. Besides them: the entries into the part which refuse with `Parts.need`, the keys of the texts (`part_<id>_help`, `part_found_…`), the migration of the file format (with a list of its own: it never reads `Parts.ids`), and the tests which list the parts (`parts.test`, `format.test`, `start.test`). A part which holds accounts also says which roles of an account need it, in the one table `Parts.roleNeeds` (the accounts of a role belong to every part the role needs: what a part holds, the roles `Cash.roles` gives and the entries refused all follow from it); `parts.test` holds its keys to `Cash.ROLES`. A part which has a tab of its own is a view (`Emergency.jsx`, `Mortgage.jsx`) built of panels its step of a new project shows too; a part whose panels the tab and the step put together alike has them in a file with no view (`Fund.jsx`).
 
 ### Adding a known category
 

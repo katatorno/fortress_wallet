@@ -11,17 +11,15 @@ const Advice = (() => {
   // ---------------------------------------------------------------- the rules
   // Each takes the wallet, its `Valuation.summary` and the day, and gives its hints.
 
-  function _emergencyFund({ data, summary }) {
-    const s = data.settings;
-    const have = summary.cash.emergency || 0;
-    const target = Number(s.emergency_target);
-    const months = s.monthly_expenses ? have / Number(s.monthly_expenses) : 0;
+  /** The emergency fund against its target, from the numbers `Valuation.emergencyFund` gives; silent in a project which does not keep it. */
+  function _emergencyFund({ data }) {
+    if(!Parts.kept(data, "emergency")) return [];
+    const { have, target, pct, months, missing } = Valuation.emergencyFund(data);
     if(have >= target) {
       return [_hint(data, "ok", "rec_ef_full_t", "rec_ef_full_x", { have: Texts.money(data, have), months: Texts.num(data, months, 1) })];
     }
     return [_hint(data, have < target / 2 ? "warn" : "info", "rec_ef_t", "rec_ef_x", {
-      have: Texts.money(data, have), target: Texts.money(data, target),
-      pct: Texts.num(data, target ? have / target * 100 : 0), missing: Texts.money(data, target - have),
+      have: Texts.money(data, have), target: Texts.money(data, target), pct: Texts.num(data, pct), missing: Texts.money(data, missing),
     })];
   }
 

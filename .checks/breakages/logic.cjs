@@ -12,6 +12,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const ACCOUNTS_JSX = "scripts/Accounts.jsx";
+const ADVICE = "scripts/core/wallet/advice.js";
 const APP_HTML = "app.html";
 const APP_JSX = "scripts/App.jsx";
 const BASE = "scripts/core/base.js";
@@ -32,6 +33,7 @@ const HOLDINGS_JSX = "scripts/Holdings.jsx";
 const MORTGAGE = "scripts/core/wallet/mortgage.js";
 const NEWPROJECT_JSX = "scripts/NewProject.jsx";
 const PARTS = "scripts/core/wallet/parts.js";
+const PLAN = "scripts/core/wallet/plan.js";
 const PRICE_HISTORY = "scripts/core/wallet/price-history.js";
 const PRICEDIALOG_JSX = "scripts/PriceDialog.jsx";
 const RATES = "scripts/core/wallet/rates.js";
@@ -73,7 +75,7 @@ module.exports = [
   ["config.js is a plain object again, not a module", "scripts/core/config.js", /const Config = \(\(\) => \{\n {2}return \{ version: "\{\{version\}\}" \};\n\}\)\(\);/, "const Config = {\n  version: \"{{version}}\",\n};", { suite: "core" }],
 
   // ---- the views: their components, calls and files
-  ["a view names a component nobody declares", ACCOUNTS_JSX, "<Panel title={T(\"cash_title\")} icon=\"savings\">", "<Panell title={T(\"cash_title\")} icon=\"savings\">", { suite: "views" }],
+  ["a view names a component nobody declares", ACCOUNTS_JSX, "<Panel title={T(title)} icon=\"savings\">", "<Panell title={T(title)} icon=\"savings\">", { suite: "views" }],
   ["a view calls a panel which is not there", CATEGORY_JSX, "      {ratesPanel(app)}\n    </stack>\n  );\n};", "      {ratesPanels(app)}\n    </stack>\n  );\n};", { suite: "views" }],
   ["a view calls a function which is not there, right after a spread", PRICEDIALOG_JSX, "...gap(far)", "...gaps(far)", { suite: "views" }],
   ["a view calls another file's own name", DASHBOARD_JSX, "const summ = Valuation.summary(data);", "const summ = Valuation.summary(data);\n  const first = _totalText(data, 1);", { suite: "views" }],
@@ -116,7 +118,7 @@ module.exports = [
   ["Valuation.summary gives liquid again", VALUATION, "      net_worth: investments + cashTotal + house.equity,", "      liquid: investments + cashTotal,\n      net_worth: investments + cashTotal + house.equity,", { equivalent: "a key of the summary which no view and no suite reads changes no number which is shown or counted." }],
 
   // ---- the views' own tables, which only the page shows
-  ["a view shows a refusal by itself, as a warning", ACCOUNTS_JSX, "if(app.attempt(() => Cash.save(data, cashGrid.rows, T(\"note_manual_correction\")))) {", "try { Cash.save(data, cashGrid.rows, T(\"note_manual_correction\")); }\n          catch(e) { if(!(e instanceof Rules.RuleError)) throw e; Alert.wrn(T(e.key, e.vars)); return; }\n          if(true) {"],
+  ["a view shows a refusal by itself, as a warning", ACCOUNTS_JSX, "if(!app.attempt(() => Cash.save(data, cashGrid.rows, T(\"note_manual_correction\")))) return;", "try { Cash.save(data, cashGrid.rows, T(\"note_manual_correction\")); }\n          catch(e) { if(!(e instanceof Rules.RuleError)) throw e; Alert.wrn(T(e.key, e.vars)); return; }"],
 
   // ---- the wallet's file
   ["file: a file of version 8 keeps its years", WALLET_FILE, "      delete data.bond_years;\n", ""],
@@ -130,7 +132,7 @@ module.exports = [
   ["file: a bad rate is not named by its place", WALLET_FILE, "c.share(`${w}.bond_rates[${i}]`, rate)", "c.share(`${w}.bond_rates`, rate)"],
   ["file: a bad rate is refused in the words of any number", WALLET_FILE, "bad(w, \"val_share\")", "bad(w, \"val_number\")"],
   ["file: the rates are not looked at", WALLET_FILE, "if(c.list(`${w}.bond_rates`, a.bond_rates)) for(const [i, rate] of a.bond_rates.entries()) c.share(`${w}.bond_rates[${i}]`, rate);", "c.list(`${w}.bond_rates`, a.bond_rates);"],
-  ["file: the format stays 10", WALLET_FILE, "const FORMAT = 13;", "const FORMAT = 12;"],
+  ["file: the format stays 10", WALLET_FILE, "const FORMAT = 14;", "const FORMAT = 13;"],
   ["file: a paid currency the wallet has not is taken", WALLET_FILE, "      if(a.paid_currency !== null) c.choice(Rates.currencies(data))(`${w}.paid_currency`, a.paid_currency); // none, or a currency of the wallet\n", ""],
   ["file: a new instrument has no key for the paid currency", WALLET_FILE, "    Base.setDefault(a, \"paid_currency\", null); // the currency of `paid`: one of the wallet's, or null for the instrument's own\n", ""],
   ["file: any text is a paid currency", WALLET_FILE, "if(a.paid_currency !== null) c.choice(Rates.currencies(data))(", "if(a.paid_currency !== null) c.text("],
@@ -511,7 +513,7 @@ module.exports = [
   ["a new refusal names another placeholder in Polish", TRANSLATIONS, /(?<=\[err_start_twice\]\nen = .*\n)pl = "Kategoria \{category\}/, "pl = \"Kategoria {name}"],
   ["the text of a new source is left without its key in the code", APP_JSX, "st.source.kind === \"new\" ? T(\"source_new\") :", "st.source.kind === \"new\" ? T(\"source_\" + st.source.kind) :"],
   ["the view of the steps is declared in a file of another name", NEWPROJECT_JSX, "const NewProjectView = (app) => {", "const StartView = (app) => {", { also: [[APP_JSX, "render: NewProjectView }", "render: StartView }"]] }],
-  ["a step calls a panel which is not there", NEWPROJECT_JSX, "[accountsPanel(app), addAccountPanel(app, true)]", "[accountsPanel(app), addAccountsPanel(app, true)]"],
+  ["a step calls a panel which is not there", NEWPROJECT_JSX, "{addAccountPanel(app, { open: true })}", "{addAccountsPanel(app, { open: true })}"],
   ["Start gives a name nobody outside its file reads", START, "  return { fresh, keep, base, contents, lacks };", "  const spare = () => 1;\n  return { fresh, keep, base, contents, lacks, spare };"],
   ["the settings view names a category by its id (outside the list)", "scripts/Basics.jsx", "  const { data, T } = app;\n  const s = data.settings;", "  const { data, T } = app;\n  const s = data.settings, own = data.categories.bonds;", { suite: "core" }],
   ["start.js reaches the store (upwards)", START, "    const data = WalletFile.normalize({ version: WalletFile.FORMAT });", "    const data = WalletFile.normalize({ version: WalletFile.FORMAT });\n    if(false) Store.get();"],
@@ -772,7 +774,7 @@ module.exports = [
   ["parts: a file of version 12 does not keep both parts", WALLET_FILE, "Base.setDefault(data, \"parts\", [\"cash\", \"loan\"]);", "Base.setDefault(data, \"parts\", [\"cash\"]);", { suite: "format" }],
   ["parts: a file of version 12 keeps no part", WALLET_FILE, "Base.setDefault(data, \"parts\", [\"cash\", \"loan\"]);", "Base.setDefault(data, \"parts\", []);", { suite: "format" }],
   ["parts: a file without the key keeps none", PARTS, "Base.setDefault(data, \"parts\", [...ids]);", "Base.setDefault(data, \"parts\", []);", { suite: "format" }],
-  ["parts: the file check lets a part outside the list hold something", WALLET_FILE, "if(!Parts.kept(data, id)) for(const place of Parts.places(data, id))", "if(false) for(const place of Parts.places(data, id))", { suite: "format" }],
+  ["parts: the file check lets a part outside the list hold something", WALLET_FILE, "      if(Parts.kept(data, id)) continue;\n", "      if(true) continue;\n", { suite: "format" }],
   ["parts: the file check takes any text for a part", WALLET_FILE, "if(c.choice(Parts.ids)(`parts[${i}]`, id) && listed.indexOf(id) !== i)", "if(c.text(`parts[${i}]`, id) && listed.indexOf(id) !== i)", { suite: "format" }],
   ["parts: the file check lets a part stand twice", WALLET_FILE, " && listed.indexOf(id) !== i) out.push(", " && false) out.push(", { suite: "format" }],
   ["parts: the file check takes the parts for no list", WALLET_FILE, "    part(\"parts\", \"list\");\n", "", { suite: "format" }],
@@ -795,11 +797,11 @@ module.exports = [
   ["parts: the refusal of a part not kept does not name it", PARTS, "throw new Rules.RuleError(\"err_part_off\", { part: _label(data, id) });", "throw new Rules.RuleError(\"err_part_off\", { part: id });", { suite: "parts" }],
   ["parts: a payment of the contract of 0 counts as held", PARTS, "Base.isBlank(m.bank_payment) ? 0 : 1", "m.bank_payment === null ? 0 : 1", { suite: "parts" }],
   ["parts: an amount which is the text 0 counts as held", PARTS, "const amount = (value) => Number(value) ? 1 : 0;", "const amount = (value) => value ? 1 : 0;", { suite: "parts" }],
-  ["parts: the cash movements are no part of what the cash holds", PARTS, "[\"cash_log\", \"part_found_movements\", data.cash_log.length]", "[\"cash_log\", \"part_found_movements\", 0]", { suite: "parts" }],
-  ["parts: a new account is made in a project without cash", CASH, "    Parts.need(data, \"cash\");\n    if(typeof name !== \"string\" || !name.trim())", "    if(typeof name !== \"string\" || !name.trim())", { suite: "parts" }],
-  ["parts: a movement is booked in a project without cash", CASH, "    Parts.need(data, \"cash\");\n    const acc = _existing(data, accountId);", "    const acc = _existing(data, accountId);", { suite: "parts" }],
-  ["parts: a deposit is recorded in a project without cash", CASH, "    Parts.need(data, \"cash\");\n    if(!Base.isNumeric(amount) || !Base.round2(Number(amount)))", "    if(!Base.isNumeric(amount) || !Base.round2(Number(amount)))", { suite: "parts" }],
-  ["parts: the table of accounts is saved in a project without cash", CASH, "    Parts.need(data, \"cash\");\n    const date = Rules.date(data, on, \"field_date\");\n    const currencies", "    const date = Rules.date(data, on, \"field_date\");\n    const currencies", { suite: "parts" }],
+  ["parts: the cash movements are no part of what the cash holds", PARTS, "[\"cash\", \"part_found_accounts\", mine.length], [\"cash_log\", \"part_found_movements\", moved]", "[\"cash\", \"part_found_accounts\", mine.length], [\"cash_log\", \"part_found_movements\", 0]", { suite: "parts" }],
+  ["parts: a new account is made in a project without the parts its role needs", CASH, "    Parts.needRole(data, role);\n    if(typeof name !== \"string\" || !name.trim())", "    if(typeof name !== \"string\" || !name.trim())", { suite: "parts" }],
+  ["parts: a movement is booked on an account whose parts the project lacks", CASH, "    _needAccount(data, accountId);\n    const acc = _existing(data, accountId);", "    const acc = _existing(data, accountId);", { suite: "parts" }],
+  ["parts: a deposit is recorded on an account whose parts the project lacks", CASH, "    _needAccount(data, accountId);\n    if(!Base.isNumeric(amount) || !Base.round2(Number(amount)))", "    if(!Base.isNumeric(amount) || !Base.round2(Number(amount)))", { suite: "parts" }],
+  ["parts: the table of accounts gives a row a role whose parts the project lacks", CASH, "      if(r.role !== acc.role) Parts.needRole(data, r.role);\n", "", { suite: "parts" }],
   ["parts: the loan is saved in a project without it", MORTGAGE, "    Parts.need(data, \"loan\");\n    const h = {", "    const h = {", { suite: "parts" }],
   ["parts: a payment is booked in a project without the loan", MORTGAGE, "    Parts.need(data, \"loan\");\n    const m = data.mortgage;\n    if(paidOff(m))", "    const m = data.mortgage;\n    if(paidOff(m))", { suite: "parts" }],
   ["parts: a statement is booked in a project without the loan", MORTGAGE, "    Parts.need(data, \"loan\");\n    const m = data.mortgage;\n    const day", "    const m = data.mortgage;\n    const day", { suite: "parts" }],
@@ -823,4 +825,55 @@ module.exports = [
   ["parts: a category by the plus drops the targets of the others", SETTINGS, "const rows = categoryRows(data).filter(r => r.held).map(r => ({ category: r.category, held: true, target_pct: r.target_pct, buy: r.buy }));", "const rows = categoryRows(data).filter(r => r.held).map(r => ({ category: r.category, held: true, target_pct: 0, buy: r.buy }));", { suite: "parts" }],
   ["parts: a category the wallet has is let through by the plus", SETTINGS, "    if(Object.hasOwn(data.categories, category)) throw new Rules.RuleError(\"err_category_present\"", "    if(false) throw new Rules.RuleError(\"err_category_present\"", { suite: "parts" }],
   ["parts: a category the app does not know is let through by the plus", SETTINGS, "    if(!Categories.ids.includes(category)) throw new Rules.RuleError(\"err_value_choice\", { field: Texts.tr(data, \"col_category\") });\n    if(Object.hasOwn", "    if(Object.hasOwn", { suite: "parts" }],
+  ["parts: a file of version 13 does not get the emergency fund", WALLET_FILE, "      if(!data.parts.includes(\"emergency\")) data.parts.splice(at < 0 ? data.parts.length : at, 0, \"emergency\");\n", "", { suite: "format" }],
+  ["parts: a file of version 13 gets the emergency fund after the loan", WALLET_FILE, "data.parts.splice(at < 0 ? data.parts.length : at, 0, \"emergency\");", "data.parts.push(\"emergency\");", { suite: "format" }],
+  ["parts: migration 14 reads the list of the parts of the app for the emergency fund", WALLET_FILE, "0, \"emergency\");", "0, Parts.ids[1]);", { suite: "format" }],
+  ["parts: a file of version 13 with the prepayment pot or the home fund is not given the loan", WALLET_FILE, "      if(!data.parts.includes(\"loan\") && (data.cash || []).some(c => c.role === \"prepay\" || c.role === \"home\")) data.parts.push(\"loan\");\n", "", { suite: "format" }],
+  ["parts: a file of version 13 is given the loan whatever its accounts", WALLET_FILE, " && (data.cash || []).some(c => c.role === \"prepay\" || c.role === \"home\")) data.parts.push(\"loan\");", ") data.parts.push(\"loan\");", { suite: "format" }],
+  ["parts: a file of version 13 is given the loan for an account of the emergency fund too", WALLET_FILE, "c.role === \"prepay\" || c.role === \"home\"", "c.role !== \"other\"", { suite: "format" }],
+  ["parts: a file without a budget has a target in a project without the emergency fund", WALLET_FILE, "Base.setDefault(s, \"emergency_target\", Parts.kept(data, \"emergency\") ? 10000 : 0);", "Base.setDefault(s, \"emergency_target\", 10000);", { suite: "format" }],
+  ["parts: a file without a budget has monthly expenses in a project without the emergency fund", WALLET_FILE, "Base.setDefault(s, \"monthly_expenses\", Parts.kept(data, \"emergency\") ? 1650 : 0);", "Base.setDefault(s, \"monthly_expenses\", 1650);", { suite: "format" }],
+  ["parts: a file without a budget has no target in a project with the emergency fund", WALLET_FILE, "Parts.kept(data, \"emergency\") ? 10000 : 0);", "Parts.kept(data, \"emergency\") ? 0 : 0);", { suite: "format" }],
+  ["parts: the refusal of a file names no part which is not kept", WALLET_FILE, "Texts.tr(data, \"val_part_off\", { part })", "Texts.tr(data, \"val_part_off\")", { suite: "format" }],
+  ["parts: the refusal of a file names the part by its id", WALLET_FILE, "const part = Texts.tr(data, Parts.nameKey(id));", "const part = id;", { suite: "format" }],
+  ["parts: the pot of the prepayment needs no loan", PARTS, "prepay: Object.freeze([\"cash\", \"loan\"]),", "prepay: Object.freeze([\"cash\"]),", { suite: "parts" }],
+  ["parts: the home fund needs no loan", PARTS, "home: Object.freeze([\"cash\", \"loan\"]),", "home: Object.freeze([\"cash\"]),", { suite: "parts" }],
+  ["parts: the pot of the prepayment needs no cash accounts", PARTS, "prepay: Object.freeze([\"cash\", \"loan\"]),", "prepay: Object.freeze([\"loan\"]),", { suite: "parts" }],
+  ["parts: a plain account needs the loan", PARTS, "other: Object.freeze([\"cash\"]),", "other: Object.freeze([\"cash\", \"loan\"]),", { suite: "parts" }],
+  ["parts: an account of the emergency fund needs the cash accounts too", PARTS, "emergency: Object.freeze([\"emergency\"]),", "emergency: Object.freeze([\"cash\", \"emergency\"]),", { suite: "parts" }],
+  ["parts: an account of the emergency fund is a cash account", PARTS, "emergency: Object.freeze([\"emergency\"]),", "emergency: Object.freeze([\"cash\"]),", { suite: "parts" }],
+  ["parts: a role the table lacks needs nothing", PARTS, "Object.hasOwn(roleNeeds, role) ? roleNeeds[role] : roleNeeds.other", "Object.hasOwn(roleNeeds, role) ? roleNeeds[role] : []", { suite: "parts" }],
+  ["parts: a role called like something every object has is a role of the table", PARTS, "Object.hasOwn(roleNeeds, role) ? roleNeeds[role] : roleNeeds.other", "roleNeeds[role] ?? roleNeeds.other", { suite: "parts" }],
+  ["parts: an account is in the part which has the name of its role", PARTS, "_needsOf(account.role).includes(id)", "account.role === id", { suite: "parts" }],
+  ["parts: a role is given where the project keeps one of the parts it needs", PARTS, "const allows = (data, role) => _needsOf(role).every(id => kept(data, id));", "const allows = (data, role) => _needsOf(role).some(id => kept(data, id));", { suite: "parts" }],
+  ["parts: a role needs only its first part", PARTS, "    for(const id of _needsOf(role)) need(data, id);", "    need(data, _needsOf(role)[0]);", { suite: "parts" }],
+  ["parts: the cash accounts hold the accounts of the emergency fund", PARTS, "const mine = data.cash.filter(c => inPart(c, id)).map(c => c.id);", "const mine = data.cash.filter(c => id === \"cash\" || inPart(c, id)).map(c => c.id);", { suite: "parts" }],
+  ["parts: the emergency fund holds every account", PARTS, "const mine = data.cash.filter(c => inPart(c, id)).map(c => c.id);", "const mine = data.cash.filter(c => id === \"emergency\" || inPart(c, id)).map(c => c.id);", { suite: "parts" }],
+  ["parts: the loan holds no account of the pot or of the home fund", PARTS, "const mine = data.cash.filter(c => inPart(c, id)).map(c => c.id);", "const mine = data.cash.filter(c => id !== \"loan\" && inPart(c, id)).map(c => c.id);", { suite: "parts" }],
+  ["parts: the emergency fund holds no target", PARTS, "        [\"settings.emergency_target\", \"part_found_target\", amount(s.emergency_target)],\n", "", { suite: "parts" }],
+  ["parts: the emergency fund holds no monthly expenses", PARTS, "        [\"settings.monthly_expenses\", \"part_found_expenses\", amount(s.monthly_expenses)],\n", "", { suite: "parts" }],
+  ["parts: the emergency fund holds no movement", PARTS, "[\"cash\", \"part_found_emergency\", mine.length], [\"cash_log\", \"part_found_movements\", moved],", "[\"cash\", \"part_found_emergency\", mine.length],", { suite: "parts" }],
+  ["parts: the emergency fund holds no account", PARTS, "[\"cash\", \"part_found_emergency\", mine.length], ", "", { suite: "parts" }],
+  ["parts: the loan holds no movement of the accounts of the pot", PARTS, "[\"cash\", \"part_found_saving\", mine.length], [\"cash_log\", \"part_found_movements\", moved],", "[\"cash\", \"part_found_saving\", mine.length],", { suite: "parts" }],
+  ["parts: the loan holds no account of the pot", PARTS, "[\"cash\", \"part_found_saving\", mine.length], ", "", { suite: "parts" }],
+  ["parts: a movement of an account the list lacks goes with every part", PARTS, "(id === \"cash\" && lost(l))", "lost(l)", { suite: "parts" }],
+  ["parts: a project begun in the page keeps no emergency fund at first", PARTS, "{ id: \"emergency\", name: \"tab_emergency\", help: \"part_emergency_help\", usual: true }", "{ id: \"emergency\", name: \"tab_emergency\", help: \"part_emergency_help\", usual: false }", { suite: "parts" }],
+  ["parts: the roles a project can give are all of them", CASH, "const roles = (data) => ROLES.filter(role => Parts.allows(data, role));", "const roles = (data) => ROLES;", { suite: "parts" }],
+  ["parts: a movement is booked where the project keeps the cash accounts, whatever the role of the account", CASH, "Parts.needRole(data, data.cash.find(c => c.id === id)?.role ?? \"other\");", "Parts.need(data, \"cash\");", { suite: "parts" }],
+  ["parts: a new account asks the cash accounts and nothing else of the project", CASH, "    Parts.needRole(data, role);\n    if(typeof name", "    Parts.need(data, \"cash\");\n    if(typeof name", { suite: "parts" }],
+  ["parts: a role given in the table of the accounts asks the cash accounts and nothing else", CASH, "if(r.role !== acc.role) Parts.needRole(data, r.role);", "if(r.role !== acc.role) Parts.need(data, \"cash\");", { suite: "parts" }],
+  ["parts: the target and the monthly expenses above 0 are saved in a project without the emergency fund", SETTINGS, "    if(EMERGENCY_KEYS.some(k => values[k])) Parts.need(data, \"emergency\");\n", "", { suite: "parts" }],
+  ["parts: only a target is refused in a project without the emergency fund", SETTINGS, "EMERGENCY_KEYS.some(k => values[k])", "values.emergency_target", { suite: "parts" }],
+  ["parts: only monthly expenses are refused in a project without the emergency fund", SETTINGS, "EMERGENCY_KEYS.some(k => values[k])", "values.monthly_expenses", { suite: "parts" }],
+  ["parts: a target of 0 is refused in a project without the emergency fund", SETTINGS, "EMERGENCY_KEYS.some(k => values[k])", "EMERGENCY_KEYS.some(k => k in values)", { suite: "parts" }],
+  ["parts: the import brings the emergency fund in beside the cash accounts", XTB, "    if(brings) Parts.add(work, \"cash\");\n", "    if(brings) { Parts.add(work, \"cash\"); Parts.add(work, \"emergency\"); }\n", { suite: "parts" }],
+  ["fund: the emergency fund counts all the cash", VALUATION, "const have = cashByRole(data).emergency || 0;", "const have = Object.values(cashByRole(data)).reduce((a, b) => a + b, 0);", { suite: "parts" }],
+  ["fund: what is missing of the target goes below 0 when the fund is above it", VALUATION, "missing: Math.max(0, target - have)", "missing: target - have", { suite: "valuation" }],
+  ["fund: the share of a target of 0 is not 0", VALUATION, "pct: target ? have / target * 100 : 0", "pct: have / target * 100", { suite: "valuation" }],
+  ["fund: the months of monthly expenses of 0 are not 0", VALUATION, "months: expenses ? have / expenses : 0", "months: have / expenses", { suite: "valuation" }],
+  ["fund: the months are counted from the target", VALUATION, "months: expenses ? have / expenses : 0", "months: target ? have / target : 0", { suite: "parts" }],
+  ["fund: the plan fills the emergency fund of a project which does not keep it", PLAN, "if(fillEmergency && Parts.kept(data, \"emergency\")) {", "if(fillEmergency) {", { suite: "parts" }],
+  ["fund: the plan counts the deficit of the fund by itself, with all the cash", PLAN, "const deficit = Valuation.emergencyFund(data).missing;", "const deficit = Math.max(0, Number(s.emergency_target) - Valuation.summary(data).cash_total);", { suite: "plan" }],
+  ["fund: the hint of the emergency fund is given to a project which does not keep it", ADVICE, "    if(!Parts.kept(data, \"emergency\")) return [];\n", "", { suite: "parts" }],
+  ["fund: the hint of the emergency fund counts the fund by itself, with all the cash", ADVICE, "const { have, target, pct, months, missing } = Valuation.emergencyFund(data);", "const { target, pct, months, missing } = Valuation.emergencyFund(data), have = Valuation.summary(data).cash_total;", { suite: "advice" }],
 ];

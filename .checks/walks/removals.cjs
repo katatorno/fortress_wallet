@@ -63,6 +63,7 @@ module.exports = async function walk(h) {
   // ---------------------------------------------------------------- 1. the table of the accounts
   const start = await file();
   const EMERGENCY = start.cash.find(a => a.id === "emergency"), HOME = start.cash.find(a => a.id === "home"), POT = start.cash.find(a => a.id === "prepay");
+  const IN_CASH = start.cash.filter(a => a.role !== "emergency"); // the Cash tab lists the accounts of the cash part (by my reading: every role but the emergency fund's, which lies in its own tab)
   await tab(CASH);
   const heads = await js("heads(panel('cash_title'))");
   const text1 = await js("panel('cash_title').innerText");
@@ -70,12 +71,12 @@ module.exports = async function walk(h) {
   see("1. the table of the accounts", { heads, boxAt });
   check("1. the table of the accounts has a column to tick, Delete, after the balance; under the table stands the confirmation, before the button which saves, and the sentence on how an account is closed",
     heads.at(-1) === await T("col_delete") && heads.length === 5 && boxAt.grid === "after" && boxAt.button === "before" && text1.includes(await T("close_account_help")) && text1.includes(await T("confirm_close_accounts")), [heads, boxAt]);
-  check("1. its rows are the accounts of the file, in its order, none of them ticked, and the confirmation is not ticked",
-    JSON.stringify(await js("cashNames()")) === q(start.cash.map(a => a.name)) && await js("cashRows().every(r => !r.querySelector('input[type=checkbox]').checked)") && await js(`!${confirmBox}.checked`));
+  check("1. its rows are the accounts of the cash part of the file, in its order, none of them ticked, and the confirmation is not ticked",
+    JSON.stringify(await js("cashNames()")) === q(IN_CASH.map(a => a.name)) && await js("cashRows().every(r => !r.querySelector('input[type=checkbox]').checked)") && await js(`!${confirmBox}.checked`));
 
   // ---------------------------------------------------------------- 2. an account which holds money
   const before2 = await wallet();
-  await tickDelete(EMERGENCY.name);
+  await tickDelete(POT.name);
   await press(`${save}.click()`);
   const said2a = await toasts();
   check("2. an account ticked and saved without the confirmation is refused in yellow, with the words of the confirmation; nothing is saved",
@@ -83,18 +84,18 @@ module.exports = async function walk(h) {
   await js(`${confirmBox}.click()`);
   await press(`${save}.click()`);
   const said2b = await toasts();
-  const balance = await js(`Texts.amount(Store.get(), ${EMERGENCY.amount}, ${q(EMERGENCY.currency)})`);
+  const balance = await js(`Texts.amount(Store.get(), ${POT.amount}, ${q(POT.currency)})`);
   see("2. confirmed", said2b);
   check("2. with the confirmation an account which holds money is refused in red, naming it and its balance and saying to bring it to 0 first; nothing is saved, the account is still there",
-    said2b.length === 1 && said2b[0] === "err | " + await T("err_account_balance", { name: EMERGENCY.name, balance }) && await wallet() === before2 && (await js("cashNames()")).includes(EMERGENCY.name), said2b);
+    said2b.length === 1 && said2b[0] === "err | " + await T("err_account_balance", { name: POT.name, balance }) && await wallet() === before2 && (await js("cashNames()")).includes(POT.name), said2b);
   await tab(await T("tab_dashboard")); await tab(CASH);
   // a table with other rows changed and a ticked account which holds money: nothing of it is saved
-  await tickDelete(EMERGENCY.name);
+  await tickDelete(POT.name);
   await js(`${confirmBox}.click()`);
-  await js(`setVal(cashRow(${q(POT.name)}).children[3].querySelector('input'), '999')`);
+  await js(`setVal(cashRow(${q(HOME.name)}).children[3].querySelector('input'), '999')`);
   await press(`${save}.click()`);
   const said2c = await toasts();
-  check("2. the other rows of that table are not saved either: the pot typed as 999 is still what it was in the file", said2c.length === 1 && said2c[0].startsWith("err | ") && await wallet() === before2, said2c);
+  check("2. the other rows of that table are not saved either: the home fund typed as 999 is still what it was in the file", said2c.length === 1 && said2c[0].startsWith("err | ") && await wallet() === before2, said2c);
 
   // ---------------------------------------------------------------- 3. an account brought to 0, then closed
   await tab(await T("tab_dashboard")); await tab(CASH);
@@ -115,7 +116,7 @@ module.exports = async function walk(h) {
   check("3. the account which holds 0, ticked and confirmed, is closed: said in green, gone from the file and from the table, the other accounts as they were",
     said3b.length === 1 && said3b[0] === "ok | " + await T("flash_cash_saved") + " " + await T("flash_accounts_closed", { names: HOME.name })
     && JSON.stringify(closed.cash.map(a => a.id)) === q(start.cash.map(a => a.id).filter(id => id !== "home"))
-    && JSON.stringify(await js("cashNames()")) === q(start.cash.filter(a => a.id !== "home").map(a => a.name))
+    && JSON.stringify(await js("cashNames()")) === q(IN_CASH.filter(a => a.id !== "home").map(a => a.name))
     && closed.cash.find(a => a.id === "emergency").amount === EMERGENCY.amount && closed.cash.find(a => a.id === "prepay").amount === POT.amount, [said3b, closed.cash.map(a => a.id)]);
   check("3. its movements went with it: the cash log holds none of its", closed.cash_log.every(l => l.account_id !== "home") && closed.cash_log.length === 0, closed.cash_log);
   check("3. the wallet opens, and closing it changed no number: the net worth is what it was with the account at 0", await js("WalletFile.check(Store.get()).length === 0") && await js("Valuation.summary(Store.get()).net_worth") === worth0);
@@ -152,7 +153,10 @@ module.exports = async function walk(h) {
   check("5. a currency added (chf, 0.95) is CHF among the rates, said in green, with a button of its own", said5.length === 1 && said5[0] === "ok | " + await T("flash_currency_added", { currency: "CHF" }) && withChf.settings.fx.CHF === 0.95 && await js("!!removeButton('CHF')"), said5);
   await tab(CASH);
   const offeredIn = await js("cashCurrencies()");
-  check("5. the accounts' table offers it as a currency", offeredIn.length === 2 && offeredIn.every(o => o.includes("CHF")), offeredIn);
+  check("5. the accounts' table offers it as a currency", offeredIn.length === IN_CASH.filter(a => a.id !== "home").length && offeredIn.length > 0 && offeredIn.every(o => o.includes("CHF")), offeredIn);
+  await tab(await T("tab_emergency"));
+  const offeredFund = await js("[...panel('fund_accounts_title').querySelectorAll('.edit-grid tbody tr')].map(r => offered(r.children[2].querySelector('select')))");
+  check("5. and so does the table of the emergency fund's accounts", offeredFund.length === start.cash.filter(a => a.role === "emergency").length && offeredFund.length > 0 && offeredFund.every(o => o.includes("CHF")), offeredFund);
   await tab(MARKET);
   const instrumentsOffer = await js(`(() => { const p = panel('instruments_title'); const head = heads(p), at = head.indexOf(t('col_currency')); return [...p.querySelectorAll('.edit-grid tbody tr')].map(r => offered(r.children[at].querySelector('select'))); })()`);
   check("5. and so does the table of the instruments", instrumentsOffer.length > 0 && instrumentsOffer.every(o => o.includes("CHF")), instrumentsOffer.length);

@@ -15,7 +15,7 @@ tonka test fortress_wallet          # or one suite: node .tests/<name>.test.cjs
 | `plan` | the contribution calculator: waterfill, the emergency fund, the prepayment pot, purchases by target, recording a plan, the purchases of one category |
 | `mortgage` | the loan: its schedule, payments and prepayments booked and deleted, the saves of its parameters, what the view shows |
 | `advice` | the hints in every language, each rule one by one, and their order against `advice.golden.json` |
-| `cash` | cash accounts: the save of the table, a new account, closing one, a movement, every balance moving by what its log says |
+| `cash` | cash accounts: the save of the table, a new account, closing one, a movement, every balance moving by what its log says, the roles a project can give |
 | `transactions` | a transaction recorded, what it does to a quantity, what is left of a quantity below a millionth of a unit, transactions removed |
 | `holdings` | the one table of a category's instruments: its rows, what each cost and gained, its save, and the amount and the currency of a purchase |
 | `instruments` | adding an instrument, the save of their table, the category an instrument takes from its bucket, and the opening stock |
@@ -31,7 +31,7 @@ tonka test fortress_wallet          # or one suite: node .tests/<name>.test.cjs
 | `xlsx` | the .xlsx reader on a small export made up here: a zip, broken, cut and oversized files, all of which end in a refusal of the reader |
 | `xtb` | the records of an XTB export, its import, the preview of it, every refusal, and the bucket of a new instrument |
 | `start` | a wallet which holds nothing, for every set of known categories and of parts, the change of the set in place, its refusals, what a wallet holds and what it lacks |
-| `parts` | the parts a project keeps: the list, what a part holds, adding and removing, the entries which refuse a part not kept, a category by the plus, the XTB import which brings cash in |
+| `parts` | the three parts a project keeps: the list, the roles and the parts each needs, what a part holds, adding and removing, the entries refused, the plus, the XTB import |
 | `store` | saving the open wallet: autosave, a file changed elsewhere, downloads, a refused change undone, and a project made in the page |
 | `online` | the exchange rates: what is sent, past the browser's cache, what of the answer is taken, and that a wallet replaced meanwhile gets nothing |
 | `prices` | the download of prices and rates with the services stood in for, and `fetch-prices` from end to end |

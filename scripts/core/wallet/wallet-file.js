@@ -16,7 +16,7 @@ const WalletFile = (() => {
    * Whenever the format changes: raise it, add the step to MIGRATIONS and update
    * .tests/format.test.cjs. A file without a version is version 1.
    */
-  const FORMAT = 13;
+  const FORMAT = 14;
 
   /** MIGRATIONS[n] turns a file of version n into version n + 1. */
   const MIGRATIONS = {
@@ -89,6 +89,17 @@ const WalletFile = (() => {
     12(data) {
       Base.setDefault(data, "parts", ["cash", "loan"]);
     },
+    // 14: the emergency fund is a part too, between the two: a file which was made before keeps it (its accounts, target and
+    // expenses were always there). An account of the prepayment pot or of the home fund now needs the loan, which a project of version
+    // 13 could lack: such a file keeps the loan too, empty, rather than lose the accounts' roles (it is taken out in the settings once
+    // they are given another role). The parts and the roles are this step's own, not `Parts.ids`: a later change of that list does
+    // not change this step.
+    13(data) {
+      if(!Array.isArray(data.parts)) return; // no list: every part is kept, as `Parts.complete` gives it
+      const at = data.parts.indexOf("loan");
+      if(!data.parts.includes("emergency")) data.parts.splice(at < 0 ? data.parts.length : at, 0, "emergency");
+      if(!data.parts.includes("loan") && (data.cash || []).some(c => c.role === "prepay" || c.role === "home")) data.parts.push("loan");
+    },
   };
 
   /** The version a wallet is of, without one 1; throws for one the app does not know. */
@@ -145,8 +156,8 @@ const WalletFile = (() => {
     Base.setDefault(s, "price_api_key", ""); // private: it lives in your file, never in the repository
     Base.setDefault(s, "base_currency", "EUR"); // one of `Rates.BASES`: the currency of the amounts the owner types and of every worth; a base other than the euro has a rate in `fx`
     Base.setDefault(s, "fx", { USD: 1.09, PLN: 4.3 });
-    Base.setDefault(s, "emergency_target", 10000);
-    Base.setDefault(s, "monthly_expenses", 1650);
+    Base.setDefault(s, "emergency_target", Parts.kept(data, "emergency") ? 10000 : 0); // a project without the fund has none to aim at (a file with no list keeps every part)
+    Base.setDefault(s, "monthly_expenses", Parts.kept(data, "emergency") ? 1650 : 0);
     Base.setDefault(s, "net_income", 2600);
     Base.setDefault(s, "prepay_share_pct", 30);
     Base.setDefault(s, "min_prepayment", 1000);
@@ -355,14 +366,19 @@ const WalletFile = (() => {
     });
   }
 
-  /** The parts a project keeps: known ones, each once; and a part which is not kept holds nothing, which every place that holds something is named for. */
+  /**
+   * The parts a project keeps: known ones, each once; and a part which is not kept holds nothing, which every place that holds
+   * something is named for, with the part (the emergency fund's accounts and the cash accounts lie in one list, `cash`).
+   */
   function _partProblems(data, c, out) {
     const listed = Array.isArray(data.parts) ? data.parts : [];
     for(const [i, id] of listed.entries()) {
       if(c.choice(Parts.ids)(`parts[${i}]`, id) && listed.indexOf(id) !== i) out.push(`parts[${i}]: ${Texts.tr(data, "val_unique")}`);
     }
     for(const id of Parts.ids) {
-      if(!Parts.kept(data, id)) for(const place of Parts.places(data, id)) out.push(`${place}: ${Texts.tr(data, "val_part_off")}`);
+      if(Parts.kept(data, id)) continue;
+      const part = Texts.tr(data, Parts.nameKey(id));
+      for(const place of Parts.places(data, id)) out.push(`${place}: ${Texts.tr(data, "val_part_off", { part })}`);
     }
   }
 
