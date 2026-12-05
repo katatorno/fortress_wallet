@@ -726,10 +726,10 @@ en = "Price"
 pl = "Cena"
 pt = "Preço"
 
-[col_value_eur]
-en = "Value €"
-pl = "Wartość €"
-pt = "Valor €"
+[col_value_base]
+en = "Value {currency}"
+pl = "Wartość {currency}"
+pt = "Valor {currency}"
 
 [col_target_in_bucket]
 en = "Target in bucket %"
@@ -890,10 +890,10 @@ en = "Quantity (an adjustment can be negative)"
 pl = "Ilość (korekta może być ujemna)"
 pt = "Quantidade (um ajuste pode ser negativo)"
 
-[field_fee_eur]
-en = "Fee (€)"
-pl = "Prowizja (€)"
-pt = "Comissão (€)"
+[field_fee_base]
+en = "Fee ({currency})"
+pl = "Prowizja ({currency})"
+pt = "Comissão ({currency})"
 
 [field_update_price]
 en = "Set the instrument price to the transaction price"
@@ -970,9 +970,9 @@ pl = "Ile wpłacam i co kupić?"
 pt = "Quanto vou investir e o que devo comprar?"
 
 [calc_amount]
-en = "Amount to allocate (€)"
-pl = "Kwota do rozdysponowania (€)"
-pt = "Montante a distribuir (€)"
+en = "Amount to allocate ({currency})"
+pl = "Kwota do rozdysponowania ({currency})"
+pt = "Montante a distribuir ({currency})"
 
 [calc_fill_emergency]
 en = "Top up the emergency fund first"
@@ -1014,10 +1014,10 @@ en = "Where"
 pl = "Gdzie"
 pt = "Onde"
 
-[col_amount_eur]
-en = "Amount €"
-pl = "Kwota €"
-pt = "Montante €"
+[col_amount_base]
+en = "Amount {currency}"
+pl = "Kwota {currency}"
+pt = "Montante {currency}"
 
 [calc_apply_help]
 en = "After making the transfers and purchases, record the plan – it adds transactions at current prices and increases the cash balances. You can fine-tune details later in Transactions."
@@ -1114,14 +1114,14 @@ pl = "Parametry kredytu i domu"
 pt = "Parâmetros do crédito e da casa"
 
 [field_purchase_price]
-en = "House purchase price (€)"
-pl = "Cena zakupu domu (€)"
-pt = "Preço de compra da casa (€)"
+en = "House purchase price ({currency})"
+pl = "Cena zakupu domu ({currency})"
+pt = "Preço de compra da casa ({currency})"
 
 [field_house_value]
-en = "House value for net worth (€)"
-pl = "Wartość domu do majątku (€)"
-pt = "Valor da casa no património (€)"
+en = "House value for net worth ({currency})"
+pl = "Wartość domu do majątku ({currency})"
+pt = "Valor da casa no património ({currency})"
 
 [field_house_value_help]
 en = "Recommended: keep the purchase price – no artificial 'gains'"
@@ -1129,9 +1129,9 @@ pl = "Zalecam zostawić cenę zakupu – bez sztucznych 'zysków'"
 pt = "Recomendado: manter o preço de compra – sem 'ganhos' artificiais"
 
 [field_deposit]
-en = "Deposit paid (€)"
-pl = "Wpłacony zadatek (€)"
-pt = "Sinal pago (€)"
+en = "Deposit paid ({currency})"
+pl = "Wpłacony zadatek ({currency})"
+pt = "Sinal pago ({currency})"
 
 [field_deed_signed]
 en = "Deed signed"
@@ -1144,9 +1144,9 @@ pl = "Data aktu"
 pt = "Data da escritura"
 
 [field_loan_amount]
-en = "Loan amount (€)"
-pl = "Kwota kredytu (€)"
-pt = "Montante do crédito (€)"
+en = "Loan amount ({currency})"
+pl = "Kwota kredytu ({currency})"
+pt = "Montante do crédito ({currency})"
 
 [field_rate]
 en = "Annual interest rate (TAN, %)"
@@ -1164,9 +1164,9 @@ pl = "Data pierwszej raty"
 pt = "Data da primeira prestação"
 
 [field_bank_payment]
-en = "Payment per contract (€, 0 = calculate)"
-pl = "Rata z umowy (€, 0 = wylicz)"
-pt = "Prestação do contrato (€, 0 = calcular)"
+en = "Payment per contract ({currency}, 0 = calculate)"
+pl = "Rata z umowy ({currency}, 0 = wylicz)"
+pt = "Prestação do contrato ({currency}, 0 = calcular)"
 
 [field_prepayment_fee]
 en = "Prepayment fee (%)"
@@ -1208,20 +1208,20 @@ en = "Record a payment from your bank statement (exact amounts)"
 pl = "Zaksięguj ratę z wyciągu banku (dokładne kwoty)"
 pt = "Registar a prestação a partir do extrato bancário (valores exatos)"
 
-[field_payment_eur]
-en = "Payment (€)"
-pl = "Rata (€)"
-pt = "Prestação (€)"
+[field_payment_base]
+en = "Payment ({currency})"
+pl = "Rata ({currency})"
+pt = "Prestação ({currency})"
 
 [field_interest_part]
-en = "of which interest (€)"
-pl = "w tym odsetki (€)"
-pt = "dos quais juros (€)"
+en = "of which interest ({currency})"
+pl = "w tym odsetki ({currency})"
+pt = "dos quais juros ({currency})"
 
 [field_principal_part]
-en = "of which principal (€)"
-pl = "w tym kapitał (€)"
-pt = "dos quais capital (€)"
+en = "of which principal ({currency})"
+pl = "w tym kapitał ({currency})"
+pt = "dos quais capital ({currency})"
 
 [btn_book]
 en = "Record"
@@ -1239,9 +1239,9 @@ pl = "Nadpłata"
 pt = "Amortização antecipada"
 
 [field_prepayment_amount]
-en = "Prepayment amount (€)"
-pl = "Kwota nadpłaty (€)"
-pt = "Montante a amortizar (€)"
+en = "Prepayment amount ({currency})"
+pl = "Kwota nadpłaty ({currency})"
+pt = "Montante a amortizar ({currency})"
 
 [field_fee_pct]
 en = "Fee (%)"
@@ -1349,9 +1349,9 @@ pl = "Symulator: stała nadpłata raz w roku"
 pt = "Simulador: amortização fixa uma vez por ano"
 
 [sim_amount]
-en = "Amount per year (€)"
-pl = "Kwota rocznie (€)"
-pt = "Montante por ano (€)"
+en = "Amount per year ({currency})"
+pl = "Kwota rocznie ({currency})"
+pt = "Montante por ano ({currency})"
 
 [sim_first]
 en = "First prepayment"
@@ -1563,9 +1563,9 @@ pl = "{name} zapada {date}"
 pt = "{name} vence em {date}"
 
 [rec_bond_x]
-en = "Decide in advance: reinvest in EUR (ETF) or prepay the mortgage."
-pl = "Zdecyduj wcześniej: reinwestycja w EUR (ETF) czy nadpłata kredytu."
-pt = "Decida com antecedência: reinvestir em EUR (ETF) ou amortizar o crédito."
+en = "Decide in advance: reinvest in {currency} (ETF) or prepay the mortgage."
+pl = "Zdecyduj wcześniej: reinwestycja w {currency} (ETF) czy nadpłata kredytu."
+pt = "Decida com antecedência: reinvestir em {currency} (ETF) ou amortizar o crédito."
 
 [rec_rates_t]
 en = "Purchases in another currency with no stored exchange rate near their day: {count}, the oldest from {date}"
@@ -1607,19 +1607,19 @@ pl = "Budżet i poduszka"
 pt = "Orçamento e fundo de emergência"
 
 [set_emergency_target]
-en = "Emergency fund target (€)"
-pl = "Cel poduszki (€)"
-pt = "Objetivo do fundo de emergência (€)"
+en = "Emergency fund target ({currency})"
+pl = "Cel poduszki ({currency})"
+pt = "Objetivo do fundo de emergência ({currency})"
 
 [set_monthly_expenses]
-en = "Monthly expenses (€)"
-pl = "Miesięczne wydatki (€)"
-pt = "Despesas mensais (€)"
+en = "Monthly expenses ({currency})"
+pl = "Miesięczne wydatki ({currency})"
+pt = "Despesas mensais ({currency})"
 
 [set_net_income]
-en = "Monthly net income (€)"
-pl = "Dochód netto miesięcznie (€)"
-pt = "Rendimento líquido mensal (€)"
+en = "Monthly net income ({currency})"
+pl = "Dochód netto miesięcznie ({currency})"
+pt = "Rendimento líquido mensal ({currency})"
 
 [set_prepay_share]
 en = "Default % for prepayment"
@@ -1627,9 +1627,9 @@ pl = "Domyślnie % na nadpłatę"
 pt = "% por defeito para amortização"
 
 [set_min_prepayment]
-en = "Pot threshold for a prepayment (€)"
-pl = "Próg skarbonki do nadpłaty (€)"
-pt = "Limite da reserva para amortizar (€)"
+en = "Pot threshold for a prepayment ({currency})"
+pl = "Próg skarbonki do nadpłaty ({currency})"
+pt = "Limite da reserva para amortizar ({currency})"
 
 [set_alt_yield]
 en = "Safe alternative – yield (%)"
@@ -1637,9 +1637,9 @@ pl = "Bezpieczna alternatywa – oprocentowanie (%)"
 pt = "Alternativa segura – rendimento (%)"
 
 [set_alt_yield_help]
-en = "E.g. a deposit or EUR bonds – compared against prepaying"
-pl = "Np. lokata/obligacje EUR – do porównania z nadpłatą"
-pt = "P. ex. depósito ou obrigações em EUR – para comparar com a amortização"
+en = "E.g. a deposit or {currency} bonds – compared against prepaying"
+pl = "Np. lokata/obligacje {currency} – do porównania z nadpłatą"
+pt = "P. ex. depósito ou obrigações em {currency} – para comparar com a amortização"
 
 [set_drift]
 en = "Drift threshold (pp)"
@@ -1878,6 +1878,16 @@ pt = "Geral"
 en = "Language"
 pl = "Język"
 pt = "Idioma"
+
+[set_base_currency]
+en = "Base currency"
+pl = "Waluta główna"
+pt = "Moeda principal"
+
+[set_base_fixed]
+en = "The wallet counts in {currency}. The base currency is chosen once, when a project is begun, and is not changed after."
+pl = "Portfel liczy w {currency}. Waluta główna jest wybierana raz, na początku projektu, i potem się jej nie zmienia."
+pt = "A carteira conta em {currency}. A moeda principal escolhe-se uma vez, no início do projeto, e depois não se muda."
 
 [theme_light]
 en = "Light theme"
@@ -2895,10 +2905,10 @@ en = "{currency}: {count} without a price paid, left out of the cost and the gai
 pl = "{currency}: bez ceny zakupu {count}, poza kosztem i zyskiem."
 pt = "{currency}: sem preço de compra {count}, fora do custo e do ganho."
 
-[bonds_total_eur]
-en = "Total in EUR"
-pl = "Razem w euro"
-pt = "Total em euros"
+[bonds_total_base]
+en = "Total in {currency}"
+pl = "Razem w {currency}"
+pt = "Total em {currency}"
 
 [col_paid]
 en = "Price paid"
@@ -3250,10 +3260,10 @@ en = "Paid in"
 pl = "Waluta zakupu"
 pt = "Moeda da compra"
 
-[col_paid_eur]
-en = "In EUR"
-pl = "W euro"
-pt = "Em euros"
+[col_paid_base]
+en = "In {currency}"
+pl = "W {currency}"
+pt = "Em {currency}"
 
 [holdings_start_help]
 en = "Quantity, day and amount are those of what you held at the start; later purchases and sales are entered under Transactions."
@@ -3261,9 +3271,9 @@ pl = "Ilość, dzień i kwota dotyczą tego, co było na początku; późniejsze
 pt = "A quantidade, o dia e o montante são os do que tinha no início; as compras e vendas posteriores introduzem-se em Transações."
 
 [holdings_paid_help]
-en = "Enter the amount in the currency you paid in: the app converts it to euros at the rate of the day of the purchase (where that day has no stored rate, at the nearest stored one, else at today's; rates come with a download of prices)."
-pl = "Kwotę wpisz w walucie, w której płaciłeś: aplikacja przeliczy ją na euro po kursie z dnia zakupu (gdy tego dnia nie ma wśród zapisanych kursów: po najbliższym zapisanym, a w ostateczności po bieżącym; kursy przychodzą z pobraniem notowań)."
-pt = "Indique o montante na moeda em que pagou: a aplicação converte-o em euros à taxa do dia da compra (se esse dia não tem taxa guardada, à mais próxima guardada, senão à de hoje; as taxas vêm com uma descarga de cotações)."
+en = "Enter the amount in the currency you paid in: the app converts it to {currency} at the rate of the day of the purchase (where that day has no stored rate, at the nearest stored one, else at today's; rates come with a download of prices)."
+pl = "Kwotę wpisz w walucie, w której płaciłeś: aplikacja przeliczy ją na {currency} po kursie z dnia zakupu (gdy tego dnia nie ma wśród zapisanych kursów: po najbliższym zapisanym, a w ostateczności po bieżącym; kursy przychodzą z pobraniem notowań)."
+pt = "Indique o montante na moeda em que pagou: a aplicação converte-o em {currency} à taxa do dia da compra (se esse dia não tem taxa guardada, à mais próxima guardada, senão à de hoje; as taxas vêm com uma descarga de cotações)."
 
 [holdings_at_start]
 en = "{quantity} ({units} at the start)"
@@ -3435,6 +3445,16 @@ en = "The euro is the wallet's own currency and cannot be removed."
 pl = "Euro jest walutą własną portfela i nie można jej usunąć."
 pt = "O euro é a moeda própria da carteira e não pode ser removido."
 
+[err_currency_base]
+en = "{currency} is the wallet's base currency and cannot be removed."
+pl = "{currency} jest walutą główną portfela i nie można jej usunąć."
+pt = "{currency} é a moeda principal da carteira e não pode ser removida."
+
+[err_base_held]
+en = "The base currency is chosen once, before anything is entered: this wallet already holds instruments, accounts, transactions, a budget, a home or a loan."
+pl = "Walutę główną wybiera się raz, zanim cokolwiek wpisano: ten portfel już coś trzyma (instrumenty, konta, transakcje, budżet, dom lub kredyt)."
+pt = "A moeda principal escolhe-se uma vez, antes de introduzir o que quer que seja: esta carteira já tem instrumentos, contas, transações, orçamento, casa ou crédito."
+
 [err_currency_none]
 en = "{currency} is no currency of this wallet."
 pl = "{currency} nie jest walutą tego portfela."
@@ -3539,6 +3559,21 @@ pt = "O que tem?"
 en = "Tick what you hold. Each one gets a tab of its own and a bucket of its name. You can change the choice later, back at this step: what you entered stays, and a category which already holds an instrument cannot be taken out."
 pl = "Zaznacz, co trzymasz. Każda rzecz dostaje własną zakładkę i koszyk o swojej nazwie. Wybór możesz zmienić później, wracając do tego kroku: to, co wpisałeś, zostaje, a kategorii, w której jest już instrument, nie da się zdjąć."
 pt = "Assinale o que tem. Cada uma tem um separador próprio e um grupo com o seu nome. Pode mudar a escolha mais tarde, ao voltar a este passo: o que introduziu fica, e uma categoria que já tem um instrumento não pode ser retirada."
+
+[new_base_help]
+en = "The currency the wallet counts in, chosen once: the amounts you type and every worth are in it. Euro, dollar or zloty."
+pl = "Waluta, w której portfel liczy, wybierana raz: kwoty, które wpisujesz, i każda wartość są w niej. Euro, dolar albo złoty."
+pt = "A moeda em que a carteira conta, escolhida uma vez: os montantes que escreve e todos os valores estão nela. Euro, dólar ou zloti."
+
+[new_base_chosen]
+en = "The base currency is {currency}: it is chosen once, and the wallet already holds something."
+pl = "Walutą główną jest {currency}: wybiera się ją raz, a portfel już coś trzyma."
+pt = "A moeda principal é {currency}: escolhe-se uma vez, e a carteira já tem algo."
+
+[new_base_note]
+en = "The rate of {currency} is a substitute until you refresh the exchange rates: press ECB rates in the rates panel."
+pl = "Kurs {currency} jest zastępczy do czasu odświeżenia kursów: użyj przycisku Kursy EBC w panelu kursów."
+pt = "A taxa de {currency} é provisória até atualizar as taxas de câmbio: use o botão Taxas do BCE no painel das taxas."
 
 [new_category_help]
 en = "Enter what you hold in {category}: the form adds an instrument with the quantity you hold and its price, and the table below says when you bought it and for how much."

@@ -22,8 +22,9 @@ Built with [TonkaJSX](https://github.com/Xaeian/TonkaJSX) and its TonkaUI kit: n
 
 A spreadsheet stopped being enough once a mortgage joined the portfolio. Fortress Wallet:
 
-- answers **"I have X € – what should I buy, and how many units?"** without ever selling anything,
+- answers **"I have X to invest – what should I buy, and how many units?"** without ever selling anything,
 - tracks **net worth** including the home and the outstanding mortgage,
+- counts in **one currency you choose once** when you begin a project (the euro, the dollar or the zloty), with the others converted at the ECB's rates,
 - shows **what a prepayment is really worth** after the fee, and compares shortening the term with lowering the payment,
 - keeps **your data yours**: the page is static files, and the wallet is a file you open from your own device.
 
@@ -31,7 +32,7 @@ A spreadsheet stopped being enough once a mortgage joined the portfolio. Fortres
 
 | View | What it does |
 |---|---|
-| **New project** | Leads you through starting a wallet in the page: language, categories, instruments, accounts, the loan, and saving it as a file. |
+| **New project** | Leads you through starting a wallet in the page: language, the currency it counts in, categories, instruments, accounts, the loan, and saving it as a file. |
 | **Dashboard** | Shows net worth, allocation against target, what the portfolio is made of, and the net worth over time. |
 | **Market** | The tab of the shares and ETFs: what you put in against what it is worth, buckets, prices, what to buy for an amount, the XTB import. |
 | **Precious metals** | The tab of every other category: one table of its instruments, what you put in against what it is worth, and exchange rates. |

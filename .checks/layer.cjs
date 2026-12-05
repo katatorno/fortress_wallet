@@ -117,13 +117,13 @@ async function probes({ name, runs, jobs, emit }) {
 
 // ---------------------------------------------------------------- breakages
 
-/** A copy of the tree for a breakage: the project but its git folder, the libraries' cache and the owner's data (the example stays). */
+/** Whether the copy of the tree for a breakage takes a path (with slashes, from the project's folder): not the folders of the tools (git, Claude Code, `node_modules`), the libraries' cache, the scratch of the tests and the owner's data. */
+const copied = (rel) => ![".git", ".claude", ".checks/.cache", ".tests/.run", "node_modules", "data"].includes(rel);
+
+/** A copy of the tree for a breakage: the project but what `copied` leaves out (the example of the data stays). */
 function copyTree(dest) {
   fs.rmSync(dest, { recursive: true, force: true, maxRetries: 8, retryDelay: 300 });
-  fs.cpSync(ROOT, dest, { recursive: true, filter: (src) => {
-    const rel = path.relative(ROOT, src).split(path.sep).join("/");
-    return !(rel === ".git" || rel === "data" || rel === ".checks/.cache" || rel === ".tests/.run" || rel === "node_modules");
-  } });
+  fs.cpSync(ROOT, dest, { recursive: true, filter: (src) => copied(path.relative(ROOT, src).split(path.sep).join("/")) });
   fs.mkdirSync(path.join(dest, "data"), { recursive: true });
   fs.copyFileSync(path.join(ROOT, "data", "wallet.example.json"), path.join(dest, "data", "wallet.example.json"));
 }
@@ -270,4 +270,4 @@ async function breakages({ name, lang, jobs, shard, dry = false, emit }) {
   return { ...tally, ms: Date.now() - t0 };
 }
 
-module.exports = { walks, probes, breakages, breakageEntries, parseShard, shardOf, Missing, needBrowser, walkNames, probeNames, seconds, LANGS };
+module.exports = { walks, probes, breakages, breakageEntries, parseShard, shardOf, copied, Missing, needBrowser, walkNames, probeNames, seconds, LANGS };

@@ -85,7 +85,7 @@ const Transactions = (() => {
     const q = Number(quantity);
     if(type !== "adjust" && q < 0) throw new Rules.RuleError("warn_quantity_positive");
     const p = Rules.number(data, price ?? 0, "field_unit_price", 0);
-    const f = Rules.number(data, fee ?? 0, "field_fee_eur", 0);
+    const f = Rules.number(data, fee ?? 0, "field_fee_base", 0);
     const day = Rules.date(data, date, "field_date") || Dates.today();
     if(!Base.isBlank(currency) && !Rates.currencies(data).includes(currency)) {
       throw new Rules.RuleError("err_value_choice", { field: Texts.tr(data, "col_currency") });

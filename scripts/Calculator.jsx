@@ -1,6 +1,6 @@
 // scripts/Calculator.jsx
 //
-// "I have X € – what should I do with it?": emergency fund first, then the
+// "I have X to invest – what should I do with it?": emergency fund first, then the
 // prepayment pot, then purchases by target, without selling anything.
 
 const CalculatorView = (app) => {
@@ -22,7 +22,7 @@ const CalculatorView = (app) => {
       ...plan.notes.map(n => <Note level="info">{n}</Note>),
       <Panel title={T("chart_before_after")} icon="bar_chart">
         {cats.length
-          ? <GroupedBars lang={app.L} cats={cats.map(c => Texts.categoryLabel(data, c))} targetName={T("legend_target")}
+          ? <GroupedBars lang={app.L} currency={app.base} cats={cats.map(c => Texts.categoryLabel(data, c))} targetName={T("legend_target")}
             targets={alloc.map(a => a.target)}
             series={[
               { name: T("legend_before"), cls: "c1", values: cats.map(c => plan.before_pct[c] || 0) },

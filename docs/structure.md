@@ -45,7 +45,7 @@ fortress_wallet/
 │   │   │   ├── texts.js      #   texts, numbers and amounts in the wallet's language
 │   │   │   ├── rules.js      #   the refusal of a change and its level, checks of typed numbers and dates
 │   │   │   ├── categories.js #   the categories the app knows: their order, the key of their names, the targets of a new file, which are sold
-│   │   │   ├── rates.js      #   exchange rates and their save, the rate of a day, the currencies, EUR and back
+│   │   │   ├── rates.js      #   exchange rates and their save, the rate of a day (the cross rate of the base currency), the currencies, the base currency and an amount into it and back
 │   │   │   ├── cash.js       #   cash accounts, their movements in cents and their table
 │   │   │   ├── transactions.js #  buy, sell, adjust, remove; quantities
 │   │   │   ├── buckets.js    #   a category's buckets, their percentages and saves
@@ -58,7 +58,7 @@ fortress_wallet/
 │   │   │   ├── instruments.js #   adding one, their table's save (a changed price series drops its prices and what was
 │   │   │   │                 #     asked about it), sold out ones, the day and the price of the purchase of the opening stock
 │   │   │   ├── mortgage.js   #   the schedule, what prepaying is worth, changes of the loan checked against it
-│   │   │   ├── valuation.js  #   positions, worth in EUR, net worth
+│   │   │   ├── valuation.js  #   positions, worth in the base currency, net worth
 │   │   │   ├── plan.js       #   contribution calculator, recording its plan, every line checked
 │   │   │   ├── settings.js   #   the settings view's save, categories taken out and brought in, the price service key
 │   │   │   ├── wallet-history.js # snapshots, stored prices (and what each was on a day), the rate of a day, the history, what was put in against what it is worth
@@ -107,7 +107,7 @@ fortress_wallet/
 │   ├── Plan.jsx              # a contribution plan as a table
 │   ├── FileDialog.jsx        # the Project window: open, new, example; save as, download a copy
 │   ├── PriceDialog.jsx       # the download of prices: the key, what is sent, the run, its result, the button which opens it, and the note under a chart with days of no quotes
-│   ├── Charts.jsx            # SVG charts, no library; the line chart writes amounts in euros, or as it is told, draws steps and breaks a line where a day has no value
+│   ├── Charts.jsx            # SVG charts, no library; the line chart writes amounts in the wallet's base currency, or as it is told, draws steps and breaks a line where a day has no value
 │   └── Widgets.jsx           # metric, editable table, expander, note, slider; how the known categories look
 ├── styles/
 │   ├── face/ ui/             # TonkaUI kit styles
@@ -130,7 +130,8 @@ fortress_wallet/
 │   │   ├── tabs.cjs          #     the tabs of the categories and the settings which take a category in or out
 │   │   ├── invested.cjs      #     what was put in against the worth in every category, in steps, and the days with no worth
 │   │   ├── xtb.cjs           #     the XTB import in the page
-│   │   ├── project.cjs       #     a new project: the window, the steps, the save, the theme it keeps
+│   │   ├── project.cjs       #     a new project: the window, the steps, the save, the theme it keeps, the base currency chosen once (the zloty) and its list inactive after
+│   │   ├── base.cjs          #     the example counted in dollars: the sign of the dollar in the amounts and on the axes of the charts, none of the euro, the settings' line
 │   │   ├── bonds.cjs         #     the bonds' tab: kinds, rates, the form, the chart (steps, days with no worth)
 │   │   ├── holdings.cjs      #     the one table of a category
 │   │   ├── categories.cjs    #     a wallet with more in it: the axes of the charts, the poorer bonds' tab (and what the details of a bond lack), the one table in all its cases, the steps of a new project
@@ -142,6 +143,7 @@ fortress_wallet/
 │   │   ├── series.cjs        #     the retail bonds: the kinds, the price of a day, the table, the history
 │   │   ├── holdings.cjs      #     the one table, the rate of a day, what was put in, the axes of the charts
 │   │   ├── project.cjs       #     a wallet begun from nothing: the categories, an account, a currency, the store
+│   │   ├── base.cjs          #     a wallet in euros and the same amounts in another base currency: what it is worth, what it plans, what it advises, counted a second way
 │   │   ├── invested.cjs      #     what was put in against the worth, the opening stock, the days with no worth
 │   │   └── settings.cjs      #     the settings which take a category in or out
 │   └── breakages/            #   faults made on purpose, `[what is broken, file, from, to, options]`
@@ -161,7 +163,7 @@ fortress_wallet/
     ├── docs.test.cjs         #   the README and `docs/`: the length of the README, the links, the opening of each file, the table of suites
     ├── browser.test.cjs      #   the check of the browser in app.html run in made-up browsers, and the sources held to its list
     ├── ci.test.cjs           #   the workflow and the action of the checks on GitHub, read by a reader of YAML made here, and the parts the breakages are run in
-    ├── valuation.test.cjs    #   valuation in EUR, how the investments divide against their targets
+    ├── valuation.test.cjs    #   valuation in the base currency (and in zloty, by hand), how the investments divide against their targets
     ├── plan.test.cjs         #   the contribution calculator, the purchases of one category
     ├── mortgage.test.cjs     #   the loan: its schedule, the saves and bookings, what the view shows
     ├── advice.test.cjs       #   the hints, their texts and order

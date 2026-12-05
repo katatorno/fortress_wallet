@@ -356,4 +356,33 @@ const key = (r) => r?.key ?? r;
     ok("what an import brings counts as the broker's prices paid: a series far from them is not used, one near them is",
       !far.used && far.gap > 8 && near.used && near.gap < 8, JSON.stringify([far, near]));
   }
+
+  // the account of the broker is in euros whatever currency the wallet counts in: its amounts are not converted, they are counted
+  {
+    const { Start, Valuation } = core;
+    const zloty = () => Start.fresh("en", ["equities"], "PLN"); // 1 EUR = 4.3 PLN, 1 EUR = 1.09 USD
+    const records = { date: "2026-03-01", names: { "WEBN.DE": "World", "NKE.US": "Nike" }, closed: [],
+      cash: [{ type: "Deposit", ticker: "", date: "2026-01-04", amount: 100, id: "9", comment: "" }],
+      lots: [{ id: "1", ticker: "WEBN.DE", side: "BUY", volume: 3, openPrice: 10, openDate: "2026-01-05", price: 12 },
+        { id: "2", ticker: "NKE.US", side: "BUY", volume: 1, openPrice: 70, openDate: "2026-02-02", price: 75 }] };
+    const d = zloty();
+    const imported = Xtb.apply(d, records);
+    ok("an import into a wallet in zloty makes the account of the broker in euros, holding the 100 euros of the deposit, and the instruments in the currency of their markets",
+      same(d.cash, [{ id: "xtb", name: "XTB", role: "other", currency: "EUR", amount: 100 }]) && d.assets.map(a => a.currency).join() === "EUR,USD" && imported.cash === 100
+      && d.settings.base_currency === "PLN" && !WalletFile.check(d).length, JSON.stringify(d.cash));
+    ok("what the import brings is counted in zloty by the rates: the account 100 EUR are 430 PLN, 3 shares at 12 EUR 154.80, one at 75 USD 75 / 1.09 * 4.3",
+      (() => { const s = Valuation.summary(d); return Math.abs(s.cash_total - 430) < 1e-9 && Math.abs(s.investments - (36 * 4.3 + 75 / 1.09 * 4.3)) < 1e-9; })());
+    ok("its purchases are in the instrument's own currency, with no fee of the broker's: nothing of the amounts is converted by the import",
+      d.transactions.every(t => t.currency === null && t.fee === 0) && d.transactions.map(t => t.price).join() === "10,70");
+    ok("an account of the broker in zloty is refused as one in dollars is: it is in euros, whatever the wallet counts in, and nothing changed", (() => {
+      const x = zloty();
+      x.cash.push({ id: "xtb", name: "XTB", role: "other", currency: "PLN", amount: 0 });
+      const r = refusal(y => Xtb.apply(y, records), () => x);
+      return r?.key === "err_xtb_account_currency" && r.vars.currency === "PLN";
+    })());
+    ok("a preview of an import into a wallet in zloty says what the import does, and changes nothing", (() => {
+      const x = zloty(), before = JSON.stringify(x), said = Xtb.preview(x, records);
+      return JSON.stringify(x) === before && said.cash === 100 && said.rows.length === 2;
+    })());
+  }
 })().then(() => done(), (e) => { console.log(`  FAIL the suite broke: ${e?.stack ?? e}`); process.exit(1); });

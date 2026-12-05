@@ -86,6 +86,43 @@ const wallet = () => WalletFile.normalize({
   ok("another category has no history", !WalletHistory.portfolio(d, "metals").length);
 }
 
+// ---------------------------------------------------------------- the history of a wallet in zloty
+{
+  // by hand: on the 5th 1 EUR = 4.8 PLN = 1.2 USD, so 1 USD = 4 PLN; from the 8th 1 EUR = 2.4 USD, so 1 USD = 2 PLN
+  const zloty = (base = "PLN") => {
+    const d = wallet();
+    d.settings.base_currency = base;
+    d.settings.fx = { USD: 1.2, PLN: 4.8 };
+    d.assets[0].currency = "USD";
+    d.cash[0].currency = "PLN";
+    d.fx_history = { "2026-01-05": { USD: 1.2, PLN: 4.8 }, "2026-01-08": { USD: 2.4, PLN: 4.8 } };
+    d.transactions.push({ id: "a", date: "2026-01-05", asset_id: "webg", type: "buy", quantity: 2, price: 10, fee: 1 },
+      { id: "b", date: "2026-01-09", asset_id: "webg", type: "sell", quantity: 1, price: 30, fee: 0 });
+    d.cash_log.push({ id: "c", date: "2026-01-07", account_id: "safe", amount: 40, note: "" });
+    for(const [date, close] of [["2026-01-05", 10], ["2026-01-07", 20], ["2026-01-09", 30]]) WalletHistory.addPrice(d, "webg", date, null, close);
+    return d;
+  };
+  const d = zloty();
+  WalletHistory.rebuild(d, "2026-01-01", "2026-12-31");
+  const on = (date) => d.history.find(h => h.date === date);
+  ok("each day's worth is in zloty at the last known rate of the day: 20 USD are 80 PLN on the 5th, 40 USD still 160 on the 7th, 30 USD at 2 are 60 on the 9th",
+    on("2026-01-05").investments === 80 && on("2026-01-07").investments === 160 && on("2026-01-09").investments === 60, JSON.stringify(d.history));
+  ok("the cash of a day is as it was, in zloty as it is: 60 before the entry of the 7th, 100 after, none converted", on("2026-01-05").cash === 60 && on("2026-01-07").cash === 100 && on("2026-01-09").cash === 100);
+  const days = WalletHistory.portfolio(d, "equities", "2026-01-12"), at = (date) => days.find(x => x.date === date);
+  ok("what was put in is the cost at the rate of the day it was paid plus the fee, which is in zloty: 20 USD at 4 and a fee of 1 are 81 PLN on the 5th, half of it left after the sale of one of two: 40.5",
+    at("2026-01-05").invested === 81 && at("2026-01-05").value === 80 && at("2026-01-09").invested === 40.5 && at("2026-01-09").value === 60 && days.at(-1).invested === 40.5, JSON.stringify(days));
+  ok("today at the current price and rates: 99 USD are 396 PLN", days.at(-1).value === 396);
+  ok("put in against worth by day is the invested of the portfolio on each day of the snapshots, in zloty", WalletHistory.invested(d).map(x => x.invested).join() === "81,81,40.5", JSON.stringify(WalletHistory.invested(d)));
+  ok("the rate of a day is the units of a currency for a zloty: 0.25 USD on the 5th, 0.5 on the 8th, 1 for the zloty itself, and 1 / 4.8 euros",
+    WalletHistory.rateOn(d, "USD", "2026-01-05") === 0.25 && WalletHistory.rateOn(d, "USD", "2026-01-08") === 0.5 && WalletHistory.rateOn(d, "PLN", "2026-01-08") === 1
+    && near(WalletHistory.rateOn(d, "EUR", "2026-01-08"), 1 / 4.8, 1e-12));
+  ok("the wallet in euros built the same way is worth what the euro rates make of it: 20 USD are 16.67 EUR on the 5th", (() => {
+    const e = zloty("EUR");
+    WalletHistory.rebuild(e, "2026-01-01", "2026-12-31");
+    return near(e.history.find(h => h.date === "2026-01-05").investments, 20 / 1.2);
+  })());
+}
+
 // ---------------------------------------------------------------- chart ranges
 {
   const to = "2026-11-27";

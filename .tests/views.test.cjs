@@ -183,6 +183,21 @@ const kitMisses = (views, gives) => Object.entries(views).flatMap(([file, { code
   [...code.matchAll(new RegExp(`(?<![\\w$.])(${Object.keys(gives).join("|")})\\.(${IDENT})`, "g"))]
     .filter(([, module, name]) => !gives[module].includes(name)).map(([, module, name]) => `${file}: ${module}.${name}`));
 
+/** The charts which draw amounts of money, which a view gives the currency the wallet counts in (a RangeChart takes it from the app it is given). */
+const MONEY_CHARTS = ["GroupedBars", "LineChart", "StackedBars", "TargetBars", "Treemap"];
+
+/** Where a view draws one of those without a currency=: its opening tag read to the bracket which closes it, the braces of its values counted. */
+const chartsWithoutCurrency = (views) => Object.entries(views).flatMap(([file, { code }]) =>
+  [...code.matchAll(new RegExp("<(" + MONEY_CHARTS.join("|") + ")(?=[\\s/>])", "g"))].flatMap(m => {
+    let depth = 0, end = m.index + m[0].length;
+    for(; end < code.length; end++) {
+      if(code[end] === "{") depth++;
+      else if(code[end] === "}") depth--;
+      else if(code[end] === ">" && depth === 0 && code[end - 1] !== "=") break;
+    }
+    return /(?<![\w$.])currency\s*=/.test(code.slice(m.index, end)) ? [] : [file + ": <" + m[1] + "> has no currency="];
+  }));
+
 // ---------------------------------------------------------------- the sources
 
 const scripts = walk(path.join(APP, "scripts")).filter(f => /\.jsx?$/.test(f));
@@ -204,6 +219,7 @@ check("a name at the top level of a view's file which no other file reads begins
 check("a view XView stands in X.jsx, and its file gives the others nothing but it", placement(views));
 check("no view file needs another, not round a circle either", circles(views));
 check("no function at the top level of a view's file is longer than 100 lines", tooLong(viewTexts));
+check("every chart which draws amounts of money is given the currency the wallet counts in: no amount is written with a euro sign by default", chartsWithoutCurrency(views));
 // where a view meets a RuleError itself: the others show a refusal through app.attempt, and a view which catches and
 // shows one its own way is not held to the colour and the words of the rest
 const CATCHES = {
@@ -258,6 +274,11 @@ ok("the search for a view which meets a RuleError finds one not allowed and an a
   "a.jsx": "const A = () => { try { x(); } catch(e) { if(e instanceof Rules.RuleError) y(); } };", "b.jsx": "const B = () => 1; // RuleError\n",
   "c.jsx": "const C = () => 1;" }), { "b.jsx": "no", "c.jsx": "no" }).join("|")
   === "a.jsx: names RuleError and is not among those allowed|b.jsx: is allowed to name RuleError and does not|c.jsx: is allowed to name RuleError and does not");
+ok("the search for a chart without the currency finds a line chart and a stacked one given none, and not one given it, a chart of no money, a chart whose values hold brackets and arrows, or a word like it", chartsWithoutCurrency(made({
+  "a.jsx": "const A = () => <Panel><LineChart lang={L} series={[1].map(x => x > 2 ? 1 : 0)} /><Treemap lang={L} currency={c} groups={[]} />"
+    + "<StackedBars xs={[]} /><RangeChart app={app} /><TargetBars rows={[]} currencyName={1} total={0} lang={L} /></Panel>;\n",
+  "b.jsx": "const B = () => <GroupedBars lang={L} cats={[]} series={(v) => v >= 1} currency={app.base} />;\n",
+})).join("|") === "a.jsx: <LineChart> has no currency=|a.jsx: <StackedBars> has no currency=|a.jsx: <TargetBars> has no currency=");
 const kitText = "const Alert = (() => {\n  const show = () => {};\n  // a note, { not: 1 }\n  return {\n    show, ask: (a, { b }) => a,\n    /** A toast. */\n    ok: (msg) => show(\"ok\", msg),\n    err: (msg, ms) => show(\"err\", msg, ms),\n  };\n})();";
 ok("the names of a kit module are read off the object it returns, with each item's own brackets and comments left alone",
   kitNames(kitText).join() === "show,ask,ok,err");

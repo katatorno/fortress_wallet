@@ -35,7 +35,7 @@ const { example } = helpers(loaded);
     "i18n.js": [],
     "links.js": [],
     "xlsx.js": [],
-    "wallet/advice.js": ["Base", "Bonds", "Categories", "Dates", "Texts", "Mortgage", "Valuation"],
+    "wallet/advice.js": ["Base", "Bonds", "Categories", "Dates", "Rates", "Texts", "Mortgage", "Valuation"],
     "wallet/bonds.js": ["Base", "Buckets", "Dates", "Instruments", "Rates", "Rules", "Series", "Texts", "Transactions", "Valuation", "WalletHistory"],
     "wallet/buckets.js": ["Base", "Texts", "Rules"],
     "wallet/cash.js": ["Base", "Dates", "Rates", "Rules", "Texts"],
@@ -50,7 +50,7 @@ const { example } = helpers(loaded);
     "wallet/series.js": ["Base", "Dates"],
     "wallet/settings.js": ["Buckets", "Categories", "Rules", "Texts"],
     // I18N: the languages the app has, for the language of a new wallet
-    "wallet/start.js": ["Categories", "I18N", "Rules", "Settings", "Texts", "Valuation", "WalletFile"],
+    "wallet/start.js": ["Base", "Categories", "I18N", "Rates", "Rules", "Settings", "Texts", "Valuation", "WalletFile"],
     "wallet/texts.js": ["Categories", "I18N"],
     "wallet/transactions.js": ["Base", "Dates", "Rates", "Rules", "Texts"],
     "wallet/valuation.js": ["Dates", "Rates", "Cash", "Series", "Transactions", "Mortgage", "Buckets"],
@@ -307,19 +307,21 @@ const { example } = helpers(loaded);
   };
 
   /**
-   * The files of the project folder, as paths with slashes, but the copies of the kit, what git keeps out (the built page,
-   * the scratch of the tests, the libraries the slow checks keep, the copies of the tools, an editor's folder) and the private data: of `data/` the folder is not
+   * Whether the map leaves a path out (a path with slashes, from the project's folder): the copies of the kit, what git keeps out (the built
+   * page, the scratch of the tests, the libraries the slow checks keep, the copies of the tools, an editor's folder), the state of the tools
+   * which work in the folder (`.claude/`, git's folder: nothing of the project lies there) and the private data: of `data/` the folder is not
    * read at all, only the example is looked for.
    */
-  const projectFiles = () => {
-    const skipped = (p) => ["scripts/ui", "styles/ui", "styles/face", ".git", "node_modules", "data", ".tests/.run", ".checks/.cache", ".vscode", ".idea", ".env"].includes(p)
-      || /^index\.html(\.gz|\.br)?$/.test(p) || /\.(backup|tmp)-/.test(p) || p.endsWith(".DS_Store");
-    const list = (dir) => readdirSync(path.join(APP, dir), { withFileTypes: true }).flatMap(e => {
-      const p = dir ? `${dir}/${e.name}` : e.name;
-      return skipped(p) ? [] : e.isDirectory() ? list(p) : [p];
-    });
-    return [...list(""), ...(existsSync(path.join(APP, "data", "wallet.example.json")) ? ["data/wallet.example.json"] : [])].sort();
-  };
+  const skipped = (p) => ["scripts/ui", "styles/ui", "styles/face", ".git", ".claude", "node_modules", "data", ".tests/.run", ".checks/.cache", ".vscode", ".idea", ".env"].includes(p)
+    || /^index\.html(\.gz|\.br)?$/.test(p) || /\.(backup|tmp)-/.test(p) || p.endsWith(".DS_Store");
+  /** The files below `dir` as paths with slashes, the entries of a folder given by `entries(dir)` (name and isDirectory), but those `skipped` leaves out. */
+  const filesBelow = (entries, dir = "") => entries(dir).flatMap(e => {
+    const p = dir ? `${dir}/${e.name}` : e.name;
+    return skipped(p) ? [] : e.isDirectory() ? filesBelow(entries, p) : [p];
+  });
+  /** The files of the project folder, as the map names them: those of the disk but the skipped ones, and the example of the data where it is. */
+  const projectFiles = () => [...filesBelow((dir) => readdirSync(path.join(APP, dir), { withFileTypes: true })),
+    ...(existsSync(path.join(APP, "data", "wallet.example.json")) ? ["data/wallet.example.json"] : [])].sort();
 
   /** The files of `files` the tree of a document has no line for, and the files its tree names which are not among them. */
   const untreed = (doc, files) => {
@@ -337,6 +339,19 @@ const { example } = helpers(loaded);
     && has(untreed(tree.replace("│       └── b.js # b\n", ""), there), "src/in/b.js: is no line of the tree")
     && has(untreed(tree, [...there, "src/b.js"]), "src/b.js: is no line of the tree") && has(untreed(tree, there.slice(1)), "A.md: is a line of the tree and no file")
     && !has(untreed(tree, there), "z.js") && untreed("no tree here", there).length === there.length);
+
+  // the same rule on a made-up folder: the lock of a session of Claude Code in `.claude/` is no file of the project, a stranger beside the tree is one,
+  // and a line of the tree with no file is found
+  const madeFolder = { "": ["README.md", "docs/", "scripts/", ".claude/", ".git/", "notes.txt"], docs: ["structure.md"], scripts: ["app.js", "notes.txt", "ui/"],
+    ".claude": ["scheduled_tasks.lock"], ".git": ["HEAD"], "scripts/ui": ["kit.js"] };
+  const madeUp = filesBelow((dir) => (madeFolder[dir] ?? []).map(name => ({ name: name.replace(/\/$/, ""), isDirectory: () => name.endsWith("/") })));
+  const mapOf = (lines) => ["## Project structure", "", "```", "proj/", ...lines, "```", ""].join("\n");
+  const drawn = mapOf(["├── README.md", "├── docs/", "│   └── structure.md", "└── scripts/", "    └── app.js"]);
+  ok("the tree of docs/structure.md leaves out the state of the tools in the folder (.claude/, git's folder, the kit's copy) and still finds a stranger file, in the root and in a folder, and a line which is no file",
+    madeUp.slice().sort().join() === "README.md,docs/structure.md,notes.txt,scripts/app.js,scripts/notes.txt"
+    && untreed(drawn, madeUp).sort().join("|") === "notes.txt: is no line of the tree|scripts/notes.txt: is no line of the tree"
+    && !has(untreed(drawn, madeUp), ".claude") && !untreed(mapOf(["├── README.md", "├── docs/", "│   └── structure.md", "├── notes.txt", "└── scripts/", "    ├── app.js", "    └── notes.txt"]), madeUp).length
+    && has(untreed(mapOf(["├── README.md", "├── docs/", "│   └── structure.md", "├── notes.txt", "└── scripts/", "    ├── app.js", "    ├── ghost.js", "    └── notes.txt"]), madeUp), "scripts/ghost.js: is a line of the tree and no file"));
 
   // ---- what the browser's stores and a wallet's file are called
 

@@ -12,7 +12,7 @@ const { Dates, Instruments, PriceHistory, Transactions, Valuation } = core;
 const { example, asset, opens, refusal } = helpers(core);
 
 const sum = (d, bucket) => Buckets.targetSum(d.assets, bucket);
-const total = (lines) => lines.reduce((s, l) => s + l.eur, 0);
+const total = (lines) => lines.reduce((s, l) => s + l.base, 0);
 
 // ---------------------------------------------------------------- transactions
 {
@@ -95,8 +95,8 @@ const total = (lines) => lines.reduce((s, l) => s + l.eur, 0);
 
   for(const [what, d] of [["above 0", traded(0.1, 0.2, -0.3)], ["below 0", traded(1.2345676, -1.234568)]]) {
     const webg = Valuation.positions(d).find(p => p.id === "webg");
-    ok(`sold in full, the remainder ${what}: it is worth 0 and counts as sold out`, webg.value_eur === 0
-      && Instruments.soldOut(d, asset(d, "webg")), String(webg.value_eur));
+    ok(`sold in full, the remainder ${what}: it is worth 0 and counts as sold out`, webg.value_base === 0
+      && Instruments.soldOut(d, asset(d, "webg")), String(webg.value_base));
     ok(`sold in full, the remainder ${what}: nobody asks about its prices`, [PriceHistory.questions(d, "2026-01-05"),
       PriceHistory.gaps(d, "2026-03-11").list].every(list => !list.some(q => q.asset_id === "webg")));
   }
@@ -128,13 +128,13 @@ const total = (lines) => lines.reduce((s, l) => s + l.eur, 0);
       if(full.has(p.id)) {
         gone++;
         if(raw !== 0) left++;
-        if(p.value_eur !== 0 || out !== !Number(p.target_in_bucket)) wrong.push(`${i} ${p.id}: sold, ${p.quantity} ${out}`);
+        if(p.value_base !== 0 || out !== !Number(p.target_in_bucket)) wrong.push(`${i} ${p.id}: sold, ${p.quantity} ${out}`);
       }
       else {
         held++;
-        if(!(p.value_eur > 0) || out) wrong.push(`${i} ${p.id}: held, ${p.quantity} ${out}`);
+        if(!(p.value_base > 0) || out) wrong.push(`${i} ${p.id}: held, ${p.quantity} ${out}`);
       }
-      if(out && p.value_eur > 0) wrong.push(`${i} ${p.id}: sold out, worth ${p.value_eur}`);
+      if(out && p.value_base > 0) wrong.push(`${i} ${p.id}: sold out, worth ${p.value_base}`);
     }
   }
   ok("random wallets with sales of everything: no instrument sold out is worth anything, one held is",

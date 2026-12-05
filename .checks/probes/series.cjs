@@ -141,7 +141,7 @@ const mineHeld = (w, a, day = null) => {
   for(const t of w.transactions) if(t.asset_id === a.id && (day === null || t.date.slice(0, 10) <= day)) q += t.type === "buy" ? t.quantity : t.type === "sell" ? -t.quantity : 0;
   return Math.abs(q) < 1e-6 ? 0 : q;
 };
-const toEur = (w, a, price) => (a.currency === "EUR" ? price : price / w.settings.fx[a.currency]);
+const toBase = (w, a, price) => (a.currency === "EUR" ? price : price / w.settings.fx[a.currency]);
 
 /** A. The kinds and the price of a unit on a day, the periods of the rates. */
 function seriesSection() {
@@ -218,17 +218,17 @@ function worthSection() {
     for(const p of Valuation.positions(w, on)) {
       const a = w.assets.find(x => x.id === p.id), mine = minePriceOf(a, on);
       positions++;
-      const price = mine ?? Number(a.price || 0), unit = toEur(w, a, price);
+      const price = mine ?? Number(a.price || 0), unit = toBase(w, a, price);
       if(mine !== null) counted++;
-      if(p.price !== price || p.counted !== (mine !== null) || p.quantity !== held[a.id] || Math.abs(p.value_eur - held[a.id] * unit) > 1e-9 || Math.abs(p.unit_eur - unit) > 1e-12) off.pos.push(`wallet ${i}, ${a.name} on ${on}: ${J([p.price, p.counted, p.value_eur])}, mine ${J([price, mine !== null, held[a.id] * unit])}`);
+      if(p.price !== price || p.counted !== (mine !== null) || p.quantity !== held[a.id] || Math.abs(p.value_base - held[a.id] * unit) > 1e-9 || Math.abs(p.unit_base - unit) > 1e-12) off.pos.push(`wallet ${i}, ${a.name} on ${on}: ${J([p.price, p.counted, p.value_base])}, mine ${J([price, mine !== null, held[a.id] * unit])}`);
     }
     const s = Valuation.summary(w, on), bonds = w.assets.filter(a => a.category === "bonds");
-    const mineBonds = bonds.reduce((t, a) => t + held[a.id] * toEur(w, a, minePriceOf(a, on) ?? Number(a.price || 0)), 0);
+    const mineBonds = bonds.reduce((t, a) => t + held[a.id] * toBase(w, a, minePriceOf(a, on) ?? Number(a.price || 0)), 0);
     if(Math.abs(s.categories.bonds - mineBonds) > 1e-6 || Math.abs(s.net_worth - s.investments - s.cash_total - s.house.equity) > 1e-6) off.sum.push(`wallet ${i} on ${on}: the bonds are worth ${s.categories.bonds}, mine ${mineBonds}`);
     // what was put in against the worth, to today: its last day counts each bond held at the price in force
     const pf = WalletHistory.portfolio(w, "bonds", TODAY);
     if(pf.length) {
-      const worth = r2(bonds.reduce((t, a) => t + mineHeld(w, a, TODAY) * toEur(w, a, minePriceOf(a, TODAY) ?? Number(a.price || 0)), 0));
+      const worth = r2(bonds.reduce((t, a) => t + mineHeld(w, a, TODAY) * toBase(w, a, minePriceOf(a, TODAY) ?? Number(a.price || 0)), 0));
       portfolios++;
       if(Math.abs(pf[pf.length - 1].value - worth) > 0.011 || pf[pf.length - 1].date !== TODAY) off.sum.push(`wallet ${i}: the history of the bonds ends at ${J(pf[pf.length - 1])}, my worth of today ${worth}`);
     }
@@ -239,7 +239,7 @@ function worthSection() {
         const want = r2(bonds.reduce((t, a) => {
           const stored = Object.keys(w.prices[a.id] || {}).sort(), asOf = stored.filter(d => d <= snap.date).pop() ?? stored[0];
           const price = minePriceOf(a, snap.date) ?? (asOf ? (w.prices[a.id][asOf][1] ?? w.prices[a.id][asOf][0]) : Number(a.price || 0));
-          return t + mineHeld(w, a, snap.date) * toEur(w, a, price);
+          return t + mineHeld(w, a, snap.date) * toBase(w, a, price);
         }, 0));
         rebuilt++;
         if(Math.abs(snap.cat_bonds - want) > 0.011) off.snap.push(`wallet ${i}: the history rebuilt for ${snap.date} says ${snap.cat_bonds} for the bonds, mine ${want}`);
@@ -272,7 +272,7 @@ function worthSection() {
       const got = { kind: r.kind, price: r.price, counted: r.counted, value: r.value, rates: r.rates, periods: r.periods, missing: r.missing };
       if(C(got) !== C(want)) off.rows.push(`wallet ${i}, ${a.name} on ${on}: ${J(got).slice(0, 260)} // mine ${J(want).slice(0, 260)}`);
       if((r.cost === null) !== (r.gain === null) || (r.cost !== null && Math.abs(r.gain - (r.value - r.cost)) > 1e-9) || r.units !== held[a.id]) off.rows.push(`wallet ${i}, ${a.name}: the gain is not the worth less the cost, or the units are not those held`);
-      if(Object.keys(r).sort().join() !== "bought,cost,counted,currency,fixed,gain,id,kind,maturity,missing,name,named,paid,periods,price,rates,units,value,value_eur") off.rows.push(`wallet ${i}: a row's fields are ${Object.keys(r)}`);
+      if(Object.keys(r).sort().join() !== "bought,cost,counted,currency,fixed,gain,id,kind,maturity,missing,name,named,paid,periods,price,rates,units,value,value_base") off.rows.push(`wallet ${i}: a row's fields are ${Object.keys(r)}`);
     }
     for(const t of Bonds.totals(w, on)) {
       const own = rows.filter(r => r.currency === t.currency);

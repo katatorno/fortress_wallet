@@ -352,15 +352,15 @@ const Mortgage = (() => {
   }
 
   /**
-   * The prepayment pot, the cash account of that role, with what it holds in EUR; null
+   * The prepayment pot, the cash account of that role, with what it holds in the base currency; null
    * without one.
-   * @returns {{id:string, currency:string, eur:number}|null}
+   * @returns {{id:string, currency:string, base:number}|null}
    */
   function prepaymentPot(data) {
     const account = Cash.account(data, "prepay");
     if(!account) return null;
     const currency = account.currency || "EUR";
-    return { id: account.id, currency, eur: Rates.toEur(data, account.amount || 0, currency) };
+    return { id: account.id, currency, base: Rates.toBase(data, account.amount || 0, currency) };
   }
 
   /**
@@ -386,7 +386,7 @@ const Mortgage = (() => {
     const m = data.mortgage;
     const day = Rules.date(data, date, "field_date") || run(m, [], false).info.next_due;
     const part = (v, key) => Base.isBlank(v) ? 0 : Rules.number(data, v, key, 0);
-    const event = { id: Base.newId(), date: day, type: "payment", amount: part(amount, "field_payment_eur"),
+    const event = { id: Base.newId(), date: day, type: "payment", amount: part(amount, "field_payment_base"),
       interest: part(interest, "field_interest_part"), principal: part(principal, "field_principal_part"),
       note: Texts.tr(data, "note_from_statement") };
     _checkCounted(data, event);
@@ -405,12 +405,12 @@ const Mortgage = (() => {
     const event = _prepayment(data, prepayment);
     const { cost } = prepaymentCost(event.amount, event.fee_pct);
     const pot = fromPot ? prepaymentPot(data) : null;
-    if(fromPot && (!pot || pot.eur + 1e-9 < cost)) {
+    if(fromPot && (!pot || pot.base + 1e-9 < cost)) {
       throw new Rules.RuleError("warn_pot_too_small",
-        { pot: Texts.money(data, pot?.eur || 0, 2), cost: Texts.money(data, cost, 2) });
+        { pot: Texts.money(data, pot?.base || 0, 2), cost: Texts.money(data, cost, 2) });
     }
     if(pot) {
-      const taken = Rates.fromEur(data, cost, pot.currency);
+      const taken = Rates.fromBase(data, cost, pot.currency);
       if(!Cash.countable(Cash.account(data, "prepay").amount || 0, -taken)) {
         throw new Rules.RuleError("err_value_number", { field: Texts.tr(data, "col_amount") });
       }

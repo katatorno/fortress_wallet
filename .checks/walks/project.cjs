@@ -207,9 +207,9 @@ module.exports = async function walk(h) {
   const [EQ, ME, BO] = labels;
   const s3 = await js(`({ text: ${view}.innerText, ticks: ticks(), select: [...${view}.querySelectorAll('select')].map(s => [s.value, [...s.options].map(o => o.value).sort().join()]), back: !!button(t('btn_back'), ${view}), next: !!button(t('btn_next'), ${view}), order: order() })`);
   see("3. the first step", { ticks: s3.ticks, select: s3.select, order: s3.order });
-  check("3. it says what the app is, offers the language (the page's is chosen) and a switch for each category the app knows, by its name, none set; Next and no Back",
+  check("3. it says what the app is, offers the language (the page's is chosen), the currency the wallet counts in (the euro is chosen: the list is section 16's) and a switch for each category the app knows, by its name, none set; Next and no Back",
     s3.text.includes(await T("new_hello_text")) && s3.text.includes(await T("new_keep_help")) && JSON.stringify(s3.ticks) === q(labels.map(l => [l, false]))
-    && s3.select.length === 1 && s3.select[0][0] === LG && s3.select[0][1] === "en,pl,pt" && !s3.back && s3.next, s3);
+    && s3.select.length === 2 && s3.select[0][0] === LG && s3.select[0][1] === "en,pl,pt" && s3.select[1][0] === "EUR" && s3.select[1][1] === "EUR,PLN,USD" && !s3.back && s3.next, s3);
   // the language chosen in the step: the page is built again in it, the step and what was ticked stay
   await js(`tick(${q(EQ)}, true)`);
   const other = { en: "pl", pl: "pt", pt: "en" }[LG];
@@ -572,6 +572,90 @@ module.exports = async function walk(h) {
   see("15. after a change", s24);
   check("15. a change after it is unsaved again and written nowhere by itself: the banner offers the download, as for any file the page cannot write",
     s24.st.kind === "local" && s24.st.status === "dirty" && s24.st.unsaved && s24.writes === writes0 && s24.banner.includes(await T("banner_download_needed")) && s24.leaving, s24);
+
+  // ---------------------------------------------------------------- 16. the base currency, chosen once at the first step
+  // The first step lists the currencies a wallet may count in. The one chosen there, the zloty here, is the wallet's from Next on: its headings and
+  // amounts come in it through the other steps (an instrument in dollars is counted in zlotys), and once the wallet holds something the list is
+  // inactive, says the currency is chosen, and a change forced into it is refused in red.
+  await js(`window.baseSelect = () => [...document.querySelectorAll('.view select')].find(s => [...s.options].some(o => o.value === 'PLN')) || null;
+    window.baseState = () => { const s = baseSelect(); return s ? { value: s.value, disabled: s.disabled, options: [...s.options].map(o => o.value).join() } : null; };
+    window.freshIn = (cats, cur) => { const w = Start.fresh(lang(), cats, cur); w.settings.theme = Theme.choice(); return WalletFile.serialize(w); };
+    true`);
+  await openProject();
+  await inProject("btn_new_project");
+  if(await js("!!question()")) await press("answer(true)", 900);
+  const PLN = { currency: "PLN" }, zl = (x, dec = 0) => core.I18N.money(LG, x, dec, "PLN");
+  const steps16 = []; // what each step shows, to be held against the sign of the euro
+  const s25 = await js(`({ base: baseState(), text: ${view}.innerText, wallet: Store.get().settings.base_currency })`);
+  steps16.push(s25.text);
+  see("16. the first step with the list of currencies", s25.base);
+  check("16. the first step of a project offers the base currencies, the euro, the dollar and the zloty and no other, the euro chosen and the list active, with the sentence on what it is and no note about a substitute rate",
+    JSON.stringify(s25.base) === q({ value: "EUR", disabled: false, options: "EUR,USD,PLN" }) && s25.wallet === "EUR" && s25.text.includes(await T("new_base_help")) && !s25.text.includes(await T("new_base_note", PLN)) && !s25.text.includes(await T("new_base_chosen", { currency: "EUR" })), s25);
+  await press(`setVal(baseSelect(), 'PLN')`, 600);
+  const s26 = await js(`({ text: ${view}.innerText, base: baseState(), wallet: Store.get().settings.base_currency })`);
+  check("16. the zloty chosen in the list says that its rate is a substitute until the rates are downloaded, and the wallet is not changed before Next: it still counts in euros, at the first step",
+    s26.base.value === "PLN" && !s26.base.disabled && s26.text.includes(await T("new_base_note", PLN)) && s26.wallet === "EUR" && await stepIs(1, 4, await T("new_hello_title")), s26);
+  await js(`tick(${q(EQ)}, true)`);
+  await next();
+  const s27 = await js(`({ ask: question(), same: bare(WalletFile.serialize(Store.get())) === bare(freshIn(['equities'], 'PLN')), base: Store.get().settings.base_currency, fx: Store.get().settings.fx, opens: WalletFile.check(Store.get()).length, st: st().kind })`);
+  see("16. after Next", s27);
+  check("16. Next makes the project in zlotys with the shares kept, asking nothing: Start.fresh's wallet for the zloty, to the letter, with the substitute rate of the zloty (4.3 for a euro) and a file which opens",
+    s27.ask === null && s27.same && s27.base === "PLN" && s27.fx.PLN === 4.3 && s27.opens === 0 && s27.st === "new" && await stepIs(2, 5, EQ), s27);
+  steps16.push(await js(`${view}.innerText`));
+  // an instrument in dollars is counted in zlotys: 4 of them at 25 dollars, over the rate of the dollar and times that of the zloty
+  await js(`fill(${form}, t('col_name'), ['Dollar Fund'])`); await js(`fill(${form}, t('col_bucket'), [${q(EQ)}, 'USD'])`); await js(`fill(${form}, t('field_opening_quantity'), ['4', null])`); await js(`fill(${form}, t('field_unit_price'), ['25'])`);
+  await press(`button(t('btn_add'), ${form}).click()`);
+  const said28 = await toasts();
+  const fx28 = await js("Store.get().settings.fx");
+  const worth28 = 4 * 25 / fx28.USD * fx28.PLN;
+  const row28 = await js(`(() => { const p = panel('instruments_title'), r = p ? gridRow(p, 'Dollar Fund') : null; return { row: r ? r.innerText : null, heading: p ? p.querySelector('thead').innerText : null }; })()`);
+  see("16. an instrument in dollars", [said28, row28]);
+  check("16. an instrument in dollars is added, and the table says its worth in zlotys by the rates of the wallet (4 x 25 dollars) under a heading which names the zloty, in the sign of the zloty",
+    said28.length === 1 && said28[0].startsWith("ok | ") && !!row28.row && row28.row.includes(zl(worth28, 2)) && row28.heading.toLowerCase().includes((await T("col_value_base", PLN)).toLowerCase()), [said28, row28, zl(worth28, 2)]);
+  steps16.push(await js(`${view}.innerText`));
+  await next();
+  const s29 = await js(`({ text: ${view}.innerText, currency: ctrls(${acc}, t('col_role'))[1]?.value ?? null, offered: [...(ctrls(${acc}, t('col_role'))[1]?.options ?? [])].map(o => o.value) })`);
+  steps16.push(s29.text);
+  check("16. the step of the accounts names the zloty in the headings of the budget, and the form of a new account has the zloty chosen as its currency, the dollar and the euro offered beside it",
+    await stepIs(3, 5, await T("new_accounts_title")) && [await T("set_emergency_target", PLN), await T("set_monthly_expenses", PLN), await T("set_net_income", PLN)].every(x => s29.text.includes(x))
+    && s29.currency === "PLN" && ["EUR", "USD", "PLN"].every(c => s29.offered.includes(c)), s29);
+  await js(`fill(${acc}, t('col_account'), ['Poduszka'])`); await js(`fill(${acc}, t('col_role'), ['emergency', null])`); await js(`fill(${acc}, t('col_amount'), ['1500'])`);
+  await press(`button(t('btn_add'), ${acc}).click()`);
+  const said30 = await toasts();
+  const made30 = await js("(() => { const a = Store.get().cash.at(-1); return [a.name, a.role, a.currency, a.amount]; })()");
+  check("16. an account typed with no other currency chosen is in zlotys", said30.length === 1 && said30[0].startsWith("ok | ") && JSON.stringify(made30) === q(["Poduszka", "emergency", "PLN", 1500]), [said30, made30]);
+  await next();
+  const s31 = await js(`({ text: ${view}.innerText })`);
+  steps16.push(s31.text);
+  check("16. the step of the loan names the zloty in the heading of the amount of the loan", await stepIs(4, 5, await T("tab_mortgage")) && s31.text.includes(await T("field_loan_amount", PLN)), s31.text.slice(0, 300));
+  await next();
+  const worth32 = 1500 + worth28;
+  const s32 = await js(`({ text: ${view}.innerText, footer: document.querySelector('footer, .footer').textContent })`);
+  steps16.push(s32.text, s32.footer);
+  see("16. the last step", [zl(worth32), s32.footer.slice(0, 120)]);
+  check("16. the last step says the net worth in zlotys, the account and the dollar fund counted by the rates of the wallet, and so does the footer",
+    await stepIs(5, 5, await T("new_done_title")) && s32.text.includes(`${await T("net_worth")}: ${zl(worth32)}`) && s32.footer.includes(zl(worth32)), [zl(worth32), s32.text.slice(0, 300), s32.footer.slice(0, 160)]);
+  check("16. no step of the project in zlotys shows the sign of the euro", steps16.every(x => !x.includes("€")), steps16.filter(x => x.includes("€")).map(x => x.slice(0, 120)));
+  // back to the first step: the wallet holds something, so the list is inactive and says the currency is chosen
+  for(let k = 0; k < 4; k++) await back();
+  const full16 = await wallet();
+  const s33 = await js(`({ base: baseState(), text: ${view}.innerText })`);
+  see("16. the first step again", s33.base);
+  check("16. back at the first step the list is inactive with the zloty in it, and the page says the currency is chosen and the wallet already holds something, with no note about a substitute rate",
+    await stepIs(1, 5, await T("new_hello_title")) && JSON.stringify(s33.base) === q({ value: "PLN", disabled: true, options: "EUR,USD,PLN" }) && s33.text.includes(await T("new_base_chosen", PLN))
+    && !s33.text.includes(await T("new_base_help")) && !s33.text.includes(await T("new_base_note", PLN)), s33);
+  await next();
+  check("16. Next with the currency as it is asks nothing, changes nothing of the wallet and goes on to step 2", await js("question()") === null && await wallet() === full16 && await stepIs(2, 5, EQ), [await js("question()"), await step()]);
+  await back();
+  // a change forced into the inactive list (no person can make it): refused in red, with the page's words, the wallet and the step as they were
+  await press(`setVal(baseSelect(), 'USD')`, 400);
+  await next();
+  const refused16 = await toasts();
+  check("16. a change of the currency forced into the list is refused in red, as the wallet holds something, and nothing changes: the wallet, the step, the zloty in the list",
+    refused16.length === 1 && refused16[0] === "err | " + await T("err_base_held") && await wallet() === full16 && await stepIs(1, 5, await T("new_hello_title")) && (await js("baseState()")).value === "PLN", [refused16, await step()]);
+  await press(`setVal(baseSelect(), 'PLN')`, 400);
+  await next();
+  check("16. the list put back to the zloty, Next goes on as before", await wallet() === full16 && await stepIs(2, 5, EQ), await step());
 
   check("nothing of this was sent to either service", net.filter(x => x.phase !== "probe").length === 0, net.filter(x => x.phase !== "probe").map(bare));
   check("no error was logged", !errors.length, errors.slice(0, 5));

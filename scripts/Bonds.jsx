@@ -2,7 +2,7 @@
 //
 // The panels of the bonds' tab: for each currency what the bonds put in and are worth, over time; the table of
 // the bonds in the currency each is held in (kind of series, units, price paid, the price, which is typed only where it is
-// not counted from the rates; cost, value, gain and value in euros to read; deleting one, which stands where it is seen
+// not counted from the rates; cost, value, gain and value in the base currency to read; deleting one, which stands where it is seen
 // in a window of 1300 px; then the days of purchase and maturity and the bucket, typed once) with its sums by currency; for each bond a switch which shows its periods, where the rates are entered; and the
 // form which adds a bond. What they show and save is `Bonds`' and `Series`'.
 
@@ -81,7 +81,7 @@ function bondHistoryPanels(app, category) {
 
 /**
  * The table of bonds, what is written in the file for them or what the name of their series tells, and under it the
- * sums of each currency and altogether in EUR. Saving it is `Bonds.save`: the units of a bond with transactions are
+ * sums of each currency and altogether in the base currency. Saving it is `Bonds.save`: the units of a bond with transactions are
  * only read, a price only where the bond is not counted from its rates, and a bond ticked and confirmed is deleted.
  * @param {object} app
  * @param {string} category  whose buckets the bonds may be moved between
@@ -108,7 +108,7 @@ function bondsPanel(app, category) {
       { key: "cost", label: T("col_cost"), type: "readonly", align: "right", fmt: amount },
       { key: "value", label: T("col_value"), type: "readonly", align: "right", fmt: amount },
       { key: "gain", label: T("col_gain"), type: "readonly", align: "right", fmt: (v, row) => _bondGain(app, v, row.cost, row.currency) },
-      { key: "value_eur", label: T("col_value_eur"), type: "readonly", align: "right", fmt: (v) => app.money(v, 2) },
+      { key: "value_base", label: T("col_value_base"), type: "readonly", align: "right", fmt: (v) => app.money(v, 2) },
       { key: "delete", label: T("col_delete"), type: "check" },
       { key: "bought", label: T("col_bought"), type: "date" },
       { key: "maturity", label: T("col_maturity"), type: "date" },
@@ -123,10 +123,10 @@ function bondsPanel(app, category) {
   // a currency whose bonds all lack a price paid has no cost, so no gain either
   const none = (s) => s.unknown === list.filter(r => r.currency === s.currency).length;
   const totals = (
-    <Table columns={[T("col_currency"), T("col_cost"), T("col_value"), T("col_gain"), T("col_value_eur")]} rows={[
+    <Table columns={[T("col_currency"), T("col_cost"), T("col_value"), T("col_gain"), T("col_value_base")]} rows={[
       ...sums.map(s => [s.currency, none(s) ? "–" : _bondAmount(data, s.cost, s.currency), _bondAmount(data, s.value, s.currency),
-        none(s) ? "–" : _bondGain(app, s.gain, s.cost, s.currency), app.money(s.value_eur, 2)]),
-      [T("bonds_total_eur"), "", "", "", app.money(sums.reduce((a, s) => a + s.value_eur, 0), 2)],
+        none(s) ? "–" : _bondGain(app, s.gain, s.cost, s.currency), app.money(s.value_base, 2)]),
+      [T("bonds_total_base"), "", "", "", app.money(sums.reduce((a, s) => a + s.value_base, 0), 2)],
     ]} />
   );
 

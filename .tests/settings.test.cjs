@@ -195,7 +195,7 @@ const targets = (d, bucket, given) => Object.fromEntries(
       const day = x.history.find(h => h.date === "2026-03-11");
       const snapshot = Object.keys(day).filter(k => k.startsWith("cat_")).map(k => k.slice(4));
       // what the plan splits among the categories: all of the amount where there is one
-      const planned = plan.lines.reduce((a, l) => a + l.eur, 0);
+      const planned = plan.lines.reduce((a, l) => a + l.base, 0);
       const fine = Object.keys(sum.categories).join() === set.join() && Number.isFinite(sum.net_worth)
         && snapshot.join() === set.join() && Math.abs(planned - (set.length ? 1000 : 0)) < 0.01 && opens(x)
         && questions.every(asked => asked.size === x.assets.length);
@@ -234,6 +234,21 @@ const targets = (d, bucket, given) => Object.fromEntries(
   ok("showing it changes nothing", (() => {
     const e = keyed(), before = JSON.stringify(e);
     return Settings.shownKey(e) === "••••.001" && JSON.stringify(e) === before;
+  })());
+}
+
+// ---------------------------------------------------------------- the base currency is no setting of the form
+{
+  const { Start } = core;
+  ok("a save which names the base currency saves the rest and leaves the currency as it was: it is chosen once, with `Start.base`, not by the settings", ["EUR", "USD", "PLN"].every(base => {
+    const d = Start.fresh("en", ["equities"], base);
+    Settings.save(d, { settings: { base_currency: base === "PLN" ? "EUR" : "PLN", emergency_target: 123, fx: { USD: 9 }, language: "pl" } });
+    return d.settings.base_currency === base && d.settings.emergency_target === 123 && d.settings.fx.USD !== 9 && d.settings.language !== "pl" && opens(d);
+  }));
+  ok("the settings a save may change are numbers: neither the currency nor the rates nor the language is among them", (() => {
+    const d = example(), before = JSON.stringify(d.settings);
+    Settings.save(d, { settings: { base_currency: "USD", fx: { USD: 9 }, language: "pl", theme: "dark", price_api_key: "x" } });
+    return JSON.stringify(d.settings) === before;
   })());
 }
 

@@ -327,4 +327,152 @@ function sharesOf(targets, chosen = IDS, from = null) {
     && ex.categories.reduce((s, c) => s + c.instruments, 0) === example().assets.length);
 }
 
+// ---------------------------------------------------------------- the base currency
+{
+  const BASES = ["EUR", "USD", "PLN"];
+  const text = (d) => JSON.stringify(d);
+  const plain = WalletFile.normalize({ version: WalletFile.FORMAT });
+  const SUBSTITUTE = { USD: 1.1, PLN: 4.3 }; // units per 1 EUR, by hand: near the real rates, and no more than a stand-in
+  /** The wallet as one in euros with the rates of a new wallet: what a wallet begun in another currency differs by is its currency and its substitute rate. */
+  const asEuro = (d) => { const c = structuredClone(d); c.settings.base_currency = "EUR"; c.settings.fx = { ...plain.settings.fx }; return c; };
+  const baseKey = (fn) => refused(fn).key ?? refused(fn);
+  /** What a wallet may hold which keeps its base currency from changing: each a way of making a wallet of nothing hold something. */
+  const HELD = [
+    ["an instrument", d => d.assets.push(WalletFile.instrument({ id: "i", name: "I", category: "equities", bucket: "Equities", currency: "EUR" }))],
+    ["an account", d => d.cash.push({ id: "a", name: "A", role: "other", currency: "EUR", amount: 0 })],
+    ["a transaction", d => d.transactions.push({ id: "t", date: "2026-01-01", asset_id: "none", type: "buy", quantity: 1, price: 1, fee: 0, note: "" })],
+    ["an emergency target", d => { d.settings.emergency_target = 1; }],
+    ["monthly expenses", d => { d.settings.monthly_expenses = 1; }],
+    ["a net income", d => { d.settings.net_income = 1; }],
+    ["the price of a home", d => { d.house.purchase_price = 1; }],
+    ["the value of a home", d => { d.house.value = 1; }],
+    ["a deposit paid", d => { d.house.deposit_paid = 1; }],
+    ["the amount of a loan", d => { d.mortgage.amount = 1; }],
+    ["the payment of the contract", d => { d.mortgage.bank_payment = 1; }],
+    ["an event of the loan", d => { d.mortgage.events.push({ id: "e", date: "2027-01-01", type: "payment", amount: 1 }); }],
+  ];
+  const bad = ["GBP", "usd", "Usd", "", " ", null, 5, {}, ["USD"], "constructor", "__proto__", "toString", true];
+
+  const wrong = [];
+  for(const language of LANGUAGES) for(const set of SETS) for(const currency of BASES) {
+    const d = Start.fresh(language, set, currency), euro = Start.fresh(language, set), name = `${language} ${set.join() || "none"} ${currency}`;
+    if(d.settings.base_currency !== currency) wrong.push(`${name}: the currency`);
+    if(text(asEuro(d)) !== text(euro)) wrong.push(`${name}: not the euro wallet but for the currency and the rate`);
+    if(currency === "EUR" ? text(d) !== text(euro) : d.settings.fx[currency] !== SUBSTITUTE[currency]) wrong.push(`${name}: the rate`);
+    if(!opens(d) || !Start.contents(d).empty || Start.contents(d).net_worth !== 0) wrong.push(`${name}: does not open empty`);
+  }
+  ok("for every set of the known categories, in every language and each of the three currencies: the wallet is the euro one but for its currency and the substitute rate of the dollar (1.1; the zloty's, 4.3, is the usual one), opens and holds nothing",
+    !wrong.length, wrong.slice(0, 5).join("\n       "));
+  ok("a wallet begun with no currency is in euros, as it was", text(Start.fresh("pl", IDS)) === text(Start.fresh("pl", IDS, "EUR")) && Start.fresh("pl").settings.base_currency === "EUR"
+    && Start.fresh("pl", IDS, undefined).settings.base_currency === "EUR");
+
+  const changes = [];
+  for(const language of LANGUAGES) for(const set of SETS) for(const from of BASES) for(const to of BASES) {
+    const d = Start.fresh(language, set, from);
+    const said = Start.base(d, to);
+    if(text(d) !== text(Start.fresh(language, set, to))) changes.push(`${language} ${set.join() || "none"} ${from}→${to}: not the wallet begun in it`);
+    if(said !== (from !== to)) changes.push(`${language} ${set.join() || "none"} ${from}→${to}: says ${said}`);
+  }
+  ok("for every set, language and pair of currencies: the base currency of a wallet of nothing changed is the wallet begun in that currency, to the character, and it says whether it changed", !changes.length, changes.slice(0, 5).join("\n       "));
+  ok("the same currency changes nothing, in a wallet which holds something too, and says so", BASES.every(c => {
+    const d = example();
+    d.settings.base_currency = c;
+    d.settings.fx = { USD: 1.2, PLN: 4.8 };
+    const was = text(d);
+    return Start.base(d, c) === false && text(d) === was;
+  }));
+  ok("the rates the service gave come first: a rate which is not the usual one of a new wallet stays the rate of the currency, as base and after, and a currency of the wallet's own stays", (() => {
+    const d = Start.fresh("en", IDS);
+    d.settings.fx.USD = 1.0943;
+    d.settings.fx.PLN = 4.48;
+    d.settings.fx.CHF = 0.95;
+    const kept = () => d.settings.fx.USD === 1.0943 && d.settings.fx.PLN === 4.48 && d.settings.fx.CHF === 0.95;
+    const steps = ["USD", "PLN", "EUR", "PLN", "USD"].map(c => (Start.base(d, c), kept() && d.settings.base_currency === c && opens(d)));
+    return steps.every(Boolean);
+  })());
+  ok("the stand-in of a currency which stops being the base goes back to the usual rate of a new wallet: the dollar's 1.1 to 1.09, the zloty's stays the usual 4.3", (() => {
+    const d = Start.fresh("en", IDS, "USD");
+    const was = d.settings.fx.USD;
+    Start.base(d, "PLN");
+    const then = { USD: d.settings.fx.USD, PLN: d.settings.fx.PLN };
+    Start.base(d, "EUR");
+    return was === 1.1 && then.USD === 1.09 && then.PLN === 4.3 && d.settings.fx.USD === 1.09 && d.settings.fx.PLN === 4.3 && opens(d);
+  })());
+  ok("a rate typed or downloaded for a currency which becomes the base stays, as base and after: the dollar at 1.2 stays at 1.2", (() => {
+    const d = Start.fresh("en", IDS);
+    d.settings.fx.USD = 1.2;
+    Start.base(d, "USD");
+    const as = d.settings.fx.USD;
+    Start.base(d, "EUR");
+    return as === 1.2 && d.settings.fx.USD === 1.2;
+  })());
+
+  // held: refused, nothing changed
+  const heldWrong = [];
+  for(const [what, make] of HELD) for(const to of ["USD", "PLN"]) {
+    const d = Start.fresh("en", IDS);
+    make(d);
+    const before = text(d);
+    if(baseKey(() => Start.base(d, to)) !== "err_base_held" || text(d) !== before) heldWrong.push(`${what} → ${to}`);
+    if(Start.contents(d).empty !== false) heldWrong.push(`${what}: still empty`);
+    if(Start.base(d, "EUR") !== false || text(d) !== before) heldWrong.push(`${what}: the same currency`);
+  }
+  ok("a wallet which holds an instrument, an account, a transaction, a number of the budget, an amount of a home or of the loan keeps its base currency: refused with err_base_held, nothing changed, and it does not count as empty",
+    !heldWrong.length, heldWrong.slice(0, 5).join(" | "));
+  ok("the refusal is the same from every currency and for the example", BASES.every(from => BASES.filter(to => to !== from).every(to => {
+    const d = example();
+    d.settings.base_currency = from;
+    d.settings.fx = { USD: 1.2, PLN: 4.8 };
+    const before = text(d);
+    return baseKey(() => Start.base(d, to)) === "err_base_held" && text(d) === before;
+  })));
+  ok("what the wallet held and no longer holds can be given another base currency: an account closed, a number of the budget back at 0", (() => {
+    const d = Start.fresh("en", IDS);
+    d.cash.push({ id: "a", name: "A", role: "other", currency: "EUR", amount: 0 });
+    d.settings.net_income = 5;
+    const first = baseKey(() => Start.base(d, "PLN"));
+    d.cash.pop();
+    const second = baseKey(() => Start.base(d, "PLN"));
+    d.settings.net_income = 0;
+    return first === "err_base_held" && second === "err_base_held" && Start.base(d, "PLN") === true && d.settings.base_currency === "PLN";
+  })());
+  ok("an empty value of a number of the loan or of the home is nothing, as a 0: a wallet with a payment of the contract left empty is still free to change its currency", (() => {
+    const d = Start.fresh("en", IDS);
+    d.mortgage.bank_payment = "";
+    d.house.value = "0";
+    return Start.base(d, "USD") === true && d.settings.base_currency === "USD";
+  })());
+
+  // what it refuses
+  ok("a currency which is none of the three is refused, whatever it is called, in a wallet of nothing and one which holds something, naming the field; nothing changed",
+    bad.every(c => [Start.fresh("en", IDS), example()].every(d => {
+      const before = text(d), r = refused(() => Start.base(d, c));
+      return r.key === "err_value_choice" && r.vars.field === I18N.t("en", "set_base_currency") && text(d) === before;
+    })) && bad.filter(c => c !== undefined).every(c => refused(() => Start.fresh("en", IDS, c)).key === "err_value_choice")
+    && refused(() => Start.base(Start.fresh("en", IDS), undefined)).key === "err_value_choice");
+  ok("the refusals of the base currency are in the wallet's language and name the field in it, and every language has a text of its own for them", LANGUAGES.every(l => {
+    const d = Start.fresh(l, IDS);
+    const field = refused(() => Start.base(d, "GBP")).vars.field;
+    d.assets.push(WalletFile.instrument({ id: "i", name: "I", category: "equities", bucket: Texts.categoryLabel(d, "equities"), currency: "EUR" }));
+    return field === I18N.t(l, "set_base_currency") && I18N.t(l, "err_base_held") !== "err_base_held" && I18N.t(l, "err_base_held").length > 30
+      && Texts.tr(d, "err_base_held") === I18N.t(l, "err_base_held") && refused(() => Start.base(d, "PLN")).key === "err_base_held";
+  }));
+  ok("a language which is no text is refused before the currency is looked at, as it was", refused(() => Start.fresh(null, IDS, "GBP")).vars.field === I18N.t("en", "set_language"));
+  // the headings which named the euro name the currency the wallet counts in, written by the one rule: `Texts.tr` fills `{currency}` with the base currency
+  const HEADINGS = ["col_value_base", "field_fee_base", "calc_amount", "col_amount_base", "field_purchase_price", "field_house_value", "field_deposit", "field_loan_amount",
+    "field_bank_payment", "field_payment_base", "field_interest_part", "field_principal_part", "field_prepayment_amount", "sim_amount", "set_emergency_target",
+    "set_monthly_expenses", "set_net_income", "set_min_prepayment", "bonds_total_base", "col_paid_base", "rec_bond_x", "set_alt_yield_help", "holdings_paid_help", "set_base_fixed"];
+  ok("every heading which counts in the base currency names it, in every language and each currency, and leaves no {currency} behind: PLN for the zloty, USD for the dollar, EUR for the euro",
+    LANGUAGES.every(l => BASES.every(c => HEADINGS.every(key => {
+      const said = Texts.tr(Start.fresh(l, ["equities"], c), key);
+      return said.includes(c) && !said.includes("{") && !BASES.filter(o => o !== c).some(o => said.includes(o));
+    }))) && HEADINGS.every(key => LANGUAGES.every(l => I18N.t(l, key).includes("{currency}"))));
+  ok("a text which is given a currency of its own names that one, not the base: the refusal to take the base currency out names it", (() => {
+    const d = Start.fresh("en", ["equities"], "PLN");
+    return Texts.tr(d, "err_currency_base", { currency: "USD" }).includes("USD") && Texts.tr(d, "err_currency_base").includes("PLN");
+  })());
+  ok("a wallet which is not empty is the only one which cannot be given a base currency: a fresh one of any set and of any currency can, to any other",
+    SETS.every(set => BASES.every(from => BASES.every(to => (() => { const d = Start.fresh("en", set, from); Start.base(d, to); return d.settings.base_currency === to; })()))));
+}
+
 done();

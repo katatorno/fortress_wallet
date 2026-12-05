@@ -1,7 +1,8 @@
 // .tests/ci.test.cjs
 //
 // The checks on GitHub (docs/tests.md, "Checks in continuous integration"): the workflow `.github/workflows/ci.yml` and the action
-// `.github/actions/workspace/action.yml`, and the parts of the faults (`--shard K/N`) which the matrix of the job `breakages` runs.
+// `.github/actions/workspace/action.yml`, the parts of the faults (`--shard K/N`) which the matrix of the job `breakages` runs, and what
+// the copy of the tree a fault is made in leaves out.
 // There is no package of YAML in the workspace, so the suite brings a small reader of the subset the two files are written in, and
 // shows that it reads made-up files well and badly. The rules are functions of what it reads: the triggers (a push to any branch,
 // a pull request to main, a run by hand, nothing else), nothing of a safety kind (no `pull_request_target`, no secrets, only the right
@@ -488,5 +489,18 @@ const stray = [tooled("walks", "--shard", "1/4"), tooled("probes", "--shard", "1
 ok("a part and a list go with the breakages alone: with the walks, the probes or all the tool refuses them with code 2", stray.every(r => r.code === 2 && /goes with breakages/.test(r.out)), stray.map(r => `${r.code}: ${r.out.slice(0, 60)}`).join(" | "));
 ok("a part which holds no fault is refused, not run as nothing: a name which selects one fault, in the second of four parts",
   (() => { const r = listed("browser: Browser.can says yes to everything", "--shard", "2/4"); return r.code === 2 && /holds no entry/.test(r.out); })());
+
+// ---------------------------------------------------------------- the copy of the tree a breakage runs on
+// what the tools keep in the project's folder (git, Claude Code: a lock of a session lies in `.claude/`) is no part of it. The rule is held here, not in
+// the suite `checks`: that one is never tried against a fault (a fault made in a copy always breaks it), so it could notice nothing of `layer.cjs`
+const copiedOf = (tree, dir = "") => (tree[dir] ?? []).flatMap(name => {
+  const p = (dir ? dir + "/" : "") + name.replace(/\/$/, "");
+  return !layer.copied(p) ? [] : name.endsWith("/") ? copiedOf(tree, p) : [p];
+});
+ok("the copy of the tree for a breakage leaves out the folders of the tools (git, .claude with the lock of a session), the libraries' cache, the scratch of the tests, node_modules and the owner's data, and takes the rest",
+  copiedOf({ "": [".claude/", ".git/", "data/", "node_modules/", "scripts/", ".checks/", ".tests/", "app.html"], ".claude": ["scheduled_tasks.lock"], ".git": ["HEAD"], data: ["wallet.json"],
+    node_modules: ["x/"], "node_modules/x": ["index.js"], scripts: ["a.js"], ".checks": [".cache/", "layer.cjs"], ".checks/.cache": ["babel.js"], ".tests": [".run/", "a.test.cjs"], ".tests/.run": ["scratch"] }).join()
+  === "scripts/a.js,.checks/layer.cjs,.tests/a.test.cjs,app.html"
+  && layer.copied("") && layer.copied("scripts") && !layer.copied(".claude") && !layer.copied(".git"));
 
 done();

@@ -19,7 +19,7 @@ const BucketShares = ({ app, category, title, footer }) => {
     <Panel title={title} icon="pie_chart">
       <stack gap="md">
         {rows.length
-          ? <TargetBars lang={app.L} currentName={T("legend_current")} targetName={T("legend_target")}
+          ? <TargetBars lang={app.L} currency={app.base} currentName={T("legend_current")} targetName={T("legend_target")}
             total={total} rows={rows.map(r => ({ label: r.bucket, value: r.share, target: r.target, cls: catCls(category) }))} />
           : <Empty icon="shopping_basket" description={T("bucket_empty")} />}
         {footer || null}
@@ -43,7 +43,7 @@ const BucketPanel = ({ app, positions, bucket, footer }) => {
       icon="balance">
       <stack gap="md">
         {rows.length
-          ? <TargetBars lang={app.L} currentName={T("legend_current")} targetName={T("legend_target")}
+          ? <TargetBars lang={app.L} currency={app.base} currentName={T("legend_current")} targetName={T("legend_target")}
             total={total} rows={rows.map(r => ({ label: r.name, value: r.share, target: r.target, cls }))} />
           : <Empty icon="shopping_basket" description={T("bucket_empty")} />}
         {footer || null}
@@ -65,10 +65,10 @@ function targetEditor(app, bucket) {
   if(!members.length) return null;
   const grid = (
     <EditGrid rows={members.map(p => ({
-      id: p.id, name: p.name, value: p.value_eur, target: Number(p.target_in_bucket || 0),
+      id: p.id, name: p.name, value: p.value_base, target: Number(p.target_in_bucket || 0),
     }))} columns={[
       { key: "name", label: T("col_name"), type: "readonly" },
-      { key: "value", label: T("col_value_eur"), type: "readonly", align: "right", fmt: (v) => money(v, 2) },
+      { key: "value", label: T("col_value_base"), type: "readonly", align: "right", fmt: (v) => money(v, 2) },
       { key: "target", label: T("col_target_in_bucket"), type: "number", min: 0, max: 100, width: "6rem" },
     ]} />
   );
@@ -122,7 +122,7 @@ function bucketEditor(app, category) {
       { key: "name", label: T("col_bucket"), width: "11rem" },
       { key: "share", label: T("col_share_pct"), type: "number", min: 0, max: 100, width: "6rem" },
       { key: "count", label: T("col_instrument_count"), type: "readonly", align: "right" },
-      { key: "value", label: T("col_value_eur"), type: "readonly", align: "right", fmt: (v) => money(v, 2) },
+      { key: "value", label: T("col_value_base"), type: "readonly", align: "right", fmt: (v) => money(v, 2) },
       { key: "delete", label: T("col_delete"), type: "check" },
     ]} />
   );

@@ -8,7 +8,7 @@ function _transactionForm(app, pos, byId) {
   const { data, T } = app;
   const first = pos[0];
   const price = <NumberInput value={first ? Number(first.price) : 0} min="0" step="any" />;
-  const currency = <Select value={first?.currency || "EUR"}>{options(Rates.currencies(data).map(c => [c, c]))}</Select>;
+  const currency = <Select value={first?.currency || app.base}>{options(Rates.currencies(data).map(c => [c, c]))}</Select>;
   const instrument = (
     <Select onChange={(id) => {
       price.value = Number(byId[id].price);
@@ -36,7 +36,7 @@ function _transactionForm(app, pos, byId) {
         {formRow(T("field_date"), date)}
         {formRow(T("field_quantity_tx"), qty)}
         {formRow(T("field_unit_price"), price, currency)}
-        {formRow(T("field_fee_eur"), fee)}
+        {formRow(T("field_fee_base"), fee)}
         {formRow("", updatePrice)}
         {formRow(T("field_note"), note)}
         <row><Button variant="primary" icon="add" onClick={() => {
@@ -92,7 +92,7 @@ function _transactionHistory(app, byId) {
       { key: "type", label: T("field_type"), type: "readonly", fmt: (v) => Texts.txLabel(data, v) },
       { key: "quantity", label: T("col_quantity"), type: "readonly", align: "right", fmt: (v) => I18N.number(app.L, v, 4) },
       { key: "price", label: T("col_price"), type: "readonly", align: "right", fmt: (v, row) => Texts.amount(data, v, row.priced, 4) },
-      { key: "fee", label: T("field_fee_eur"), type: "readonly", align: "right", fmt: (v) => money(v || 0, 2) },
+      { key: "fee", label: T("field_fee_base"), type: "readonly", align: "right", fmt: (v) => money(v || 0, 2) },
       { key: "note", label: T("field_note"), type: "readonly" },
       { key: "delete", label: T("col_delete"), type: "check" },
     ]} />
@@ -115,10 +115,10 @@ function _cashMovements(app) {
   const { data, T } = app;
   if(!data.cash_log.length) return null;
   const accounts = Object.fromEntries(data.cash.map(c => [c.id, c]));
-  /** A movement as the log shows it, in its account's currency (euros once the account is gone). */
+  /** A movement as the log shows it, in its account's currency (the euro, the file's default, once the account is gone). */
   const movement = (c) => {
     const of = accounts[c.account_id];
-    return [Dates.dayMonthYear(c.date), of?.name || c.account_id, Texts.amount(data, c.amount, of?.currency), c.note || ""];
+    return [Dates.dayMonthYear(c.date), of?.name || c.account_id, Texts.amount(data, c.amount, of?.currency ?? "EUR"), c.note || ""];
   };
   return (
     <Panel title={T("cash_log_title")} icon="history">

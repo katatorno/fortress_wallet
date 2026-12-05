@@ -66,6 +66,7 @@ const SettingsView = (app) => {
       <Panel title={T("settings_general_title")} icon="language">
         <stack gap="sm">
           {formRow(T("set_language"), languageSelect(app))}
+          <small tone="note">{T("set_base_fixed")}</small>
         </stack>
       </Panel>
       {budgetPanel(app, f)}

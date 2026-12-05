@@ -187,7 +187,7 @@ const move = (id, type, quantity, price, date, fee = 0) => ({ id: `t${Math.rando
   ok("a bond sold out is not among them", !rows.some(r => r.id === "s") && Instruments.soldOut(d, d.assets.find(a => a.id === "s")));
   const a = rows[0];
   ok("a row says what a bond is, in its currency, and what it is worth in euros", a.name === "Bond a" && a.currency === "PLN" && a.units === 10
-    && a.price === 110 && a.cost === 1000 && a.value === 1100 && a.gain === 100 && near(a.value_eur, 1100 / 4.5) && a.paid === 100
+    && a.price === 110 && a.cost === 1000 && a.value === 1100 && a.gain === 100 && near(a.value_base, 1100 / 4.5) && a.paid === 100
     && a.fixed === false && a.maturity === null && a.bought === null && same(a.named, []), JSON.stringify(a));
   ok("and whether it has transactions", rows.map(r => r.fixed).join() === "false,false,false,true");
   ok("a bond with a cost not known has none and no gain", rows[1].cost === null && rows[1].gain === null && rows[1].value === 450);
@@ -198,10 +198,10 @@ const move = (id, type, quantity, price, date, fee = 0) => ({ id: `t${Math.rando
   const [pln, usd] = sums;
   ok("a currency's value is that of all its bonds, its cost and gain those of the bonds whose cost is known, the others counted",
     pln.value === 1100 + 450 + 1 * 100 && pln.cost === 1000 + 1 && pln.gain === 100 + 99 && pln.unknown === 1
-    && near(pln.value_eur, (1100 + 450 + 100) / 4.5) && usd.value === 120 && usd.cost === 100 && usd.gain === 20 && usd.unknown === 0
-    && near(usd.value_eur, 120 / 1.1), JSON.stringify(sums));
+    && near(pln.value_base, (1100 + 450 + 100) / 4.5) && usd.value === 120 && usd.cost === 100 && usd.gain === 20 && usd.unknown === 0
+    && near(usd.value_base, 120 / 1.1), JSON.stringify(sums));
   ok("cost and gain never meet the rates: the euro value is the one thing which does", near(Valuation.summary(d).categories.bonds,
-    sums.reduce((x, s) => x + s.value_eur, 0)));
+    sums.reduce((x, s) => x + s.value_base, 0)));
   ok("a wallet without bonds has no rows and no sums", !Bonds.rows(wallet([equity("e")])).length && !Bonds.totals(wallet([equity("e")])).length);
 }
 
@@ -307,7 +307,7 @@ const move = (id, type, quantity, price, date, fee = 0) => ({ id: `t${Math.rando
   const r = Bonds.rows(d, AT)[0];
   ok("a bond with a kind, a day of purchase and rates is worth what they give: the price of the day, and the value and the gain go with it",
     r.counted === true && r.kind === "EDO" && r.price === 109.67 && near(r.value, 1096.7) && near(r.gain, 96.7) && r.cost === 1000 && same(r.rates, [7, 5]), JSON.stringify(r));
-  ok("its value in euros goes through the rate of zlotys, as the price of the day", near(r.value_eur, 1096.7 / 4.5) && near(Valuation.summary(d, AT).categories.bonds, 1096.7 / 4.5));
+  ok("its value in euros goes through the rate of zlotys, as the price of the day", near(r.value_base, 1096.7 / 4.5) && near(Valuation.summary(d, AT).categories.bonds, 1096.7 / 4.5));
   ok("its periods are for the units held: the days of each, its rate, what it gave and is worth, those which have begun, the running one on the day",
     same(r.periods.map(p => [p.n, p.from, p.to, p.rate, p.running]), [[1, "2024-01-10", "2025-01-10", 7, false], [2, "2025-01-10", "2026-01-10", 5, true]])
     && near(r.periods[0].earned, 70) && near(r.periods[1].earned, 26.7) && near(r.periods[0].value, 1070) && near(r.periods[1].value, 1096.7) && !r.missing.length,
@@ -881,6 +881,26 @@ const move = (id, type, quantity, price, date, fee = 0) => ({ id: `t${Math.rando
     const h = Bonds.history(w, "PLN", "2024-06-02");
     return h[0].date === "2024-05-01" && h.find(x => x.date === "2024-05-29").invested === 100 && h.find(x => x.date === "2024-05-30").invested === 200;
   })());
+}
+
+// ---------------------------------------------------------------- bonds in a wallet counted in zloty
+{
+  // by hand, with 1 EUR = 4.5 PLN = 1.1 USD: a bond in zloty is worth no more and no less in the base currency, one in dollars 120 USD are 120 / 1.1 * 4.5 PLN
+  // and one in euros 100 EUR are 450 PLN; the wallet in euros is as before
+  const own = (base) => wallet([bond("a", { opening_quantity: 10, paid: 100, price: 110 }), bond("c", { currency: "USD", opening_quantity: 2, paid: 50, price: 60 }),
+    bond("e", { currency: "EUR", opening_quantity: 1, price: 100 })], { settings: { emergency_target: 0, base_currency: base, fx: { USD: 1.1, PLN: 4.5 } } });
+  const zloty = own("PLN");
+  ok("a bond in zloty is worth its value in the base currency to the last digit: 1100, and its sum is the one of the currency", row(zloty, "a").value_base === 1100
+    && Bonds.totals(zloty).find(s => s.currency === "PLN").value_base === 1100 && opens(zloty));
+  ok("one in dollars is worth what the rate makes of it, 240 / 1.1 * 4.5 = 981.82 PLN, one in euros 450", near(row(zloty, "c").value_base, 120 / 1.1 * 4.5)
+    && near(row(zloty, "e").value_base, 450) && near(Bonds.totals(zloty).find(s => s.currency === "USD").value_base, 120 / 1.1 * 4.5));
+  ok("the category of bonds is the sum of them in zloty, 1100 + 981.82 + 450, and the net worth has it", near(Valuation.summary(zloty).categories.bonds, 1100 + 120 / 1.1 * 4.5 + 450)
+    && near(Valuation.summary(zloty).net_worth, 1100 + 120 / 1.1 * 4.5 + 450));
+  ok("cost and gain are in the bond's own currency, as in a wallet in euros: they do not move with the base currency", ["EUR", "USD", "PLN"].every(base => {
+    const d = own(base), a = row(d, "a"), c = row(d, "c");
+    return a.cost === 1000 && a.gain === 100 && a.value === 1100 && c.cost === 100 && c.gain === 20 && c.value === 120;
+  }));
+  ok("the euro as the base is the wallet as it was: 1100 PLN are 244.44 EUR", near(row(own("EUR"), "a").value_base, 1100 / 4.5) && near(row(own("EUR"), "e").value_base, 100));
 }
 
 done();

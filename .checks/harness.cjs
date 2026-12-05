@@ -98,8 +98,8 @@ async function serve(app) {
   return { server, base: `http://127.0.0.1:${server.address().port}/` };
 }
 
-/** The functions of the page a walk calls by name (texts by key, toasts, the dialog, the grids of the instruments). */
-const PAGE_HELPERS = `window.t = (k, v) => I18N.t(Texts.lang(Store.get()), k, v);
+/** The functions of the page a walk calls by name (texts by key, toasts, the dialog, the grids of the instruments). `t` writes a text as the page does (`Texts.tr`: `{currency}` is the wallet's base currency unless the walk names another). */
+const PAGE_HELPERS = `window.t = (k, v) => Texts.tr(Store.get(), k, v);
   window.shown = (el) => !!el && el.isConnected && el.getBoundingClientRect().height > 0;
   window.toasts = (color) => [...document.querySelectorAll('.alert')]
     .filter(a => a.getAttribute('color') === color && shown(a)).map(a => a.querySelector('.alert-msg').textContent);

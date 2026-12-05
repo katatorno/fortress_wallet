@@ -42,26 +42,27 @@ function _responsiveChart(draw) {
   return box;
 }
 
-/** 123456 → "123k €": a short amount for a tip, where an axis writes its ticks by `_tickWriter`. */
-function _compactMoney(lang, v) {
-  const a = Math.abs(v);
-  if(a >= 1e6) return I18N.number(lang, v / 1e6, 1) + "M €";
-  if(a >= 1e3) return I18N.number(lang, v / 1e3, 0) + "k €";
-  return I18N.number(lang, v, 0) + " €";
+/** 123456 → "123k €" (in the base currency, with its sign): a short amount for a tip, where an axis writes its ticks by `_tickWriter`. */
+function _compactMoney(lang, v, currency) {
+  const a = Math.abs(v), sign = " " + I18N.sign(lang, currency);
+  if(a >= 1e6) return I18N.number(lang, v / 1e6, 1) + "M" + sign;
+  if(a >= 1e3) return I18N.number(lang, v / 1e3, 0) + "k" + sign;
+  return I18N.number(lang, v, 0) + sign;
 }
 
 /**
  * How the ticks of a value axis are written: all in the unit (nothing, k or M) and with the decimals `ChartMath.tickLabels`
- * gives them, so that each is exact and no two are alike; in euros, or as numbers for a chart which writes its amounts another way.
+ * gives them, so that each is exact and no two are alike; with the sign of a currency (the base currency's: "€", "$", "zł"), or as
+ * numbers for a chart which writes its amounts another way.
  * @param {string} lang
  * @param {number[]} ticks
- * @param {boolean} euro
+ * @param {?string} currency  the currency the amounts are in, none for numbers alone
  * @returns {(v:number) => string}
  */
-function _tickWriter(lang, ticks, euro) {
+function _tickWriter(lang, ticks, currency) {
   const { unit, decimals } = ChartMath.tickLabels(ticks);
   const mark = unit === 1e6 ? "M" : unit === 1e3 ? "k" : "";
-  return (v) => I18N.number(lang, v / unit, decimals) + mark + (euro ? " €" : "");
+  return (v) => I18N.number(lang, v / unit, decimals) + mark + (currency ? " " + I18N.sign(lang, currency) : "");
 }
 
 /** Cuts a label to about `px` pixels of 12px text. */
@@ -94,11 +95,11 @@ const _ChartLegend = ({ items }) => (
  * with the numbers written above: share, target, difference and its worth.
  * Plain HTML, so the numbers wrap on a narrow screen.
  * @param {{rows: Array<{label:string, value:number, target:number|null, cls:string}>, total:number,
- *   lang:string, currentName:string, targetName:string}} props
- *   `value` and `target` are percentages of `total` (EUR); a row whose target is
+ *   lang:string, currency?:string, currentName:string, targetName:string}} props
+ *   `value` and `target` are percentages of `total` (in `currency`, the euro unless it says another, the wallet's base currency); a row whose target is
  *   null shows its share and worth only
  */
-const TargetBars = ({ rows, total, lang, currentName, targetName }) => {
+const TargetBars = ({ rows, total, lang, currency, currentName, targetName }) => {
   const max = Math.max(10, ...rows.map(r => Math.max(r.value, r.target || 0)));
   const planned = rows.some(r => r.target != null);
   const width = (v) => ({ width: v / max * 100 + "%" });
@@ -109,12 +110,12 @@ const TargetBars = ({ rows, total, lang, currentName, targetName }) => {
     const diff = Math.round((r.value - r.target) * 10) / 10;
     if(!diff) return <span>{I18N.t(lang, "bar_on_target")}</span>;
     const pp = (diff > 0 ? "+" : "−") + I18N.number(lang, Math.abs(diff), 1);
-    const eur = (r.value - r.target) / 100 * total;
-    const amount = I18N.money(lang, Math.abs(eur));
+    const worth = (r.value - r.target) / 100 * total;
+    const amount = I18N.money(lang, Math.abs(worth), 0, currency);
     return [
       <span>{I18N.t(lang, "bar_diff", { diff: pp })}</span>,
-      Math.abs(eur) >= 0.5
-        ? <span>{eur > 0 ? I18N.t(lang, "bar_surplus", { amount }) : I18N.t(lang, "bar_missing", { amount })}</span>
+      Math.abs(worth) >= 0.5
+        ? <span>{worth > 0 ? I18N.t(lang, "bar_surplus", { amount }) : I18N.t(lang, "bar_missing", { amount })}</span>
         : null,
     ];
   }
@@ -129,7 +130,7 @@ const TargetBars = ({ rows, total, lang, currentName, targetName }) => {
             <span class="tbar-label">{r.label}</span>
             <span class="tbar-nums">
               {r.target == null
-                ? [<strong>{share(r.value)}</strong>, <span>{I18N.money(lang, r.value / 100 * total)}</span>]
+                ? [<strong>{share(r.value)}</strong>, <span>{I18N.money(lang, r.value / 100 * total, 0, currency)}</span>]
                 : [<span><strong>{share(r.value)}</strong> {I18N.t(lang, "bar_of_target", { target: share(r.target) })}</span>, gap(r)]}
             </span>
           </div>
@@ -146,10 +147,10 @@ const TargetBars = ({ rows, total, lang, currentName, targetName }) => {
 /**
  * Vertical grouped bars (e.g. before/after) with optional target diamonds.
  * @param {{cats:string[], series:Array<{name:string, values:number[], cls:string}>,
- *   targets?:number[], targetName?:string, lang:string, suffix?:string}} props
+ *   targets?:number[], targetName?:string, lang:string, currency?:string, suffix?:string}} props
  */
 const GroupedBars = (props) => _responsiveChart((W) => _GroupedBars(props, W));
-const _GroupedBars = ({ cats, series, targets, targetName, lang, suffix = "%" }, W) => {
+const _GroupedBars = ({ cats, series, targets, targetName, lang, currency, suffix = "%" }, W) => {
   const h = 240, left = 44, bottom = 28, top = 10, right = 8;
   const all = series.flatMap(s => s.values).concat(targets || []);
   const max = ChartMath.niceMax(Math.max(...all, 1));
@@ -157,8 +158,8 @@ const _GroupedBars = ({ cats, series, targets, targetName, lang, suffix = "%" },
   const groupW = (W - left - right) / cats.length;
   const barW = Math.min(46, (groupW - 24) / series.length);
   const ticks = [0, 0.25, 0.5, 0.75, 1].map(f => f * max);
-  const fmt = (v) => suffix === "%" ? I18N.percent(lang, v) : _compactMoney(lang, v);
-  const axis = suffix === "%" ? fmt : _tickWriter(lang, ticks, true);
+  const fmt = (v) => suffix === "%" ? I18N.percent(lang, v) : _compactMoney(lang, v, currency);
+  const axis = suffix === "%" ? fmt : _tickWriter(lang, ticks, currency ?? "EUR");
   return (
     <stack gap="sm">
       <_ChartLegend items={[...series.map(s => ({ name: s.name, cls: s.cls })),
@@ -192,10 +193,10 @@ const _GroupedBars = ({ cats, series, targets, targetName, lang, suffix = "%" },
 
 /**
  * Stacked vertical bars per x (years), e.g. principal + interest.
- * @param {{xs:(string|number)[], series:Array<{name:string, values:number[], cls:string}>, lang:string}} props
+ * @param {{xs:(string|number)[], series:Array<{name:string, values:number[], cls:string}>, lang:string, currency?:string}} props
  */
 const StackedBars = (props) => _responsiveChart((W) => _StackedBars(props, W));
-const _StackedBars = ({ xs, series, lang }, W) => {
+const _StackedBars = ({ xs, series, lang, currency }, W) => {
   const h = 240, left = 52, bottom = 26, top = 10, right = 8;
   const totals = xs.map((_, i) => series.reduce((a, s) => a + (s.values[i] || 0), 0));
   const max = ChartMath.niceMax(Math.max(...totals, 1));
@@ -203,7 +204,7 @@ const _StackedBars = ({ xs, series, lang }, W) => {
   const step = (W - left - right) / Math.max(1, xs.length);
   const barW = Math.max(2, step - 2);
   const every = Math.ceil(xs.length / 10);
-  const axis = _tickWriter(lang, [0, 0.5, 1].map(f => f * max), true);
+  const axis = _tickWriter(lang, [0, 0.5, 1].map(f => f * max), currency ?? "EUR");
   return (
     <stack gap="sm">
       <_ChartLegend items={series.map(s => ({ name: s.name, cls: s.cls }))} />
@@ -214,7 +215,7 @@ const _StackedBars = ({ xs, series, lang }, W) => {
         </g>)}
         {xs.map((xv, i) => {
           let acc = 0;
-          const tip = `${xv}: ` + series.map(s => `${s.name} ${I18N.money(lang, s.values[i] || 0)}`).join(" · ");
+          const tip = `${xv}: ` + series.map(s => `${s.name} ${I18N.money(lang, s.values[i] || 0, 0, currency)}`).join(" · ");
           return (
             <g>
               {_svgTip(tip)}
@@ -237,13 +238,13 @@ const _StackedBars = ({ xs, series, lang }, W) => {
 /**
  * Lines over time with a crosshair read-out that follows the pointer.
  * @param {{series:Array<{name:string, cls:string, dash?:boolean, steps?:boolean, points:Array<[string, ?number]>}>,
- *   lang:string, marker?:string, height?:number, markers?:boolean, zoom?:boolean, money?:(v:number) => string}} props
+ *   lang:string, currency?:string, marker?:string, height?:number, markers?:boolean, zoom?:boolean, money?:(v:number) => string}} props
  *   points are [isoDate, value], a value of null for a day with none: the line is broken there, it is not drawn across
  *   the gap, and the read-out names no value for it; a series with `steps` holds each value until the next point's day
  *   and then jumps (a sum put in, which arrives on a day), its points, read-out and legend being those of any other;
  *   `marker` an ISO date drawn as a dotted line (today);
  *   `zoom` fits the value axis around the points instead of starting at zero; `money` writes an
- *   amount in the read-out, where it is not in euros, which the axis is then given without a sign
+ *   amount in the read-out, where it is not in `currency` (the euro unless it says another, the base currency), which the axis is then given without a sign
  */
 const LineChart = (props) => _responsiveChart((W) => _LineChart(props, W));
 
@@ -269,14 +270,14 @@ function _timeTicks(x0, x1, W, left, right) {
 
 /**
  * The value axis of a line chart, from 0 up to a round number or, zoomed, around the values, and how a tick is written:
- * every tick exactly, in one unit (`ChartMath.tickLabels`), in euros or, where the chart writes its amounts another way
+ * every tick exactly, in one unit (`ChartMath.tickLabels`), with the sign of the currency or, where the chart writes its amounts another way
  * (`money`), as numbers.
  */
-function _valueAxis(values, zoom, lang, money) {
+function _valueAxis(values, zoom, lang, money, currency) {
   const full = ChartMath.niceMax(Math.max(...values, 1));
   const axis = zoom ? ChartMath.axisRange(Math.min(...values), Math.max(...values))
     : { lo: 0, hi: full, ticks: [0, 0.25, 0.5, 0.75, 1].map(f => f * full) };
-  return { axis, label: _tickWriter(lang, axis.ticks, !money) };
+  return { axis, label: _tickWriter(lang, axis.ticks, money ? null : currency ?? "EUR") };
 }
 
 /**
@@ -333,15 +334,15 @@ function _followPointer(svg, { cursor, dots, tip }, g) {
   svg.addEventListener("pointerleave", leave);
 }
 
-const _LineChart = ({ series, lang, marker, height = 260, markers, zoom, money }, W) => {
+const _LineChart = ({ series, lang, currency, marker, height = 260, markers, zoom, money }, W) => {
   const h = height, left = 56, bottom = 26, top = 12, right = 12;
   const pts = series.flatMap(s => s.points);
   if(!pts.length) return <Empty icon="show_chart" />;
   const xs = pts.map(p => _ts(p[0]));
   const x0 = Math.min(...xs), x1 = Math.max(...xs, x0 + 86400000);
   const valued = pts.map(p => p[1]).filter(v => v !== null && v !== undefined); // a day with no value is no point of the axis
-  const { axis, label } = _valueAxis(valued.length ? valued : [0], zoom, lang, money);
-  const amount = money || ((v) => I18N.money(lang, v));
+  const { axis, label } = _valueAxis(valued.length ? valued : [0], zoom, lang, money, currency);
+  const amount = money || ((v) => I18N.money(lang, v, 0, currency));
   const X = (t) => left + (t - x0) / (x1 - x0) * (W - left - right);
   const Y = (v) => top + (1 - (v - axis.lo) / (axis.hi - axis.lo)) * (h - top - bottom);
   const draw = (points) => points.map((p, i) => `${i ? "L" : "M"}${X(_ts(p[0])).toFixed(1)} ${Y(p[1]).toFixed(1)}`).join(" ");
@@ -394,7 +395,7 @@ const _RANGE_KEYS = { all: "range_all", year: "range_year", quarter: "range_quar
 
 /**
  * A history chart with the choice of how far back it looks: the whole history to
- * start with, or the last year, three months, month or week. Its amounts are in euros, or written as `money` says.
+ * start with, or the last year, three months, month or week. Its amounts are in the wallet's base currency, or written as `money` says.
  * @param {{app:object, id:string, series:Array<{name:string, cls:string, dash?:boolean, steps?:boolean,
  *   points:Array<[string, ?number]>}>, money?:(v:number) => string}} props  the series as `LineChart` takes them
  */
@@ -403,7 +404,7 @@ const RangeChart = ({ app, id, series, money }) => {
   function draw(range) {
     const from = ChartMath.rangeStart(range);
     const shown = series.map(s => ({ ...s, points: ChartMath.clipPoints(s.points, from) }));
-    slot.replaceChildren(<LineChart lang={app.L} series={shown} zoom={range !== "all"} money={money}
+    slot.replaceChildren(<LineChart lang={app.L} currency={app.base} series={shown} zoom={range !== "all"} money={money}
       markers={shown.every(s => s.points.length < 40)} />);
   }
   const chosen = _chartRanges[id] || "all";
@@ -419,10 +420,10 @@ const RangeChart = ({ app, id, series, money }) => {
 /**
  * Treemap, slice and dice: a column per group (category) as wide as its value,
  * its items stacked inside it as tall as theirs.
- * @param {{groups:Array<{label:string, cls:string, items:Array<{label:string, value:number}>}>, lang:string}} props
+ * @param {{groups:Array<{label:string, cls:string, items:Array<{label:string, value:number}>}>, lang:string, currency?:string}} props
  */
 const Treemap = (props) => _responsiveChart((W) => _Treemap(props, W));
-const _Treemap = ({ groups, lang }, W) => {
+const _Treemap = ({ groups, lang, currency }, W) => {
   const H = 300, gap = 3;
   const live = groups.map(g => ({ ...g, items: g.items.filter(i => i.value > 0) }))
     .map(g => ({ ...g, value: g.items.reduce((a, i) => a + i.value, 0) }))
@@ -448,10 +449,10 @@ const _Treemap = ({ groups, lang }, W) => {
               const fits = w > 70 && hh > 30;
               return (
                 <g>
-                  {_svgTip(`${g.label} · ${it.label}: ${I18N.money(lang, it.value)} (${I18N.percent(lang, share)})`)}
+                  {_svgTip(`${g.label} · ${it.label}: ${I18N.money(lang, it.value, 0, currency)} (${I18N.percent(lang, share)})`)}
                   <rect x={x} y={y} width={w} height={hh} rx="4" class={[g.cls, "chart-tile"]} />
                   {fits ? <text x={x + 8} y={y + 18} class="chart-tile-label">{_fit(it.label, w - 16)}</text> : null}
-                  {fits && hh > 46 && w > 130 ? <text x={x + 8} y={y + 34} class="chart-tile-value">{`${I18N.money(lang, it.value)} · ${I18N.percent(lang, share)}`}</text> : null}
+                  {fits && hh > 46 && w > 130 ? <text x={x + 8} y={y + 34} class="chart-tile-value">{`${I18N.money(lang, it.value, 0, currency)} · ${I18N.percent(lang, share)}`}</text> : null}
                 </g>
               );
             })}

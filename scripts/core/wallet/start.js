@@ -1,13 +1,19 @@
 // scripts/core/wallet/start.js
 //
-// A wallet which holds nothing yet, for a project begun in the page: the language, the categories chosen
+// A wallet which holds nothing yet, for a project begun in the page: the language, the currency it counts in, the categories chosen
 // (each with one bucket of its name, their targets brought to 100) and a budget of 0, as the categories are
-// brought into a wallet by the settings; the change of that set of categories in place; and what such a
-// wallet holds as it is filled in.
+// brought into a wallet by the settings; the change of that set of categories in place, and of the base currency, which is
+// chosen once, before the wallet holds anything; and what such a wallet holds as it is filled in.
 
 const Start = (() => {
   /** The wallet's budget a new one begins at: nothing to cover, nothing earned, no fund aimed at. */
   const BUDGET = { emergency_target: 0, monthly_expenses: 0, net_income: 0 };
+
+  /**
+   * The rate a wallet is given for a base currency other than the euro until the rates are downloaded (units per 1 EUR): near
+   * the real one, so that the file opens, and no more than a substitute, which a download of the rates replaces.
+   */
+  const SUBSTITUTE_RATES = { USD: 1.1, PLN: 4.3 };
 
   /**
    * The share each of the categories gets of 100: their known targets over their sum, in whole percents, and what
@@ -78,13 +84,16 @@ const Start = (() => {
    * to 100 over the chosen ones in whole percents (the first gets what the rounding leaves over), no instrument,
    * account, transaction or loan, a budget of 0, and every other setting as a wallet of the format has it. It is a
    * wallet of the format with no category, to which the budget is saved and the categories are brought as `keep` does:
-   * there is one rule for it. Throws Rules.RuleError for a language the app does not know or which is no text, for a
-   * category the app does not know, for one given twice, and for anything but a list.
+   * there is one rule for it. The base currency is `base`, one of `Rates.BASES` (the euro without one): another than the euro
+   * has a substitute rate (`base` gives it, as it does to a wallet it changes). Throws Rules.RuleError for a language the app
+   * does not know or which is no text, for a base currency which is none of the three, for a category the app does not know,
+   * for one given twice, and for anything but a list.
    * @param {string} language
    * @param {string[]} [categories]  ids of known categories
+   * @param {string} [currency]  the base currency, "EUR", "USD" or "PLN"
    * @returns {object} a new wallet
    */
-  function fresh(language, categories = Categories.ids) {
+  function fresh(language, categories = Categories.ids, currency = "EUR") {
     if(typeof language !== "string" || !Object.hasOwn(I18N.languages(), language)) {
       throw new Rules.RuleError("err_value_choice", { field: Texts.tr({ settings: { language: I18N.DEFAULT } }, "set_language") });
     }
@@ -92,21 +101,61 @@ const Start = (() => {
     data.categories = {};
     data.settings.language = language;
     Settings.save(data, { settings: BUDGET });
+    base(data, currency);
     keep(data, categories);
     return data;
   }
 
   /**
+   * Whether a wallet holds nothing yet which is counted in its base currency: no instrument, account or transaction, no number of
+   * the budget, no amount of the home (its price, value or deposit) and none of the loan (its amount, the payment of the contract,
+   * an event).
+   */
+  function _holdsNothing(data) {
+    const h = data.house, m = data.mortgage;
+    return !data.assets.length && !data.cash.length && !data.transactions.length
+      && Object.keys(BUDGET).every(k => !Number(data.settings[k]))
+      && ["purchase_price", "value", "deposit_paid"].every(k => !Number(h[k])) && !Number(m.amount) && Base.isBlank(m.bank_payment) && !m.events.length;
+  }
+
+  /**
+   * Changes the base currency, the one the wallet counts in, in place: only while the wallet holds nothing (`contents` says
+   * `empty`), as every amount in it is in that currency and none is converted. It is checked before anything is changed. A base
+   * currency other than the euro needs a rate in `settings.fx`: it is given the substitute (`SUBSTITUTE_RATES`) unless it has a rate
+   * which is not the default of a new wallet (one the rates of the service gave); the rate the base currency before it had, if
+   * still the substitute, goes back to the default. The same currency changes nothing. Throws Rules.RuleError (`err_value_choice`)
+   * for a currency which is none of `Rates.BASES`, and `err_base_held` for a wallet which holds something, and then changes nothing.
+   * @param {string} currency  "EUR", "USD" or "PLN"
+   * @returns {boolean} whether the wallet changed
+   */
+  function base(data, currency) {
+    if(typeof currency !== "string" || !Rates.BASES.includes(currency)) {
+      throw new Rules.RuleError("err_value_choice", { field: Texts.tr(data, "set_base_currency") });
+    }
+    const was = Rates.base(data);
+    if(currency === was) return false;
+    if(!_holdsNothing(data)) throw new Rules.RuleError("err_base_held");
+    const fx = data.settings.fx, usual = WalletFile.normalize({ version: WalletFile.FORMAT }).settings.fx;
+    if(was !== "EUR" && fx[was] === SUBSTITUTE_RATES[was]) {
+      if(Object.hasOwn(usual, was)) fx[was] = usual[was];
+      else delete fx[was];
+    }
+    if(currency !== "EUR" && (!Object.hasOwn(fx, currency) || fx[currency] === usual[currency])) fx[currency] = SUBSTITUTE_RATES[currency];
+    data.settings.base_currency = currency;
+    return true;
+  }
+
+  /**
    * What a wallet holds: `categories` its categories in order, each with the number of its `instruments` (sold out
-   * ones too), `accounts`, `transactions`, `empty` when it holds no instrument, no account and no transaction, and
-   * `net_worth` in EUR.
+   * ones too), `accounts`, `transactions`, `empty` when it holds no instrument, no account, no transaction, no number of
+   * the budget, no amount of a home and none of a loan (the base currency may then be changed), and `net_worth` in the base currency.
    * @returns {{categories:Array<{category:string, instruments:number}>, accounts:number, transactions:number, empty:boolean, net_worth:number}}
    */
   function contents(data) {
     const categories = Object.keys(data.categories).map(category => ({ category, instruments: data.assets.filter(a => a.category === category).length }));
     return { categories, accounts: data.cash.length, transactions: data.transactions.length,
-      empty: !data.assets.length && !data.cash.length && !data.transactions.length, net_worth: Valuation.summary(data).net_worth };
+      empty: _holdsNothing(data), net_worth: Valuation.summary(data).net_worth };
   }
 
-  return { fresh, keep, contents };
+  return { fresh, keep, base, contents };
 })();

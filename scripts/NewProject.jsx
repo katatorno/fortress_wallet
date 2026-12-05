@@ -1,15 +1,17 @@
 // scripts/NewProject.jsx
 //
 // The view "New project", first in the rail while the project is in no file. It leads through the questions: a
-// greeting with the language and what is kept; a step for each category kept (the shares and ETFs with the import of
+// greeting with the language, the currency the wallet counts in and what is kept; a step for each category kept (the shares and ETFs with the import of
 // an XTB export, the metals, the bonds), where what is held is entered; the accounts and the budget; the loan and the home,
 // which can be left empty; and the end, where the project is saved as a file. A step is put together of the panels the tabs use, none is a copy, and it changes the
 // wallet only through the functions of the logic. After every change the step is drawn again, with the wallet as it is.
-// What is kept is changed in place (`Start.keep`): what was entered stays.
+// What is kept is changed in place (`Start.keep`): what was entered stays. The base currency is chosen once (`Start.base`): the first step
+// changes it while the wallet holds nothing, and once it holds something the choice is shown, not offered.
 
 let _newSource = null;   // the source of the project the steps are for: another one starts at the first step
 let _newStep = "hello";  // the step open: "hello", a category's id, "accounts", "loan" or "done"
 let _newKept = null;     // the categories ticked at the first step, until "Next" brings the wallet to them
+let _newBase = null;     // the base currency chosen at the first step, until "Next" brings the wallet to it
 
 // What the step of a known category shows besides the common panels (the form which adds an instrument, open, and the one
 // table of the category's instruments): `before` the panels which come first (the import of the broker's export, for the
@@ -31,9 +33,19 @@ const _STEP_EXTRAS = {
 /** The steps of a project in order: the greeting, a step for each known category the wallet has, the accounts and the budget, the loan and the home, the end. */
 const _newSteps = (data) => ["hello", ...Categories.ids.filter(c => Object.hasOwn(data.categories, c)), "accounts", "loan", "done"];
 
-/** The first step: what the app is, the language, and what is kept (a switch for each known category). */
+/**
+ * The first step: what the app is, the language, the base currency and what is kept (a switch for each known category). The base
+ * currency is a list while the wallet holds nothing; where it holds something (a step was left and came back to) the list is
+ * inactive and says the currency is chosen.
+ */
 function _helloStep(app) {
   const { data, T } = app;
+  const free = Start.contents(data).empty, chosen = free ? _newBase ?? app.base : app.base;
+  const baseList = (
+    <Select value={chosen} disabled={!free} onChange={(v) => { _newBase = v; app.refresh(); }}>
+      {options(Rates.BASES.map(c => [c, c]))}
+    </Select>
+  );
   const kept = _newKept ?? Object.keys(data.categories);
   _newKept = [...kept];
   const boxes = Categories.ids.map(c => (
@@ -46,6 +58,9 @@ function _helloStep(app) {
         <stack gap="sm">
           <span>{T("new_hello_text")}</span>
           {formRow(T("set_language"), languageSelect(app))}
+          {formRow(T("set_base_currency"), baseList)}
+          <small tone="note">{free ? T("new_base_help") : T("new_base_chosen", { currency: app.base })}</small>
+          {free && chosen !== "EUR" ? <Note level="info">{T("new_base_note", { currency: chosen })}</Note> : null}
         </stack>
       </Panel>
       <Panel title={T("new_keep_title")} icon="inventory_2">
@@ -146,22 +161,24 @@ function _newGo(app, step, changed = false) {
 }
 
 /**
- * "Next" of the first step: the categories kept become those ticked, in place (`Start.keep`), by `app.attempt`: what was
- * entered stays, and a refusal (a category which holds an instrument cannot be taken out) is shown, and the step stays.
+ * "Next" of the first step: the base currency becomes the one chosen (`Start.base`) and the categories kept those ticked, in place
+ * (`Start.keep`), by `app.attempt`: what was entered stays, and a refusal (a category which holds an instrument cannot be taken
+ * out) is shown, and the step stays. The whole app is built again after a change of either: it writes its amounts in the currency.
  */
 function _helloNext(app) {
   const { data } = app;
   const kept = Categories.ids.filter(c => (_newKept ?? Object.keys(data.categories)).includes(c));
   let changed = false;
-  if(!app.attempt(() => { changed = Start.keep(data, kept); })) return;
+  if(!app.attempt(() => { const rebased = Start.base(data, _newBase ?? app.base); changed = Start.keep(data, kept) || rebased; })) return;
   _newKept = null;
+  _newBase = null;
   _newGo(app, _newSteps(data)[1], changed);
 }
 
 const NewProjectView = (app) => {
   const { data, T } = app;
   const source = Store.state().source;
-  if(source !== _newSource) { _newSource = source; _newStep = "hello"; _newKept = null; } // a project begun: its first step
+  if(source !== _newSource) { _newSource = source; _newStep = "hello"; _newKept = null; _newBase = null; } // a project begun: its first step
   const steps = _newSteps(data);
   if(!steps.includes(_newStep)) _newStep = "hello";
   const at = steps.indexOf(_newStep);

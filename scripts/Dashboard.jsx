@@ -28,7 +28,7 @@ const DashboardView = (app) => {
   const allocation = (
     <Panel title={T("chart_allocation")} icon="donut_large" flex="1">
       {alloc.length
-        ? <TargetBars lang={app.L} currentName={T("legend_current")} targetName={T("legend_target")}
+        ? <TargetBars lang={app.L} currency={app.base} currentName={T("legend_current")} targetName={T("legend_target")}
           total={summ.investments} rows={alloc.map(a => ({
             label: Texts.categoryLabel(data, a.category) + (a.buy ? "" : " 🔒"),
             value: a.share, target: a.target, cls: catCls(a.category),
@@ -39,9 +39,9 @@ const DashboardView = (app) => {
 
   const composition = (
     <Panel title={T("chart_composition")} icon="grid_view" flex="1">
-      <Treemap lang={app.L} groups={alloc.map(({ category: c }) => ({
+      <Treemap lang={app.L} currency={app.base} groups={alloc.map(({ category: c }) => ({
         label: Texts.categoryLabel(data, c), cls: catCls(c),
-        items: summ.positions.filter(p => p.category === c).map(p => ({ label: p.name, value: p.value_eur })),
+        items: summ.positions.filter(p => p.category === c).map(p => ({ label: p.name, value: p.value_base })),
       }))} />
     </Panel>
   );
@@ -69,7 +69,7 @@ const DashboardView = (app) => {
   // buckets being bought that have targets and hold something
   const buckets = Object.entries(data.buckets)
     .filter(([b, cfg]) => data.categories[cfg.category]?.buy && summ.positions.some(p =>
-      p.bucket === b && Number(p.target_in_bucket || 0) > 0 && p.value_eur > 0))
+      p.bucket === b && Number(p.target_in_bucket || 0) > 0 && p.value_base > 0))
     .map(([b]) => <BucketPanel app={app} positions={summ.positions} bucket={b} />);
 
   return (

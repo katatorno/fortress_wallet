@@ -1,9 +1,9 @@
 // .tests/valuation.test.cjs
 //
-// Valuation in EUR: the net worth, and the sums of an instrument whose category or bucket is called like
+// Valuation in the base currency: the net worth, and the sums of an instrument whose category or bucket is called like
 // something every object has, or of a category or bucket with nothing in it.
 //
-// In detail, what it holds: Valuation in EUR and net worth, on a day (a bond counted from its rates is worth what they
+// In detail, what it holds: Valuation in the base currency and net worth (a wallet in zloty counted by hand too), on a day (a bond counted from its rates is worth what they
 // give that day); how the investments divide: the categories, the buckets of a category and the instruments of a bucket
 // against their targets (brought to 100, an instrument counted to the bucket it is in whatever its category, a bucket
 // with no targets, a target sum of 0); an instrument whose category or bucket is called like something every object has,
@@ -42,7 +42,7 @@ const { example } = helpers(core);
         { id: "k", name: "K", category: "equities", bucket: name, opening_quantity: 4, price: 10 },
         { id: "o", name: "O", category: name, bucket: name, opening_quantity: 5, price: 10 }] });
     const pos = Valuation.positions(d);
-    const worth = pos.reduce((a, p) => a + p.value_eur, 0);
+    const worth = pos.reduce((a, p) => a + p.value_base, 0);
     const s = Valuation.summary(d);
     WalletHistory.upsertSnapshot(d, "2026-11-25");
     const shot = d.history.at(-1);
@@ -157,7 +157,7 @@ const { example } = helpers(core);
     same(Valuation.bucketMembers(d, "none"), { targeted: false, total: 0, rows: [] })
     && same(Valuation.bucketMembers(d, "nowhere"), { targeted: false, total: 0, rows: [] }));
   ok("the positions given as the last argument stand in for the wallet's own",
-    same(Valuation.bucketMembers(d, "core", Valuation.positions(d).map(p => ({ ...p, value_eur: 1 }))).rows.map(r => r.share), [50, 50]));
+    same(Valuation.bucketMembers(d, "core", Valuation.positions(d).map(p => ({ ...p, value_base: 1 }))).rows.map(r => r.share), [50, 50]));
 
   for(const name of ["toString", "__proto__", "constructor"]) {
     const strange = WalletFile.normalize({ version: WalletFile.FORMAT, settings: { emergency_target: 0 },
@@ -187,7 +187,7 @@ const { example } = helpers(core);
   const AT = "2025-07-11";
   const at = (d, on) => Valuation.positions(d, on).find(p => p.id === "x");
   ok("a position has the price which holds on the day, counted from the rates of a bond which has them, and says it is counted: 109.67 on 2025-07-11, and the euros go with it",
-    at(held(), AT).price === 109.67 && at(held(), AT).counted === true && near(at(held(), AT).unit_eur, 109.67 / 4.5) && near(at(held(), AT).value_eur, 1096.7 / 4.5) && at(held(), AT).quantity === 10);
+    at(held(), AT).price === 109.67 && at(held(), AT).counted === true && near(at(held(), AT).unit_base, 109.67 / 4.5) && near(at(held(), AT).value_base, 1096.7 / 4.5) && at(held(), AT).quantity === 10);
   ok("on another day another price: 107 on 2025-01-10, 100 before the day of purchase", at(held(), "2025-01-10").price === 107 && at(held(), "2023-01-01").price === 100
     && at(held(), "2023-01-01").counted === true);
   ok("without rates the price entered holds, and it is not counted; so it does for any other instrument", at(held([]), AT).price === 90 && at(held([]), AT).counted === false
@@ -206,6 +206,42 @@ const { example } = helpers(core);
   ok("a wallet in which no bond has a rate is worth what it was worth: the price entered, every position", (() => {
     const d = held([]);
     return Valuation.positions(d, AT).every((p, i) => p.price === Number(d.assets[i].price)) && near(Valuation.summary(d, AT).net_worth, 20 + 900 / 4.5);
+  })());
+}
+
+// ---------------------------------------------------------------- a wallet in zloty
+{
+  const { Start } = core;
+  // by hand, 1 EUR = 4.8 PLN = 1.2 USD, so 1 USD = 4 PLN: shares in USD (10 at 5 → 200), in EUR (2 at 30 → 288), in PLN (100 at 2 → 200)
+  const zloty = (base = "PLN") => {
+    const d = Start.fresh("en", ["equities"], base);
+    d.settings.fx = { USD: 1.2, PLN: 4.8 };
+    d.settings.emergency_target = 0;
+    const share = (id, currency, quantity, price) => WalletFile.instrument({ id, name: id, category: "equities", bucket: "Equities", currency, opening_quantity: quantity, price });
+    d.assets.push(share("usd", "USD", 10, 5), share("eur", "EUR", 2, 30), share("pln", "PLN", 100, 2));
+    d.cash.push({ id: "z", name: "Z", role: "emergency", currency: "PLN", amount: 1000 }, { id: "u", name: "U", role: "other", currency: "USD", amount: 50 },
+      { id: "e", name: "E", role: "other", currency: "EUR", amount: 10 });
+    d.house.deposit_paid = 500;
+    return d;
+  };
+  const d = zloty(), s = Valuation.summary(d), at = (id) => s.positions.find(p => p.id === id);
+  ok("every instrument is worth its price times its quantity in the base currency: 10 shares at 5 USD are 200 PLN, 2 at 30 EUR are 288, 100 at 2 PLN are 200, and a unit of each 20, 144 and exactly 2",
+    near(at("usd").value_base, 200, 1e-9) && near(at("eur").value_base, 288, 1e-9) && at("pln").value_base === 200
+    && near(at("usd").unit_base, 20, 1e-9) && near(at("eur").unit_base, 144, 1e-9) && at("pln").unit_base === 2);
+  ok("the investments are 688, the accounts 1248 (1000 PLN, 50 USD are 200, 10 EUR are 48), the deposit 500 and the net worth 2436 PLN",
+    near(s.investments, 688, 1e-9) && near(s.categories.equities, 688, 1e-9) && near(s.cash_total, 1248, 1e-9) && s.cash.emergency === 1000 && near(s.cash.other, 248, 1e-9)
+    && near(s.house.equity, 500, 1e-9) && near(s.net_worth, 2436, 1e-9), JSON.stringify([s.investments, s.cash_total, s.net_worth]));
+  ok("the same amounts counted in the euro are worth what the rates make of them there: the share in USD 41.67 EUR, the one in EUR 60, the one in PLN 41.67",
+    (() => { const e = Valuation.summary(zloty("EUR")); const pos = (id) => e.positions.find(p => p.id === id).value_base;
+      return near(pos("usd"), 50 / 1.2, 1e-9) && near(pos("eur"), 60, 1e-9) && near(pos("pln"), 200 / 4.8, 1e-9); })());
+  ok("a day with stored rates changes nothing of what a share is worth, as in a wallet in euros: it is counted at the current rates", (() => {
+    const x = zloty();
+    x.fx_history = { "2026-03-02": { USD: 1.1, PLN: 4.5 } };
+    return JSON.stringify(Valuation.summary(x, "2026-03-02")) === JSON.stringify(Valuation.summary(zloty()));
+  })());
+  ok("the same wallet in the dollar: the share in USD is worth what it costs, 50, the one in EUR 60 EUR = 72 USD, the one in PLN 200 / 4 = 50", (() => {
+    const x = zloty("USD"), t = Valuation.summary(x), p = (id) => t.positions.find(q => q.id === id).value_base;
+    return p("usd") === 50 && near(p("eur"), 72, 1e-9) && near(p("pln"), 50, 1e-9) && near(t.investments, 172, 1e-9);
   })());
 }
 

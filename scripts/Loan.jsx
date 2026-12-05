@@ -110,7 +110,7 @@ function _mortgagePayments(app, change) {
         <Expander title={T("book_from_statement_title")} icon="receipt">
           <stack gap="sm">
             {formRow(T("field_date"), s1.date)}
-            {formRow(T("field_payment_eur"), s1.amount)}
+            {formRow(T("field_payment_base"), s1.amount)}
             {formRow(T("field_interest_part"), s1.interest)}
             {formRow(T("field_principal_part"), s1.principal)}
             <row><Button icon="check" onClick={() => change(() => Mortgage.bookStatement(data, {
@@ -128,7 +128,7 @@ function _mortgagePrepayment(app, change) {
   const { data, T, money } = app;
   const m = data.mortgage;
   const modeOptions = _mortgageModes(data);
-  const pot = Mortgage.prepaymentPot(data); // in EUR, whatever the account's currency
+  const pot = Mortgage.prepaymentPot(data); // in the base currency, whatever the account's currency
   const pp = {
     amount: <NumberInput value={1000} min="0" step="100" onChange={() => preview()} />,
     date: <DatePicker format="%Y-%m-%d" value={Dates.today()} onChange={() => preview()} />,
@@ -136,8 +136,8 @@ function _mortgagePrepayment(app, change) {
     mode: <Toggle value={m.default_mode || "reduce_term"} onChange={() => preview()}>
       {modeOptions.map(([v, label]) => <ToggleBtn value={v} label={label} />)}
     </Toggle>,
-    fromPot: <Checkbox label={pot ? T("take_from_pot", { amount: money(pot.eur) }) : T("take_from_pot_none")}
-      checked={!!pot && pot.eur >= 1000} disabled={!pot} />,
+    fromPot: <Checkbox label={pot ? T("take_from_pot", { amount: money(pot.base) }) : T("take_from_pot_none")}
+      checked={!!pot && pot.base >= 1000} disabled={!pot} />,
   };
   const effect = <span></span>;
   /** The fields of the prepayment form, as `Mortgage` takes them. */
@@ -185,7 +185,7 @@ function _mortgageEvents(app, change) {
     <EditGrid rows={[...m.events].sort((a, b) => b.date.localeCompare(a.date)).map(e => ({ ...e, delete: false }))} columns={[
       { key: "date", label: T("field_date"), type: "readonly", fmt: Dates.dayMonthYear },
       { key: "type", label: T("field_type"), type: "readonly", fmt: (v) => T(v === "payment" ? "event_payment" : "event_prepayment") },
-      { key: "amount", label: T("col_amount_eur"), type: "readonly", align: "right", fmt: (v) => money(v, 2) },
+      { key: "amount", label: T("col_amount_base"), type: "readonly", align: "right", fmt: (v) => money(v, 2) },
       { key: "interest", label: T("field_interest_part"), type: "readonly", align: "right", fmt: (v) => v == null ? "" : money(v, 2) },
       { key: "principal", label: T("field_principal_part"), type: "readonly", align: "right", fmt: (v) => v == null ? "" : money(v, 2) },
       { key: "fee_pct", label: T("field_fee_pct"), type: "readonly", align: "right", fmt: (v) => v == null ? "" : I18N.percent(app.L, v, 2) },
@@ -215,13 +215,13 @@ function _mortgageCharts(app, report) {
   return (
     <row gap="md" align="stretch">
       <Panel title={T("chart_balance")} icon="show_chart" flex="1">
-        <LineChart lang={app.L} marker={Dates.today()} series={[
+        <LineChart lang={app.L} currency={app.base} marker={Dates.today()} series={[
           { name: T("legend_no_prepayments"), cls: "cn", dash: true, points: report.baseRows.map(r => [r.date, r.balance]) },
           { name: T("legend_your_mortgage"), cls: "c1", points: pays.map(r => [r.date, r.balance]) },
         ]} />
       </Panel>
       <Panel title={T("chart_yearly")} icon="bar_chart" flex="1">
-        <StackedBars lang={app.L} xs={years.map(y => y.year)} series={[
+        <StackedBars lang={app.L} currency={app.base} xs={years.map(y => y.year)} series={[
           { name: T("legend_principal"), cls: "c1", values: years.map(y => y.principal) },
           { name: T("legend_interest"), cls: "c2", values: years.map(y => y.interest) },
         ]} />
@@ -259,7 +259,7 @@ function _mortgageSimulator(app, report) {
       <Table columns={[T("sim_col_variant"), T("sim_col_end"), T("sim_col_payment5"), T("sim_col_prepaid"),
         T("sim_col_interest"), T("sim_col_saved"), T("sim_col_fees"), T("sim_col_net")]} rows={rows} />,
       <strong>{T("chart_sim", { amount: money(amt) })}</strong>,
-      <LineChart lang={app.L} series={[
+      <LineChart lang={app.L} currency={app.base} series={[
         { name: T("legend_no_prepayments"), cls: "cn", dash: true, points: report.baseRows.map(r => [r.date, r.balance]) },
         ...curves,
       ]} />,
