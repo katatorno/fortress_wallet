@@ -47,7 +47,7 @@ module.exports = async function walk(h) {
   const asked = async (yes) => { await waitFor("asks().length > 0"); const said = await js("question()"); await js(`answer(${yes})`); await quiet(); return said; };
   const file = async () => JSON.parse(await wallet());
   const MARKET = await T("tab_market"), CASH = await T("tab_cash");
-  const save = "button(t('btn_save_cash'), panel('cash_title'))";
+  const save = "button(t('btn_save_accounts'), panel('cash_title'))";
   const confirmBox = "[...panel('cash_title').querySelectorAll('label.checkbox')].find(l => l.querySelector('.checkbox-label')?.textContent.trim() === t('confirm_close_accounts')).querySelector('input')";
   const tickDelete = (name) => js(`cashRow(${q(name)}).querySelector('input[type=checkbox]').click()`);
   const sweep = async (what) => {
@@ -104,7 +104,7 @@ module.exports = async function walk(h) {
   const said3a = await toasts();
   const zero = await file();
   check("3. the balance of an account typed as 0 and saved is saved (said in green), as a correction in the cash log; the account is still there",
-    said3a.length === 1 && said3a[0] === "ok | " + await T("flash_cash_saved") && zero.cash.find(a => a.id === "home")?.amount === 0
+    said3a.length === 1 && said3a[0] === "ok | " + await T("flash_accounts_saved") && zero.cash.find(a => a.id === "home")?.amount === 0
     && zero.cash_log.filter(l => l.account_id === "home").length === 1 && zero.cash_log.find(l => l.account_id === "home").amount === -HOME.amount, [said3a, zero.cash_log]);
   const worth0 = await js("Valuation.summary(Store.get()).net_worth");
   await tickDelete(HOME.name);
@@ -114,7 +114,7 @@ module.exports = async function walk(h) {
   const closed = await file();
   see("3. the account closed", { said3b, names: await js("cashNames()") });
   check("3. the account which holds 0, ticked and confirmed, is closed: said in green, gone from the file and from the table, the other accounts as they were",
-    said3b.length === 1 && said3b[0] === "ok | " + await T("flash_cash_saved") + " " + await T("flash_accounts_closed", { names: HOME.name })
+    said3b.length === 1 && said3b[0] === "ok | " + await T("flash_accounts_saved") + " " + await T("flash_accounts_closed", { names: HOME.name })
     && JSON.stringify(closed.cash.map(a => a.id)) === q(start.cash.map(a => a.id).filter(id => id !== "home"))
     && JSON.stringify(await js("cashNames()")) === q(IN_CASH.filter(a => a.id !== "home").map(a => a.name))
     && closed.cash.find(a => a.id === "emergency").amount === EMERGENCY.amount && closed.cash.find(a => a.id === "prepay").amount === POT.amount, [said3b, closed.cash.map(a => a.id)]);

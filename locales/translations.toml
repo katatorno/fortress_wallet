@@ -228,10 +228,10 @@ en = "Added: {name}"
 pl = "Dodano: {name}"
 pt = "Adicionado: {name}"
 
-[flash_cash_saved]
-en = "Cash saved."
-pl = "Zapisano gotówkę."
-pt = "Dinheiro guardado."
+[flash_accounts_saved]
+en = "Accounts saved."
+pl = "Konta zapisane."
+pt = "Contas guardadas."
 
 [flash_transaction]
 en = "{type}: {name} × {quantity}"
@@ -851,10 +851,10 @@ en = "Amount"
 pl = "Kwota"
 pt = "Montante"
 
-[btn_save_cash]
-en = "Save cash"
-pl = "Zapisz gotówkę"
-pt = "Guardar dinheiro"
+[btn_save_accounts]
+en = "Save accounts"
+pl = "Zapisz konta"
+pt = "Guardar contas"
 
 [note_manual_correction]
 en = "manual correction"
@@ -977,7 +977,7 @@ pt = "Percentagem do objetivo"
 
 [fund_months]
 en = "Months of expenses covered"
-pl = "Miesięcy wydatków pokrywa"
+pl = "Pokryte miesiące wydatków"
 pt = "Meses de despesas cobertos"
 
 [fund_missing]
@@ -1481,6 +1481,16 @@ pt = "Fundo de emergência: {have} / {target} ({pct}%)"
 en = "{missing} to go. Until it's full, send all spare money here (the calculator does this automatically)."
 pl = "Brakuje {missing}. Do czasu jej uzupełnienia wszystkie wolne środki kieruj tutaj (kalkulator robi to automatycznie)."
 pt = "Faltam {missing}. Até estar completo, envie para aqui todo o dinheiro disponível (a calculadora faz isso automaticamente)."
+
+[rec_ef_none_t]
+en = "Emergency fund: no target yet"
+pl = "Poduszka: jeszcze bez celu"
+pt = "Fundo de emergência: ainda sem objetivo"
+
+[rec_ef_none_x]
+en = "{have} in the fund. Set a target and your monthly expenses in the {tab} tab, and this hint will say how far you are."
+pl = "W poduszce jest {have}. Ustaw cel i miesięczne wydatki w zakładce „{tab}”, a ta rada powie, jak daleko jesteś od celu."
+pt = "Há {have} no fundo. Defina um objetivo e as despesas mensais no separador «{tab}», e esta recomendação dirá até onde já chegou."
 
 [rec_frozen_t]
 en = "{name}: {current}% vs target {target}% (frozen)"

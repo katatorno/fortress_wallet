@@ -15,7 +15,7 @@ tonka test fortress_wallet          # or one suite: node .tests/<name>.test.cjs
 | `plan` | the contribution calculator: waterfill, the emergency fund, the prepayment pot, purchases by target, recording a plan, the purchases of one category |
 | `mortgage` | the loan: its schedule, payments and prepayments booked and deleted, the saves of its parameters, what the view shows |
 | `advice` | the hints in every language, each rule one by one, and their order against `advice.golden.json` |
-| `cash` | cash accounts: the save of the table, a new account, closing one, a movement, every balance moving by what its log says, the roles a project can give |
+| `cash` | cash accounts: the save of the table, a new account, closing one, a movement, every balance moving by what its log says, the roles a project can give (and those of a part's tab) |
 | `transactions` | a transaction recorded, what it does to a quantity, what is left of a quantity below a millionth of a unit, transactions removed |
 | `holdings` | the one table of a category's instruments: its rows, what each cost and gained, its save, and the amount and the currency of a purchase |
 | `instruments` | adding an instrument, the save of their table, the category an instrument takes from its bucket, and the opening stock |

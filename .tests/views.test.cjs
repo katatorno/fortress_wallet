@@ -14,7 +14,8 @@
 // needs another, not round a circle either, no function longer than 100 lines, a refusal caught only where the list
 // says, every `Alert`, `Theme` and `UI` name one the kit gives, the table of levels, what belongs to a part shown only where
 // `Parts.kept` says the project keeps it (the rail, the steps, the dashboard, the calculator, the transactions, the budget panel with its table of fields and
-// parts), the accounts offered the roles of `Cash.roles` and shown by the one table of Accounts.jsx, the plus asking
+// parts), the accounts offered the roles of `Cash.roles` and shown by the one table of Accounts.jsx, the form of a new account
+// offering the roles of its part (`Cash.roles(data, part)`), the plus asking
 // `Start.lacks` and keeping no table of ids of its own, every change of what the project keeps made inside `app.attempt`, and the
 // ticks of the first step of a new project matched to the wallet by one function before any is read.
 // Run: tonka test fortress_wallet   (or: node .tests/views.test.cjs)
@@ -304,7 +305,7 @@ function partViews(app, project) {
  * accounts' table and form, `emergencyPanels`, `loanPanels`, the income through the budget panel), and writes no table or panel of its own.
  */
 function stepPanels(project) {
-  const wanted = { _accountsStep: [/\baccountsPanel\(\w+, "cash"\)/, /\baddAccountPanel\(/], _emergencyStep: [/\bemergencyPanels\(/],
+  const wanted = { _accountsStep: [/\baccountsPanel\(\w+, "cash"\)/, /\baddAccountPanel\(\w+, "cash"/], _emergencyStep: [/\bemergencyPanels\(/],
     _loanStep: [/\bloanPanels\(/, /\bbudgetPanel\([^\n]*\["income"\]/] };
   return Object.entries(wanted).flatMap(([name, calls]) => {
     const body = declText(project, name);
@@ -374,8 +375,28 @@ function accountTables(texts) {
   if(!/Cash\.roles\(/.test(declText(accounts, "_roleOptions"))) wrong.push("Accounts.jsx: the roles offered are not Cash.roles(data)'s");
   if(!/<EditGrid\s+rows=\{data\.cash\.filter\(\w+ => Parts\.inPart\(\w+, part\)\)/.test(declText(accounts, "accountsPanel"))) wrong.push("Accounts.jsx: the table does not hold just the accounts of its part (Parts.inPart)");
   for(const [file, name, call] of [["scripts/Cash.jsx", "CashView", /\baccountsPanel\(\w+, "cash"\)/], ["scripts/NewProject.jsx", "_accountsStep", /\baccountsPanel\(\w+, "cash"\)/],
-    ["scripts/Fund.jsx", "emergencyPanels", /\baccountsPanel\(\w+, "emergency"/], ["scripts/Fund.jsx", "emergencyPanels", /\baddAccountPanel\(\w+, \{ role: "emergency"/]]) {
+    ["scripts/Fund.jsx", "emergencyPanels", /\baccountsPanel\(\w+, "emergency"/], ["scripts/Fund.jsx", "emergencyPanels", /\baddAccountPanel\(\w+, "emergency"/]]) {
     if(!call.test(declText(texts[file] ?? "", name))) wrong.push(`${file}: ${name} does not show ${call.source.slice(0, 40)}`);
+  }
+  return wrong;
+}
+
+/**
+ * The faults of the form of a new account, in the texts of Accounts.jsx and of the views which call it: `addAccountPanel(app, part, open)`
+ * offers the roles of its part, `Cash.roles(data, part)` through `_roleOptions(data, part)`, filters none of them itself, while the table of the
+ * accounts offers every role the project can give (`_roleOptions(data)`), which is how an account is moved to the other tab; and the cash
+ * view and the step of the accounts say their part, `"cash"`.
+ */
+function accountForms(texts) {
+  const wrong = [], accounts = texts["scripts/Accounts.jsx"] ?? "";
+  const form = declText(accounts, "addAccountPanel"), table = declText(accounts, "accountsPanel"), options = declText(accounts, "_roleOptions");
+  if(!/^function addAccountPanel\(\w+, part\b/.test(form)) wrong.push("Accounts.jsx: addAccountPanel does not take the part its account is to lie in");
+  if(!/\bCash\.roles\(\w+, part\)/.test(options)) wrong.push("Accounts.jsx: _roleOptions does not ask Cash.roles(data, part) for the roles of a part");
+  if(!/\b_roleOptions\(\w+, part\)/.test(form)) wrong.push("Accounts.jsx: the form of a new account does not offer the roles of its part");
+  if(/\.filter\(/.test(form)) wrong.push("Accounts.jsx: the form of a new account filters the roles itself");
+  if(!/\b_roleOptions\(\w+\)/.test(table)) wrong.push("Accounts.jsx: the table of the accounts does not offer every role the project can give");
+  for(const [file, name, call] of [["scripts/Cash.jsx", "CashView", /\baddAccountPanel\(\w+, "cash"\)/], ["scripts/NewProject.jsx", "_accountsStep", /\baddAccountPanel\(\w+, "cash"/]]) {
+    if(!call.test(declText(texts[file] ?? "", name))) wrong.push(`${file}: ${name} does not call ${call.source.slice(0, 40)}`);
   }
   return wrong;
 }
@@ -477,6 +498,7 @@ check("the steps of the parts are put together of the panels of their tabs: the 
 check("what a view shows of a part, in the rail, the steps, the dashboard, the calculator and the transactions, is shown only where Parts.kept says the project keeps it", partGuards(viewTexts));
 check("the budget's fields are linked to their parts by the one table of Basics.jsx, and the budget panel shows a field only where the project keeps its part", budgetParts(viewTexts));
 check("the accounts are offered the roles of Cash.roles and shown by the one table of Accounts.jsx, of one part each: no view reads Cash.ROLES or what a role needs, or writes a list of roles or a table of the accounts of its own", accountTables(viewTexts));
+check("the form of a new account offers the roles of its part, from Cash.roles(data, part), filters none itself and has no list of its own, while the table of the accounts offers every role the project can give; the cash view and the step of the accounts give their part", accountForms(viewTexts));
 check("the plus asks the logic what the project lacks, writes no table of ids of its own, stands behind a spacer after the views and has its tooltip", plusOffers(viewTexts["scripts/App.jsx"], viewTexts["scripts/Kept.jsx"]));
 check("every change of what the project keeps, by the plus, by the settings and by the first step, goes through the logic inside app.attempt and writes nothing into the wallet itself", keepWrites(viewTexts));
 check("the ticks of the first step are matched to the wallet by one function, which each draw and the Next of the step ask before they read a tick, so what the plus or the settings change is not undone", tickSync(viewTexts["scripts/NewProject.jsx"]));
@@ -589,13 +611,14 @@ ok("the search for a part's view finds a tab put in with no question, a question
   && partViews(goodRail, goodSteps.replace('"hello",', '"hello", "budget",')).length === 1
   && partViews(goodRail, goodSteps + "function _budgetStep(app) {\n  return 1;\n}\n").length === 1
   && partViews(goodRail, goodSteps.replace('"done"', '"end"')).length === 1 && partViews("", "").length >= 5);
-const goodStepBodies = `function _accountsStep(app) {\n  return <stack>{accountsPanel(app, "cash")}{addAccountPanel(app, { open: true })}</stack>;\n}\n\n`
+const goodStepBodies = `function _accountsStep(app) {\n  return <stack>{accountsPanel(app, "cash")}{addAccountPanel(app, "cash", true)}</stack>;\n}\n\n`
   + `function _emergencyStep(app) {\n  return <stack>{emergencyPanels(app, true)}</stack>;\n}\n\n`
   + `function _loanStep(app) {\n  return <stack>{budgetPanel(app, settingsFields(app), ["income"], "t")}{loanPanels(app)}</stack>;\n}\n`;
 ok("the search for the steps of the parts finds a step without its panels, one with a table or a panel of its own, an income without the budget panel, and one which is not there, and spares the right ones",
   !stepPanels(goodStepBodies).length
   && stepPanels(goodStepBodies.replace('accountsPanel(app, "cash")', "1")).length === 1 && stepPanels(goodStepBodies.replace('accountsPanel(app, "cash")', 'accountsPanel(app, "emergency")')).length === 1
-  && stepPanels(goodStepBodies.replace("addAccountPanel(app, { open: true })", "")).length === 1
+  && stepPanels(goodStepBodies.replace('addAccountPanel(app, "cash", true)', "")).length === 1
+  && stepPanels(goodStepBodies.replace('addAccountPanel(app, "cash", true)', 'addAccountPanel(app, "emergency", true)')).length === 1
   && stepPanels(goodStepBodies.replace("emergencyPanels(app, true)", "<EditGrid rows={data.cash} />")).length === 2
   && stepPanels(goodStepBodies.replace("emergencyPanels(app, true)", "emergencyPanels(app, true)<Panel>x</Panel>")).length === 1
   && stepPanels(goodStepBodies.replace('["income"]', '["expenses"]')).length === 1 && stepPanels(goodStepBodies.replace("{loanPanels(app)}", "")).length === 1
@@ -620,16 +643,16 @@ ok("the search for the budget's fields and parts finds a field linked to another
   && budgetParts({ "scripts/Basics.jsx": "" }).length === 1
   && budgetParts({ ...goodBasics, "x.jsx": "function budgetPanel(app) {\n  return app.data.settings.net_income;\n}\n" }).length === 1);
 const goodAccountTexts = {
-  "scripts/Accounts.jsx": "const _roleOptions = (data) => Cash.roles(data).map(r => [r, 1]);\n\nfunction accountsPanel(app, part) {\n  return <EditGrid rows={data.cash.filter(c => Parts.inPart(c, part)).map(c => c)} columns={[]} />;\n}\n\nfunction moved(r) {\n  return Parts.roleNeeds[r.role];\n}\n",
+  "scripts/Accounts.jsx": "const _roleOptions = (data, part = null) => Cash.roles(data, part).map(r => [r, 1]);\n\nfunction accountsPanel(app, part) {\n  return <EditGrid rows={data.cash.filter(c => Parts.inPart(c, part)).map(c => c)} columns={[]} />;\n}\n\nfunction moved(r) {\n  return Parts.roleNeeds[r.role];\n}\n",
   "scripts/Cash.jsx": "const CashView = (app) => <stack>{accountsPanel(app, \"cash\")}</stack>;\n",
-  "scripts/Fund.jsx": "function emergencyPanels(app, open) {\n  return [accountsPanel(app, \"emergency\", \"t\"), addAccountPanel(app, { role: \"emergency\", open })];\n}\n",
+  "scripts/Fund.jsx": "function emergencyPanels(app, open) {\n  return [accountsPanel(app, \"emergency\", \"t\"), addAccountPanel(app, \"emergency\", open)];\n}\n",
   "scripts/NewProject.jsx": "function _accountsStep(app) {\n  return <stack>{accountsPanel(app, \"cash\")}</stack>;\n}\n",
 };
 /** How many faults the rule finds in the made-up accounts' texts with `from` of `file` changed to `to`. */
 const accountFaults = (file, from, to) => accountTables({ ...goodAccountTexts, [file]: goodAccountTexts[file].replace(from, to) }).length;
 ok("the search for the accounts' tables and roles finds a view which reads Cash.ROLES or what a role needs, one with a list of roles or a table of the accounts of its own, a table of all the accounts, roles which are not Cash.roles's, a part's tab with the table of another part, and spares the right ones, a comment too",
   !accountTables(goodAccountTexts).length
-  && accountFaults("scripts/Accounts.jsx", "Cash.roles(data)", "Cash.ROLES") === 2
+  && accountFaults("scripts/Accounts.jsx", "Cash.roles(data, part)", "Cash.ROLES") === 2
   && accountFaults("scripts/Accounts.jsx", "data.cash.filter(c => Parts.inPart(c, part))", "data.cash") === 1
   && accountFaults("scripts/Cash.jsx", "{accountsPanel(app, \"cash\")}", "{accountsPanel(app, \"cash\")}<EditGrid rows={data.cash} />") === 1
   && accountFaults("scripts/Cash.jsx", "{accountsPanel(app, \"cash\")}", "{Parts.roleNeeds.other}{accountsPanel(app, \"cash\")}") === 1
@@ -638,9 +661,29 @@ ok("the search for the accounts' tables and roles finds a view which reads Cash.
   && accountFaults("scripts/Cash.jsx", "accountsPanel(app, \"cash\")", "accountsPanel(app, \"emergency\")") === 1
   && accountFaults("scripts/NewProject.jsx", "accountsPanel(app, \"cash\")", "accountsPanel(app)") === 1
   && accountFaults("scripts/Fund.jsx", "accountsPanel(app, \"emergency\", \"t\")", "accountsPanel(app, \"cash\", \"t\")") === 1
-  && accountFaults("scripts/Fund.jsx", "{ role: \"emergency\", open }", "{ open }") === 1
+  && accountFaults("scripts/Fund.jsx", "addAccountPanel(app, \"emergency\", open)", "addAccountPanel(app, open)") === 1
+  && accountFaults("scripts/Fund.jsx", "addAccountPanel(app, \"emergency\", open)", "addAccountPanel(app, \"cash\", open)") === 1
   && accountFaults("scripts/Cash.jsx", "<stack>", "<stack>{/* Cash.ROLES, [\"prepay\", \"home\"] */}") === 0
   && accountTables({}).length >= 4);
+const goodFormTexts = {
+  "scripts/Accounts.jsx": "const _roleOptions = (data, part = null) => Cash.roles(data, part).map(r => [r, 1]);\n\nfunction accountsPanel(app, part) {\n  const roles = _roleOptions(data);\n  return roles;\n}\n\nfunction addAccountPanel(app, part, open = false) {\n  const roles = _roleOptions(data, part);\n  return roles.find(([r]) => r === \"other\");\n}\n",
+  "scripts/Cash.jsx": "const CashView = (app) => <stack>{addAccountPanel(app, \"cash\")}</stack>;\n",
+  "scripts/NewProject.jsx": "function _accountsStep(app) {\n  return <stack>{addAccountPanel(app, \"cash\", true)}</stack>;\n}\n",
+};
+/** How many faults the rule of the form finds in the made-up texts with `from` of `file` changed to `to`. */
+const formFaults = (file, from, to) => accountForms({ ...goodFormTexts, [file]: goodFormTexts[file].replace(from, to) }).length;
+ok("the search for the form of a new account finds a form which takes no part, roles which are not those of its part, a form which filters the roles itself, a table which offers the roles of its part only, and a caller which gives another part or none, and spares the right ones",
+  !accountForms(goodFormTexts).length
+  && formFaults("scripts/Accounts.jsx", "function addAccountPanel(app, part, open = false)", "function addAccountPanel(app, open = false)") === 1
+  && formFaults("scripts/Accounts.jsx", "Cash.roles(data, part)", "Cash.roles(data)") === 1
+  && formFaults("scripts/Accounts.jsx", "const roles = _roleOptions(data, part);", "const roles = _roleOptions(data);") === 1
+  && formFaults("scripts/Accounts.jsx", "return roles.find", "return roles.filter(([r]) => r !== \"emergency\").find") === 1
+  && formFaults("scripts/Accounts.jsx", "const roles = _roleOptions(data);\n  return roles;", "const roles = _roleOptions(data, part);\n  return roles;") === 1
+  && formFaults("scripts/Cash.jsx", "addAccountPanel(app, \"cash\")", "addAccountPanel(app, \"emergency\")") === 1
+  && formFaults("scripts/Cash.jsx", "addAccountPanel(app, \"cash\")", "addAccountPanel(app)") === 1
+  && formFaults("scripts/NewProject.jsx", "addAccountPanel(app, \"cash\", true)", "addAccountPanel(app, \"emergency\", true)") === 1
+  && formFaults("scripts/NewProject.jsx", "addAccountPanel(app, \"cash\", true)", "addAccountPanel(app, true)") === 1
+  && accountForms({}).length >= 5);
 const goodPlusApp = `function _appPlus(app) {\n  const lacks = Start.lacks(app.data);\n  return [<spacer />, <SidebarBtn icon="add" title={app.T("add_part_title")} />];\n}\n\nconst App = () => {\n  return <Sidebar>{views.map(v => v.nav)}{_appPlus(app)}</Sidebar>;\n};\n`;
 const goodPlusKept = `function openAddToProject(app) {\n  const lacks = Start.lacks(app.data);\n  return lacks;\n}\n`;
 ok("the search for what the plus offers finds a table of ids of its own, a list of the known ones, an offer which does not ask Start.lacks, a plus before the views or with no spacer or no tooltip, and spares the right one",
