@@ -197,13 +197,37 @@ function selectEntries(name) {
 }
 
 /**
+ * `K/N` of `--shard` as `{ k, n }`, whole numbers with 1 <= K <= N; anything else is refused in a sentence (`Missing`, which the tool ends on
+ * with code 2 before it runs anything).
+ * @param {?string} text
+ */
+function parseShard(text) {
+  const m = /^([1-9]\d*)\/([1-9]\d*)$/.exec(String(text ?? ""));
+  if(!m || Number(m[1]) > Number(m[2])) throw new Missing(`--shard wants K/N, whole numbers with 1 <= K <= N, as 2/4; it was given ${text === undefined || text === null ? "nothing" : JSON.stringify(text)}`);
+  return { k: Number(m[1]), n: Number(m[2]) };
+}
+
+/** The shard `{ k, n }` of a list: every n-th entry from the k-th, in the order of the list, so that the shards 1 to n hold every entry once and none twice. */
+const shardOf = (list, { k, n }) => list.filter((_, i) => i % n === k - 1);
+
+/** The entries of the lists which a name selects, and of those the shard (all of them where none is given), as `selectEntries` makes them. */
+function breakageEntries({ name, shard } = {}) {
+  const all = selectEntries(name);
+  return shard ? shardOf(all, shard) : all;
+}
+
+/**
  * Runs the lists of breakages. First the tree as it is must pass (every suite; each walk the views list names); then each
  * breakage alone, in a copy: noticed is good; not noticed is a failure of the list unless it is listed as equivalent, with
- * its reason; a place which is not in its file exactly once is a failure of the list, which has to follow the code.
+ * its reason; a place which is not in its file exactly once is a failure of the list, which has to follow the code. With a `shard` (`{ k, n }`) it runs
+ * the k-th of n parts of what the name selects: the control of the suites runs in every part, the control of the walks for the walks
+ * the entries of the part name; the entries are as they are, only fewer. With `dry` it runs nothing and answers which entries it would run.
  */
-async function breakages({ name, lang, jobs, emit }) {
-  const entries = selectEntries(name);
-  if(!entries.length) throw new Missing(`no breakage of that name: ${name} (the lists are logic and views; a part of a breakage's name selects it)`);
+async function breakages({ name, lang, jobs, shard, dry = false, emit }) {
+  const entries = breakageEntries({ name, shard });
+  if(!entries.length && !shard) throw new Missing(`no breakage of that name: ${name} (the lists are logic and views; a part of a breakage's name selects it)`);
+  if(!entries.length) throw new Missing(`the part ${shard.k}/${shard.n} of the breakages ${name ? `of that name (${name}) ` : ""}holds no entry`);
+  if(dry) return { passed: 0, failed: 0, ms: 0, entries: entries.map(e => ({ kind: e.kind, name: e.name })) };
   if(entries.some(e => e.kind === "views" && e.walk)) needBrowser();
   const work = fs.mkdtempSync(path.join(os.tmpdir(), "fw-break-"));
   const t0 = Date.now();
@@ -214,7 +238,7 @@ async function breakages({ name, lang, jobs, emit }) {
     const control = path.join(work, "control");
     copyTree(control);
     const broken = new Set();
-    if(entries.some(e => e.kind === "logic")) {
+    if(shard || entries.some(e => e.kind === "logic")) {
       const bad = await controlSuites(control);
       for(const b of bad) emit("FAIL", `control: the tree without a fault fails the suite ${b.suite}`, [...b.fails, b.tail].filter(Boolean));
       if(bad.length) { broken.add("logic"); count(false); }
@@ -246,4 +270,4 @@ async function breakages({ name, lang, jobs, emit }) {
   return { ...tally, ms: Date.now() - t0 };
 }
 
-module.exports = { walks, probes, breakages, Missing, needBrowser, walkNames, probeNames, seconds, LANGS };
+module.exports = { walks, probes, breakages, breakageEntries, parseShard, shardOf, Missing, needBrowser, walkNames, probeNames, seconds, LANGS };

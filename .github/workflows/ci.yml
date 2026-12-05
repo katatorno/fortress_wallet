@@ -1,5 +1,130 @@
+# .github/workflows/ci.yml
+#
+# The checks of the project on GitHub (docs/tests.md, "Checks in continuous integration").
+# A push gets the tests (`tonka test`, by the workspace's workflow) and one short walk of the page.
+# A pull request to `main`, and a run started by hand, gets the tests and the whole slow layer: the walks in the three
+# languages, the probes and the faults made on purpose in four parts. The job `slow` waits for all of it, and is the one
+# check a branch protection of `main` is to ask for, whatever number of jobs the layer holds. Nothing here reads or sends
+# anything of `data/`, and no job needs more than the right to read the repository.
+
 name: CI
-on: [push, pull_request]
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# a newer push, or a newer run on the same pull request, takes the place of the older one
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
+  # the same `tonka test` as before: the workspace's workflow, which has its own limit of time
   test:
     uses: Xaeian/TonkaJSX/.github/workflows/app.yml@main
+
+  # a push: the walk of a new project in English, as a sign that the page stands
+  smoke:
+    if: github.event_name == 'push'
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+        working-directory: tonka/${{ github.event.repository.name }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: .ci
+          sparse-checkout: .github/actions
+      - uses: ./.ci/.github/actions/workspace
+      - run: node tools/checks.cjs walks project --lang en
+
+  # every walk of the page, in a headless Edge, a language to a job
+  walks:
+    if: github.event_name != 'push'
+    runs-on: windows-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        lang: [en, pl, pt]
+    defaults:
+      run:
+        shell: bash
+        working-directory: tonka/${{ github.event.repository.name }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: .ci
+          sparse-checkout: .github/actions
+      - uses: ./.ci/.github/actions/workspace
+      - run: node tools/checks.cjs walks --lang ${{ matrix.lang }}
+
+  # random wallets held to a second count
+  probes:
+    if: github.event_name != 'push'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+        working-directory: tonka/${{ github.event.repository.name }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: .ci
+          sparse-checkout: .github/actions
+      - uses: ./.ci/.github/actions/workspace
+      - run: node tools/checks.cjs probes
+
+  # the faults made on purpose, in four parts which together are all of them, each once
+  breakages:
+    if: github.event_name != 'push'
+    runs-on: windows-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    defaults:
+      run:
+        shell: bash
+        working-directory: tonka/${{ github.event.repository.name }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: .ci
+          sparse-checkout: .github/actions
+      - uses: ./.ci/.github/actions/workspace
+      - run: node tools/checks.cjs breakages --shard ${{ matrix.shard }}/4
+
+  # the one check to require: it passes when every job of the layer, and the tests, passed
+  slow:
+    name: slow
+    if: always() && github.event_name != 'push'
+    needs: [test, walks, probes, breakages]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "the jobs ended: $RESULTS"
+          set -- $RESULTS
+          if [ "$#" -ne 4 ]; then
+            echo "slow wants the results of 4 jobs, and has $#"
+            exit 1
+          fi
+          for result in "$@"; do
+            if [ "$result" != success ]; then
+              echo "the slow layer did not pass"
+              exit 1
+            fi
+          done

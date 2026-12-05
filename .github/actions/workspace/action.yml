@@ -1,0 +1,46 @@
+# .github/actions/workspace/action.yml
+#
+# The workspace a job of the slow checks stands on: a fresh TonkaJSX with this app in it, the library the way
+# `tonka test` reads it, Node, the packages, and the page's own libraries for the walks (`--fetch-libs`).
+# The steps are those of the workspace's workflow (`app.yml` of Xaeian/TonkaJSX), with the same versions and commands,
+# but for one thing: TonkaJSX lies in the folder `tonka`, and the app in it, because this action itself is read from
+# a first checkout of the app, which a checkout of TonkaJSX at the root of the job would delete.
+# A job which uses it checks out `.github/actions` of the app into `.ci` first, then calls `./.ci/.github/actions/workspace`,
+# and runs what it runs in `tonka/<the app's name>`.
+
+name: Workspace
+description: A fresh TonkaJSX workspace with this app in it, ready for the slow checks
+
+runs:
+  using: composite
+  steps:
+    # the app in a fresh TonkaJSX workspace
+    - uses: actions/checkout@v7
+      with:
+        repository: Xaeian/TonkaJSX
+        path: tonka
+    - uses: actions/checkout@v7
+      with:
+        path: tonka/${{ github.event.repository.name }}
+    # every file `list.txt` names, where a developer keeps the library
+    - shell: bash
+      working-directory: tonka
+      run: |
+        mkdir -p .r2/scripts
+        curl -fsSL https://lib.tonkajsx.com/list.txt | tr -d '\r' \
+          | grep -oE '^[A-Za-z0-9._-]+\.js' \
+          | while read -r name; do
+              curl -fsSL -o ".r2/scripts/$name" "https://lib.tonkajsx.com/$name"
+            done
+    - uses: actions/setup-node@v7
+      with:
+        node-version: 24
+        cache: npm
+        cache-dependency-path: tonka/package-lock.json
+    - shell: bash
+      working-directory: tonka
+      run: npm ci
+    # the page's libraries, Babel and jsx.js, which the walks serve from `.checks/.cache`: the one fetch of the layer
+    - shell: bash
+      working-directory: tonka/${{ github.event.repository.name }}
+      run: node tools/checks.cjs --fetch-libs
