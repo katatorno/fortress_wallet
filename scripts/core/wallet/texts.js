@@ -1,21 +1,23 @@
 // scripts/core/wallet/texts.js
 //
-// Texts, numbers and amounts of money in the wallet's language, and the names there of
+// Texts, numbers and amounts of money in the wallet's language (the amounts in its base currency), and the names there of
 // categories, roles, repayment modes and transaction types.
 
 const Texts = (() => {
   /** The language of a wallet. */
   const lang = (data) => data?.settings?.language || I18N.DEFAULT;
-  /** The text of a key in the wallet's language, its `{placeholders}` filled from `vars`. */
-  const tr = (data, key, vars) => I18N.t(lang(data), key, vars);
-  /** An amount in euros as written in the wallet's language. */
-  const money = (data, x, dec = 0) => I18N.money(lang(data), x, dec);
+  /** The currency a wallet counts in, its base currency: the euro for a wallet which does not name one (`Rates.BASES` lists the three). */
+  const base = (data) => data?.settings?.base_currency || "EUR";
+  /** The text of a key in the wallet's language, its `{placeholders}` filled from `vars`; `{currency}` is the base currency unless `vars` name another. */
+  const tr = (data, key, vars) => I18N.t(lang(data), key, { currency: base(data), ...vars });
+  /** An amount in the wallet's base currency as written in its language. */
+  const money = (data, x, dec = 0) => I18N.money(lang(data), x, dec, base(data));
   /** A number as written in the wallet's language. */
   const num = (data, x, dec = 0) => I18N.number(lang(data), x, dec);
 
-  /** An amount in a currency, as a cash account holds it: euros as `money`, others with their code. */
-  function amount(data, x, currency = "EUR", dec = 2) {
-    if(currency === "EUR") return money(data, x, dec);
+  /** An amount in a currency, as a cash account holds it: the base currency as `money`, others with their code. */
+  function amount(data, x, currency = base(data), dec = 2) {
+    if(currency === base(data)) return money(data, x, dec);
     const text = num(data, x, dec);
     return text === "–" ? text : `${text} ${currency}`;
   }
@@ -39,5 +41,5 @@ const Texts = (() => {
   /** The name of a type of transaction in the wallet's language. */
   const txLabel = (data, tx) => _named(data, TYPES, tx);
 
-  return { lang, tr, money, num, amount, categoryLabel, roleLabel, modeLabel, txLabel };
+  return { lang, base, tr, money, num, amount, categoryLabel, roleLabel, modeLabel, txLabel };
 })();

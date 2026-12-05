@@ -1,6 +1,6 @@
 // scripts/core/wallet/valuation.js
 //
-// What the wallet is worth in EUR: positions, categories, buckets, cash, the home and
+// What the wallet is worth in its base currency (the euro, the dollar or the zloty): positions, categories, buckets, cash, the home and
 // net worth, and how the investments divide into categories, buckets and instruments
 // against their targets.
 
@@ -13,8 +13,8 @@ const Valuation = (() => {
    * @property {number} price  the price of one unit in its own currency which holds on the day
    * @property {boolean} counted  whether `price` is counted from the bond's rates
    * @property {number} quantity  the opening quantity and the transactions, as `Transactions.quantities` gives it
-   * @property {number} unit_eur  `price` in EUR
-   * @property {number} value_eur  `quantity` times `unit_eur`
+   * @property {number} unit_base  `price` in the base currency
+   * @property {number} value_base  `quantity` times `unit_base`
    */
 
   /**
@@ -29,8 +29,8 @@ const Valuation = (() => {
       const qty = q[a.id];
       const counted = Series.price(a, day);
       const price = counted ?? Number(a.price || 0);
-      const unitEur = Rates.toEur(data, price, a.currency);
-      return { ...a, price, counted: counted !== null, quantity: qty, unit_eur: unitEur, value_eur: qty * unitEur };
+      const unitBase = Rates.toBase(data, price, a.currency);
+      return { ...a, price, counted: counted !== null, quantity: qty, unit_base: unitBase, value_base: qty * unitBase };
     });
   }
 
@@ -42,12 +42,12 @@ const Valuation = (() => {
   function _sums(names, pos, nameOf) {
     const vals = Object.create(null);
     for(const name of names) vals[name] = 0;
-    for(const p of pos) vals[nameOf(p)] = (vals[nameOf(p)] || 0) + p.value_eur;
+    for(const p of pos) vals[nameOf(p)] = (vals[nameOf(p)] || 0) + p.value_base;
     return vals;
   }
 
   /**
-   * What each category is worth in EUR: the wallet's categories in its order, then any other
+   * What each category is worth in the base currency: the wallet's categories in its order, then any other
    * an instrument names.
    * @param {Position[]} [pos]
    * @returns {Object<string, number>}
@@ -57,7 +57,7 @@ const Valuation = (() => {
   }
 
   /**
-   * What each bucket is worth in EUR, whatever the category of the instruments in it: the
+   * What each bucket is worth in the base currency, whatever the category of the instruments in it: the
    * wallet's buckets in its order, then any other an instrument names.
    * @param {Position[]} [pos]
    * @returns {Object<string, number>}
@@ -66,12 +66,12 @@ const Valuation = (() => {
     return _sums(Object.keys(data.buckets), pos, p => p.bucket);
   }
 
-  /** What each role of the cash accounts holds, in EUR. */
+  /** What each role of the cash accounts holds, in the base currency. */
   function cashByRole(data) {
     const out = Object.fromEntries(Cash.ROLES.map(r => [r, 0]));
     for(const c of data.cash) {
       const role = c.role || "other";
-      out[role] = (out[role] || 0) + Rates.toEur(data, c.amount, c.currency || "EUR");
+      out[role] = (out[role] || 0) + Rates.toBase(data, c.amount, c.currency || "EUR");
     }
     return out;
   }
@@ -93,7 +93,7 @@ const Valuation = (() => {
   }
 
   /**
-   * What the wallet is worth, in EUR.
+   * What the wallet is worth, in the base currency.
    * @typedef {object} Summary
    * @property {Position[]} positions
    * @property {Object<string, number>} categories  see `categoryValues`
@@ -141,7 +141,7 @@ const Valuation = (() => {
    * The wallet's categories in its order, against their targets.
    * @param {Object<string, number>} [values]  the sums by category, see `categoryValues`
    * @returns {Array<{category:string, value:number, share:number, target:number, buy:boolean}>}
-   *   `value` in EUR, `share` of the investments in percent (see `allocationPct`), `target` the
+   *   `value` in the base currency, `share` of the investments in percent (see `allocationPct`), `target` the
    *   category's target brought to 100 over the sum of the targets, `buy` whether it is bought
    */
   function allocation(data, values = categoryValues(data)) {
@@ -157,7 +157,7 @@ const Valuation = (() => {
    * The buckets of a category in the wallet's order, each against its planned share.
    * @param {Object<string, number>} [values]  the sums by bucket, see `bucketValues`
    * @returns {{total:number, rows:Array<{bucket:string, value:number, share:number, target:number}>}}
-   *   `total` the sum of the buckets' values in EUR, `share` a bucket's part of it in percent (0 where
+   *   `total` the sum of the buckets' values in the base currency, `share` a bucket's part of it in percent (0 where
    *   `total` is 0), `target` its planned share of the category brought to 100
    */
   function bucketShares(data, category, values = bucketValues(data)) {
@@ -176,20 +176,20 @@ const Valuation = (() => {
    * target above 0, those which have, else those worth more than 0.
    * @param {Position[]} [pos]
    * @returns {{targeted:boolean, total:number, rows:Array<{id:string, name:string, value:number, share:number, target:?number}>}}
-   *   `targeted` whether any has a target; `total` the sum of the rows' values in EUR; `share` a row's
+   *   `targeted` whether any has a target; `total` the sum of the rows' values in the base currency; `share` a row's
    *   part of it in percent (0 where `total` is 0); `target` the instrument's target brought to 100
    *   over those of the rows, null where none has one
    */
   function bucketMembers(data, bucket, pos = positions(data)) {
     const all = pos.filter(p => p.bucket === bucket);
     const aimed = all.filter(p => Number(p.target_in_bucket || 0) > 0);
-    const members = aimed.length ? aimed : all.filter(p => p.value_eur > 0);
-    const total = members.reduce((a, p) => a + p.value_eur, 0);
+    const members = aimed.length ? aimed : all.filter(p => p.value_base > 0);
+    const total = members.reduce((a, p) => a + p.value_base, 0);
     const targets = aimed.length ? _toHundred(members.map(p => Number(p.target_in_bucket))) : null;
     return {
       targeted: aimed.length > 0, total,
-      rows: members.map((p, i) => ({ id: p.id, name: p.name, value: p.value_eur,
-        share: total ? p.value_eur / total * 100 : 0, target: targets ? targets[i] : null })),
+      rows: members.map((p, i) => ({ id: p.id, name: p.name, value: p.value_base,
+        share: total ? p.value_base / total * 100 : 0, target: targets ? targets[i] : null })),
     };
   }
 

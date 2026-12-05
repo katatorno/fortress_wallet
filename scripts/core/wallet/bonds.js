@@ -81,14 +81,14 @@ const Bonds = (() => {
   /**
    * The bonds which are not sold out, in the wallet's order, each one's units and what is known of it, in its own
    * currency, on `on` (today by default): `price` is the one which holds that day, counted from the rates (`counted`)
-   * or entered, and `value`, `gain` and `value_eur` go with it.
+   * or entered, and `value`, `gain` and `value_base` go with it.
    * @param {?string} [on]
    * @returns {Array<{id:string, name:string, currency:string, units:number, fixed:boolean, kind:?string,
    *   maturity:?string, bought:?string, paid:?number, named:string[], counted:boolean, rates:number[],
    *   periods:BondPeriod[], missing:number[], price:number, cost:?number, value:number, gain:?number,
-   *   value_eur:number}>}  `fixed` when it has transactions, `kind` one of `Series.KINDS` or null, `named` the fields
+   *   value_base:number}>}  `fixed` when it has transactions, `kind` one of `Series.KINDS` or null, `named` the fields
    *   taken from its name, `rates` those the file holds, `periods` those begun by `on` for the units held, `missing`
-   *   the numbers of those which have no rate, `cost` and `gain` null while the cost is not known, `value_eur`
+   *   the numbers of those which have no rate, `cost` and `gain` null while the cost is not known, `value_base`
    *   through the exchange rates
    */
   function rows(data, on = null) {
@@ -102,7 +102,7 @@ const Bonds = (() => {
       return { id: p.id, name: p.name, currency: p.currency, units: p.quantity,
         fixed: data.transactions.some(t => t.asset_id === p.id), kind, maturity, bought, paid, named, counted: p.counted,
         rates: Series.rates(p), periods, missing: periods.filter(x => x.rate === null).map(x => x.n),
-        price: p.price, cost, value, gain: cost === null ? null : value - cost, value_eur: p.value_eur };
+        price: p.price, cost, value, gain: cost === null ? null : value - cost, value_base: p.value_base };
     });
   }
 
@@ -111,9 +111,9 @@ const Bonds = (() => {
     const out = [];
     for(const r of list) {
       let sum = out.find(t => t.currency === r.currency);
-      if(!sum) out.push(sum = { currency: r.currency, value: 0, value_eur: 0, cost: 0, gain: 0, unknown: 0 });
+      if(!sum) out.push(sum = { currency: r.currency, value: 0, value_base: 0, cost: 0, gain: 0, unknown: 0 });
       sum.value += r.value;
-      sum.value_eur += r.value_eur;
+      sum.value_base += r.value_base;
       if(r.cost === null) sum.unknown += 1;
       else { sum.cost += r.cost; sum.gain += r.gain; }
     }
@@ -121,10 +121,10 @@ const Bonds = (() => {
   }
 
   /**
-   * What the bonds of each currency are worth on `on` (today by default), in it and in EUR, and cost and gained: the
+   * What the bonds of each currency are worth on `on` (today by default), in it and in the base currency, and cost and gained: the
    * sums of the rows, `cost` and `gain` of those whose cost is known, `unknown` the number of those whose cost is not.
    * @param {?string} [on]
-   * @returns {Array<{currency:string, value:number, value_eur:number, cost:number, gain:number, unknown:number}>}
+   * @returns {Array<{currency:string, value:number, value_base:number, cost:number, gain:number, unknown:number}>}
    */
   const totals = (data, on = null) => _totals(rows(data, on));
 

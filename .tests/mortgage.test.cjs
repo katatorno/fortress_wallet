@@ -18,7 +18,7 @@ const { Base, Cash, Dates, Mortgage, Rules, WalletFile } = core;
 const { example, opens, refusal } = helpers(core);
 
 const sum = (d, bucket) => Buckets.targetSum(d.assets, bucket);
-const total = (lines) => lines.reduce((s, l) => s + l.eur, 0);
+const total = (lines) => lines.reduce((s, l) => s + l.base, 0);
 
 // ---------------------------------------------------------------- mortgage
 {
@@ -311,7 +311,7 @@ const total = (lines) => lines.reduce((s, l) => s + l.eur, 0);
       `${d.cash_log.at(-1).amount} ${pot(d)}`);
   }
   ok("a pot too large to be counted in cents is refused", why({}, () => owing(1000, 1e308)) === "err_value_number");
-  ok("the pot is worth its balance in EUR", Math.abs(Mortgage.prepaymentPot(zloty(4480)()).eur - 1000) < 1e-9
+  ok("the pot is worth its balance in EUR", Math.abs(Mortgage.prepaymentPot(zloty(4480)()).base - 1000) < 1e-9
     && Mortgage.prepaymentPot({ ...example(), cash: [] }) === null);
 
   // -------------------------------------------------------------- the preview
@@ -516,6 +516,44 @@ const total = (lines) => lines.reduce((s, l) => s + l.eur, 0);
   try { Mortgage.run({ ...m, bank_payment: 1, events: [] }); } catch(e) { thrown = e; threw = e.key === "err_payment_too_low"; }
   ok("a payment below the interest is reported", threw);
   ok("as a refusal like any other, a RuleError", thrown instanceof Rules.RuleError);
+}
+
+// ---------------------------------------------------------------- a loan in zloty
+{
+  const { Start } = core;
+  const nbsp = " ";
+  // by hand: 1 EUR = 4.8 PLN = 1.2 USD, so 1 USD = 4 PLN. A loan of 1000 PLN over a year at 3.5%, a pot of 500 USD (2000 PLN)
+  const owing = (saved = 500) => {
+    const d = Start.fresh("en", ["equities"], "PLN");
+    d.settings.fx = { USD: 1.2, PLN: 4.8 };
+    Object.assign(d.mortgage, { amount: 1000, rate_pct: 3.5, term_months: 12, first_payment_date: "2027-03-01", bank_payment: null, events: [] });
+    d.cash.push({ id: "pot", name: "Pot", role: "prepay", currency: "USD", amount: saved });
+    return d;
+  };
+  const prepay = (d, change) => Mortgage.bookPrepayment(d, { amount: 100, date: "2027-01-10", feePct: 1, mode: "reduce_term", fromPot: true, ...change });
+  const said = (fn) => { try { fn(); return null; } catch(e) { return e instanceof Rules.RuleError ? { key: e.key, ...e.vars } : { key: "not a rule" }; } };
+  ok("the loan's numbers are those of a loan of 1000 over 12 months at 3.5%, whatever the currency: a payment of 84.92, the first month's interest 2.92", (() => {
+    const d = owing(), st = Mortgage.state(d.mortgage);
+    return near(st.payment, 84.92, 0.005) && near(st.balance, 1000, 1e-9) && opens(d);
+  })());
+  ok("the pot of 500 USD is worth 2000 PLN, the base currency of the wallet, under `base`", Mortgage.prepaymentPot(owing()).base === 2000 && Mortgage.prepaymentPot(owing()).currency === "USD");
+  {
+    const d = owing();
+    prepay(d);
+    ok("a prepayment of 100 PLN with a fee of 1% costs 101 PLN, which leaves the pot as 25.25 USD less: 474.75, the log says so, the event is 100",
+      d.cash[0].amount === 474.75 && d.cash_log.at(-1).amount === -25.25 && d.mortgage.events.at(-1).amount === 100 && opens(d), JSON.stringify(d.cash_log));
+  }
+  ok("a pot of 100 USD, 400 PLN, does not pay 400 PLN with its fee: refused, the pot and the cost told in zloty, 400.00 zł and 404.00 zł",
+    JSON.stringify(said(() => prepay(owing(100), { amount: 400 }))) === JSON.stringify({ key: "warn_pot_too_small", pot: `400.00${nbsp}zł`, cost: `404.00${nbsp}zł` }));
+  ok("one of 101 USD, 404 PLN, pays it to the grosz", said(() => prepay(owing(101), { amount: 400 })) === null);
+  ok("more than the balance is refused naming it in zloty, the balance after what was prepaid: 900.00 zł", JSON.stringify(said(() => { const d = owing(); prepay(d); prepay(d, { amount: 3000 }); }))
+    === JSON.stringify({ key: "warn_prepayment_over_balance", balance: `900.00${nbsp}zł` }));
+  ok("the same loan in the dollar tells its amounts in dollars: $400.00 and $404.00", (() => {
+    const d = owing(100);
+    d.settings.base_currency = "USD";
+    const r = said(() => prepay(d, { amount: 400 }));
+    return r.key === "warn_pot_too_small" && r.pot === "$100.00" && r.cost === "$404.00";
+  })());
 }
 
 done();

@@ -96,7 +96,7 @@ function instrumentTable(app, categories, only = () => true) {
       { key: "quantity", label: T("col_quantity"), type: "readonly", align: "right", fmt: (v) => I18N.number(app.L, v, 4) },
       { key: "unit", label: T("col_unit"), width: "3.5rem" },
       { key: "price", label: T("col_price"), type: "number", step: "0.0001", min: 0, width: "6.5rem" },
-      { key: "value_eur", label: T("col_value_eur"), type: "readonly", align: "right", fmt: (v) => money(v, 2) },
+      { key: "value_base", label: T("col_value_base"), type: "readonly", align: "right", fmt: (v) => money(v, 2) },
       ...(alerts ? [{ key: "alert_price", label: T("col_alert"), type: "number", width: "6rem" }] : []),
       { key: "price_updated", label: T("col_price_date"), type: "readonly", fmt: (v) => v ? Dates.dayMonthYear(v) : "–" },
       { key: "delete", label: T("col_delete"), type: "check" },

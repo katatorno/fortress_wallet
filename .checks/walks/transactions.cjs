@@ -75,7 +75,10 @@ module.exports = async function walk(h) {
   see("1. the form", form);
   check("1. the price has its currency beside it: a select in the same row as the field of the price, offering the euro and every currency of the wallet",
     form.price && form.beside && JSON.stringify(form.offers) === q(["EUR", ...Object.keys(fx)]), form);
-  check("1. the label of the price is the plain one and names no currency: no label of the form puts a code in brackets", form.rows.includes(await T("field_unit_price")) && form.rows.every(r => !/\((EUR|USD|PLN)\)/.test(r)), form.rows);
+  // the fee is in the base currency, so its label names it (here EUR, the wallet's); every other label of the form is plain, the price's included
+  const feeLabel = await T("field_fee_base");
+  check("1. the label of the price is the plain one and names no currency: no label of the form but the fee's, which is in the base currency, puts a code in brackets", form.rows.includes(await T("field_unit_price"))
+    && form.rows.includes(feeLabel) && feeLabel.includes("(EUR)") && form.rows.filter(r => r !== feeLabel).every(r => !/\((EUR|USD|PLN)\)/.test(r)), form.rows);
   check("1. its currency is that of the instrument which is chosen (the first of the list is in euros), and it follows a change of the instrument: gold is in dollars, the bond in zlotys, the world share in euros",
     form.chosen === "EUR" && (await js("pick('gold'), priceControls()[1].value")) === "USD" && (await js("pick('edo0134'), priceControls()[1].value")) === "PLN" && (await js("pick('webg'), priceControls()[1].value")) === "EUR");
   // a wallet whose first instrument is in dollars: the form begins with the dollar, not with the euro

@@ -5,7 +5,9 @@
 // In detail, what it holds: The exchange rates: their save, a new currency (its code in capitals, its refusals, what the
 // wallet does with it after), a currency removed (every refusal and the holders it names, what goes with it and what
 // stays, the next download which does not ask for it and one added again which is asked about from the start, 500 random
-// wallets against a count of its own), EUR and back, a currency a transaction's price is in, which holds it.
+// wallets against a count of its own), EUR and back, a currency a transaction's price is in, which holds it, the base
+// currency (the euro, the dollar or the zloty: an amount into it and out of it worked by hand, the cross rate of a day,
+// the one currency not taken out nor added).
 // Run: tonka test fortress_wallet   (or: node .tests/rates.test.cjs)
 
 const { loadCore } = require("../tools/wallet.cjs");
@@ -33,8 +35,8 @@ const { example, opens, refusal } = helpers(core);
   ok("a currency the wallet has no rate for is refused", why({ USD: 1.5, GBP: 0.8 }) === "err_value_choice"
     && why(JSON.parse('{"__proto__": 2}')) === "err_value_choice");
   const near = (a, b) => Math.abs(a - b) < 1e-9;
-  ok("an amount goes from EUR into a currency and back", near(Rates.fromEur(example(), 100, "PLN"), 448)
-    && near(Rates.toEur(example(), 448, "PLN"), 100) && Rates.fromEur(example(), 5, "EUR") === 5);
+  ok("an amount goes from EUR into a currency and back", near(Rates.fromBase(example(), 100, "PLN"), 448)
+    && near(Rates.toBase(example(), 448, "PLN"), 100) && Rates.fromBase(example(), 5, "EUR") === 5);
 }
 
 // ---------------------------------------------------------------- a new currency
@@ -74,13 +76,13 @@ const { example, opens, refusal } = helpers(core);
   Rates.add(e, "chf", 0.95);
   ok("an account may be opened in it, kept in it, and its balance counted in euros", (() => {
     const a = Cash.open(e, { name: "Swiss", currency: "CHF", amount: 95 });
-    return a.currency === "CHF" && Rates.toEur(e, 95, "CHF") === 100 && opens(e);
+    return a.currency === "CHF" && Rates.toBase(e, 95, "CHF") === 100 && opens(e);
   })());
   ok("an instrument may be held in it, a rate of it saved, and the rate counts in what the instrument is worth", (() => {
     const bucket = Object.keys(e.buckets)[0];
     Instruments.add(e, { name: "Swiss share", bucket, currency: "CHF", opening_quantity: 2, price: 95 });
     Rates.save(e, { CHF: 0.5 });
-    return e.assets.at(-1).currency === "CHF" && e.settings.fx.CHF === 0.5 && Rates.toEur(e, 190, "CHF") === 380 && opens(e);
+    return e.assets.at(-1).currency === "CHF" && e.settings.fx.CHF === 0.5 && Rates.toBase(e, 190, "CHF") === 380 && opens(e);
   })());
   ok("what a wallet without the currency refuses, a wallet with it does not", refusal(x => Cash.open(x, { name: "Swiss", currency: "CHF" })) === "err_value_choice"
     && refusal(x => Instruments.add(x, { name: "Swiss", bucket: Object.keys(x.buckets)[0], currency: "CHF" })) === "err_value_choice");
@@ -236,6 +238,98 @@ const { example, opens, refusal } = helpers(core);
     x.fx_history = { "2026-03-09": x.fx_history["2026-03-09"], "2026-03-02": x.fx_history["2026-03-02"], "2026-03-04": x.fx_history["2026-03-04"] };
     return ["2026-03-02", "2026-03-05", "2026-03-09", "2026-01-01"].every(day => Rates.on(x, "PLN", day) === Rates.on(d, "PLN", day));
   })());
+}
+
+// ---------------------------------------------------------------- the base currency
+{
+  const { Start, WalletHistory } = core;
+  const close = (a, b) => Math.abs(a - b) < 1e-12;
+  /** The example counted in `currency`, with the rates 1.2 for USD and 4.8 for PLN (units per 1 EUR), none stored for a day. */
+  const counted = (currency) => {
+    const d = example();
+    d.settings.base_currency = currency;
+    d.settings.fx = { USD: 1.2, PLN: 4.8 };
+    return d;
+  };
+  /** The same, with rates stored for three days, one of which lacks the zloty. */
+  const stored = (currency) => {
+    const d = counted(currency);
+    d.fx_history = { "2026-03-02": { USD: 1.1, PLN: 4.5 }, "2026-03-04": { USD: 1.12 }, "2026-03-09": { USD: 1.2, PLN: 4 } };
+    return d;
+  };
+  ok("a wallet counts in the euro, the dollar or the zloty, the euro where it names none, and the example is in euros",
+    Rates.BASES.join() === "EUR,USD,PLN" && Rates.base(example()) === "EUR" && Rates.base({ settings: {} }) === "EUR"
+    && Rates.BASES.every(c => Rates.base(counted(c)) === c && opens(counted(c))));
+  // by hand: 1 EUR is 1.2 USD and 4.8 PLN, so 1 USD is 4 PLN and 1 PLN is 0.25 USD
+  ok("an amount goes into the euro as base and back as the rate says: 12 USD are 10 EUR, 4.8 PLN are 1",
+    close(Rates.toBase(counted("EUR"), 12, "USD"), 10) && close(Rates.toBase(counted("EUR"), 4.8, "PLN"), 1) && close(Rates.fromBase(counted("EUR"), 10, "USD"), 12));
+  ok("an amount goes into the zloty as base and back: 12 USD are 48 PLN, 4.8 EUR are 23.04, 48 PLN are 12 USD and 10 EUR",
+    close(Rates.toBase(counted("PLN"), 12, "USD"), 48) && close(Rates.toBase(counted("PLN"), 4.8, "EUR"), 23.04)
+    && close(Rates.fromBase(counted("PLN"), 48, "USD"), 12) && close(Rates.fromBase(counted("PLN"), 48, "EUR"), 10));
+  ok("an amount goes into the dollar as base and back: 4.8 PLN are 1.2 USD, 5 EUR are 6, 6 USD are 5 EUR and 4.8 PLN is 1.2",
+    close(Rates.toBase(counted("USD"), 4.8, "PLN"), 1.2) && close(Rates.toBase(counted("USD"), 5, "EUR"), 6)
+    && close(Rates.fromBase(counted("USD"), 6, "EUR"), 5) && close(Rates.fromBase(counted("USD"), 1.2, "PLN"), 4.8));
+  {
+    const awkward = [123.456789012345, 0.1 + 0.2, 1e-7, 98765.4321, 7];
+    ok("the base currency itself is not converted: the amount comes back as it was to the last digit, text too, though it would not come back from a division and a multiplication",
+      Rates.BASES.every(c => awkward.every(x => Rates.toBase(counted(c), x, c) === x && Rates.fromBase(counted(c), x, c) === x
+        && Rates.toBase(counted(c), String(x), c) === x)) && awkward.some(x => x / 4.8 * 4.8 !== x) && awkward.some(x => x / 1.2 * 1.2 !== x));
+  }
+  ok("from any currency to the base and back is the amount, in each of the three bases", Rates.BASES.every(b =>
+    Rates.BASES.every(c => [0, 1, 17.35, 250000].every(x => Math.abs(Rates.fromBase(counted(b), Rates.toBase(counted(b), x, c), c) - x) < 1e-6))));
+  ok("a currency with no rate is an error in any base, the euro is none", Rates.BASES.every(b => {
+    const d = counted(b);
+    const fails = (fn) => { try { fn(); return false; } catch(e) { return /CHF/.test(e.message); } };
+    return fails(() => Rates.toBase(d, 1, "CHF")) && fails(() => Rates.fromBase(d, 1, "CHF")) && Rates.toBase(d, 5, "EUR") > 0;
+  }));
+  // the rate of a day is the units of a currency for 1 of the base: the stored rate of the currency over that of the base, of the same day
+  ok("with the zloty as base the rate of a day is the cross rate of that day, 1 for the zloty: USD 1.1 / 4.5 on the 2nd, 1.2 / 4 on the 9th, the euro 1 / 4.5",
+    (() => { const d = stored("PLN"); return Rates.on(d, "PLN", "2026-03-02") === 1 && close(Rates.on(d, "USD", "2026-03-02"), 1.1 / 4.5)
+      && close(Rates.on(d, "USD", "2026-03-09"), 1.2 / 4) && close(Rates.on(d, "EUR", "2026-03-02"), 1 / 4.5) && close(Rates.on(d, "EUR", "2026-03-09"), 1 / 4); })());
+  ok("and where the stored day lacks the zloty it is today's rate of it, the dollar the stored one: 1.12 / 4.8 on the 4th; with no day and on today the current rates: 1.2 / 4.8, 1 / 4.8",
+    (() => { const d = stored("PLN"); return close(Rates.on(d, "USD", "2026-03-04"), 1.12 / 4.8) && close(Rates.on(d, "EUR", "2026-03-04"), 1 / 4.8)
+      && close(Rates.on(d, "USD", null), 1.2 / 4.8) && close(Rates.on(d, "EUR", null), 1 / 4.8) && close(Rates.on(d, "EUR", "2026-03-09", "2026-03-09"), 1 / 4.8); })());
+  ok("with the dollar as base: the zloty 4.5 / 1.1 on the 2nd, the euro 1 / 1.1, the dollar 1; the zloty 4.8 / 1.12 on the 4th",
+    (() => { const d = stored("USD"); return Rates.on(d, "USD", "2026-03-02") === 1 && close(Rates.on(d, "PLN", "2026-03-02"), 4.5 / 1.1) && close(Rates.on(d, "EUR", "2026-03-02"), 1 / 1.1)
+      && close(Rates.on(d, "PLN", "2026-03-04"), 4.8 / 1.12) && Rates.on(d, "USD", null) === 1; })());
+  ok("with the euro as base the rate of a day is the stored one as before", (() => { const d = stored("EUR"); return Rates.on(d, "EUR", "2026-03-02") === 1
+    && Rates.on(d, "PLN", "2026-03-02") === 4.5 && Rates.on(d, "USD", "2026-03-09") === 1.2 && Rates.on(d, "PLN", "2026-03-04") === 4.8; })());
+  {
+    const days = ["2026-01-01", "2026-03-02", "2026-03-04", "2026-03-09", "2026-12-01", null];
+    ok("the cross rate is the one lookup of `Rates.on`, of a `Rates.rater` and of `WalletHistory.rateOn`, in each base", Rates.BASES.every(b => {
+      const d = stored(b), rate = Rates.rater(d);
+      return ["EUR", "USD", "PLN"].every(c => days.every(day => rate(c, day, "2026-12-04") === Rates.on(d, c, day, "2026-12-04") && rate(c, day, "2026-12-04") === WalletHistory.rateOn(d, c, day, "2026-12-04")));
+    }));
+  }
+  // the base currency is not taken out, nor added again
+  const bare = (currency) => Start.fresh("en", ["equities"], currency);
+  ok("the base currency is not taken out, whichever it is, and the refusal names it; the euro is refused in every base",
+    refusal(d => Rates.remove(d, "PLN"), () => counted("PLN")) === "err_currency_base" && refusal(d => Rates.remove(d, "USD"), () => counted("USD")) === "err_currency_base"
+    && refusal(d => Rates.remove(d, "EUR"), () => counted("PLN")) === "err_currency_euro" && refusal(d => Rates.remove(d, "EUR"), () => counted("EUR")) === "err_currency_euro"
+    && (() => { try { Rates.remove(counted("USD"), "USD"); } catch(e) { return e.vars.currency === "USD"; } return false; })());
+  ok("the base currency stays held even where nothing is in it, a wallet which holds nothing too: its rate stays", (() => {
+    const d = bare("PLN"), rate = d.settings.fx.PLN;
+    try { Rates.remove(d, "PLN"); } catch(e) { return e.key === "err_currency_base" && d.settings.fx.PLN === rate && opens(d); }
+    return false;
+  })());
+  ok("a currency which is not the base goes as it did, from a wallet in another base too", (() => {
+    const d = bare("PLN");
+    Rates.remove(d, "USD");
+    return !Object.hasOwn(d.settings.fx, "USD") && Rates.base(d) === "PLN" && opens(d);
+  })());
+  ok("the base currency is held, so it is not a new currency, whichever the case of its letters", refusal(d => Rates.add(d, "pln", 4), () => counted("PLN")) === "err_currency_held"
+    && refusal(d => Rates.add(d, "Usd", 1), () => counted("USD")) === "err_currency_held" && refusal(d => Rates.add(d, "eur", 1), () => counted("PLN")) === "err_currency_held");
+  ok("a new currency in a wallet of another base counts in it: 95 CHF at 0.95 per euro are 500 PLN with the zloty at 4.8", (() => {
+    const d = counted("PLN");
+    Rates.add(d, "chf", 0.95);
+    return close(Rates.toBase(d, 95, "CHF"), 95 / 0.95 * 4.8) && opens(d);
+  })());
+  ok("the refusal to take the base currency out has a text of its own in every language, with the currency in it", ["en", "pl", "pt"].every(language => {
+    const d = counted("PLN");
+    d.settings.language = language;
+    try { Rates.remove(d, "PLN"); } catch(e) { return Texts.tr(d, e.key, e.vars).includes("PLN"); }
+    return false;
+  }));
 }
 
 done();

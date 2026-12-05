@@ -28,8 +28,8 @@ const Plan = (() => {
     return result;
   }
 
-  /** Why a bucket gets nothing of `eur`, and from which amount it would. */
-  function _bucketWaits(data, values, shares, bucket, eur) {
+  /** Why a bucket gets nothing of `sum`, and from which amount it would. */
+  function _bucketWaits(data, values, shares, bucket, sum) {
     const keys = Object.keys(shares);
     const weight = keys.reduce((s, k) => s + shares[k], 0);
     const total = keys.reduce((s, k) => s + (values[k] || 0), 0);
@@ -38,15 +38,15 @@ const Plan = (() => {
     const from = keys.reduce((s, k) => s + Math.max(0, shares[k] / weight * level - (values[k] || 0)), 0);
     return Texts.tr(data, "note_bucket_waits", {
       bucket, current: Texts.num(data, total ? (values[bucket] || 0) / total * 100 : 0, 1),
-      target: Texts.num(data, shares[bucket] / weight * 100), amount: Texts.money(data, eur), from: Texts.money(data, from),
+      target: Texts.num(data, shares[bucket] / weight * 100), amount: Texts.money(data, sum), from: Texts.money(data, from),
     });
   }
 
   /**
    * What to do with an amount: emergency fund → prepayment pot → purchases by target.
    * @typedef {object} Contribution
-   * @property {number} amount  in EUR
-   * @property {Array<object>} lines  what to do, in order; each has a `kind` and its EUR in `eur`:
+   * @property {number} amount  in the base currency
+   * @property {Array<object>} lines  what to do, in order; each has a `kind` and its amount in the base currency in `base`:
    *   `cash` (`account_id`, `label`: an amount for an account), `buy` (`asset_id`, `label`, `ticker`, `units`,
    *   `price`, `currency`: a purchase), `skip` (`asset_id`, `ticker`, `label`: an instrument bought nothing of,
    *   and why) or `unassigned` (`label`, `bucket` if there is one: money left to place by hand)
@@ -56,7 +56,7 @@ const Plan = (() => {
    */
 
   /**
-   * The plan of an amount of EUR: `fillEmergency` puts the emergency fund first, `prepaySharePct` (the
+   * The plan of an amount of the base currency: `fillEmergency` puts the emergency fund first, `prepaySharePct` (the
    * settings' by default) is the part of the rest for the prepayment pot.
    * @returns {Contribution}
    */
@@ -71,7 +71,7 @@ const Plan = (() => {
       const e = Math.min(deficit, left);
       if(e > 0.005) {
         const acc = Cash.account(data, "emergency");
-        lines.push({ kind: "cash", account_id: acc ? acc.id : null, label: Texts.roleLabel(data, "emergency"), eur: e });
+        lines.push({ kind: "cash", account_id: acc ? acc.id : null, label: Texts.roleLabel(data, "emergency"), base: e });
         left -= e;
       }
       if(deficit > e) {
@@ -84,7 +84,7 @@ const Plan = (() => {
     if(left > 0.005 && share > 0 && Number(data.mortgage.amount)) {
       const p = left * share / 100;
       const acc = Cash.account(data, "prepay");
-      lines.push({ kind: "cash", account_id: acc ? acc.id : null, label: Texts.roleLabel(data, "prepay"), eur: p });
+      lines.push({ kind: "cash", account_id: acc ? acc.id : null, label: Texts.roleLabel(data, "prepay"), base: p });
       left -= p;
     }
 
@@ -97,40 +97,40 @@ const Plan = (() => {
     if(left > 0.005 && !Object.keys(buyTargets).length) notes.push(Texts.tr(data, "note_no_buy_categories"));
     const catAlloc = left > 0.005 ? waterfill(cats, buyTargets, left) : {};
 
-    for(const [cat, eur] of Object.entries(catAlloc)) {
-      if(eur <= 0.005) continue;
+    for(const [cat, sum] of Object.entries(catAlloc)) {
+      if(sum <= 0.005) continue;
       const shares = Object.fromEntries(Object.entries(data.buckets)
         .filter(([, cfg]) => cfg.category === cat && Number(cfg.target_pct_in_category || 0) > 0)
         .map(([b, cfg]) => [b, Number(cfg.target_pct_in_category)]));
       if(!Object.keys(shares).length) {
-        lines.push({ kind: "unassigned", label: Texts.tr(data, "plan_choose_instrument", { category: Texts.categoryLabel(data, cat) }), eur });
+        lines.push({ kind: "unassigned", label: Texts.tr(data, "plan_choose_instrument", { category: Texts.categoryLabel(data, cat) }), base: sum });
         continue;
       }
-      for(const [b, beur] of Object.entries(waterfill(buckets, shares, eur))) {
-        const waits = beur <= 0.005; // the whole amount is catching up in other buckets
-        if(waits) notes.push(_bucketWaits(data, buckets, shares, b, eur));
+      for(const [b, bucketSum] of Object.entries(waterfill(buckets, shares, sum))) {
+        const waits = bucketSum <= 0.005; // the whole amount is catching up in other buckets
+        if(waits) notes.push(_bucketWaits(data, buckets, shares, b, sum));
         const members = pos.filter(p => p.bucket === b && Number(p.target_in_bucket || 0) > 0);
         if(!members.length) {
-          if(beur > 0.005) {
-            lines.push({ kind: "unassigned", bucket: b, label: Texts.tr(data, "plan_no_targets", { bucket: b }), eur: beur });
+          if(bucketSum > 0.005) {
+            lines.push({ kind: "unassigned", bucket: b, label: Texts.tr(data, "plan_no_targets", { bucket: b }), base: bucketSum });
           }
           continue;
         }
         const aAlloc = waterfill(
-          Object.fromEntries(members.map(p => [p.id, p.value_eur])),
-          Object.fromEntries(members.map(p => [p.id, Number(p.target_in_bucket)])), beur);
+          Object.fromEntries(members.map(p => [p.id, p.value_base])),
+          Object.fromEntries(members.map(p => [p.id, Number(p.target_in_bucket)])), bucketSum);
         // every instrument with a percentage gets a line: a purchase (units may be
         // fractional), or why there is none
         for(const p of members) {
-          const aeur = aAlloc[p.id] || 0;
-          const unit = p.unit_eur;
-          if(aeur > 0.005 && unit > 0) {
+          const bought = aAlloc[p.id] || 0;
+          const unit = p.unit_base;
+          if(bought > 0.005 && unit > 0) {
             lines.push({ kind: "buy", asset_id: p.id, label: p.name, ticker: p.ticker || "",
-              eur: aeur, units: aeur / unit, price: Number(p.price), currency: p.currency });
+              base: bought, units: bought / unit, price: Number(p.price), currency: p.currency });
           }
           else {
             const why = unit <= 0 ? "plan_skip_price" : waits ? "plan_skip_bucket" : "plan_skip_target";
-            lines.push({ kind: "skip", asset_id: p.id, ticker: p.ticker || "", eur: aeur,
+            lines.push({ kind: "skip", asset_id: p.id, ticker: p.ticker || "", base: bought,
               label: Texts.tr(data, why, { name: p.name, bucket: b }) });
           }
         }
@@ -141,7 +141,7 @@ const Plan = (() => {
     for(const ln of lines) {
       if(ln.kind === "buy") {
         const c = byId[ln.asset_id].category;
-        catsAfter[c] = (catsAfter[c] || 0) + ln.eur;
+        catsAfter[c] = (catsAfter[c] || 0) + ln.base;
       }
     }
     for(const [b, cfg] of Object.entries(data.buckets)) {
@@ -164,16 +164,16 @@ const Plan = (() => {
     return contribution(alone, amount, false, 0);
   }
 
-  /** What the purchases of a plan cost in all, in EUR. */
-  const spent = (plan) => plan.lines.filter(l => l.kind === "buy").reduce((a, l) => a + l.eur, 0);
+  /** What the purchases of a plan cost in all, in the base currency. */
+  const spent = (plan) => plan.lines.filter(l => l.kind === "buy").reduce((a, l) => a + l.base, 0);
 
   /** The quantity a purchase of a plan records. */
   const _quantity = (line) => Math.round(line.units * 1e6) / 1e6;
 
-  /** The account of a cash line, and what the line puts on it: its euros in the account's currency. */
+  /** The account of a cash line, and what the line puts on it: its amount in the base currency, in the account's currency. */
   function _booking(data, line) {
     const account = data.cash.find(c => c.id === line.account_id);
-    return account && { account, amount: Rates.fromEur(data, line.eur, account.currency || "EUR") };
+    return account && { account, amount: Rates.fromBase(data, line.base, account.currency || "EUR") };
   }
 
   /**
@@ -186,7 +186,7 @@ const Plan = (() => {
     const refuse = (key, field) => { throw new Rules.RuleError(key, { field: Texts.tr(data, field) }); };
     const balances = new Map();
     for(const ln of lines) {
-      if(!Number.isFinite(Number(ln.eur))) refuse("err_value_number", "calc_amount");
+      if(!Number.isFinite(Number(ln.base))) refuse("err_value_number", "calc_amount");
       if(ln.kind === "cash" && ln.account_id) {
         const booking = _booking(data, ln);
         if(!booking) refuse("err_value_choice", "col_account");

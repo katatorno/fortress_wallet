@@ -16,7 +16,7 @@ const WalletFile = (() => {
    * Whenever the format changes: raise it, add the step to MIGRATIONS and update
    * .tests/format.test.cjs. A file without a version is version 1.
    */
-  const FORMAT = 11;
+  const FORMAT = 12;
 
   /** MIGRATIONS[n] turns a file of version n into version n + 1. */
   const MIGRATIONS = {
@@ -81,6 +81,10 @@ const WalletFile = (() => {
     10(data) {
       for(const t of data.transactions || []) Base.setDefault(t, "currency", null);
     },
+    // 12: the currency the wallet counts in (every amount it holds of its own and every worth), the euro, as it was
+    11(data) {
+      Base.setDefault(Base.setDefault(data, "settings", {}), "base_currency", "EUR");
+    },
   };
 
   /** The version a wallet is of, without one 1; throws for one the app does not know. */
@@ -135,6 +139,7 @@ const WalletFile = (() => {
     Base.setDefault(s, "language", I18N.DEFAULT);
     Base.setDefault(s, "theme", "system"); // "system", "light" or "dark"
     Base.setDefault(s, "price_api_key", ""); // private: it lives in your file, never in the repository
+    Base.setDefault(s, "base_currency", "EUR"); // one of `Rates.BASES`: the currency of the amounts the owner types and of every worth; a base other than the euro has a rate in `fx`
     Base.setDefault(s, "fx", { USD: 1.09, PLN: 4.3 });
     Base.setDefault(s, "emergency_target", 10000);
     Base.setDefault(s, "monthly_expenses", 1650);
@@ -283,6 +288,10 @@ const WalletFile = (() => {
     c.text("settings.price_api_key", s.price_api_key);
     c.keys("settings.fx", s.fx);
     for(const [cur, rate] of Object.entries(s.fx)) c.rate(`settings.fx.${cur}`, rate);
+    // the base currency is one of three, and a base other than the euro is a currency with a rate: nothing else could be counted in it
+    if(c.choice(Rates.BASES)("settings.base_currency", s.base_currency) && s.base_currency !== "EUR" && !Object.hasOwn(s.fx, s.base_currency)) {
+      c.rate(`settings.fx.${s.base_currency}`, undefined);
+    }
     for(const k of ["emergency_target", "monthly_expenses", "net_income", "prepay_share_pct",
       "min_prepayment", "drift_alert_pp", "stale_days"]) c.maybe(c.positive)(`settings.${k}`, s[k]);
     c.maybe(c.number)("settings.alt_safe_yield_pct", s.alt_safe_yield_pct);

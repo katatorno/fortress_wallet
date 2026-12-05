@@ -126,13 +126,13 @@ const Cash = (() => {
 
   /**
    * A new account, the last of the list, with an id of its own. `name` is a text, not empty once its spaces are cut (a
-   * number is no name); `role` one of the roles (`other` where none is given); `currency` one of the wallet's (EUR where
+   * number is no name); `role` one of the roles (`other` where none is given); `currency` one of the wallet's (the base currency where
    * none is given); `amount` a number, below 0 too, kept in cents, an empty one is 0. The opening balance is no
    * movement: nothing is noted in the cash log, as no money moved. Throws Rules.RuleError and leaves the data as it was.
    * @param {{name:any, role?:string, currency?:string, amount?:any}} fields
    * @returns {{id:string, name:string, role:string, currency:string, amount:number}} the account made
    */
-  function open(data, { name, role = "other", currency = "EUR", amount = 0 }) {
+  function open(data, { name, role = "other", currency = Rates.base(data), amount = 0 }) {
     if(typeof name !== "string" || !name.trim()) throw new Rules.RuleError("warn_name_required");
     if(!ROLES.includes(role)) throw new Rules.RuleError("err_value_choice", { field: Texts.tr(data, "col_role") });
     if(!Rates.currencies(data).includes(currency)) throw new Rules.RuleError("err_value_choice", { field: Texts.tr(data, "col_currency") });

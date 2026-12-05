@@ -106,6 +106,32 @@ ok("the search for a text named as a key finds one which is none: asked for, in 
 
 ok("number formats", I18N.money("en", 12345.6) === "€12,346" && I18N.money("pl", 12345.6) === "12 346 €"
   && I18N.money("pt", -1500.5, 2) === "-1 500,50 €");
+{
+  // the currencies a wallet counts in, written by hand in each language: the sign where the language has one, before the number in English
+  // for the euro and the dollar, after it everywhere else; the number's own separators are those of the language (no-break spaces in the others)
+  const N = " "; // the no-break space which separates the thousands and the sign
+  const table = {
+    EUR: { en: ["€1,234", "-€12,345.60"], pl: [`1${N}234${N}€`, `-12${N}345,60${N}€`], pt: [`1${N}234${N}€`, `-12${N}345,60${N}€`] },
+    USD: { en: ["$1,234", "-$12,345.60"], pl: [`1${N}234${N}USD`, `-12${N}345,60${N}USD`], pt: [`1${N}234${N}USD`, `-12${N}345,60${N}USD`] },
+    PLN: { en: [`1,234${N}zł`, `-12,345.60${N}zł`], pl: [`1${N}234${N}zł`, `-12${N}345,60${N}zł`], pt: [`1${N}234${N}zł`, `-12${N}345,60${N}zł`] },
+  };
+  const wrong = [];
+  for(const [currency, languages] of Object.entries(table)) for(const [lang, [whole, cents]] of Object.entries(languages)) {
+    const got = [I18N.money(lang, 1234, 0, currency), I18N.money(lang, -12345.6, 2, currency)];
+    if(got[0] !== whole || got[1] !== cents) wrong.push(`${currency} ${lang}: ${JSON.stringify(got)}`);
+  }
+  ok("an amount is written in each of the three currencies in each language: the euro €1,234 and 1 234 €, the dollar $1,234 and 1 234 USD, the zloty 1,234 zł and 1 234 zł, with the minus before the whole",
+    !wrong.length && langs.length === 3, wrong.join(" | "));
+  ok("the euro is the currency of an amount which names none, in each language, as it was", langs.every(l => I18N.money(l, 5.5, 2) === I18N.money(l, 5.5, 2, "EUR") && I18N.money(l, 5.5, 2).includes("€")));
+  ok("the sign of a currency in a language, the code where it has none: the dollar $ in English and USD in the others; any other currency by its code in all",
+    I18N.sign("en", "USD") === "$" && I18N.sign("pl", "USD") === "USD" && I18N.sign("pt", "USD") === "USD" && langs.every(l => I18N.sign(l, "EUR") === "€" && I18N.sign(l, "PLN") === "zł"
+      && I18N.sign(l, "GBP") === "GBP" && I18N.sign(l, "CHF") === "CHF" && I18N.sign(l) === "€"));
+  ok("an amount of any other currency is the number and its code after it, in every language: 1,234 GBP and 1 234 GBP", I18N.money("en", 1234, 0, "GBP") === `1,234${N}GBP`
+    && I18N.money("pl", 1234, 0, "GBP") === `1${N}234${N}GBP` && I18N.money("pt", -5, 2, "CHF") === `-5,00${N}CHF`);
+  ok("a value which is no number is a dash in every currency, and one which rounds to nothing has no minus: -0.4 is $0 and 0 zł",
+    ["EUR", "USD", "PLN"].every(c => langs.every(l => I18N.money(l, NaN, 0, c) === "–" && I18N.money(l, Infinity, 2, c) === "–"))
+    && I18N.money("en", -0.4, 0, "USD") === "$0" && I18N.money("pl", -0.4, 0, "PLN") === `0${N}zł`);
+}
 ok("unknown language falls back to English", I18N.t("xx", "tab_dashboard") === strings.tab_dashboard.en);
 ok("nothing given counts as 0, a value that is no number shows as –", I18N.number("en", undefined) === "0"
   && I18N.money("pl", null).replace(/\s/g, " ") === "0 €" && I18N.money("en", NaN) === "–" && I18N.number("pl", "abc", 2) === "–"

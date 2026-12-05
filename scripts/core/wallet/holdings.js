@@ -2,7 +2,7 @@
 //
 // The one table of a category's instruments, for the categories which have no tab of their own (the metals, any other
 // the app does not know): each instrument with what is held of it, what was paid for what it began with, in the currency
-// the owner paid in and in euros at the rate of the day it was bought, its price and worth, and the save of all of it.
+// the owner paid in and in the base currency at the rate of the day it was bought, its price and worth, and the save of all of it.
 
 const Holdings = (() => {
   /**
@@ -22,15 +22,15 @@ const Holdings = (() => {
    * @property {?number} paid  what the opening quantity cost in all, in `paid_currency` (`units` times the price of a unit
    *   the file holds, to the grosz); null where the file has no price paid or there is no opening quantity
    * @property {string} paid_currency  the currency of `paid`: the file's, else the instrument's own, never null
-   * @property {?number} paid_eur  `paid` in euros at the rate of the day bought (`WalletHistory.rateOn`), to the grosz; null as `paid` is
+   * @property {?number} paid_base  `paid` in the base currency at the rate of the day bought (`WalletHistory.rateOn`), to the grosz; null as `paid` is
    * @property {number} price  the price of a unit in the instrument's currency which holds today (`Valuation.positions`)
-   * @property {number} value_eur
-   * @property {number} cost_eur  what what is held cost, in euros, as `WalletHistory.costs` has it from the same replay which gives
+   * @property {number} value_base
+   * @property {number} cost_base  what what is held cost, in the base currency, as `WalletHistory.costs` has it from the same replay which gives
    *   `WalletHistory.portfolio` its `invested`: the costs of the rows of a category add up, to the grosz, to the `invested` of the
    *   last day of its history; 0 where `cost_known` is false
    * @property {boolean} cost_known  whether the history enters the instrument, so that its cost is one (an opening quantity with no
    *   day, where nothing else gives the history a first day, is none)
-   * @property {number} gain_eur  `value_eur` less `cost_eur`
+   * @property {number} gain_base  `value_base` less `cost_base`
    * @property {?number} alert_price
    * @property {?string} price_updated
    */
@@ -55,9 +55,9 @@ const Holdings = (() => {
         return { id: p.id, name: p.name, bucket: p.bucket, ticker: p.ticker, price_symbol: p.price_symbol, currency: p.currency,
           unit: p.unit, quantity: p.quantity, fixed: traded.has(p.id), units, bought: p.bought ?? null,
           paid: total === null ? null : Base.round2(total), paid_currency: currency,
-          paid_eur: total === null ? null : Base.round2(total / WalletHistory.rateOn(data, currency, p.bought)),
-          price: p.price, value_eur: p.value_eur, cost_eur: costs[p.id]?.cost ?? 0, cost_known: costs[p.id]?.known ?? false,
-          gain_eur: p.value_eur - (costs[p.id]?.cost ?? 0), alert_price: p.alert_price ?? null, price_updated: p.price_updated ?? null };
+          paid_base: total === null ? null : Base.round2(total / WalletHistory.rateOn(data, currency, p.bought)),
+          price: p.price, value_base: p.value_base, cost_base: costs[p.id]?.cost ?? 0, cost_known: costs[p.id]?.known ?? false,
+          gain_base: p.value_base - (costs[p.id]?.cost ?? 0), alert_price: p.alert_price ?? null, price_updated: p.price_updated ?? null };
       });
   }
 

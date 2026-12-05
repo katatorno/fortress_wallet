@@ -117,17 +117,31 @@ const I18N = (() => {
     return sign + int + (frac ? dp + frac : "");
   }
 
-  /** An amount in euros as written in the language, "€1,234" in English and "1 234 €" in the others; a value that is no number is a dash. */
-  function money(lang, x, dec = 0) {
+  // how the currencies a wallet counts in are written: the sign of each in a language (the code where the language has no sign of its own for it), and
+  // the languages which write it before the number ("€1,234") and not after it ("1 234 €")
+  const SIGNS = { EUR: { en: "€", pl: "€", pt: "€" }, USD: { en: "$", pl: "USD", pt: "USD" }, PLN: { en: "zł", pl: "zł", pt: "zł" } };
+  const BEFORE = { EUR: ["en"], USD: ["en"], PLN: [] };
+
+  /** The sign an amount of a currency is written with in a language: "€", "$" (English), "zł", and the code (USD, GBP) where there is no sign. */
+  function sign(lang, currency = "EUR") {
+    return SIGNS[currency]?.[lang] ?? SIGNS[currency]?.[DEFAULT] ?? currency;
+  }
+
+  /**
+   * An amount in a currency as written in the language, the euro by default: "€1,234" in English and "1 234 €" in the others; the dollar "$1,234"
+   * and "1 234 USD"; the zloty "1,234 zł" and "1 234 zł"; any other currency by its code after the number. A value that is no number is a dash.
+   */
+  function money(lang, x, dec = 0, currency = "EUR") {
     const v = x === null || x === undefined || x === "" ? 0 : Number(x);
     if(!Number.isFinite(v)) return "–";
     const n = number(lang, Math.abs(v), dec);
-    const sign = v < 0 && Number(Math.abs(v).toFixed(dec)) !== 0 ? "-" : "";
-    return lang === "en" ? `${sign}€${n}` : `${sign}${n} €`;
+    const minus = v < 0 && Number(Math.abs(v).toFixed(dec)) !== 0 ? "-" : "";
+    const mark = sign(lang, currency);
+    return (BEFORE[currency] ?? []).includes(lang) ? `${minus}${mark}${n}` : `${minus}${n} ${mark}`;
   }
 
   /** A number as a percentage in the language's way. */
   const percent = (lang, x, dec = 1) => number(lang, x, dec) + "%";
 
-  return { DEFAULT, META, parseToml, load, use, languages, t, placeholders, number, money, percent };
+  return { DEFAULT, META, parseToml, load, use, languages, t, placeholders, number, sign, money, percent };
 })();

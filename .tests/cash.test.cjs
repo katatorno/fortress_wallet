@@ -382,7 +382,7 @@ const sum = (d, bucket) => Buckets.targetSum(d.assets, bucket);
         try {
           if(i % 4 === 0) Cash.record(y, { accountId: id, amount: x });
           else if(i % 4 === 1) Cash.save(y, y.cash.map(c => ({ ...c, amount: Number(c.amount) + (c.id === id ? x : 0) })));
-          else if(i % 4 === 2) Plan.apply(y, { lines: [{ kind: "cash", account_id: id, eur: Math.abs(x) }] });
+          else if(i % 4 === 2) Plan.apply(y, { lines: [{ kind: "cash", account_id: id, base: Math.abs(x) }] });
           else Mortgage.bookPrepayment(y, { amount: Math.abs(x) + 1, date: "2027-01-10", feePct: 1, mode: "reduce_term", fromPot: true });
           taken++;
         }
@@ -444,6 +444,51 @@ const sum = (d, bucket) => Buckets.targetSum(d.assets, bucket);
     const x = example();
     Rates.add(x, "chf", 0.95);
     return Cash.open(x, { name: "Swiss", currency: "CHF", amount: 5 }).currency === "CHF" && opens(x);
+  })());
+}
+
+// ---------------------------------------------------------------- accounts of a wallet in zloty or dollars
+{
+  const { Start, Valuation } = core;
+  const nbsp = " ";
+  // by hand: 1 EUR = 4.8 PLN = 1.2 USD, so 1 USD = 4 PLN
+  const counted = (base, language = "en") => {
+    const d = Start.fresh(language, ["equities"], base);
+    d.settings.fx = { USD: 1.2, PLN: 4.8 };
+    return d;
+  };
+  ok("an account opened with no currency is in the wallet's base currency: zloty, dollars or euros", ["PLN", "USD", "EUR"].every(base => {
+    const d = counted(base);
+    const made = Cash.open(d, { name: "A", amount: 10 });
+    return made.currency === base && d.cash[0].currency === base && opens(d);
+  }));
+  ok("an account in another currency still has it, and is counted in the base currency: 10 EUR are 48 PLN, 12 USD are 48 PLN, 48 PLN stay 48 exactly", (() => {
+    const d = counted("PLN");
+    Cash.open(d, { name: "E", currency: "EUR", amount: 10 });
+    Cash.open(d, { name: "U", currency: "USD", amount: 12 });
+    Cash.open(d, { name: "Z", amount: 48 });
+    const total = Valuation.summary(d).cash_total;
+    return d.cash.map(c => c.currency).join() === "EUR,USD,PLN" && Math.abs(total - 144) < 1e-9 && opens(d);
+  })());
+  ok("an amount is written with the base currency's sign, another currency by its code: in zloty 5.00 zł and 5.00 EUR, in dollars $5.00 and 5.00 PLN", (() => {
+    const z = counted("PLN"), u = counted("USD");
+    return Texts.amount(z, 5) === `5.00${nbsp}zł` && Texts.amount(z, 5, "PLN") === `5.00${nbsp}zł` && Texts.amount(z, 5, "EUR") === "5.00 EUR"
+      && Texts.amount(u, 5) === "$5.00" && Texts.amount(u, 5, "PLN") === "5.00 PLN" && Texts.amount(counted("EUR"), 5, "EUR") === "€5.00";
+  })());
+  ok("in the other languages too: the zloty 5,00 zł, the dollar 5,00 USD, the euro 5,00 €", ["pl", "pt"].every(l =>
+    Texts.amount(counted("PLN", l), 5) === `5,00${nbsp}zł` && Texts.amount(counted("USD", l), 5) === `5,00${nbsp}USD` && Texts.amount(counted("EUR", l), 5) === `5,00${nbsp}€`));
+  ok("the refusal to close an account names its balance in the account's own currency: 800.00 EUR in a wallet in zloty, 1,000.00 zł for an account in zloty", (() => {
+    const d = counted("PLN");
+    const e = Cash.open(d, { name: "E", currency: "EUR", amount: 800 }), z = Cash.open(d, { name: "Z", amount: 1000 });
+    const balance = (id) => { try { Cash.close(d, id); } catch(err) { return err.vars.balance; } return null; };
+    return balance(e.id) === "800.00 EUR" && balance(z.id) === `1,000.00${nbsp}zł`;
+  })());
+  ok("a movement on an account is in the account's currency, whatever the base: 100 USD into an account of a wallet in zloty are worth 400 PLN more", (() => {
+    const d = counted("PLN");
+    const a = Cash.open(d, { name: "U", currency: "USD", amount: 0 });
+    const before = Valuation.summary(d).cash_total;
+    Cash.record(d, { accountId: a.id, amount: 100 });
+    return Math.abs(Valuation.summary(d).cash_total - before - 400) < 1e-9 && d.cash_log.at(-1).amount === 100 && Number(d.cash[0].amount) === 100;
   })());
 }
 

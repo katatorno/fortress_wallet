@@ -253,7 +253,8 @@ function _themeButton(app, accept) {
  * @property {object} data  the open wallet
  * @property {string} L  its language
  * @property {(key:string, vars?:object) => string} T  a text in that language
- * @property {(x:number, decimals?:number) => string} money  an amount in EUR
+ * @property {string} base  the currency the wallet counts in (`Rates.base`): "EUR", "USD" or "PLN"
+ * @property {(x:number, decimals?:number) => string} money  an amount in the base currency, with its sign
  * @property {(message:?string, options?:{rebuild?:boolean}) => void} commit  after a change: has it saved and
  *   checked, shows `message`, draws the view again (`rebuild`: the whole app)
  * @property {() => void} refresh  draws the view again
@@ -268,13 +269,14 @@ const App = () => {
   const L = Texts.lang(data);
   document.documentElement.lang = L;
   Theme.set(data.settings.theme);
-  const T = (key, vars) => I18N.t(L, key, vars);
-  const money = (x, dec = 0) => I18N.money(L, x, dec);
+  const T = (key, vars) => Texts.tr(data, key, vars);
+  const base = Rates.base(data);
+  const money = (x, dec = 0) => I18N.money(L, x, dec, base);
 
   const sourceText = (st) => st.source.kind === "example" ? T("source_example")
     : st.source.kind === "new" ? T("source_new") : T("source_local", { name: st.source.name });
 
-  const app = { data, L, T, money, refresh, reload: mountApp, sourceText };
+  const app = { data, L, T, base, money, refresh, reload: mountApp, sourceText };
   const changes = _appChanges(app);
   Object.assign(app, { commit: changes.commit, say: changes.say, attempt: changes.attempt });
   _appCurrent = app;

@@ -80,7 +80,7 @@ function importPanel(app, open = false) {
       <stack gap="sm">
         {_importTable(app, result, choice, show)}
         <small tone="note">{T("import_preview_help")}</small>
-        <span>{T("import_summary", { operations: result.operations, cash: money(result.cash, 2), first })}</span>
+        <span>{T("import_summary", { operations: result.operations, cash: Texts.amount(data, result.cash, "EUR", 2), first })}</span>
         <small tone="note">{T("import_prices_help")}</small>
         <row>{go}</row>
       </stack>,

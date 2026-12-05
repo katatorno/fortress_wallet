@@ -144,6 +144,50 @@ const sum = (d, bucket) => Buckets.targetSum(d.assets, bucket);
     const hint = Advice.recommendations(d, "2026-11-25").find(r => r.text === I18N.t(language, "rec_rates_x"));
     ok(`the hint is in ${language} too, with the count and the day`, !!hint && hint.title === I18N.t(language, "rec_rates_t", { count: 1, date: "10.03.2026" }));
   }
+  // in a wallet counted in zloty a purchase needs the rate of its currency and the zloty's (the cross rate is the one of both), the euro's being 1
+  const zloty = (assets, history = {}, moves = []) => {
+    const d = rated(assets, history, moves);
+    d.settings.base_currency = "PLN";
+    return d;
+  };
+  ok("a purchase in euros of a wallet in zloty is told where no rate of the zloty is stored near its day, and not where one is: the zloty's rate is the one it lacks",
+    one(zloty([dollar({ currency: "EUR" })]), 1, "10.03.2026") && one(zloty([dollar({ currency: "EUR" })], { "2026-03-10": { USD: 1.2 } }), 1, "10.03.2026")
+    && !said(zloty([dollar({ currency: "EUR" })], { "2026-03-10": { PLN: 4.4 } })) && !said(zloty([dollar({ currency: "EUR" })], { "2026-03-04": { PLN: 4.4 } })));
+  ok("a purchase in zloty of that wallet needs no rate, it being the base currency: none told, with no rate stored at all", !said(zloty([dollar({ currency: "PLN" })]))
+    && !said(zloty([dollar({ currency: "PLN" })], { "2026-03-10": { USD: 1.2 } })));
+  ok("one in dollars needs both: the dollar's alone is not enough, the zloty's alone is not, both on the days up to it are",
+    one(zloty([dollar()], { "2026-03-10": { USD: 1.2 } }), 1, "10.03.2026") && one(zloty([dollar()], { "2026-03-10": { PLN: 4.4 } }), 1, "10.03.2026")
+    && !said(zloty([dollar()], { "2026-03-10": { USD: 1.2, PLN: 4.4 } })) && !said(zloty([dollar()], { "2026-03-10": { USD: 1.2 }, "2026-03-05": { PLN: 4.4 } })));
+  ok("the same purchase in dollars in a wallet in euros needs the dollar's alone, and the one in zloty of a wallet in dollars the zloty's alone and the dollar's: the base is a currency of its own",
+    !said(rated([dollar()], { "2026-03-10": { USD: 1.2 } })) && (() => {
+      const d = rated([dollar({ currency: "PLN" })], { "2026-03-10": { PLN: 4.4 } });
+      d.settings.base_currency = "USD";
+      const lacking = said(d);
+      d.fx_history["2026-03-10"].USD = 1.2;
+      return !!lacking && !said(d);
+    })());
+  ok("a purchase in the base currency is not told for any base: dollars in a wallet in dollars, euros in a wallet in euros", (() => {
+    const usd = rated([dollar()]);
+    usd.settings.base_currency = "USD";
+    return !said(usd) && !said(rated([dollar({ currency: "EUR" })]));
+  })());
+  {
+    // the texts of the hints name the base currency: zloty with "zł" and no euro sign, dollars with "$" in English and "USD" after the number in the others
+    const d = example();
+    d.settings.base_currency = "PLN";
+    d.settings.fx = { USD: 1.2, PLN: 4.8 };
+    d.settings.emergency_target = 100000;
+    const hint = (language, base) => {
+      const x = structuredClone(d);
+      x.settings.language = language;
+      x.settings.base_currency = base;
+      return Advice.recommendations(x, "2026-11-25").find(h => h.title.startsWith(I18N.t(language, "rec_ef_t").split(":")[0] + ":"));
+    };
+    const full = (language, base) => { const h = hint(language, base); return `${h.title} ${h.text}`; };
+    ok("the hint of the emergency fund names the base currency in every language: zł for the zloty, $ or USD for the dollar, € for the euro, and no other sign",
+      ["en", "pl", "pt"].every(l => /zł/.test(full(l, "PLN")) && !/[€$]|USD/.test(full(l, "PLN")) && /€/.test(full(l, "EUR")) && !/zł|\$|USD/.test(full(l, "EUR"))
+        && (l === "en" ? /\$/.test(full(l, "USD")) : /USD/.test(full(l, "USD"))) && !/zł|€/.test(full(l, "USD"))), full("en", "PLN"));
+  }
 
   const metal = { category: "metals", bucket: "m", price: 100, alert_price: 50 };
   const metals = traded(wallet([{ id: "g", name: "Gold", ...metal }, { id: "s", name: "Silver", ...metal, opening_quantity: 1 }],

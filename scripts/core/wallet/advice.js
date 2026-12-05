@@ -134,9 +134,9 @@ const Advice = (() => {
   }
 
   /**
-   * Purchases (an opening quantity with its day, a buying transaction) in a currency other than the euro for which no rate of
-   * that currency is stored in the seven days up to the day of the purchase, the day among them: they are counted at the nearest
-   * stored rate, or today's. One hint says how many they are and from which day the oldest is; the rates come with the download
+   * Purchases (an opening quantity with its day, a buying transaction) in a currency other than the base currency for which no rate of
+   * that currency, nor of the base currency where that is not the euro (the cross rate needs both), is stored in the seven days up to
+   * the day of the purchase, the day among them: they are counted at the nearest stored rate, or today's. One hint says how many they are and from which day the oldest is; the rates come with the download
    * of prices. The currency of a purchase is the one its price is in: that of a transaction, that `paid` is in for an opening
    * quantity with a price paid, else the instrument's own.
    */
@@ -147,13 +147,15 @@ const Advice = (() => {
         .map(a => ({ currency: Base.isBlank(a.paid) ? a.currency : (a.paid_currency ?? a.currency), day: Dates.parse(a.bought) })),
       ...data.transactions.filter(t => t.type === "buy" && byId.has(t.asset_id))
         .map(t => ({ currency: t.currency ?? byId.get(t.asset_id).currency, day: Dates.parse(t.date) })),
-    ].filter(p => p.currency !== "EUR" && p.day);
+    ].filter(p => p.currency !== Rates.base(data) && p.day);
     const stored = {}; // currency → the days a rate of it is stored for
     for(const [key, rates] of Object.entries(data.fx_history)) {
       const day = Dates.parse(key);
       for(const currency of Object.keys(rates)) (stored[currency] ||= new Set()).add(day);
     }
-    const lacking = purchases.filter(p => ![0, 1, 2, 3, 4, 5, 6].some(back => stored[p.currency]?.has(Dates.addDays(p.day, -back))));
+    const rateNear = (currency, day) => [0, 1, 2, 3, 4, 5, 6].some(back => stored[currency]?.has(Dates.addDays(day, -back)));
+    // the euro is the axis of the rates: its rate is 1, and is never stored
+    const lacking = purchases.filter(p => [p.currency, Rates.base(data)].some(currency => currency !== "EUR" && !rateNear(currency, p.day)));
     if(!lacking.length) return [];
     const since = lacking.map(p => p.day).sort()[0];
     return [_hint(data, "info", "rec_rates_t", "rec_rates_x", { count: lacking.length, date: Dates.dayMonthYear(since) })];

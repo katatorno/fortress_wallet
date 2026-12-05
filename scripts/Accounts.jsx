@@ -55,7 +55,7 @@ function addAccountPanel(app, open = false) {
   const f = {
     name: <Input />,
     role: <Select value="other">{options(Cash.ROLES.map(r => [r, Texts.roleLabel(data, r)]))}</Select>,
-    currency: <Select value="EUR">{options(Rates.currencies(data).map(c => [c, c]))}</Select>,
+    currency: <Select value={app.base}>{options(Rates.currencies(data).map(c => [c, c]))}</Select>,
     amount: <NumberInput value={0} step="0.01" />,
   };
   return (

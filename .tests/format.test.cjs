@@ -26,12 +26,12 @@ const example = () => WalletFile.parse(text);
 const { ok, done, near } = require("./check.cjs");
 
 // ---------------------------------------------------------------- the current format
-const VERSION = 11;
+const VERSION = 12;
 const words = (s) => s.split(" ");
 const SHAPE = {
   file: words("version settings categories buckets assets transactions cash cash_log house mortgage history strategy_notes "
     + "prices fx_history fx_asked"),
-  settings: words("language theme price_api_key fx emergency_target monthly_expenses net_income "
+  settings: words("language theme price_api_key base_currency fx emergency_target monthly_expenses net_income "
     + "prepay_share_pct min_prepayment alt_safe_yield_pct drift_alert_pp stale_days"),
   category: words("target_pct buy"),
   bucket: words("category target_pct_in_category max_pct_in_category"),
@@ -247,7 +247,7 @@ ok("the example carries no price service key", JSON.parse(text).settings.price_a
   ok("a file of version 9 opens in the current version with a currency of the purchase of null for every instrument, and is otherwise what it was",
     v10 === VERSION && v9b === 9 && grown10.length === plain10.length && grown10.every(a => a.paid_currency === null)
     && JSON.stringify(grown10.map(({ paid_currency, ...a }) => a)) === JSON.stringify(plain10) && JSON.stringify(kept10) === JSON.stringify(same10), JSON.stringify(grown10[0]));
-  const worth = (d) => JSON.stringify([Valuation.summary(d).net_worth, Valuation.summary(d).categories, Valuation.summary(d).positions.map(p => [p.id, p.price, p.quantity, p.value_eur])]);
+  const worth = (d) => JSON.stringify([Valuation.summary(d).net_worth, Valuation.summary(d).categories, Valuation.summary(d).positions.map(p => [p.id, p.price, p.quantity, p.value_base])]);
   ok("and is worth what it was, and writing it and reading it again changes nothing", worth(ten) === worth(example())
     && WalletFile.serialize(WalletFile.parse(WalletFile.serialize(ten))) === WalletFile.serialize(ten));
   // a file of version 10: every transaction gets a currency of its price, null (the instrument's own), and is worth what it was
@@ -264,6 +264,30 @@ ok("the example carries no price service key", JSON.parse(text).settings.price_a
     && JSON.stringify(grown11.map(({ currency, ...t }) => t)) === JSON.stringify(plain11) && JSON.stringify(kept11) === JSON.stringify(same11), JSON.stringify(grown11[0]));
   ok("a file of version 10 is worth what it was after opening, and writing it and reading it again changes nothing", JSON.stringify(Valuation.summary(eleven)) === JSON.stringify(Valuation.summary(WalletFile.parse(JSON.stringify({ ...withTrades, transactions: plain11 }))))
     && WalletFile.serialize(WalletFile.parse(WalletFile.serialize(eleven))) === WalletFile.serialize(eleven));
+  // a file of version 11: the currency the wallet counts in is the euro, as it was, and it is worth what it was
+  const elevenFile = JSON.parse(text);
+  elevenFile.version = 11;
+  delete elevenFile.settings.base_currency;
+  const twelve = WalletFile.parse(JSON.stringify(elevenFile));
+  const { version: v12, settings: grown12, ...kept12 } = twelve;
+  const { version: v11b, settings: plain12, ...same12 } = elevenFile;
+  ok("a file of version 11 opens in the current version with the euro as its base currency, and is otherwise what it was",
+    v12 === VERSION && v11b === 11 && grown12.base_currency === "EUR"
+    && JSON.stringify(Object.fromEntries(Object.entries(grown12).filter(([key]) => key !== "base_currency"))) === JSON.stringify(plain12)
+    && JSON.stringify(kept12) === JSON.stringify(same12), JSON.stringify(grown12));
+  ok("a file of version 11 is worth what it was after opening, in every figure, and writing it and reading it again changes nothing",
+    worth(twelve) === worth(example()) && JSON.stringify(Valuation.summary(twelve)) === JSON.stringify(Valuation.summary(example()))
+    && WalletFile.serialize(WalletFile.parse(WalletFile.serialize(twelve))) === WalletFile.serialize(twelve));
+  ok("the base currency of the wallet, each of the three, is kept through writing and reading", ["EUR", "USD", "PLN"].every(currency => {
+    const d = example();
+    d.settings.base_currency = currency;
+    return WalletFile.parse(WalletFile.serialize(d)).settings.base_currency === currency;
+  }));
+  ok("a file of the current version without the key opens in euros, and a new wallet counts in euros", (() => {
+    const raw = JSON.parse(text);
+    delete raw.settings.base_currency;
+    return raw.version === VERSION && WalletFile.parse(JSON.stringify(raw)).settings.base_currency === "EUR" && WalletFile.normalize({ version: VERSION }).settings.base_currency === "EUR";
+  })());
   ok("a transaction made without the key in memory counts as one with none: the file opens", (() => {
     const d = WalletFile.parse(JSON.stringify(withTrades));
     delete d.transactions[0].currency;
@@ -376,6 +400,17 @@ ok("the example carries no price service key", JSON.parse(text).settings.price_a
     ["a currency of a price which is a list", (r) => { r.transactions = [trade({ currency: ["USD"] })]; }, "transactions[0].currency"],
     ["a currency of a price named after a property of every object", (r) => { r.transactions = [trade({ currency: "constructor" })]; }, "transactions[0].currency"],
     ["a currency of a price the wallet has no rate for", (r) => { r.transactions = [trade({ currency: "CHF" })]; }, "transactions[0].currency"],
+    // the currency the wallet counts in: the euro, the dollar or the zloty, and a rate of it where it is not the euro
+    ["a base currency which is none of the three", (r) => { r.settings.base_currency = "GBP"; r.settings.fx.GBP = 0.85; }, "settings.base_currency"],
+    ["a base currency in small letters", (r) => { r.settings.base_currency = "usd"; }, "settings.base_currency"],
+    ["a base currency which is an empty text", (r) => { r.settings.base_currency = ""; }, "settings.base_currency"],
+    ["a base currency which is a number", (r) => { r.settings.base_currency = 5; }, "settings.base_currency"],
+    ["a base currency which is a list", (r) => { r.settings.base_currency = ["USD"]; }, "settings.base_currency"],
+    ["a base currency which is null", (r) => { r.settings.base_currency = null; }, "settings.base_currency"],
+    ["a base currency named after a property of every object", (r) => { r.settings.base_currency = "constructor"; }, "settings.base_currency"],
+    ["a base currency of the dollar with no rate of it", (r) => { r.settings.base_currency = "USD"; delete r.settings.fx.USD; }, "settings.fx.USD"],
+    ["a base currency of the zloty with no rate of it", (r) => { r.settings.base_currency = "PLN"; delete r.settings.fx.PLN; }, "settings.fx.PLN"],
+    ["a base currency of the zloty whose rate is 0", (r) => { r.settings.base_currency = "PLN"; r.settings.fx.PLN = 0; }, "settings.fx.PLN"],
     ["rates that are no list", (r) => { r.assets[0].bond_rates = "7"; }, "assets[0].bond_rates"],
     ["rates that are null", (r) => { r.assets[0].bond_rates = null; }, "assets[0].bond_rates"],
     ["rates that are an object", (r) => { r.assets[0].bond_rates = { 0: 7 }; }, "assets[0].bond_rates"],
@@ -445,6 +480,9 @@ ok("the example carries no price service key", JSON.parse(text).settings.price_a
   refusal((r) => { r.assets[0].price = "abc"; });
   ok("a refusal changes nothing it was given", JSON.stringify(kept) === original);
   ok("numbers written as text still open", refusal((r) => { r.assets[0].price = "13.5"; r.settings.fx.USD = "1.1"; }) === null);
+  ok("a wallet in the dollar or the zloty opens where it has a rate of it, the rate as text too, and the euro needs none of its own",
+    refusal((r) => { r.settings.base_currency = "USD"; }) === null && refusal((r) => { r.settings.base_currency = "PLN"; r.settings.fx.PLN = "4.5"; }) === null
+    && refusal((r) => { r.settings.base_currency = "EUR"; }) === null && !("EUR" in JSON.parse(text).settings.fx));
   ok("so do a price paid of 0 or as text, a purchase with a time, and the rates of a bond of 0, 100 and as text, a kind of series and no rates at all",
     refusal((r) => {
       r.assets[0].paid = 0; r.assets[1].paid = "99.5"; r.assets[2].bought = "2024-01-02T10:00";

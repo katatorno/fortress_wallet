@@ -61,7 +61,7 @@ const WalletHistory = (() => {
   }
 
   /**
-   * How many units of a currency a euro cost on a day: 1 for the euro; the rate stored (`fx_history`) for the day or for
+   * How many units of a currency one unit of the base currency cost on a day (the cross rate): 1 for the base currency; the rate stored (`fx_history`) for the day or for
    * the last day before it, and where none comes before, for the first after it; the current rate (`Rates.of`) where the
    * stored rates have no such currency, where no day is given, and for `today` (the day of today without one) and every
    * day after it. It is `Rates.on`, which the logic below this file reads as well.
@@ -101,7 +101,7 @@ const WalletHistory = (() => {
   }
 
   /**
-   * What the instruments held cost and what they are worth, day by day, in EUR: those of a category, or all of
+   * What the instruments held cost and what they are worth, day by day, in the base currency: those of a category, or all of
    * them where `category` is null. `invested` is the purchase cost (with fees, at the day's rate) of what is still
    * held: a sale takes its share of the cost out, so realised gains are not in it. An opening quantity enters on
    * the day it was bought (`bought`), or on the day of the instrument's first transaction where that is earlier,
@@ -124,7 +124,7 @@ const WalletHistory = (() => {
   }
 
   /**
-   * What each instrument held cost, in EUR, at the end of the last day of `portfolio`: the cost that replay holds for it, not a
+   * What each instrument held cost, in the base currency, at the end of the last day of `portfolio`: the cost that replay holds for it, not a
    * second count beside it, so that the costs of the instruments of a category add up to the `invested` of the last day. An
    * instrument no day of the history enters (an opening quantity with no day when nothing else gives the history a first day,
    * or one bought after `to`) costs 0 and is not `known`.

@@ -79,8 +79,8 @@ module.exports = async function walk(h) {
 
   // ---------------------------------------------------------------- 2. the table
   const head = await js("head()");
-  const wantHead = [await T("col_name"), await T("col_quantity"), await T("col_unit"), await T("col_bought"), await T("col_paid_amount"), await T("col_paid_currency"), await T("col_paid_eur"),
-    await T("col_price"), await T("col_currency"), await T("col_value_eur"), await T("col_cost"), await T("col_gain"), await T("col_ticker"), await T("col_price_symbol"), await T("col_alert"), await T("col_price_date"), await T("col_delete")];
+  const wantHead = [await T("col_name"), await T("col_quantity"), await T("col_unit"), await T("col_bought"), await T("col_paid_amount"), await T("col_paid_currency"), await T("col_paid_base"),
+    await T("col_price"), await T("col_currency"), await T("col_value_base"), await T("col_cost"), await T("col_gain"), await T("col_ticker"), await T("col_price_symbol"), await T("col_alert"), await T("col_price_date"), await T("col_delete")];
   see("2. the columns", head);
   check("2. its columns: what is read first (name, quantity, unit, the day bought, paid, paid in, in euros, price, currency, worth in euros, cost, gain), then ticker, price symbol, sell alert, the day of the price, delete (no bucket to choose while there is one)", q(head) === q(wantHead), [head, wantHead]);
   const K = { name: 0, units: 1, bought: 3, paid: 4, paidIn: 5, eur: 6, price: 7, currency: 8, worth: 9, cost: 10, gain: 11, del: head.length - 1 };
@@ -96,7 +96,7 @@ module.exports = async function walk(h) {
     return { window: window.innerWidth, visible: Math.round(g.getBoundingClientRect().left + g.clientWidth), worth: edge(th[${K.worth}]), worthCells: [...g.querySelectorAll('tbody tr')].map(r => edge(r.children[${K.worth}])), names: th.slice(0, ${K.worth + 1}).map(x => x.textContent.trim()) }; })()`);
   see("2. the width of what is read", fits);
   check("2. in a window of 1300 px the ten columns which are read, the name to the worth in euros, are seen in the table without scrolling sideways: the right edge of the worth column, its header and its cells, is inside what the table shows",
-    fits.window === 1300 && fits.names.length === 10 && fits.names[9] === await T("col_value_eur") && fits.worth <= fits.visible && fits.worthCells.every(x => x <= fits.visible), fits);
+    fits.window === 1300 && fits.names.length === 10 && fits.names[9] === await T("col_value_base") && fits.worth <= fits.visible && fits.worthCells.every(x => x <= fits.visible), fits);
 
   // ---------------------------------------------------------------- 3. an amount in another currency (made-up numbers)
   const DAY = "2022-03-12", AMOUNT = 5000;
@@ -224,7 +224,7 @@ module.exports = async function walk(h) {
       cells: cols.map(c => [...g.querySelectorAll('tbody tr')].map(r => edge(r.children[c]))).flat(), left: Math.round(g.getBoundingClientRect().left) }; })()`);
   see("10. where the worth, the cost and the gain end, and what the table shows", edges);
   check("10. in a window of 1300 px the worth, the cost and the gain, with figures in all three, are seen in the table without scrolling sideways: the right edge of each header and of each cell is inside what the table shows",
-    edges.window === 1300 && q(edges.heads) === q([await T("col_value_eur"), await T("col_cost"), await T("col_gain")]) && edges.th.every(x => x <= edges.visible) && edges.cells.every(x => x <= edges.visible), edges);
+    edges.window === 1300 && q(edges.heads) === q([await T("col_value_base"), await T("col_cost"), await T("col_gain")]) && edges.th.every(x => x <= edges.visible) && edges.cells.every(x => x <= edges.visible), edges);
   // a purchase in another currency raises the cost by its price over the rate of its day: 1 ounce at 4000 zlotys, the zloty at 5 on the 10th, is 800 euros
   await world(true);
   const added = 4000 * 1 / await rateOf("PLN", "2023-05-10");

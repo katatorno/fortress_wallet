@@ -254,14 +254,14 @@ console.log(`${RUNS} runs, today ${TODAY}`);
         const units = Number(a.opening_quantity || 0), one = blank(a.paid) || !units ? null : Number(a.paid), currency = a.paid_currency ?? a.currency;
         if(one !== null) amounts++;
         return { id: a.id, name: a.name, bucket: a.bucket, ticker: a.ticker, price_symbol: a.price_symbol, currency: a.currency, unit: a.unit, quantity: held[a.id], fixed: traded.has(a.id), units,
-          bought: a.bought ?? null, paid: one === null ? null : r2(units * one), paid_currency: currency, paid_eur: one === null ? null : r2(units * one / myRate(w, currency, a.bought)),
-          price: Number(a.price || 0), value_eur: held[a.id] * Number(a.price || 0) / (a.currency === "EUR" ? 1 : w.settings.fx[a.currency]), alert_price: a.alert_price ?? null, price_updated: a.price_updated ?? null };
+          bought: a.bought ?? null, paid: one === null ? null : r2(units * one), paid_currency: currency, paid_base: one === null ? null : r2(units * one / myRate(w, currency, a.bought)),
+          price: Number(a.price || 0), value_base: held[a.id] * Number(a.price || 0) / (a.currency === "EUR" ? 1 : w.settings.fx[a.currency]), alert_price: a.alert_price ?? null, price_updated: a.price_updated ?? null };
       });
     const got = Holdings.rows(w, category);
     rowsSeen += mine.length;
     // the cost and the gain of a row are counted by the suites against a replay of their own: here the row's other fields, and the gain as the worth less the cost
-    const bare = ({ cost_eur, cost_known, gain_eur, ...rest }) => rest;
-    const same = got.length === mine.length && got.every((r, k) => C({ ...bare(r), value_eur: 0 }) === C({ ...mine[k], value_eur: 0 }) && Math.abs(r.value_eur - mine[k].value_eur) < 1e-9 && Math.abs(r.gain_eur - (r.value_eur - r.cost_eur)) < 1e-9);
+    const bare = ({ cost_base, cost_known, gain_base, ...rest }) => rest;
+    const same = got.length === mine.length && got.every((r, k) => C({ ...bare(r), value_base: 0 }) === C({ ...mine[k], value_base: 0 }) && Math.abs(r.value_base - mine[k].value_base) < 1e-9 && Math.abs(r.gain_base - (r.value_base - r.cost_base)) < 1e-9);
     if(!same) off.push(`wallet ${i}, ${category}: ${C(got).slice(0, 300)} against my ${C(mine).slice(0, 300)}`);
   }
   say(!off.length && amounts > RUNS / 4 && soldOut > 0 && twoBuckets > 0, `Holdings.rows says what I count: the instruments of the category which are not sold out, bucket by bucket; what each holds and its opening quantity; the amount paid for it (the units at the file's price, to the cent), its currency (the instrument's own where none is named) and the amount in euros at the rate of the day bought (${rowsSeen} rows, ${amounts} with an amount; ${soldOut} sold out left out, ${twoBuckets} wallets with two buckets)` + show(off));
@@ -370,7 +370,7 @@ console.log(`${RUNS} runs, today ${TODAY}`);
     w.transactions = [];
     const row = Holdings.rows(w, "metals")[0], first = WalletHistory.portfolio(w, "metals", TODAY)[0];
     seen++;
-    if(!first || first.date !== a.bought || Math.abs(first.invested - row.paid_eur) > 0.011) off.push(`wallet ${i}: the row says ${row.paid_eur} euros, the history ${J(first)}`);
+    if(!first || first.date !== a.bought || Math.abs(first.invested - row.paid_base) > 0.011) off.push(`wallet ${i}: the row says ${row.paid_base} euros, the history ${J(first)}`);
   }
   say(!off.length && seen > 0, `the euros a row shows for an amount are what the history of what was put in counts on the day the quantity enters (${seen} instruments)` + show(off));
 }

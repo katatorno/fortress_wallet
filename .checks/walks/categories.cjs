@@ -116,7 +116,7 @@ module.exports = async function walk(h) {
   };
     for(const language of [lang]) {
       console.log(`--- ${language}`);
-      const T = (key, vars) => w.M.I18N.t(language, key, vars);
+      const T = (key, vars) => w.M.I18N.t(language, key, { currency: "EUR", ...vars }); // the wallets of this walk count in euros
       const { Dates } = w.M;
       await w.start(own(language));
       await w.choose(language);
@@ -159,9 +159,9 @@ module.exports = async function walk(h) {
       check("an axis of 0 1250 2500 3750 5000 is written whole", lossy);
       // what the chart writes of the ticks it is given: the unit, its mark, the decimals, and the euro only for an axis in euros
       const nm = (v, d) => w.M.I18N.number(language, v, d);
-      const written = (ticks, euro) => js(`(() => { const f = _tickWriter(Texts.lang(Store.get()), ${JSON.stringify(ticks)}, ${euro}); return ${JSON.stringify(ticks)}.map(f); })()`);
+      const written = (ticks, currency) => js(`(() => { const f = _tickWriter(Texts.lang(Store.get()), ${JSON.stringify(ticks)}, ${JSON.stringify(currency)}); return ${JSON.stringify(ticks)}.map(f); })()`);
       const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-      check("the ticks 0 0.25 0.5 0.75 1 of an axis in euros are written with two decimals and the euro: no two alike", same(await written([0, 0.25, 0.5, 0.75, 1], true), [0, 0.25, 0.5, 0.75, 1].map(v => nm(v, 2) + " €")));
+      check("the ticks 0 0.25 0.5 0.75 1 of an axis in euros are written with two decimals and the euro: no two alike", same(await written([0, 0.25, 0.5, 0.75, 1], "EUR"), [0, 0.25, 0.5, 0.75, 1].map(v => nm(v, 2) + " €")));
       const quarters = (top) => { const t = w.M.ChartMath.tickLabels([0, 0.25, 0.5, 0.75, 1].map(f => f * w.M.ChartMath.niceMax(top))); return [0, 0.25, 0.5, 0.75, 1].map(f => f * w.M.ChartMath.niceMax(top)).map(v => nm(v / t.unit, t.decimals) + (t.unit === 1e6 ? "M" : t.unit === 1e3 ? "k" : "") + " €"); };
       const axisTexts = (call) => js(`(() => { const el = ${call}; return axisOf(el); })()`);
       const inEither = (got, want) => same(got, want) || same(got, [...want].reverse());
@@ -172,9 +172,15 @@ module.exports = async function walk(h) {
         && inEither(await axisTexts(`_StackedBars({ xs: [2025, 2026], series: [{ name: 'x', values: [25000, 5000], cls: 'c1' }], lang: Texts.lang(Store.get()) }, 600)`), halves(25000)));
       const lineAxis = (euro) => js(`_valueAxis([0, 2000], false, Texts.lang(Store.get()), ${euro ? "null" : "(v) => String(v)"}).label(500)`);
       check("the value axis of a line chart writes its tick of 500 in euros, or as a number where the chart has its own amounts, in the unit the ticks decide (500 is not a thousand)", await lineAxis(true) === nm(500, 0) + " €" && await lineAxis(false) === nm(500, 0));
-      check("the ticks 0 2000 4000 are written 0k € 2k € 4k €, and 0 1250 2500 whole", same(await written([0, 2000, 4000], true), [0, 2, 4].map(v => nm(v, 0) + "k €")) && same(await written([0, 1250, 2500], true), [0, 1250, 2500].map(v => nm(v, 0) + " €")));
-      check("the ticks of millions in half steps have a decimal and the mark M; an axis of numbers has no euro, a thousand or none", same(await written([0, 500000, 1000000, 1500000], true), [0, 0.5, 1, 1.5].map(v => nm(v, 1) + "M €"))
-        && same(await written([0, 500000, 1000000, 1500000], false), [0, 0.5, 1, 1.5].map(v => nm(v, 1) + "M")) && same(await written([0, 1000, 2000], false), [0, 1, 2].map(v => nm(v, 0) + "k")) && same(await written([0, 25, 50], false), [0, 25, 50].map(v => nm(v, 0))));
+      check("the ticks 0 2000 4000 are written 0k € 2k € 4k €, and 0 1250 2500 whole", same(await written([0, 2000, 4000], "EUR"), [0, 2, 4].map(v => nm(v, 0) + "k €")) && same(await written([0, 1250, 2500], "EUR"), [0, 1250, 2500].map(v => nm(v, 0) + " €")));
+      check("the ticks of millions in half steps have a decimal and the mark M; an axis of numbers has no euro, a thousand or none", same(await written([0, 500000, 1000000, 1500000], "EUR"), [0, 0.5, 1, 1.5].map(v => nm(v, 1) + "M €"))
+        && same(await written([0, 500000, 1000000, 1500000], null), [0, 0.5, 1, 1.5].map(v => nm(v, 1) + "M")) && same(await written([0, 1000, 2000], null), [0, 1, 2].map(v => nm(v, 0) + "k")) && same(await written([0, 25, 50], null), [0, 25, 50].map(v => nm(v, 0))));
+      // an axis in the dollar or the zloty is written by the same rule with the sign of that currency (after the number, as the euro's: the dollar is "$" in English and "USD" in the others)
+      const mark = (c) => w.M.I18N.sign(language, c);
+      check("the ticks of an axis in the dollar and in the zloty are written as the euro's are, with the sign of their own currency: 0k $ 2k $ 4k $, 0 1 250 2 500 zł, 0.5M $",
+        same(await written([0, 2000, 4000], "USD"), [0, 2, 4].map(v => nm(v, 0) + "k " + mark("USD"))) && same(await written([0, 2000, 4000], "PLN"), [0, 2, 4].map(v => nm(v, 0) + "k " + mark("PLN")))
+        && same(await written([0, 1250, 2500], "PLN"), [0, 1250, 2500].map(v => nm(v, 0) + " " + mark("PLN"))) && same(await written([0, 500000, 1000000], "USD"), [0, 0.5, 1].map(v => nm(v, 1) + "M " + mark("USD")))
+        && same(await written([0, 0.25, 0.5], "PLN"), [0, 0.25, 0.5].map(v => nm(v, 2) + " " + mark("PLN"))));
 
       // ---- the bonds' tab
       await tab("bonds");
@@ -196,7 +202,7 @@ module.exports = async function walk(h) {
       check("the name and the bucket are fields", await js(`cellIsField(${q(TABLE)}, 0, 0) && cellIsField(${q(TABLE)}, 0, ${heads.length - 1})`));
       // measured in the page, in the window of 1300 px the harness gives: where the table ends in what it shows
       const fitsB = await js(`(() => { const g = panel(${q(TABLE)}).querySelector('.edit-grid'), th = [...g.querySelectorAll('thead th')], edge = (el) => Math.round(el.getBoundingClientRect().right);
-        const at = (label) => th.findIndex(x => x.textContent.trim() === label), worth = at(${q(T("col_value_eur"))}), del = at(${q(T("col_delete"))});
+        const at = (label) => th.findIndex(x => x.textContent.trim() === label), worth = at(${q(T("col_value_base"))}), del = at(${q(T("col_delete"))});
         return { window: window.innerWidth, visible: Math.round(g.getBoundingClientRect().left + g.clientWidth), worth: edge(th[worth]), del: edge(th[del]), cells: [...g.querySelectorAll('tbody tr')].map(r => [edge(r.children[worth]), edge(r.children[del])]), columns: th.length }; })()`);
       see("the bonds' table with two buckets: where it ends", fitsB);
       check("the bonds' table with two buckets, in a window of 1300 px: the value in euros and the delete, headers and cells of every bond, are seen without scrolling sideways, as the bucket stands after the days at the right",
@@ -267,7 +273,7 @@ module.exports = async function walk(h) {
       check("the form of a new instrument and the buckets are folded", await js(`!exp(${q(T("add_instrument_title"))}).open && !exp(${q(T("bucket_panels_title"))}).open`));
       check("the panels of the buckets are inside the folded section: a panel for each bucket which holds something", await js(`exp(${q(T("bucket_panels_title"))}).querySelectorAll('.panel').length === 2`));
       const h = await js(`heads(${q(INST)})`);
-      const expected = [T("col_name"), T("col_quantity"), T("col_unit"), T("col_bought"), T("col_paid_amount"), T("col_paid_currency"), T("col_paid_eur"), T("col_price"), T("col_currency"), T("col_value_eur"), T("col_cost"), T("col_gain"),
+      const expected = [T("col_name"), T("col_quantity"), T("col_unit"), T("col_bought"), T("col_paid_amount"), T("col_paid_currency"), T("col_paid_base"), T("col_price"), T("col_currency"), T("col_value_base"), T("col_cost"), T("col_gain"),
         T("col_bucket"), T("col_ticker"), T("col_price_symbol"), T("col_alert"), T("col_price_date"), T("col_delete")];
       check("the columns: what is read first (name, quantity, unit, the day, the amount, the currency of the purchase, in euros, price, currency, worth, cost, gain), then bucket, ticker, symbol, sell alert, the day of the price, delete", JSON.stringify(h) === JSON.stringify(expected), h.join("|"));
       let rows = await js(`cells(${q(INST)})`);
@@ -276,7 +282,7 @@ module.exports = async function walk(h) {
       const colOf = (key) => h.indexOf(T(key));
       check("a row of an instrument without transactions: name, bucket, ticker, symbol, unit, price, currency, sell alert and delete are fields; the amount in euros, the worth and the day of the price are read",
         await js(`${JSON.stringify(["col_name", "col_bucket", "col_ticker", "col_price_symbol", "col_unit", "col_price", "col_currency", "col_alert", "col_delete"].map(colOf))}.every(c => cellIsField(${q(INST)}, 1, c))`)
-        && await js(`${JSON.stringify(["col_paid_eur", "col_value_eur", "col_cost", "col_gain", "col_price_date"].map(colOf))}.every(c => !cellIsField(${q(INST)}, 1, c))`));
+        && await js(`${JSON.stringify(["col_paid_base", "col_value_base", "col_cost", "col_gain", "col_price_date"].map(colOf))}.every(c => !cellIsField(${q(INST)}, 1, c))`));
       check("the cost and the gain are read where the history of the category has a first day (the metals of this wallet have transactions): the cost is an amount in euros, the gain has its percent of the cost in brackets, and neither is a dash",
         rows.every(r => /[0-9]/.test(r[colOf("col_cost")]) && /\([^)]*%\)\s*$/.test(r[colOf("col_gain")])), rows.map(r => [r[colOf("col_cost")], r[colOf("col_gain")]].join(" / ")).join(" | "));
       const text = await js("view().textContent");
@@ -398,7 +404,7 @@ module.exports = async function walk(h) {
         await tab("art");
         const artHeads = await js(`heads(${q(T("instruments_title"))})`);
         const artRows = await js(`cells(${q(T("instruments_title"))})`);
-        check("a category of the wallet's own has the one table: no bucket choice (one bucket), the amount in euros, the sell alerts; its instrument is in it", artHeads.includes(T("col_paid_eur")) && artHeads.includes(T("col_alert")) && !artHeads.includes(T("col_bucket")) && artRows.length === 1 && artRows[0][0] === "Painting", artHeads.join("|"));
+        check("a category of the wallet's own has the one table: no bucket choice (one bucket), the amount in euros, the sell alerts; its instrument is in it", artHeads.includes(T("col_paid_base")) && artHeads.includes(T("col_alert")) && !artHeads.includes(T("col_bucket")) && artRows.length === 1 && artRows[0][0] === "Painting", artHeads.join("|"));
         await w.start(own(language)); await w.choose(language); await js(PAGE);
       }
 

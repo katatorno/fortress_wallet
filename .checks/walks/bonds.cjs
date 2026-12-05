@@ -116,13 +116,13 @@ module.exports = async function walk(h) {
   const head3 = await js("[...panel('bonds_title').querySelectorAll('.edit-grid thead th')].map(x => x.textContent.trim())");
   see("3. the bond's row", row3);
   check("3. one table: name, kind, units, price paid, price, cost, value, gain, value in EUR, delete, then the days of purchase and maturity",
-    q(head3) === q([await T("col_name"), await T("col_kind"), await T("col_units"), await T("col_paid"), await T("col_price"), await T("col_cost"), await T("col_value"), await T("col_gain"), await T("col_value_eur"), await T("col_delete"), await T("col_bought"), await T("col_maturity")]), head3);
+    q(head3) === q([await T("col_name"), await T("col_kind"), await T("col_units"), await T("col_paid"), await T("col_price"), await T("col_cost"), await T("col_value"), await T("col_gain"), await T("col_value_base"), await T("col_delete"), await T("col_bought"), await T("col_maturity")]), head3);
   check("3. the example's bond: its kind chosen from the eight (EDO, as its name says), 10 units, bought for 100 on 1 January 2024, due in 2034, a price to type (110), cost 1 000, worth 1 100, gain +100",
     !!row3 && row3[0].input === E && row3[1].select === "EDO" && q(row3[1].options) === q(["", ...KINDS]) && Number(row3[2].input) === 10 && Number(row3[3].input) === 100 && row3[10].input === "2024-01-01" && row3[11].input === "2034-01-01"
     && Number(row3[4].input) === 110 && row3[5] === await amt(1000) && row3[6] === await amt(1100) && row3[7] === await gainText(100, 1000) && row3[9].check === false, row3);
   // where the table ends in what it shows: measured in the page, in the window of 1300 px the harness gives
   const fitsB = await js(`(() => { const g = panel('bonds_title').querySelector('.edit-grid'), th = [...g.querySelectorAll('thead th')], edge = (el) => Math.round(el.getBoundingClientRect().right);
-    const at = (label) => th.findIndex(x => x.textContent.trim() === label), worth = at(t('col_value_eur')), del = at(t('col_delete'));
+    const at = (label) => th.findIndex(x => x.textContent.trim() === label), worth = at(t('col_value_base')), del = at(t('col_delete'));
     return { window: window.innerWidth, visible: Math.round(g.getBoundingClientRect().left + g.clientWidth), worth: edge(th[worth]), del: edge(th[del]), cells: [...g.querySelectorAll('tbody tr')].map(r => [edge(r.children[worth]), edge(r.children[del])]), columns: th.length }; })()`);
   see("3. where the bonds' table ends", fitsB);
   check("3. in a window of 1300 px the value in euros and the delete, their headers and the cells of the bond, are seen in the table without scrolling sideways",
@@ -350,7 +350,7 @@ module.exports = async function walk(h) {
   see("13. the sums under the table", [worth13, sums13]);
   check("13. under the table the sums of each currency: the zlotys' cost of 4 000 and their worth by my count, the euros' 192 and 200, and a line of both in EUR",
     sums13.length === 3 && sums13[0][0] === "PLN" && sums13[0][1] === await amt(4000) && sums13[0][2] === await amt(worth13) && sums13[0][3] === await gainText(r2(worth13 - 4000), 4000)
-    && sums13[1][0] === "EUR" && sums13[1][1] === await amt(192, "EUR") && sums13[1][2] === await amt(200, "EUR") && sums13[2][0] === await T("bonds_total_eur"), sums13);
+    && sums13[1][0] === "EUR" && sums13[1][1] === await amt(192, "EUR") && sums13[1][2] === await amt(200, "EUR") && sums13[2][0] === await T("bonds_total_base"), sums13);
 
   // ---------------------------------------------------------------- 14. the choice of dates
   const all14 = await js("hist('PLN')");
