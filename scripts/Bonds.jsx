@@ -4,19 +4,7 @@
 // the bonds in the currency each is held in (kind of series, units, price paid, the price, which is typed only where it is
 // not counted from the rates; cost, value, gain and value in the base currency to read; deleting one, which stands where it is seen
 // in a window of 1300 px; then the days of purchase and maturity and the bucket, typed once) with its sums by currency; for each bond a switch which shows its periods, where the rates are entered; and the
-// form which adds a bond. What they show and save is `Bonds`' and `Series`'.
-
-// the keys of the name and of the description of each kind of series, which the form and the table say
-const _KIND_TEXTS = {
-  OTS: { name: "bond_kind_ots", help: "bond_kind_ots_help" },
-  ROR: { name: "bond_kind_ror", help: "bond_kind_ror_help" },
-  DOR: { name: "bond_kind_dor", help: "bond_kind_dor_help" },
-  TOS: { name: "bond_kind_tos", help: "bond_kind_tos_help" },
-  COI: { name: "bond_kind_coi", help: "bond_kind_coi_help" },
-  EDO: { name: "bond_kind_edo", help: "bond_kind_edo_help" },
-  ROS: { name: "bond_kind_ros", help: "bond_kind_ros_help" },
-  ROD: { name: "bond_kind_rod", help: "bond_kind_rod_help" },
-};
+// form which adds a bond of a type from one list, the general ones first and the Polish retail series below them. What they show and save is `Bonds`' and `Series`'.
 
 // the bonds whose periods are shown, by id, for as long as the page is open: they stay shown after a save
 const _bondsShown = new Set();
@@ -32,9 +20,9 @@ function _bondGain(app, gain, cost, currency) {
   return sign + Texts.amount(app.data, gain, currency, 2) + share;
 }
 
-/** The kinds as the options of a select, each by its name; `blank` puts a dash first, for a bond which has no kind. */
+/** The Polish series as the options of a select, each by its name (`Bonds.types`); `blank` puts a dash first, for a bond which has no kind. */
 const _kindOptions = (app, blank) => [...(blank ? [["", "–"]] : []),
-  ...Object.keys(Series.KINDS).map(kind => [kind, app.T(_KIND_TEXTS[kind].name)])];
+  ...Bonds.types().filter(t => t.group === "polish").map(t => [t.id, app.T(t.name)])];
 
 /**
  * For each currency in which bonds are held, what they put in and are worth: the three numbers of the last day
@@ -100,7 +88,7 @@ function bondsPanel(app, category) {
     <EditGrid rows={list.map(r => ({ ...r, bucket: bucketOf[r.id], delete: false }))} columns={[
       { key: "name", label: T("col_name"), width: "9rem" },
       { key: "kind", label: T("col_kind"), type: (row) => row.currency === "PLN" ? "select" : "readonly", options: _kindOptions(app, true), fmt: () => "–" },
-      { key: "units", label: T("col_units"), type: (row) => row.fixed ? "readonly" : "number", min: 0, width: "4.5rem",
+      { key: "units", label: T("col_units"), type: (row) => row.fixed ? "readonly" : "number", min: 0, step: "1", width: "4.5rem",
         align: "right", fmt: (v) => I18N.number(app.L, v, 4) },
       { key: "paid", label: T("col_paid"), type: "number", min: 0, step: "0.0001", width: "5.5rem" },
       { key: "price", label: T("col_price"), type: (row) => row.counted ? "readonly" : "number", min: 0, step: "0.0001", width: "5.5rem",
@@ -235,10 +223,38 @@ function bondDetailsPanel(app) {
   );
 }
 
+/** A type as the list says it: its name, with the label a Polish type has ("Polish bonds: EDO · 10 years"), so that it reads as Polish when the list is closed. */
+const _typeLabel = (app, type) => type.label ? app.T(type.label, { name: app.T(type.name) }) : app.T(type.name);
+
 /**
- * The form which adds a bond (`Bonds.add`): a collapsed section, open where `open` says so (the steps of a new project
- * show it open). The kind from a list, with what it is, the day of purchase, the units or the amount in zlotys, and the
- * bucket where the category has several.
+ * The rows of the form of a new bond for a type: the fields it asks for (`Bonds.types`), in its order, each under its
+ * label, and under the units the line which says what one is where the type has a nominal (1 unit = 100 PLN); a row
+ * which is none (no line of the nominal, no bucket to choose) is left out, as `replaceChildren` would write it as "null".
+ * @param {object} app
+ * @param {object} f  the controls of the form
+ * @param {object} type  one of `Bonds.types`
+ * @param {boolean} several  whether the category has several buckets
+ * @returns {Array<Element|null>}
+ */
+function _bondRows(app, f, type, several) {
+  const { T } = app;
+  const rows = {
+    name: [formRow(T("col_name"), f.name)],
+    currency: [formRow(T("col_currency"), f.currency)],
+    bought: [formRow(T("col_bought"), f.bought)],
+    units: [formRow(T("col_units"), f.units), type.nominal ? formNote(<small tone="note">{T("bond_units_nominal", { nominal: type.nominal })}</small>) : null],
+    price: [formRow(T("field_unit_price"), f.price)],
+    maturity: [formRow(T("col_maturity"), f.maturity)],
+    bucket: [several ? formRow(T("col_bucket"), f.bucket) : null],
+  };
+  return type.fields.flatMap(field => rows[field]).filter(Boolean);
+}
+
+/**
+ * The form which adds a bond: a collapsed section, open where `open` says so (the steps of a new project show it open).
+ * The type from one list (`Bonds.types`: the general types first, then the Polish retail series, each as the list says),
+ * what it is, and the fields it asks for (`_bondRows`); a general type fills in the name and adds through `Bonds.addGeneric`,
+ * a Polish series through `Bonds.add`, which names it as the series is.
  * @param {object} app
  * @param {string} category  whose buckets the bond may go into
  * @param {boolean} [open]
@@ -246,30 +262,43 @@ function bondDetailsPanel(app) {
  */
 function addBondPanel(app, category, open = false) {
   const { data, T } = app;
+  const types = Bonds.types();
   const buckets = Buckets.of(data, category);
-  const help = <small tone="note"></small>;
+  const help = <small tone="note"></small>, note = <small tone="note"></small>;
   const f = {
-    kind: <Select value="EDO" onChange={(kind) => { help.textContent = T(_KIND_TEXTS[kind].help); }}>{options(_kindOptions(app, false))}</Select>,
+    type: <Select value={types[0].id} onChange={() => choose()}>{options(types.map(t => [t.id, _typeLabel(app, t)]))}</Select>,
+    name: <Input />,
+    currency: <Select value={Rates.base(data)}>{options(Rates.currencies(data).map(c => [c, c]))}</Select>,
     bought: <DatePicker format="%Y-%m-%d" value={Dates.today()} />,
-    units: <NumberInput value={null} min="0" step="any" />,
-    amount: <NumberInput value={null} min="0" step="any" />,
+    units: <NumberInput value={null} min="1" step="1" />,
+    price: <NumberInput value={null} min="0" step="any" />,
+    maturity: <DatePicker format="%Y-%m-%d" value={null} />,
     bucket: <Select value={buckets[buckets.length - 1]}>{options(buckets.map(b => [b, b]))}</Select>,
   };
-  help.textContent = T(_KIND_TEXTS.EDO.help);
+  const now = () => types.find(t => t.id === f.type.value);
+  const rows = <stack gap="sm"></stack>;
+  // the type chosen: what it is, a general type's name to begin with, and the fields it asks for
+  function choose() {
+    const type = now();
+    help.textContent = T(type.help);
+    note.textContent = T(type.note, { nominal: type.nominal });
+    if(type.fields.includes("name")) f.name.value = T(type.name);
+    rows.replaceChildren(..._bondRows(app, f, type, buckets.length > 1));
+  }
+  choose();
   return (
     <Expander title={T("add_bond_title")} icon="add_circle" open={open}>
       <stack gap="sm">
         <small tone="note">{T("add_bond_help")}</small>
-        {formRow(T("col_kind"), f.kind)}
+        {formRow(T("col_kind"), f.type)}
         {help}
-        {formRow(T("col_bought"), f.bought)}
-        {formRow(T("col_units"), f.units)}
-        {formRow(T("field_bond_amount"), f.amount)}
-        {buckets.length > 1 ? formRow(T("col_bucket"), f.bucket) : null}
+        {note}
+        {rows}
         <row><Button variant="primary" icon="add" onClick={() => {
+          const type = now(), own = { bought: f.bought.value, units: f.units.value, bucket: f.bucket.value };
           let made = null;
-          if(!app.attempt(() => { made = Bonds.add(data, { kind: f.kind.value, bought: f.bought.value, units: f.units.value,
-            amount: f.amount.value, bucket: f.bucket.value }); })) return;
+          if(!app.attempt(() => { made = type.group === "polish" ? Bonds.add(data, { kind: type.id, ...own })
+            : Bonds.addGeneric(data, { type: type.id, name: f.name.value, currency: f.currency.value, price: f.price.value, maturity: f.maturity.value, ...own }); })) return;
           app.commit([T("flash_bond_added", { name: made.name }), made.buckets.length ? T("flash_rebalanced", { buckets: made.buckets.join(", ") }) : null]
             .filter(Boolean).join(" "));
         }}>{T("btn_add")}</Button></row>

@@ -414,11 +414,11 @@ function addSection() {
   for(let i = 0; i < RUNS; i++) {
     const w = pick([() => freshWallet(), () => Start.fresh("pl", ["equities"]), NO_ZLOTY, () => randomWallet(i), SECOND])();
     const form = { kind: pick([...KIND_IDS, ...KIND_IDS, "XYZ", "edo", undefined, null]), bought: pick([...DAYS, ...DAYS, "", null, undefined, plusDays(TODAY, 30), plusDays(TODAY, 30), "2024-02-30", "soon", "soon"]),
-      units: pick([10, "221", 2.5, "", null, undefined, 0, -1, "x"]), amount: pick([22100, "1000", 150, "", null, undefined, 0, -5]), bucket: pick([undefined, undefined, "", BO, "Second", EQ, "nowhere"]) };
-    // more than half of the forms are ones a person would send: a kind, a day, the units or the amount
+      units: pick([10, "221", 2.5, 1.0001, "", null, undefined, 0, -1, "x"]), amount: pick([22100, "1000", 150, "", null, undefined, 0, -5]), bucket: pick([undefined, undefined, "", BO, "Second", EQ, "nowhere"]) };
+    // more than half of the forms are ones a person would send: a kind, a day, the units (an amount is no field: whatever is sent is not read)
     if(rnd() < 0.6) {
       form.kind = pick(KIND_IDS); form.bought = pick([...DAYS, "", null]);
-      if(rnd() < 0.5) { form.units = pick([10, "221", 2.5]); form.amount = pick(["", null]); } else { form.units = pick(["", null]); form.amount = pick([22100, "1000", 150]); }
+      form.units = pick([10, "221", 3, 25, 2.5, "", null]); form.amount = pick(["", null, 22100, "1000", 150]);
       form.bucket = pick(["", BO, null]);
     }
     for(const key of Object.keys(form)) if(form[key] === undefined) delete form[key];
@@ -427,11 +427,10 @@ function addSection() {
     const num = (v) => (typeof v === "number" || (typeof v === "string" && v.trim() !== "")) && Number.isFinite(Number(v));
     const own = Object.keys(was.buckets).filter(b => was.buckets[b].category === "bonds");
     const day = blank(form.bought) ? TODAY : form.bought;
-    const size = blank(form.units) ? (num(form.amount) ? Math.round(Number(form.amount) / 100 * 1e4) / 1e4 : NaN) : Number(form.units);
+    const size = blank(form.units) ? NaN : Number(form.units);
     const why = typeof form.kind !== "string" || !KIND_IDS.includes(form.kind) ? "kind" : !Object.hasOwn(was.settings.fx, "PLN") ? "no zloty"
-      : !/^\d{4}-\d{2}-\d{2}$/.test(day) || plusDays(day, 0) !== day ? "no day" : day > TODAY ? "a day to come" : blank(form.units) === blank(form.amount) ? "units and amount"
-        : !(blank(form.units) ? num(form.amount) && Number(form.amount) >= 0 : num(form.units) && Number(form.units) >= 0) ? "no number"
-          : !(size > 0) ? "nothing" : !own.length ? "no bucket" : !blank(form.bucket) && !own.includes(form.bucket) ? "another bucket" : null;
+      : !/^\d{4}-\d{2}-\d{2}$/.test(day) || plusDays(day, 0) !== day ? "no day" : day > TODAY ? "a day to come" : !num(form.units) ? "no number"
+        : !(size > 0) ? "nothing" : !Number.isInteger(size) ? "a fraction" : !own.length ? "no bucket" : !blank(form.bucket) && !own.includes(form.bucket) ? "another bucket" : null;
     const r = (() => { try { return refused(() => Bonds.add(w, form, TODAY)); } catch(e) { return { broke: e }; } })();
     if(r.broke) { off.add.push(`run ${i}: ${J(form)} ends in ${r.broke.message}`); continue; }
     if(why) {
@@ -440,7 +439,7 @@ function addSection() {
       if(J(w) !== before) off.kept.push(`run ${i}: refused, yet the wallet changed`);
       continue;
     }
-    added++; bump(seen, `added: ${blank(form.units) ? "by the amount" : "by the units"}`);
+    added++; bump(seen, "added: by the units");
     if(r.error) { off.add.push(`run ${i}: ${J(form)} refused with ${r.error.key}, I take it`); continue; }
     const due = plusMonths(day, MINE[form.kind][0]), series = `${form.kind}${due.slice(5, 7)}${due.slice(2, 4)}`;
     let name = series;
@@ -467,8 +466,8 @@ function addSection() {
     if(one.error || !again.counted || again.price !== minePrice(form.kind, day, [7], TODAY)) off.after.push(`run ${i}: with a first rate the new bond is not counted by it: ${J([one.error?.key, again?.price])}`);
   }
   console.log(`${RUNS} forms of a new bond: ${added} added, ${refusedCount} refused`); tally(seen);
-  const lacking = thin(seen, ["refused: kind", "refused: no zloty", "refused: no day", "refused: a day to come", "refused: units and amount", "refused: no number", "refused: nothing", "refused: another bucket", "added: by the amount", "added: by the units"], Math.max(1, Math.floor(RUNS / 200)));
-  say(!off.add.length && added > 0 && refusedCount > 0 && !lacking.length, `Bonds.add takes what I take and makes my bond: named as its series (numbered where the name is taken), in zlotys, in the last bucket of the bonds or the one chosen, bought on the day for 100 in its own currency, due the kind's months later, its units given or the amount by 100; it refuses the rest with a text of every language (${added} added, ${refusedCount} refused${lacking.length ? "; TOO FEW: " + lacking.join(", ") : ""})` + show(off.add));
+  const lacking = thin(seen, ["refused: kind", "refused: no zloty", "refused: no day", "refused: a day to come", "refused: no number", "refused: nothing", "refused: a fraction", "refused: another bucket", "added: by the units"], Math.max(1, Math.floor(RUNS / 200)));
+  say(!off.add.length && added > 0 && refusedCount > 0 && !lacking.length, `Bonds.add takes what I take and makes my bond: named as its series (numbered where the name is taken), in zlotys, in the last bucket of the bonds or the one chosen, bought on the day for 100 in its own currency, due the kind's months later, its units whole as they are given (an amount sent is not read); it refuses the rest with a text of every language (${added} added, ${refusedCount} refused${lacking.length ? "; TOO FEW: " + lacking.join(", ") : ""})` + show(off.add));
   say(!off.kept.length, "a refusal leaves the wallet as it was, and an addition changes nothing but the list of instruments" + show(off.kept));
   say(!off.after.length && twice > 0, `the wallet then opens; the new bond is worth what was paid until it has a rate, lists its periods as lacking one, and is counted once the first is saved; the same bond added again is a second lot under a numbered name (${twice} of those)` + show(off.after));
 }

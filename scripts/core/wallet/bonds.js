@@ -3,8 +3,9 @@
 // Bonds, the instruments of the category "bonds", in the currency they are held in: what is known of
 // each (the kind of its series, the maturity, the day it was bought, the price paid), what a unit is
 // worth on a day, counted from the rates entered for its periods or the price entered, what the held ones cost,
-// are worth and gained, those sums by currency, the periods of each, a new bond, the saves of their table and of
-// their rates, and what the bonds of a currency cost and were worth, day by day.
+// are worth and gained, those sums by currency, the periods of each, the types of bond a new one is of (general ones, whose price
+// is typed, and the Polish retail series), a new bond of either, the saves of their table and of their rates, and what the bonds
+// of a currency cost and were worth, day by day.
 
 const Bonds = (() => {
   /** The maturity of a bond: the file's, else the series' in its name, else null. */
@@ -178,8 +179,8 @@ const Bonds = (() => {
    * percentages of its bucket are brought back to 100) and is looked at no further; `name` is a text, not empty once
    * trimmed, and is saved trimmed; `bucket` is one of the buckets of the bonds, and a bond moved to it starts there at 0
    * as in the instruments' table, with the percentages of both buckets brought back to 100 (a row without either leaves
-   * it as it is); `units` (0 or more, empty is 0) is the opening quantity, of a bond without transactions only, and of
-   * another it is not read; `paid` is empty or 0 or more, in the currency of the bond (a bond has no other currency of
+   * it as it is); `units` (0 or more, empty is 0, and whole where it changes: a number the bond holds already is not asked to be) is
+   * the opening quantity, of a bond without transactions only, and of another it is not read; `paid` is empty or 0 or more, in the currency of the bond (a bond has no other currency of
    * its purchase: its `paid_currency` is saved as null); `bought` and `maturity` are empty
    * or days of the calendar, the maturity not before the purchase; `kind` is empty or one of the kinds, for a bond in
    * zlotys only, and a row without it leaves the kind as it is; a bond whose kind changes keeps as many of its rates as
@@ -203,6 +204,10 @@ const Bonds = (() => {
       const row = String(a.name ?? "").trim();
       const number = (v, key, fallback) => Base.isBlank(v) ? fallback : Rules.number(data, v, key, 0, Infinity, row);
       const units = fixed.has(a.id) ? null : number(r.units, "col_quantity", 0);
+      // units are whole where they change: a fraction a file holds is left as it is
+      if(units !== null && units !== Number(a.opening_quantity) && !Number.isInteger(units)) {
+        throw new Rules.RuleError("err_bond_units_whole", { field: `${row} · ${Texts.tr(data, "col_units")}` });
+      }
       const paid = number(r.paid, "col_paid", null);
       const price = Series.price(a, date) === null ? number(r.price, "col_price", 0) : null;
       const bought = _day(data, r.bought, "col_bought", row);
@@ -260,43 +265,142 @@ const Bonds = (() => {
     a.bond_rates = list;
   }
 
+  // the fields a type of bond asks for, in the order the form shows them: a Polish series is its own kind, so it is not asked for
+  const _GENERIC_FIELDS = Object.freeze(["name", "currency", "bought", "units", "price", "maturity", "bucket"]);
+  const _POLISH_FIELDS = Object.freeze(["bought", "units", "bucket"]);
+
+  // the key of the name and of the description of each series of `Series.KINDS`, written whole (a text key is never put together)
+  const _POLISH_TEXTS = {
+    OTS: ["bond_kind_ots", "bond_kind_ots_help"],
+    ROR: ["bond_kind_ror", "bond_kind_ror_help"],
+    DOR: ["bond_kind_dor", "bond_kind_dor_help"],
+    TOS: ["bond_kind_tos", "bond_kind_tos_help"],
+    COI: ["bond_kind_coi", "bond_kind_coi_help"],
+    EDO: ["bond_kind_edo", "bond_kind_edo_help"],
+    ROS: ["bond_kind_ros", "bond_kind_ros_help"],
+    ROD: ["bond_kind_rod", "bond_kind_rod_help"],
+  };
+
+  // the general types, in the order the form lists them: the id, the key of the name, of the description
+  const _GENERIC_TYPES = [
+    ["government", "bond_type_government", "bond_type_government_help"],
+    ["bill", "bond_type_bill", "bond_type_bill_help"],
+    ["linked", "bond_type_linked", "bond_type_linked_help"],
+    ["savings", "bond_type_savings", "bond_type_savings_help"],
+    ["corporate", "bond_type_corporate", "bond_type_corporate_help"],
+    ["municipal", "bond_type_municipal", "bond_type_municipal_help"],
+    ["other", "bond_type_other", "bond_type_other_help"],
+  ];
+
   /**
-   * A bond bought on a day, named as its series is (the kind, the month and the year of the maturity, as EDO1033 for
-   * one bought on the 12th of October 2023; a name taken has the next number in brackets after it), in zlotys, bought
-   * at 100 a unit, with the maturity the kind's months after the purchase, a price of 100 and no rates. Every field is
-   * checked before anything is added: `kind` is one of `Series.KINDS`; `bought` a day of the calendar not after `on`
-   * (empty is `on`); `units` or `amount` in zlotys (the units are the amount over 100, to four places), one of the two
-   * and above 0; `bucket` one of the bonds' buckets (empty is the last). The wallet needs the currency PLN and a bucket
-   * of the bonds. Throws Rules.RuleError and leaves the data as it was.
-   * @param {{kind:string, bought?:any, units?:any, amount?:any, bucket?:any}} fields
+   * The types of bond the form of a new bond lists, the one table of them: the general types first (a bond of any country,
+   * whose price is typed and from which nothing is counted), then the eight Polish retail series of `Series.KINDS`, in
+   * its order. Each is `{ id, group, name, help, note, label, fields, nominal }`: the `id` (a general type's own, a
+   * Polish one's series), the `group` (`generic` or `polish`), the keys of its `name` and of its `help` (one sentence on what
+   * it is), the key of a further `note` to say under them, the key of a `label` with `{name}` for the list (null: the
+   * name is the label), the `fields` the form asks for, in order (`name`, `currency`, `bought`, `units`, `price`, `maturity`,
+   * `bucket`), and the `nominal` zlotys of a unit of it (`Series.NOMINAL`, null where a unit has none).
+   * @returns {Array<{id:string, group:string, name:string, help:string, note:string, label:?string, fields:string[], nominal:?number}>} a new copy each time
+   */
+  function types() {
+    return [
+      ..._GENERIC_TYPES.map(([id, name, help]) => ({ id, group: "generic", name, help, note: "add_bond_generic_help", label: null,
+        fields: [..._GENERIC_FIELDS], nominal: null })),
+      ...Object.keys(Series.KINDS).map(kind => ({ id: kind, group: "polish", name: _POLISH_TEXTS[kind][0], help: _POLISH_TEXTS[kind][1],
+        note: "add_bond_polish_help", label: "bond_polish_option", fields: [..._POLISH_FIELDS], nominal: Series.NOMINAL })),
+    ];
+  }
+
+  /** A number of units: a number above 0 (`err_bond_positive`), whole (`err_bond_units_whole`), as a bond is bought in whole units. */
+  function _wholeUnits(data, value) {
+    const field = Texts.tr(data, "col_units");
+    const typed = Rules.number(data, value, "col_units");
+    if(!(typed > 0)) throw new Rules.RuleError("err_bond_positive", { field });
+    if(!Number.isInteger(typed)) throw new Rules.RuleError("err_bond_units_whole", { field });
+    return typed;
+  }
+
+  /** A day of purchase: the one given, a day of the calendar (empty is `today`), not after `today`. */
+  function _bought(data, value, today) {
+    const day = Rules.date(data, value, "col_bought") || today;
+    if(day > today) throw new Rules.RuleError("err_day_future", { field: Texts.tr(data, "col_bought") });
+    return day;
+  }
+
+  /** The bucket of the bonds a new bond goes into: the one given (empty is the last). Throws Rules.RuleError for a wallet with none and for a bucket not among them. */
+  function _bucketOfNew(data, value) {
+    const own = Buckets.of(data, "bonds");
+    if(!own.length) throw new Rules.RuleError("err_bond_needs_bucket");
+    const into = Base.isBlank(value) ? own[own.length - 1] : value;
+    if(!own.includes(into)) throw new Rules.RuleError("err_value_choice", { field: Texts.tr(data, "col_bucket") });
+    return into;
+  }
+
+  /** `name`, or with the next number in brackets after it where an instrument has that name already. */
+  function _free(data, name) {
+    let free = name;
+    for(let n = 2; data.assets.some(a => a.name === free); n++) free = `${name} (${n})`;
+    return free;
+  }
+
+  /**
+   * A bond of a Polish retail series bought on a day, named as its series is (the kind, the month and the year of the
+   * maturity, as EDO1033 for one bought on the 12th of October 2023; a name taken has the next number in brackets after
+   * it), in zlotys, bought at 100 a unit, with the maturity the kind's months after the purchase, a price of 100 and no
+   * rates. Every field is checked before anything is added: `kind` is one of `Series.KINDS`; `bought` a day of the
+   * calendar not after `on` (empty is `on`); `units` a whole number above 0 (a bond is bought in whole units; an
+   * `amount` is not a field: it is not read); `bucket` one of the bonds' buckets (empty is the last). The wallet
+   * needs the currency PLN and a bucket of the bonds. Throws Rules.RuleError and leaves the data as it was.
+   * @param {{kind:string, bought?:any, units?:any, bucket?:any}} fields
    * @param {?string} [on]  today by default
    * @returns {{id:string, name:string, buckets:string[]}} the bond made, and the buckets whose percentages were brought back to 100
    */
-  function add(data, { kind, bought, units, amount, bucket } = {}, on = null) {
+  function add(data, { kind, bought, units, bucket } = {}, on = null) {
     const today = Rules.date(data, on, "field_date") || Dates.today();
     if(!Object.keys(Series.KINDS).includes(kind)) throw new Rules.RuleError("err_value_choice", { field: Texts.tr(data, "col_kind") });
-    const day = Rules.date(data, bought, "col_bought") || today;
-    if(day > today) throw new Rules.RuleError("err_day_future", { field: Texts.tr(data, "col_bought") });
-    const byUnits = !Base.isBlank(units);
-    if(byUnits === !Base.isBlank(amount)) throw new Rules.RuleError("err_bond_units_or_amount");
-    const key = byUnits ? "col_quantity" : "field_bond_amount";
-    const typed = Rules.number(data, byUnits ? units : amount, key);
-    const count = byUnits ? typed : Math.round(typed / Series.NOMINAL * 1e4) / 1e4;
-    if(!(count > 0)) throw new Rules.RuleError("err_bond_positive", { field: Texts.tr(data, key) });
+    const day = _bought(data, bought, today);
+    const count = _wholeUnits(data, units);
     if(!Rates.currencies(data).includes("PLN")) throw new Rules.RuleError("err_bond_needs_pln");
-    const own = Buckets.of(data, "bonds");
-    if(!own.length) throw new Rules.RuleError("err_bond_needs_bucket");
-    const into = Base.isBlank(bucket) ? own[own.length - 1] : bucket;
-    if(!own.includes(into)) throw new Rules.RuleError("err_value_choice", { field: Texts.tr(data, "col_bucket") });
+    const into = _bucketOfNew(data, bucket);
 
     const due = Dates.addMonths(day, Series.KINDS[kind].months);
-    const base = `${kind}${due.slice(5, 7)}${due.slice(2, 4)}`;
-    let name = base;
-    for(let n = 2; data.assets.some(a => a.name === name); n++) name = `${base} (${n})`;
+    const name = _free(data, `${kind}${due.slice(5, 7)}${due.slice(2, 4)}`);
     const buckets = Instruments.add(data, { name, bucket: into, currency: "PLN", opening_quantity: count, price: Series.NOMINAL }, today);
     const made = data.assets[data.assets.length - 1];
     Object.assign(made, { bought: day, paid: Series.NOMINAL, maturity: due, bond_kind: kind });
     return { id: made.id, name, buckets };
+  }
+
+  /**
+   * A bond of a general type (`types()`, group `generic`), in any currency of the wallet: an instrument of the bonds with
+   * the name given (trimmed, and with the next number in brackets after it where an instrument has it), the currency, the
+   * units, the price of a unit, which is also the price paid, the day it was bought and its maturity. It has no kind
+   * of series and no rates: nothing is counted from an interest rate, its price is the one typed. Every field is checked
+   * before anything is added: `type` is a general type; `name` is a text, not empty once trimmed; `currency` one of
+   * the wallet's; `bought` a day of the calendar not after `on` (empty is `on`); `units` a whole number above 0;
+   * `price` a number of 0 or more (empty is 0); `maturity` empty or a day of the calendar, not before the day bought;
+   * `bucket` one of the bonds' buckets (empty is the last). Throws Rules.RuleError and leaves the data as it was.
+   * @param {{type:string, name:string, currency:string, bought?:any, units:any, price?:any, maturity?:any, bucket?:any}} fields
+   * @param {?string} [on]  today by default
+   * @returns {{id:string, name:string, buckets:string[]}} the bond made, and the buckets whose percentages were brought back to 100
+   */
+  function addGeneric(data, { type, name, currency, bought, units, price, maturity, bucket } = {}, on = null) {
+    const today = Rules.date(data, on, "field_date") || Dates.today();
+    if(!types().some(t => t.group === "generic" && t.id === type)) throw new Rules.RuleError("err_value_choice", { field: Texts.tr(data, "col_kind") });
+    if(typeof name !== "string" || name.trim() === "") throw new Rules.RuleError("warn_name_required");
+    if(!Rates.currencies(data).includes(currency)) throw new Rules.RuleError("err_value_choice", { field: Texts.tr(data, "col_currency") });
+    const day = _bought(data, bought, today);
+    const count = _wholeUnits(data, units);
+    const each = Rules.number(data, price || 0, "field_unit_price", 0);
+    const due = Rules.date(data, maturity, "col_maturity");
+    if(due && due < day) throw new Rules.RuleError("err_bond_maturity", { name: name.trim(), bought: Dates.dayMonthYear(day), maturity: Dates.dayMonthYear(due) });
+    const into = _bucketOfNew(data, bucket);
+
+    const own = _free(data, name.trim());
+    const buckets = Instruments.add(data, { name: own, bucket: into, currency, opening_quantity: count, price: each }, today);
+    const made = data.assets[data.assets.length - 1];
+    Object.assign(made, { bought: day, paid: each, maturity: due });
+    return { id: made.id, name: own, buckets };
   }
 
   /**
@@ -342,5 +446,5 @@ const Bonds = (() => {
     return out;
   }
 
-  return { maturity, rows, totals, save, saveRates, add, history };
+  return { maturity, rows, totals, save, saveRates, types, add, addGeneric, history };
 })();

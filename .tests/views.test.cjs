@@ -17,7 +17,9 @@
 // parts), the accounts offered the roles of `Cash.roles` and shown by the one table of Accounts.jsx, the form of a new account
 // offering the roles of its part (`Cash.roles(data, part)`), the plus asking
 // `Start.lacks` and keeping no table of ids of its own, every change of what the project keeps made inside `app.attempt`, and the
-// ticks of the first step of a new project matched to the wallet by one function before any is read.
+// ticks of the first step of a new project matched to the wallet by one function before any is read, and the form of a new bond (the types and their
+// labels from `Bonds.types`, the fields a type asks for, the nominal of the line under the units from the logic, no amount, whole units, no type of a view's own) with the
+// position of `.content` in `styles/app.css`.
 // Run: tonka test fortress_wallet   (or: node .tests/views.test.cjs)
 
 const { readFileSync, readdirSync } = require("node:fs");
@@ -459,6 +461,39 @@ function unitChoice(texts) {
   return wrong;
 }
 
+/**
+ * The faults of the form of a new bond and of the table of bonds, in the texts of the views and of `styles/app.css`: the types in the list are
+ * `Bonds.types()`'s, in its order, each as `_typeLabel` writes it (the label the logic gives a Polish series, so that it reads as Polish when
+ * the list is closed); the rows of the form are the fields the type asks for (`type.fields`); the line "1 unit = 100 PLN" stands under the units
+ * only for a type which has a nominal, and its number is the logic's (`type.nominal` or `Series.NOMINAL`), never typed; there is no field of an
+ * amount; the units are whole where they are typed, in the form and in the table (`step`); a bond is added only through the logic, inside
+ * `app.attempt`, by `Bonds.add` for a Polish series and `Bonds.addGeneric` for the others; no view writes the id of a type, a series or the text
+ * key of one (the table of the types is the logic's); and `.content` has a position of its own in `app.css`, so that the hidden input of a box
+ * the kit leaves without one scrolls with the page, not with the window (the page does not jump when a box is ticked low on a long tab).
+ */
+function bondForm(texts, css) {
+  const wrong = [], bonds = _bare(texts["scripts/Bonds.jsx"] ?? "");
+  const form = declText(bonds, "addBondPanel"), rows = declText(bonds, "_bondRows"), label = declText(bonds, "_typeLabel");
+  if(!/\bconst types = Bonds\.types\(\);/.test(form)) wrong.push("Bonds.jsx: the form does not take its types from Bonds.types()");
+  if(!/options\(types\.map\(t => \[t\.id, _typeLabel\(app, t\)\]\)\)/.test(form)) wrong.push("Bonds.jsx: the list is not the types of the logic, in its order, each as _typeLabel writes it");
+  if(!/\btype\.label \? app\.T\(type\.label, \{ name: app\.T\(type\.name\) \}\) : app\.T\(type\.name\)/.test(label)) wrong.push("Bonds.jsx: _typeLabel does not give a type the label the logic gives it");
+  if(!/\btype\.fields\.flatMap\(field => rows\[field\]\)\.filter\(Boolean\)/.test(rows)) wrong.push("Bonds.jsx: the rows of the form are not the fields the type asks for, with the rows which are none left out");
+  const notes = [...bonds.matchAll(/T\("bond_units_nominal", \{ nominal: ([^}]*?) \}\)/g)].map(m => m[1]);
+  if(!/\btype\.nominal \? formNote\([^\n]*T\("bond_units_nominal"/.test(rows) || notes.length !== 1) wrong.push("Bonds.jsx: the line under the units does not stand only for a type which has a nominal, in one place");
+  if(notes.some(n => !/^(?:type\.nominal|Series\.NOMINAL)$/.test(n))) wrong.push(`Bonds.jsx: the number of the line under the units is typed, not the nominal of the logic (${notes.join(", ")})`);
+  if(/\bamount\b|field_bond_amount/.test(form + rows)) wrong.push("Bonds.jsx: the form of a new bond has a field of an amount: a bond is bought in whole units");
+  if(!/\bunits: <NumberInput [^>]*\bmin="1" step="1"/.test(form)) wrong.push("Bonds.jsx: the units of the form are not whole, from 1 (min and step)");
+  if(!/\{ key: "units"[^\n]*\bstep: "1"/.test(bonds)) wrong.push("Bonds.jsx: the units of the table are not whole (step)");
+  if(!/app\.attempt\(\(\) => \{ made = [^;]*\bBonds\.add\(data, \{ kind: type\.id,[^;]*\bBonds\.addGeneric\(data, \{ type: type\.id,/.test(form)) wrong.push("Bonds.jsx: a bond is not added inside app.attempt, by Bonds.add for a series and Bonds.addGeneric for the others");
+  for(const [file, text] of Object.entries(texts)) {
+    const own = _bare(text).match(/["'`](?:government|municipal|corporate)["'`]|["'`](?:OTS|ROR|DOR|TOS|COI|EDO|ROS|ROD)["'`]|\bbond_(?:kind|type)_\w+/g);
+    if(own) wrong.push(`${file}: writes a type of bond or the text of one itself (${[...new Set(own)].join(", ")}): the table of the types is Bonds.types()'`);
+  }
+  const rule = _bare(css).split("}").map(r => r.split("{")).find(([selector]) => selector?.trim() === ".content");
+  if(!rule || !/(?:^|[\s;])position:\s*relative\b/.test(rule[1])) wrong.push("app.css: .content has no position of its own: the hidden input of a box scrolls the window, not the page");
+  return wrong;
+}
+
 /** The ids of the known parts and categories, as a view could write them in a table of its own. */
 const KNOWN_IDS = ["cash", "emergency", "loan", "equities", "metals", "bonds"];
 
@@ -559,6 +594,7 @@ check("the accounts are offered the roles of Cash.roles and shown by the one tab
 check("the form of a new account offers the roles of its part, from Cash.roles(data, part), filters none itself and has no list of its own, while the table of the accounts offers every role the project can give; the cash view and the step of the accounts give their part", accountForms(viewTexts));
 check("the unit of a metal is chosen from the units its list gives it, named by their own keys, with the line of the gram for a unit which is not the ounce, the note under the table of a category which has a list, and no unit or number of grams in an ounce written in any view", unitChoice(viewTexts));
 check("the form of a new instrument has the field of the unit only for a category which has a unit, the metals from the logic's list and no field of the symbol, its line under the ticker is the logic's, and the tables show the unit only for such a category", instrumentForms(viewTexts));
+check("the form of a new bond lists the types of the logic, as it labels them, asks the fields the type asks for and writes the line of the nominal from the logic only for a type which has one, has no amount and whole units, adds through app.attempt, writes no type of its own, and the page has a position for .content so that a box ticked low on a long tab does not move it", bondForm(viewTexts, readFileSync(path.join(APP, "styles", "app.css"), "utf8")));
 check("the plus asks the logic what the project lacks, writes no table of ids of its own, stands behind a spacer after the views and has its tooltip", plusOffers(viewTexts["scripts/App.jsx"], viewTexts["scripts/Kept.jsx"]));
 check("every change of what the project keeps, by the plus, by the settings and by the first step, goes through the logic inside app.attempt and writes nothing into the wallet itself", keepWrites(viewTexts));
 check("the ticks of the first step are matched to the wallet by one function, which each draw and the Next of the step ask before they read a tick, so what the plus or the settings change is not undone", tickSync(viewTexts["scripts/NewProject.jsx"]));
@@ -799,6 +835,53 @@ ok("the search for the choice of the unit of a metal finds units of the view's o
   && unitFaults("scripts/Holdings.jsx", "<stack>", "<stack>{x.in_ounce}") === 1
   && unitFaults("scripts/Widgets.jsx", "const W = 1;", "const W = 1.5, X = 0.0321507, Y = \"kg\";") === 1
   && unitChoice({}).length >= 6);
+const goodBondTexts = {
+  "scripts/Bonds.jsx": "const _typeLabel = (app, type) => type.label ? app.T(type.label, { name: app.T(type.name) }) : app.T(type.name);\n\n"
+    + "function _bondRows(app, f, type, several) {\n  const rows = {\n    units: [formRow(T(\"col_units\"), f.units), type.nominal ? formNote(<small tone=\"note\">{T(\"bond_units_nominal\", { nominal: type.nominal })}</small>) : null],\n  };\n  return type.fields.flatMap(field => rows[field]).filter(Boolean);\n}\n\n"
+    + "function addBondPanel(app, category, open = false) {\n  const types = Bonds.types();\n  const f = {\n    type: <Select value={types[0].id}>{options(types.map(t => [t.id, _typeLabel(app, t)]))}</Select>,\n    units: <NumberInput value={null} min=\"1\" step=\"1\" />,\n  };\n"
+    + "  const go = () => { app.attempt(() => { made = type.group === \"polish\" ? Bonds.add(data, { kind: type.id, ...own })\n    : Bonds.addGeneric(data, { type: type.id, ...own }); }); };\n  return f;\n}\n\n"
+    + "function bondTable(app) {\n  return [{ key: \"units\", label: 1, type: (row) => row.fixed ? \"readonly\" : \"number\", min: 0, step: \"1\", width: \"4.5rem\" }];\n}\n",
+  "scripts/Other.jsx": "// a bond of a series (EDO), as the Series says; \"government\" in a comment\nconst Other = () => <b>{T(\"bond_units\")}</b>;\n",
+};
+const goodContentCss = "/* a comment .content { position: static; } */\n.view-title { margin: 0; }\n.content { position: relative; }\n";
+/** How many faults the rule of the form of a bond finds in the made-up texts with `from` of `file` changed to `to`, and in the style `css`. */
+const bondFaults = (file, from, to, css = goodContentCss) => bondForm({ ...goodBondTexts, [file]: goodBondTexts[file].replace(from, to) }, css).length;
+ok("the search for the form of a new bond finds types of the view's own, a list which is not the logic's or not labelled as it says, rows which are not the fields of the type, a line of the nominal for every type or with a number typed, a field of an amount, units which are not whole in the form or the table, a bond added outside app.attempt or by one function only, a type or its text written in a view, and a .content with no position, and spares the right ones and a comment",
+  !bondForm(goodBondTexts, goodContentCss).length
+  && bondFaults("scripts/Bonds.jsx", "const types = Bonds.types();", "const types = [{ id: \"x\", name: \"bond_kind_x\" }];") === 2
+  && bondFaults("scripts/Bonds.jsx", "const types = Bonds.types();", "const types = Bonds.types().reverse();") === 1
+  && bondFaults("scripts/Bonds.jsx", "options(types.map(t => [t.id, _typeLabel(app, t)]))", "options(types.map(t => [t.id, app.T(t.name)]))") === 1
+  && bondFaults("scripts/Bonds.jsx", "options(types.map(t => [t.id, _typeLabel(app, t)]))", "options(types.filter(t => t.group === \"polish\").map(t => [t.id, _typeLabel(app, t)]))") === 1
+  && bondFaults("scripts/Bonds.jsx", "type.label ? app.T(type.label, { name: app.T(type.name) }) : app.T(type.name)", "app.T(type.name)") === 1
+  && bondFaults("scripts/Bonds.jsx", "return type.fields.flatMap(field => rows[field]).filter(Boolean);", "return Object.values(rows).flat().filter(Boolean);") === 1
+  && bondFaults("scripts/Bonds.jsx", ".filter(Boolean);\n}\n\nfunction addBondPanel", ";\n}\n\nfunction addBondPanel") === 1
+  && bondFaults("scripts/Bonds.jsx", "type.nominal ? formNote(", "true ? formNote(") === 1
+  && bondFaults("scripts/Bonds.jsx", "{ nominal: type.nominal }", "{ nominal: 100 }") === 1
+  && bondFaults("scripts/Bonds.jsx", "{ nominal: type.nominal }", "{ nominal: Series.NOMINAL }") === 0
+  && bondFaults("scripts/Bonds.jsx", "{ nominal: type.nominal }", "{ nominal: 100 * 1 }") === 1
+  && bondFaults("scripts/Bonds.jsx", "  const rows = {\n", "  const rows = {\n    amount: [formRow(T(\"field_bond_amount\"), f.amount)],\n") === 1
+  && bondFaults("scripts/Bonds.jsx", "    units: <NumberInput", "    amount: <NumberInput value={null} />,\n    units: <NumberInput") === 1
+  && bondFaults("scripts/Bonds.jsx", "min=\"1\" step=\"1\"", "min=\"0\" step=\"any\"") === 1
+  && bondFaults("scripts/Bonds.jsx", "min=\"1\" step=\"1\"", "min=\"1\"") === 1
+  && bondFaults("scripts/Bonds.jsx", "min: 0, step: \"1\"", "min: 0, step: \"any\"") === 1
+  && bondFaults("scripts/Bonds.jsx", "min: 0, step: \"1\", ", "min: 0, ") === 1
+  && bondFaults("scripts/Bonds.jsx", "app.attempt(() => { made = ", "(() => { made = ") === 1
+  && bondFaults("scripts/Bonds.jsx", "Bonds.addGeneric(data, { type: type.id, ...own })", "Bonds.add(data, { kind: type.id, ...own })") === 1
+  && bondFaults("scripts/Bonds.jsx", "Bonds.add(data, { kind: type.id, ...own })", "Bonds.addGeneric(data, { type: type.id, ...own })") === 1
+  && bondFaults("scripts/Other.jsx", "const Other = () =>", "const kinds = [\"EDO\", \"COI\"];\nconst Other = () =>") === 1
+  && bondFaults("scripts/Other.jsx", "const Other = () =>", "const kinds = { government: T(\"bond_type_government\") };\nconst Other = () =>") === 1
+  && bondFaults("scripts/Other.jsx", "const Other = () =>", "const kind = \"municipal\";\nconst Other = () =>") === 1
+  && bondFaults("scripts/Other.jsx", "T(\"bond_units\")", "T(\"bond_kind_edo\")") === 1
+  && bondFaults("scripts/Other.jsx", "// a bond", "// a bond (\"EDO\", bond_kind_edo)") === 0
+  && bondFaults("scripts/Bonds.jsx", "units: <NumberInput", "units: <NumberInput", ".content { position: relative; }") === 0
+  && bondFaults("scripts/Bonds.jsx", "units: <NumberInput", "units: <NumberInput", ".view-title { margin: 0; }\n") === 1
+  && bondFaults("scripts/Bonds.jsx", "units: <NumberInput", "units: <NumberInput", ".content { position: static; }") === 1
+  && bondFaults("scripts/Bonds.jsx", "units: <NumberInput", "units: <NumberInput", ".content { overflow: auto; }") === 1
+  && bondFaults("scripts/Bonds.jsx", "units: <NumberInput", "units: <NumberInput", ".contents { position: relative; }") === 1
+  && bondFaults("scripts/Bonds.jsx", "units: <NumberInput", "units: <NumberInput", ".content .x { position: relative; }") === 1
+  && bondFaults("scripts/Bonds.jsx", "units: <NumberInput", "units: <NumberInput", "/* .content { position: relative; } */") === 1
+  && bondFaults("scripts/Bonds.jsx", "units: <NumberInput", "units: <NumberInput", ".content { position: relative; }\n.x { }\n.content { color: red; }") === 0
+  && bondForm({}, goodContentCss).length >= 8 && bondForm({}, "").length >= 9);
 const goodPlusApp = `function _appPlus(app) {\n  const lacks = Start.lacks(app.data);\n  return [<spacer />, <SidebarBtn icon="add" title={app.T("add_part_title")} />];\n}\n\nconst App = () => {\n  return <Sidebar>{views.map(v => v.nav)}{_appPlus(app)}</Sidebar>;\n};\n`;
 const goodPlusKept = `function openAddToProject(app) {\n  const lacks = Start.lacks(app.data);\n  return lacks;\n}\n`;
 ok("the search for what the plus offers finds a table of ids of its own, a list of the known ones, an offer which does not ask Start.lacks, a plus before the views or with no spacer or no tooltip, and spares the right one",

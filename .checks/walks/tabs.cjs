@@ -1,6 +1,7 @@
 // .checks/walks/tabs.cjs
 //
-// The tabs of the categories and the settings which take a category in or out: what each tab holds, on the example and on wallets made of it with every set of its categories.
+// The tabs of the categories and the settings which take a category in or out: what each tab holds, on the example and on wallets made of it with every set of its categories,
+// and a click of the mouse on every box of every tab, on and off, in a low window and a narrow one, after which the page (the top bar, the footer) has not moved.
 
 "use strict";
 
@@ -79,6 +80,32 @@ module.exports = async function walk(h) {
   await js("button(t('btn_prices'), document.querySelector('.view')).click()"); await quiet();
   check("the price window opens from there, and opening it sends nothing", !!(await js("dlg() && dlgText().length > 50")) && inPhase("tabs").length === 0, inPhase("tabs").map(bare));
   await js("button(t('btn_close'), dlg()).click()"); await quiet();
+
+  // ---- A2. a click of the mouse on every box of every tab: the page does not jump
+  // The kit hides the input of a box with position: absolute and no offset, so where .content has no position of its own it lies where the page first laid it out, far below a long tab;
+  // a click which gives it the focus makes the browser scroll .shell (fixed, overflow hidden) to it, and the top bar goes up and the footer lands in the middle of the window.
+  // click() from the code gives no focus, so each box is clicked with the mouse, on, and again off, in a low window (the tabs scroll) and in a narrow one.
+  let clicks = 0;
+  const jumped = [];
+  for(const [width, height] of [[1300, 700], [390, 700]]) {
+    await h.resize(width, height); await quiet();
+    for(const label of (await js("rail()")).filter(l => l !== TXT.plus)) {
+      await js(`openTab(${JSON.stringify(label)})`); await quiet();
+      const count = await js("document.querySelectorAll('.view label.checkbox').length");
+      for(let i = 0; i < count; i++) {
+        for(const second of [false, true]) {
+          const hit = await h.mouseClick(`document.querySelectorAll('.view label.checkbox')[${i}]`);
+          const f = await h.frame();
+          clicks++;
+          if(!hit || !f.kept) jumped.push({ width, tab: label, box: i, second, hit, f });
+        }
+      }
+    }
+  }
+  await h.resize(1300, 1050); await quiet();
+  see("A2. the mouse on every box of every tab", { clicks, jumped: jumped.length });
+  check(`a click of the mouse on each of the boxes of every tab, on and off, in windows 1300 and 390 px wide (${clicks} clicks): .shell does not scroll, the top bar stays at the top edge and the footer at the bottom edge of the window`, clicks >= 40 && jumped.length === 0, jumped.slice(0, 3));
+  await js(`openTab(${JSON.stringify(TXT.dashboard)})`); await quiet();
 
   // ---- B. a category which holds an instrument cannot be taken out
   state.phase = "settings";

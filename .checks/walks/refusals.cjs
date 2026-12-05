@@ -122,7 +122,7 @@ module.exports = async function walk(h) {
   await clear();
   await js("mountApp()"); await quiet(); await clear();
   const stood = await js(`(() => { window.refuse = null; const out = [];
-    for(const [name, mod, fn] of [['Bonds', Bonds, 'save'], ['Bonds', Bonds, 'add'], ['Holdings', Holdings, 'save'], ['Buckets', Buckets, 'saveTargets'], ['Buckets', Buckets, 'save'], ['Plan', Plan, 'apply'],
+    for(const [name, mod, fn] of [['Bonds', Bonds, 'save'], ['Bonds', Bonds, 'add'], ['Bonds', Bonds, 'addGeneric'], ['Holdings', Holdings, 'save'], ['Buckets', Buckets, 'saveTargets'], ['Buckets', Buckets, 'save'], ['Plan', Plan, 'apply'],
       ['Cash', Cash, 'save'], ['Cash', Cash, 'record'], ['Cash', Cash, 'open'], ['Instruments', Instruments, 'save'], ['Instruments', Instruments, 'add'], ['Instruments', Instruments, 'saveOpening'], ['Rates', Rates, 'add'], ['Rates', Rates, 'remove'], ['Mortgage', Mortgage, 'save'],
       ['Mortgage', Mortgage, 'bookPayment'], ['Mortgage', Mortgage, 'bookPrepayment'], ['Settings', Settings, 'saveKey'], ['Settings', Settings, 'save'], ['Rates', Rates, 'save'],
       ['Transactions', Transactions, 'record'], ['Transactions', Transactions, 'remove']]) {
@@ -135,7 +135,8 @@ module.exports = async function walk(h) {
   const KEYS = ["warn_confirm_delete", "err_bucket_name"];
   const PLACES = [
     ["bondsTab()", "the bonds' table", "Bonds.save", "press(t('btn_save_bonds'), panelOf(t('bonds_title')))"],
-    ["bondsTab()", "the form of a new bond", "Bonds.add", "press(t('btn_add'), fold(t('add_bond_title')))"],
+    ["bondsTab()", "the form of a new bond of a general type", "Bonds.addGeneric", "(() => { const s = fold(t('add_bond_title')).querySelector('select'); s.value = 'government'; s.dispatchEvent(new Event('change', { bubbles: true })); return press(t('btn_add'), fold(t('add_bond_title'))); })()"],
+    ["bondsTab()", "the form of a new bond of a Polish series", "Bonds.add", "(() => { const s = fold(t('add_bond_title')).querySelector('select'); s.value = 'EDO'; s.dispatchEvent(new Event('change', { bubbles: true })); return press(t('btn_add'), fold(t('add_bond_title'))); })()"],
     ["Texts.categoryLabel(Store.get(), 'metals')", "the one table of a category", "Holdings.save", "press(t('btn_save_instruments'), panelOf(t('instruments_title')))"],
     ["t('tab_market')", "the targets of a bucket's instruments", "Buckets.saveTargets", "press(t('btn_save_targets'))"],
     ["t('tab_market')", "the table of buckets", "Buckets.save", "press(t('btn_save_buckets'))"],

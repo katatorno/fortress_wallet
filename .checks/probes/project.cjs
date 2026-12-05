@@ -279,7 +279,7 @@ function buildSection() {
     wallets++;
     for(let s = 0; s < 14; s++) {
       const buckets = Object.keys(w.buckets), currencies = ["EUR", ...Object.keys(w.settings.fx)];
-      const kind = pick(["account", "account", "instrument", "instrument", "opening", "buy", "sell", "deposit", "budget", "import", "rates", "snapshot", "bonds", "holdings", "bond"]);
+      const kind = pick(["account", "account", "instrument", "instrument", "opening", "buy", "sell", "deposit", "budget", "import", "rates", "snapshot", "bonds", "holdings", "bond", "genericbond"]);
       const before = JSON.stringify(w);
       let r;
       try {
@@ -296,7 +296,8 @@ function buildSection() {
             const c = pick(KNOWN);
             return Holdings.save(w, c, Holdings.rows(w, c).map(x => ({ ...x, units: pick([x.units, 3, 0, "x"]), bought: pick([x.bought, null, ...DAYS, "2999-01-01"]), paid: pick([x.paid, null, 5000, 0, -1]), paid_currency: pick([x.paid_currency, "EUR", "PLN", "USD", "XYZ"]) })), "2026-11-28");
           }
-          if(kind === "bond") return Bonds.add(w, { kind: pick(["EDO", "COI", "TOS", "XYZ"]), bought: pick(DAYS), units: pick([1, 5, ""]), amount: pick(["", 1000]) }, "2026-11-28");
+          if(kind === "bond") return Bonds.add(w, { kind: pick(["EDO", "COI", "TOS", "XYZ"]), bought: pick(DAYS), units: pick([1, 5, 2.5, ""]), amount: pick(["", 1000]) }, "2026-11-28");
+          if(kind === "genericbond") return Bonds.addGeneric(w, { type: pick(["government", "bill", "other", "EDO"]), name: pick(["Gov", "Bill", "", "Gov"]), currency: pick([...currencies, "GBP"]), bought: pick(DAYS), units: pick([1, 3, 0.5, ""]), price: pick([100, 0, -1, "", "x"]), maturity: pick(["", "2031-01-01", "2020-01-01", "soon"]), bucket: pick([...buckets, "", "nowhere"]) }, "2026-11-28");
           if(kind === "bonds") return Bonds.save(w, Bonds.rows(w).map(x => ({ ...x, paid: pick([100, null]), bought: pick([null, ...DAYS]) })));
           return Xtb.apply(w, { date: "2026-11-28", names: { "NEW.DE": "New Fund", "NKE.US": "Nike" }, cash: [{ type: "Deposit", ticker: "", date: "2024-01-15", amount: 500, id: "1", comment: "" }], closed: [],
             lots: [{ id: "7", ticker: pick(["NEW.DE", "NKE.US", "LYQ2.DE"]), side: "BUY", volume: 2, openPrice: 20, openDate: "2025-02-03", price: 21 }] });

@@ -571,7 +571,20 @@ module.exports = async function walk(h) {
       await js(`press('btn_next')`); await quiet();
       const bstep = await js(`({ text: view().textContent, titles: [...view().querySelectorAll('.panel-title')].map(p => p.textContent) })`);
       check("the bonds' step: the form of a new bond, open, and the table of the bonds, not the table of the instruments", bstep.text.includes(stepOf(4, 8)) && bstep.titles.includes(T("bonds_title")) && !bstep.titles.includes(INST) && await js(`exp(${q(T("add_bond_title"))}).open`), JSON.stringify(bstep.titles));
-      await js(`fill(exp(${q(T("add_bond_title"))}), ['EDO', '2024-01-10', '3', null])`);
+      const bform = await js(`(() => { const f = exp(${q(T("add_bond_title"))}); const sel = f.querySelector('select'); return { types: [...sel.options].map(o => o.value), texts: [...sel.options].map(o => o.textContent.trim()), chosen: sel.value,
+        rows: [...f.querySelectorAll('row > strong')].map(s => s.textContent.trim()), small: [...f.querySelectorAll('small')].map(s => s.textContent.trim()) }; })()`);
+      const GENERIC = ["government", "bill", "linked", "savings", "corporate", "municipal", "other"], KINDS = ["OTS", "ROR", "DOR", "TOS", "COI", "EDO", "ROS", "ROD"];
+      const polishPrefix = T("bond_polish_option", { name: "" });
+      check("the bonds' step: the form lists the seven general types first, then the eight Polish series, each marked as Polish by its option, a government bond chosen to begin with",
+        JSON.stringify(bform.types) === JSON.stringify([...GENERIC, ...KINDS]) && bform.chosen === "government" && bform.texts.slice(0, 7).every((x, i) => x === T("bond_type_" + GENERIC[i]))
+        && bform.texts.slice(7).every(x => x.startsWith(polishPrefix) && x.length > polishPrefix.length) && bform.texts.slice(0, 7).every(x => !x.startsWith(polishPrefix)), JSON.stringify(bform.texts));
+      check("the bonds' step: a general bond asks the name, the currency, the day, the units, the price and the maturity, with no amount and no line of the nominal",
+        JSON.stringify(bform.rows) === JSON.stringify([T("col_kind"), T("col_name"), T("col_currency"), T("col_bought"), T("col_units"), T("field_unit_price"), T("col_maturity")]) && !bform.small.includes(T("bond_units_nominal", { nominal: 100 })), JSON.stringify(bform.rows));
+      await js(`fill(exp(${q(T("add_bond_title"))}), ['EDO'])`);
+      const bpol = await js(`(() => { const f = exp(${q(T("add_bond_title"))}); return { rows: [...f.querySelectorAll('row > strong')].map(s => s.textContent.trim()), small: [...f.querySelectorAll('small')].map(s => s.textContent.trim()) }; })()`);
+      check("the bonds' step: a Polish series asks the day and the units only, with the line '1 unit = 100 PLN' under the units",
+        JSON.stringify(bpol.rows) === JSON.stringify([T("col_kind"), T("col_bought"), T("col_units")]) && bpol.small.includes(T("bond_units_nominal", { nominal: 100 })), JSON.stringify(bpol));
+      await js(`fill(exp(${q(T("add_bond_title"))}), [null, '2024-01-10', '3'])`);
       await js("Alert.clear()");
       await js(`press('btn_add', exp(${q(T("add_bond_title"))}))`); await quiet();
       const bheads = await js(`heads(${q(T("bonds_title"))})`);
