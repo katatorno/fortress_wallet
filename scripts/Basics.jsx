@@ -84,10 +84,12 @@ function budgetSettings(app, f) {
   };
 }
 
+const _LOAN_FIELDS = ["share", "minPrepay", "alt"]; // the fields of the budget panel which are about the loan: shown where the project keeps it
+
 /**
  * The panel of the budget. Without `only` it holds every field of `settingsFields`, which the settings view saves
- * with its other tables; with `only` (the names of some of the fields) it holds those and a save of its own, which
- * saves just them through `Settings.save`.
+ * with its other tables (those about the loan only where the project keeps the loan, `Parts.kept`); with `only` (the names of
+ * some of the fields) it holds those and a save of its own, which saves just them through `Settings.save`.
  * @param {object} app
  * @param {Object<string, Element>} f  the fields of `settingsFields`
  * @param {string[]} [only]
@@ -95,11 +97,12 @@ function budgetSettings(app, f) {
  */
 function budgetPanel(app, f, only = null) {
   const { T } = app;
+  const loan = Parts.kept(app.data, "loan");
   const rows = [
     ["emergency", T("set_emergency_target")], ["expenses", T("set_monthly_expenses")], ["income", T("set_net_income")],
     ["share", T("set_prepay_share")], ["minPrepay", T("set_min_prepayment")], ["alt", T("set_alt_yield")],
     ["drift", T("set_drift")], ["stale", T("set_stale_days")],
-  ].filter(([name]) => !only || only.includes(name));
+  ].filter(([name]) => only ? only.includes(name) : loan || !_LOAN_FIELDS.includes(name));
   const save = () => {
     const all = budgetSettings(app, f);
     const keys = { emergency: "emergency_target", expenses: "monthly_expenses", income: "net_income" };

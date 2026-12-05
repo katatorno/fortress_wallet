@@ -53,10 +53,13 @@ function openFileDialog(app, { first = false } = {}) {
     catch(e) { Alert.err(e.message); }
   }
 
-  /** A new project: a wallet which holds nothing, in the language of the page and its theme, which the steps of a new project fill in. */
+  /**
+   * A new project: a wallet which holds nothing, in the language of the page and its theme, which keeps the parts a project begun in the
+   * page keeps at first (`Parts.usual`) and which the steps of a new project fill in.
+   */
   function newProject() {
     let fresh = null;
-    if(!app.attempt(() => { fresh = Start.fresh(app.L, []); })) return false;
+    if(!app.attempt(() => { fresh = Start.fresh(app.L, [], "EUR", Parts.usual); })) return false;
     fresh.settings.theme = Theme.choice();
     Store.openNew(fresh);
   }

@@ -12,7 +12,10 @@
 // In detail, what it holds: What can be read off the text of the views: every component and function they use has a
 // source, a name only its file reads begins with `_`, a view `XView` is in `X.jsx` and gives nothing else, no view file
 // needs another, not round a circle either, no function longer than 100 lines, a refusal caught only where the list
-// says, every `Alert`, `Theme` and `UI` name one the kit gives, the table of levels.
+// says, every `Alert`, `Theme` and `UI` name one the kit gives, the table of levels, what belongs to a part shown only where
+// `Parts.kept` says the project keeps it (the rail, the steps, the dashboard, the transactions, the budget panel), the plus asking
+// `Start.lacks` and keeping no table of ids of its own, every change of what the project keeps made inside `app.attempt`, and the
+// ticks of the first step of a new project matched to the wallet by one function before any is read.
 // Run: tonka test fortress_wallet   (or: node .tests/views.test.cjs)
 
 const { readFileSync, readdirSync } = require("node:fs");
@@ -261,6 +264,123 @@ function themePath({ basics, app }) {
   return wrong;
 }
 
+/** The text of the declaration of `name`, a function or a constant, up to the next declaration at the top level; "" where there is none. */
+function declText(text, name) {
+  const m = new RegExp(`^(?:function\\s+${name}\\s*\\(|const\\s+${name}\\s*=)`, "m").exec(text);
+  if(!m) return "";
+  const rest = text.slice(m.index + m[0].length);
+  const next = /\n(?=(?:function|const|let)\b|\/\*\*)/.exec(rest);
+  return text.slice(m.index, m.index + m[0].length + (next ? next.index : rest.length));
+}
+
+/** The tabs of the rail which belong to a part, `[key of the tab, the part]`: each is put in by `kept(part, …)`, which asks `Parts.kept`. */
+const PART_TABS = [["cash", "cash"], ["mortgage", "loan"]];
+
+/**
+ * The faults of the views which belong to a part, in the texts of `App.jsx` and `NewProject.jsx`: the rail puts a part's tab in only by
+ * asking `Parts.kept` (`kept(part, …)` in `_appViews`); the step of the loan is put in by the same question and no step names the cash
+ * accounts, whose panels live in the step of the budget, which every project has; and that step shows the table of the accounts and the
+ * form of a new one only where the project keeps them, and the budget always.
+ */
+function partViews(app, project) {
+  const wrong = [], rail = declText(app, "_appViews"), steps = declText(project, "_newSteps"), budget = declText(project, "_budgetStep");
+  if(!/const kept = \(id, view\) => Parts\.kept\(\w+, id\)/.test(rail)) wrong.push("_appViews does not ask Parts.kept before it puts a part's tab in");
+  for(const [key, part] of PART_TABS) {
+    if(!new RegExp(`\\.\\.\\.kept\\("${part}",\\s*\\{\\s*key: "${key}"`).test(rail)) wrong.push(`the tab "${key}" is not put in by kept("${part}", …)`);
+  }
+  if(!/\.\.\.\(Parts\.kept\(\w+, "loan"\) \? \["loan"\] : \[\]\)/.test(steps)) wrong.push('the step "loan" is not put in by Parts.kept(…, "loan")');
+  if(/"cash"/.test(steps)) wrong.push("_newSteps names a step of the cash accounts: they are in the step of the budget, which stays without them");
+  const at = steps.indexOf("Parts.kept");
+  if(!/"budget"/.test(steps.slice(0, at < 0 ? steps.length : at))) wrong.push('the step "budget" stands under a question of a part: every project has it');
+  if(!/Parts\.kept\([^)]*"cash"\)/.test(budget) || !/cash\s*\?\s*\[\s*accountsPanel\(app\)/.test(budget)) wrong.push("the step of the budget shows the table of the accounts whatever the project keeps");
+  if(!/\{budgetPanel\(/.test(budget)) wrong.push("the step of the budget does not show the budget");
+  return wrong;
+}
+
+/** Where a view shows what belongs to a part, `[file, declaration, part]`: its text asks `Parts.kept(…, part)`. */
+const PART_GUARDS = [
+  ["scripts/NewProject.jsx", "_newSteps", "loan"],
+  ["scripts/NewProject.jsx", "_budgetStep", "cash"], ["scripts/NewProject.jsx", "_doneStep", "cash"],
+  ["scripts/Dashboard.jsx", "_dashboardMetrics", "loan"], ["scripts/Dashboard.jsx", "_dashboardMetrics", "cash"], ["scripts/Dashboard.jsx", "DashboardView", "cash"],
+  ["scripts/Transactions.jsx", "TransactionsView", "cash"], ["scripts/Transactions.jsx", "_cashMovements", "cash"], ["scripts/Basics.jsx", "budgetPanel", "loan"],
+];
+
+/** The faults of what a view shows of a part: a place of `PART_GUARDS` which does not ask `Parts.kept(…, part)`, in the texts of the files. */
+function partGuards(texts, guards = PART_GUARDS) {
+  return guards.flatMap(([file, name, part]) => {
+    const body = declText(texts[file] ?? "", name);
+    if(!body) return [`${file}: ${name} is not there`];
+    return new RegExp(`Parts\\.kept\\([^)]*"${part}"\\)`).test(body) ? [] : [`${file}: ${name} shows what belongs to the part ${part} without asking Parts.kept`];
+  });
+}
+
+/** The ids of the known parts and categories, as a view could write them in a table of its own. */
+const KNOWN_IDS = ["cash", "loan", "equities", "metals", "bonds"];
+
+/**
+ * The faults of what the plus offers and where it stands, in the texts of `App.jsx` and `Kept.jsx`: `_appPlus` and the window `openAddToProject`
+ * ask the logic what the project lacks (`Start.lacks`) and write no id of a part or a category and no list of them (no table of their own to
+ * keep up to date), the plus stands after the rail's views, behind a spacer, and carries the tooltip `add_part_title`.
+ */
+function plusOffers(app, kept) {
+  const wrong = [];
+  for(const [who, body] of [["_appPlus", declText(app, "_appPlus")], ["openAddToProject", declText(kept, "openAddToProject")]]) {
+    if(!/\bStart\.lacks\(/.test(body)) wrong.push(`${who} does not ask Start.lacks what the project lacks`);
+    const quoted = KNOWN_IDS.filter(id => body.includes(`"${id}"`)), lists = body.match(/\b(?:Parts|Categories)\.ids\b/g) ?? [];
+    if(quoted.length || lists.length) wrong.push(`${who} writes a table of its own (${[...quoted.map(id => `"${id}"`), ...lists].join(", ")}): what is lacking is Start.lacks's`);
+  }
+  const plus = declText(app, "_appPlus"), shell = app.slice(app.indexOf("<Sidebar>"), app.indexOf("</Sidebar>") + 1);
+  if(!(shell.indexOf("views.map") >= 0 && shell.indexOf("views.map") < shell.indexOf("_appPlus("))) wrong.push("the plus does not stand after the views of the rail");
+  if(!(plus.indexOf("<spacer") >= 0 && plus.indexOf("<spacer") < plus.indexOf("<SidebarBtn"))) wrong.push("the plus is not put behind a spacer");
+  if(!/title=\{[^}]*"add_part_title"/.test(plus)) wrong.push("the plus has not the tooltip add_part_title");
+  return wrong;
+}
+
+/** The changes a view makes of what the project keeps, `[file, declaration]`: each goes through the logic, inside `app.attempt(…)`. */
+const KEEPS = [["scripts/Kept.jsx", "openAddToProject"], ["scripts/Kept.jsx", "partsPanel"], ["scripts/NewProject.jsx", "_helloNext"]];
+
+/**
+ * The faults of the changes of what the project keeps: in each of `KEEPS` every call of `Parts.add`, `Parts.keep`, `Parts.remove`,
+ * `Settings.addCategory`, `Start.keep` or `Start.base` stands inside `app.attempt(…)`, so that a refusal is shown and the view told, and no
+ * line writes into the wallet's own `parts`, `categories`, `house` or `mortgage`.
+ */
+function keepWrites(texts, keeps = KEEPS) {
+  return keeps.flatMap(([file, name]) => {
+    const code = scan(declText(texts[file] ?? "", name)).code;
+    if(!code) return [`${file}: ${name} is not there`];
+    const spans = [...code.matchAll(/\bapp\.attempt\(/g)].map(m => [m.index, m.index + m[0].length + inside(code, m.index + m[0].length - 1).length]);
+    const wrong = [...code.matchAll(/\b(?:Parts\.(?:add|keep|remove)|Settings\.addCategory|Start\.(?:keep|base))\(/g)]
+      .filter(m => !spans.some(([from, to]) => m.index > from && m.index < to)).map(m => `${file}: ${name} calls ${m[0].slice(0, -1)} outside app.attempt`);
+    if(/\bdata\.(?:parts|categories|house|mortgage)\b(?:\.[\w$]+)*\s*=(?!=)/.test(code)) wrong.push(`${file}: ${name} writes into the wallet itself`);
+    return wrong;
+  });
+}
+
+/**
+ * The faults of how the ticks of the first step are matched to the wallet, in the text of `NewProject.jsx`: `_syncTicks` is the one
+ * function which does it (it reads the wallet's categories and parts, compares them with what `_newSeen` held and stores them there), each
+ * other function which reads `_newKept` or `_newParts` calls it before its first such read, so that no draw and no "Next" works from ticks
+ * the wallet has left behind (a kind or a part brought in by the plus, or changed in the settings), and nothing but `_syncTicks` sets
+ * `_newSeen` to anything but null.
+ */
+function tickSync(text) {
+  const sync = scan(declText(text, "_syncTicks")).code;
+  if(!sync) return ["_syncTicks is not there"];
+  const wrong = [];
+  if(!/\bObject\.keys\(\w+\.categories\)/.test(sync) || !/\bParts\.list\(/.test(sync)) wrong.push("_syncTicks does not read the categories and the parts of the wallet");
+  if(!/\b_newSeen\s*\?\?/.test(sync)) wrong.push("_syncTicks does not compare the wallet with what it was when the ticks were last matched to it (_newSeen)");
+  if(!/\b_newSeen\s*=(?!=)/.test(sync)) wrong.push("_syncTicks does not keep what the wallet is for the next time (_newSeen)");
+  for(const [, a, b] of text.matchAll(/^(?:(?:async\s+)?function\s+(\w+)|const\s+(\w+)\s*=)/gm)) {
+    const name = a || b;
+    if(name === "_syncTicks") continue;
+    const code = scan(declText(text, name)).code;
+    const read = /\b_new(?:Kept|Parts)\b(?!\s*=(?!=))/.exec(code), call = code.indexOf("_syncTicks(");
+    if(read && (call < 0 || call > read.index)) wrong.push(`${name} reads ${read[0]} before it matches the ticks to the wallet with _syncTicks`);
+    if(/\b_newSeen\s*=(?!=)(?!\s*null\b)/.test(code)) wrong.push(`${name} sets _newSeen to something but null: _syncTicks keeps it`);
+  }
+  return wrong;
+}
+
 // ---------------------------------------------------------------- the sources
 
 const scripts = walk(path.join(APP, "scripts")).filter(f => /\.jsx?$/.test(f));
@@ -286,6 +406,11 @@ check("every chart which draws amounts of money is given the currency the wallet
 check("the Project window shows the three ways in in one order, the example, a new project, a project of this device, from the one function both windows call", waysIn(viewTexts["scripts/FileDialog.jsx"]));
 check("the first step of a new project is four frames in this order: what a project is, the basics, the privacy of the data, what the project covers; the privacy is a frame of its own", helloFrames(viewTexts["scripts/NewProject.jsx"]));
 check("the list of themes and the theme button of the top bar choose the theme through the one function, and neither shows it or keeps it by itself", themePath({ basics: viewTexts["scripts/Basics.jsx"], app: viewTexts["scripts/App.jsx"] }));
+check("the rail puts a part's tab in only by asking Parts.kept, and the steps of a new project do the same for the loan, while the accounts and the budget are one step which every project has", partViews(viewTexts["scripts/App.jsx"], viewTexts["scripts/NewProject.jsx"]));
+check("what a view shows of a part, in the rail, the steps, the dashboard, the transactions and the budget panel, is shown only where Parts.kept says the project keeps it", partGuards(viewTexts));
+check("the plus asks the logic what the project lacks, writes no table of ids of its own, stands behind a spacer after the views and has its tooltip", plusOffers(viewTexts["scripts/App.jsx"], viewTexts["scripts/Kept.jsx"]));
+check("every change of what the project keeps, by the plus, by the settings and by the first step, goes through the logic inside app.attempt and writes nothing into the wallet itself", keepWrites(viewTexts));
+check("the ticks of the first step are matched to the wallet by one function, which each draw and the Next of the step ask before they read a tick, so what the plus or the settings change is not undone", tickSync(viewTexts["scripts/NewProject.jsx"]));
 // where a view meets a RuleError itself: the others show a refusal through app.attempt, and a view which catches and
 // shows one its own way is not held to the colour and the words of the rest
 const CATCHES = {
@@ -381,6 +506,64 @@ ok("the search for the choice of the theme finds a list or a button which does n
   && themePath({ ...goodTheme, app: goodTheme.app.replace(/chooseTheme\(app, [^)]*\)[^)]*\)/, "Theme.toggle()") }).length === 2
   && themePath({ ...goodTheme, basics: goodTheme.basics.replace("chooseTheme(app, v)", "{ chooseTheme(app, v); app.data.settings.theme = v; }") }).length === 1
   && themePath({ basics: "", app: "" }).length === 2);
+const goodRail = `function _appViews(app) {\n  const kept = (id, view) => Parts.kept(data, id) ? [view] : [];\n  return [...kept("cash", { key: "cash" }), ...kept("loan", { key: "mortgage" })];\n}\n`;
+const goodSteps = `const _newSteps = (data) => ["hello", "budget",\n  ...(Parts.kept(data, "loan") ? ["loan"] : []), "done"];\n\nfunction _budgetStep(app) {\n  const cash = Parts.kept(app.data, "cash");\n  return <stack>{cash ? [accountsPanel(app), addAccountPanel(app, true)] : null}{budgetPanel(app)}</stack>;\n}\n`;
+ok("the search for a part's view finds a tab put in with no question, a question which is no Parts.kept, a loan step with no question, a step of the cash accounts, a budget step under a question and one which shows the accounts whatever the project keeps, and spares the right ones",
+  !partViews(goodRail, goodSteps).length
+  && partViews(goodRail.replace('...kept("loan", { key: "mortgage" })', '{ key: "mortgage" }'), goodSteps).length === 1
+  && partViews(goodRail.replace('...kept("cash", { key: "cash" })', '{ key: "cash" }'), goodSteps).length === 1
+  && partViews(goodRail.replace("Parts.kept(data, id) ? [view] : []", "[view]"), goodSteps).length === 1
+  && partViews(goodRail, goodSteps.replace('...(Parts.kept(data, "loan") ? ["loan"] : [])', '"loan"')).length === 1
+  && partViews(goodRail, goodSteps.replace('"done"]', '"cash", "done"]')).length === 1
+  && partViews(goodRail, goodSteps.replace('"hello", "budget",\n  ...(Parts.kept(data, "loan") ? ["loan"] : [])', '"hello", ...(Parts.kept(data, "loan") ? ["loan"] : []), "budget"')).length === 1
+  && partViews(goodRail, goodSteps.replace("cash ? [accountsPanel(app), addAccountPanel(app, true)] : null", "[accountsPanel(app), addAccountPanel(app, true)]")).length === 1
+  && partViews(goodRail, goodSteps.replace("{budgetPanel(app)}", "")).length === 1 && partViews("", "").length >= 4);
+const goodGuards = { "a.jsx": "function _a(app) {\n  return Parts.kept(app.data, \"cash\") ? 1 : 0;\n}\n\nconst B = (app) => {\n  const loan = Parts.kept(data, \"loan\");\n  return loan;\n};\n" };
+ok("the search for what a view shows of a part finds a place which does not ask Parts.kept, one which asks for the other part, and one which is not there, and spares the places which ask",
+  !partGuards(goodGuards, [["a.jsx", "_a", "cash"], ["a.jsx", "B", "loan"]]).length
+  && partGuards(goodGuards, [["a.jsx", "_a", "loan"]]).length === 1 && partGuards({ "a.jsx": "function _a(app) {\n  return 1;\n}\n" }, [["a.jsx", "_a", "cash"]]).length === 1
+  && partGuards(goodGuards, [["a.jsx", "_missing", "cash"], ["b.jsx", "_a", "cash"]]).length === 2
+  && partGuards(viewTexts, PART_GUARDS.map(([file, name]) => [file, name, "garden"])).length === PART_GUARDS.length);
+const goodPlusApp = `function _appPlus(app) {\n  const lacks = Start.lacks(app.data);\n  return [<spacer />, <SidebarBtn icon="add" title={app.T("add_part_title")} />];\n}\n\nconst App = () => {\n  return <Sidebar>{views.map(v => v.nav)}{_appPlus(app)}</Sidebar>;\n};\n`;
+const goodPlusKept = `function openAddToProject(app) {\n  const lacks = Start.lacks(app.data);\n  return lacks;\n}\n`;
+ok("the search for what the plus offers finds a table of ids of its own, a list of the known ones, an offer which does not ask Start.lacks, a plus before the views or with no spacer or no tooltip, and spares the right one",
+  !plusOffers(goodPlusApp, goodPlusKept).length
+  && plusOffers(goodPlusApp, goodPlusKept.replace("return lacks;", 'return ["loan", lacks];')).length === 1
+  && plusOffers(goodPlusApp.replace("Start.lacks(app.data)", "Parts.ids.filter(id => !Parts.kept(app.data, id))"), goodPlusKept).length === 2
+  && plusOffers(goodPlusApp, goodPlusKept.replace("Start.lacks(app.data)", "Categories.ids")).length === 2
+  && plusOffers(goodPlusApp.replace("{views.map(v => v.nav)}{_appPlus(app)}", "{_appPlus(app)}{views.map(v => v.nav)}"), goodPlusKept).length === 1
+  && plusOffers(goodPlusApp.replace("<spacer />, ", ""), goodPlusKept).length === 1 && plusOffers(goodPlusApp.replace('app.T("add_part_title")', 'app.T("x")'), goodPlusKept).length === 1
+  && plusOffers("", "").length >= 4);
+const goodKeepText = { "k.jsx": "function openAddToProject(app) {\n  const go = () => { if(app.attempt(() => { Parts.add(app.data, 1); })) done(); };\n  return go;\n}\n\nfunction partsPanel(app) {\n  app.attempt(() => { changed = Parts.keep(data, ticked); });\n}\n" };
+const keeps = [["k.jsx", "openAddToProject"], ["k.jsx", "partsPanel"]];
+ok("the search for a change of what the project keeps finds a call of the logic outside app.attempt, a write into the wallet itself, and a function which is not there, and spares the calls inside",
+  !keepWrites(goodKeepText, keeps).length
+  && keepWrites({ "k.jsx": goodKeepText["k.jsx"].replace("app.attempt(() => { Parts.add(app.data, 1); })", "Parts.add(app.data, 1)") }, keeps).length === 1
+  && keepWrites({ "k.jsx": goodKeepText["k.jsx"].replace("app.attempt(() => { changed = Parts.keep(data, ticked); });", "changed = Parts.keep(data, ticked);") }, keeps).length === 1
+  && keepWrites({ "k.jsx": goodKeepText["k.jsx"].replace("return go;", "data.parts = [];\n  return go;") }, keeps).length === 1
+  && keepWrites({ "k.jsx": goodKeepText["k.jsx"].replace("return go;", "Settings.addCategory(data, 1);\n  Start.keep(data);\n  return go;") }, keeps).length === 2
+  && keepWrites({ "k.jsx": goodKeepText["k.jsx"].replace("return go;", "if(data.parts === 1) return go;\n  return go;") }, keeps).length === 0
+  && keepWrites({}, keeps).length === 2);
+const goodTicks = [
+  "let _newKept = null;", "let _newSeen = null;", "",
+  "function _syncTicks(data) {", "  const have = { categories: Object.keys(data.categories), parts: Parts.list(data) };", "  const was = _newSeen ?? have;",
+  "  _newKept = [...(_newKept ?? have.categories)];", "  _newSeen = have;", "}", "",
+  "function _helloKeep(app) {", "  _syncTicks(app.data);", "  return <Checkbox onChange={(on) => { _newKept = on ? [..._newKept, 1] : []; }} checked={_newKept.includes(1)} />;", "}", "",
+  "function _helloNext(app) {", "  _syncTicks(app.data);", "  const kept = _newKept.filter(c => c);", "  _newKept = null;", "  _newSeen = null;", "}", "",
+  "const NewProjectView = (app) => {", "  if(app.source) { _newKept = null; _newSeen = null; }", "};", "",
+].join("\n");
+const ticksWith = (from, to) => tickSync(goodTicks.replace(from, to)).length;
+ok("the search for the matching of the first step's ticks to the wallet finds no _syncTicks, one which does not read the wallet, compare it with the last or keep it, a function which reads a tick before it asks, or sets what the wallet was to anything but null, and spares the right one",
+  !tickSync(goodTicks).length && tickSync("").length === 1
+  && ticksWith("  _syncTicks(app.data);\n  return <Checkbox", "  return <Checkbox") === 1
+  && ticksWith("  _syncTicks(app.data);\n  const kept", "  const kept") === 1
+  && ticksWith("  _syncTicks(app.data);\n  const kept = _newKept.filter(c => c);", "  const kept = _newKept.filter(c => c);\n  _syncTicks(app.data);") === 1
+  && ticksWith("Object.keys(data.categories)", "[]") === 1 && ticksWith("Parts.list(data)", "[]") === 1
+  && ticksWith("_newSeen ?? have", "have") === 1 && ticksWith("  _newSeen = have;\n", "") === 1
+  && ticksWith("  _newKept = null;\n  _newSeen = null;", "  _newKept = null;\n  _newSeen = {};") === 1
+  && ticksWith(" _newSeen = null; }", " _newSeen = []; }") === 1
+  && ticksWith("  _syncTicks(app.data);\n  return <Checkbox", "  // _syncTicks(app.data);\n  return <Checkbox") === 1
+  && ticksWith("  _newSeen = null;\n}", "  _newSeen = null;\n  _newParts = [];\n}") === 0);
 ok("the search reads a template's expression, a regular expression and a comment as they are", unsourcedCalls(made({
   "a.jsx": "const A = () => `x ${lost()} fn(a)`; const r = /(a+)b(/; // gone()\n/* gone() */ const s = 'it(' + \"x(\";\n",
 }), here).join() === "a.jsx: lost(");

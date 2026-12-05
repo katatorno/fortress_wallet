@@ -1,7 +1,8 @@
 // scripts/App.jsx
 //
 // The shell: a rail of views on the left (the steps of a new project first, while the project is in no
-// file), one of them for each category of the wallet, the file status and actions on top, the view in the
+// file), one of them for each category of the wallet and for each part the project keeps, and at the bottom of it
+// the plus, which brings in what the project lacks; the file status and actions on top, the view in the
 // middle and net worth in the footer. Views are plain functions of the app context; after every change
 // the current one is drawn again.
 
@@ -42,22 +43,34 @@ function _categoryTab(app, c) {
 
 /**
  * The views of the rail in order: the steps of a new project while the wallet is in no file, the dashboard, one for each
- * category the wallet has, and the rest.
+ * category the wallet has, the cash accounts and the home with its loan where the project keeps them (`Parts.kept`), and the rest.
  */
 function _appViews(app, recBadge) {
-  const { T } = app;
+  const { data, T } = app;
+  const kept = (id, view) => Parts.kept(data, id) ? [view] : [];
   return [
     ...(Store.state().source.kind === "new" ? [{ key: "new", icon: "rocket_launch", title: T("tab_new_project"), render: NewProjectView }] : []),
     { key: "dashboard", icon: "dashboard", title: T("tab_dashboard"), render: DashboardView },
-    ...Object.keys(app.data.categories).map(c => _categoryTab(app, c)),
-    { key: "cash", icon: "account_balance_wallet", title: T("tab_cash"), render: CashView },
+    ...Object.keys(data.categories).map(c => _categoryTab(app, c)),
+    ...kept("cash", { key: "cash", icon: "account_balance_wallet", title: T("tab_cash"), render: CashView }),
     { key: "transactions", icon: "receipt_long", title: T("tab_transactions"), render: TransactionsView },
     { key: "calculator", icon: "calculate", title: T("tab_calculator"), render: CalculatorView },
-    { key: "mortgage", icon: "home", title: T("tab_mortgage"), render: MortgageView },
+    ...kept("loan", { key: "mortgage", icon: "home", title: T("tab_mortgage"), render: MortgageView }),
     { key: "recommendations", icon: "lightbulb", title: T("tab_recommendations"), render: RecommendationsView, badge: recBadge },
     { key: "settings", icon: "settings", title: T("tab_settings"), render: SettingsView },
     { key: "privacy", icon: "shield", title: T("tab_privacy"), render: PrivacyView },
   ];
+}
+
+/**
+ * The plus at the bottom of the rail: it opens the window which brings in a kind of assets or a part the project lacks. It is not
+ * there when the project keeps everything the app knows (`Start.lacks`).
+ * @returns {Element[]} the spacer which pushes it down and the button, or none
+ */
+function _appPlus(app) {
+  const lacks = Start.lacks(app.data);
+  if(!lacks.categories.length && !lacks.parts.length) return [];
+  return [<spacer />, <SidebarBtn icon="add" title={app.T("add_part_title")} onClick={() => openAddToProject(app)} />];
 }
 
 // ---------------------------------------------------------------- changes
@@ -322,7 +335,7 @@ const App = () => {
   const theme = _themeButton(app);
   const shell = (
     <Shell
-      sidebar={<Sidebar>{views.map(v => v.nav)}</Sidebar>}
+      sidebar={<Sidebar>{views.map(v => v.nav)}{_appPlus(app)}</Sidebar>}
       topbar={
         <Topbar>
           <TopbarLogo img="fortress.svg" alt="">Fortress Wallet</TopbarLogo>

@@ -3,7 +3,8 @@
 // Cash accounts: their roles, a new account, their movements in cents, each in its account's
 // currency and noted in the cash log (as they come, or checked as the form sends one), the
 // save of the cash table, which changes a currency only where the log holds nothing and takes out
-// the accounts ticked, and the closing of an account whose balance is 0.
+// the accounts ticked, and the closing of an account whose balance is 0. The accounts are a part of the
+// project (`Parts`): a project which does not keep it refuses what puts an account or a movement in.
 
 const Cash = (() => {
   const ROLES = ["emergency", "prepay", "home", "other"];
@@ -48,6 +49,7 @@ const Cash = (() => {
    * @returns {number} the movement booked
    */
   function add(data, accountId, amount, note = "", on = null) {
+    Parts.need(data, "cash");
     const acc = _existing(data, accountId);
     const date = Rules.date(data, on, "field_date") || Dates.today();
     const moved = Base.round2(Number(amount));
@@ -69,6 +71,7 @@ const Cash = (() => {
    * @returns {number} the movement booked, in the account's currency
    */
   function record(data, { accountId, amount, date = null, note = "" }) {
+    Parts.need(data, "cash");
     if(!Base.isNumeric(amount) || !Base.round2(Number(amount))) throw new Rules.RuleError("warn_amount_zero");
     if(!countable(data.cash.find(c => c.id === accountId)?.amount || 0, amount)) {
       throw new Rules.RuleError("err_value_number", { field: Texts.tr(data, "field_amount_signed") });
@@ -89,6 +92,7 @@ const Cash = (() => {
    * @param {Array<{id:string, name:string, role:string, currency:string, amount:any, delete?:boolean}>} rows
    */
   function save(data, rows, note = "", on = null) {
+    Parts.need(data, "cash");
     const date = Rules.date(data, on, "field_date");
     const currencies = Rates.currencies(data);
     const named = new Set();
@@ -133,6 +137,7 @@ const Cash = (() => {
    * @returns {{id:string, name:string, role:string, currency:string, amount:number}} the account made
    */
   function open(data, { name, role = "other", currency = Rates.base(data), amount = 0 }) {
+    Parts.need(data, "cash");
     if(typeof name !== "string" || !name.trim()) throw new Rules.RuleError("warn_name_required");
     if(!ROLES.includes(role)) throw new Rules.RuleError("err_value_choice", { field: Texts.tr(data, "col_role") });
     if(!Rates.currencies(data).includes(currency)) throw new Rules.RuleError("err_value_choice", { field: Texts.tr(data, "col_currency") });

@@ -1,9 +1,10 @@
 // scripts/core/wallet/start.js
 //
 // A wallet which holds nothing yet, for a project begun in the page: the language, the currency it counts in, the categories chosen
-// (each with one bucket of its name, their targets brought to 100) and a budget of 0, as the categories are
-// brought into a wallet by the settings; the change of that set of categories in place, and of the base currency, which is
-// chosen once, before the wallet holds anything; and what such a wallet holds as it is filled in.
+// (each with one bucket of its name, their targets brought to 100), the parts it keeps (the cash accounts, the home and the loan) and a
+// budget of 0, as the categories are brought into a wallet by the settings; the change of that set of categories and parts in place,
+// and of the base currency, which is chosen once, before the wallet holds anything; what such a wallet holds as it is filled in; and what
+// the project lacks of what the app knows.
 
 const Start = (() => {
   /** The wallet's budget a new one begins at: nothing to cover, nothing earned, no fund aimed at. */
@@ -53,18 +54,22 @@ const Start = (() => {
    * as the last, with a bucket of its name, bought or not as the app knows it, and one the list lacks goes out with
    * its buckets, only where no instrument is of it or stands in them. Afterwards the known categories stand in the app's
    * order, before any other, and their targets are the app's known ones brought to 100 over them in whole percents (the
-   * first gets what the rounding leaves over); a category which stays is bought or not as it was. Everything else is
-   * as it was: instruments, accounts, transactions, the budget, the currencies, the buckets which stay. The set the wallet
-   * has already changes nothing, the targets neither. Throws Rules.RuleError for anything but a list, a category the app
-   * does not know, one given twice and a category which cannot go, and then leaves the wallet as it was.
+   * first gets what the rounding leaves over); a category which stays is bought or not as it was. The parts the project
+   * keeps (`Parts.keep`: one rule for both) become those of `parts` (all of them without a list, none with an empty one): one which
+   * leaves must hold nothing. Everything else is as it was: instruments, accounts, transactions, the budget, the currencies, the buckets
+   * which stay. The set the wallet has already changes nothing, the targets neither. Throws Rules.RuleError for anything but a list, a
+   * category the app does not know, one given twice and a category which cannot go, for the same of the parts and for a part which holds
+   * something, and then leaves the wallet as it was.
    * @param {object} data
    * @param {string[]} [categories]  ids of known categories
+   * @param {string[]} [parts]  ids of known parts
    * @returns {boolean} whether the wallet changed
    */
-  function keep(data, categories = Categories.ids) {
+  function keep(data, categories = Categories.ids, parts = Parts.ids) {
     const chosen = _chosen(data, categories);
+    const wanted = Parts.chosen(data, parts); // every refusal is met before anything changes
     const held = Categories.ids.filter(id => Object.hasOwn(data.categories, id));
-    if(chosen.join() === held.join()) return false;
+    if(chosen.join() === held.join()) return Parts.keep(data, wanted);
     const known = Categories.defaults(), shares = _shares(chosen);
     Settings.save(data, { categories: [
       ...held.filter(id => !chosen.includes(id)).map(category => ({ category, held: false })),
@@ -74,6 +79,7 @@ const Start = (() => {
     const own = data.categories;
     data.categories = Object.fromEntries([...chosen.map(id => [id, own[id]]),
       ...Object.entries(own).filter(([id]) => !Categories.ids.includes(id))]);
+    Parts.keep(data, wanted);
     return true;
   }
 
@@ -84,16 +90,18 @@ const Start = (() => {
    * to 100 over the chosen ones in whole percents (the first gets what the rounding leaves over), no instrument,
    * account, transaction or loan, a budget of 0, and every other setting as a wallet of the format has it. It is a
    * wallet of the format with no category, to which the budget is saved and the categories are brought as `keep` does:
-   * there is one rule for it. The base currency is `base`, one of `Rates.BASES` (the euro without one): another than the euro
+   * there is one rule for it. It keeps the parts of `parts` (the cash accounts, the home and the loan: both without a list, none with
+   * an empty one). The base currency is `base`, one of `Rates.BASES` (the euro without one): another than the euro
    * has a substitute rate (`base` gives it, as it does to a wallet it changes). Throws Rules.RuleError for a language the app
    * does not know or which is no text, for a base currency which is none of the three, for a category the app does not know,
-   * for one given twice, and for anything but a list.
+   * for one given twice, for anything but a list, and the same of the parts.
    * @param {string} language
    * @param {string[]} [categories]  ids of known categories
    * @param {string} [currency]  the base currency, "EUR", "USD" or "PLN"
+   * @param {string[]} [parts]  ids of known parts
    * @returns {object} a new wallet
    */
-  function fresh(language, categories = Categories.ids, currency = "EUR") {
+  function fresh(language, categories = Categories.ids, currency = "EUR", parts = Parts.ids) {
     if(typeof language !== "string" || !Object.hasOwn(I18N.languages(), language)) {
       throw new Rules.RuleError("err_value_choice", { field: Texts.tr({ settings: { language: I18N.DEFAULT } }, "set_language") });
     }
@@ -102,20 +110,18 @@ const Start = (() => {
     data.settings.language = language;
     Settings.save(data, { settings: BUDGET });
     base(data, currency);
-    keep(data, categories);
+    keep(data, categories, parts);
     return data;
   }
 
   /**
-   * Whether a wallet holds nothing yet which is counted in its base currency: no instrument, account or transaction, no number of
-   * the budget, no amount of the home (its price, value or deposit) and none of the loan (its amount, the payment of the contract,
-   * an event).
+   * Whether a wallet holds nothing yet which is counted in its base currency: no instrument or transaction, no number of the budget,
+   * and no part holds anything (`Parts.holds`: an account or a movement, an amount of the home or of the loan, the payment of the
+   * contract, an event).
    */
   function _holdsNothing(data) {
-    const h = data.house, m = data.mortgage;
-    return !data.assets.length && !data.cash.length && !data.transactions.length
-      && Object.keys(BUDGET).every(k => !Number(data.settings[k]))
-      && ["purchase_price", "value", "deposit_paid"].every(k => !Number(h[k])) && !Number(m.amount) && Base.isBlank(m.bank_payment) && !m.events.length;
+    return !data.assets.length && !data.transactions.length && Object.keys(BUDGET).every(k => !Number(data.settings[k]))
+      && Parts.ids.every(id => !Parts.holds(data, id));
   }
 
   /**
@@ -147,15 +153,25 @@ const Start = (() => {
 
   /**
    * What a wallet holds: `categories` its categories in order, each with the number of its `instruments` (sold out
-   * ones too), `accounts`, `transactions`, `empty` when it holds no instrument, no account, no transaction, no number of
-   * the budget, no amount of a home and none of a loan (the base currency may then be changed), and `net_worth` in the base currency.
-   * @returns {{categories:Array<{category:string, instruments:number}>, accounts:number, transactions:number, empty:boolean, net_worth:number}}
+   * ones too), `parts` the parts the project keeps, `accounts`, `transactions`, `empty` when it holds no instrument, no account, no
+   * transaction, no number of the budget, no amount of a home and none of a loan (the base currency may then be changed), and
+   * `net_worth` in the base currency.
+   * @returns {{categories:Array<{category:string, instruments:number}>, parts:string[], accounts:number, transactions:number, empty:boolean, net_worth:number}}
    */
   function contents(data) {
     const categories = Object.keys(data.categories).map(category => ({ category, instruments: data.assets.filter(a => a.category === category).length }));
-    return { categories, accounts: data.cash.length, transactions: data.transactions.length,
+    return { categories, parts: Parts.list(data), accounts: data.cash.length, transactions: data.transactions.length,
       empty: _holdsNothing(data), net_worth: Valuation.summary(data).net_worth };
   }
 
-  return { fresh, keep, base, contents };
+  /**
+   * What the project could still keep: the known categories the wallet lacks and the known parts it does not keep, each in the app's
+   * order. It is the list the plus of the app offers, and an empty one when the project keeps everything the app knows.
+   * @returns {{categories:string[], parts:string[]}}
+   */
+  function lacks(data) {
+    return { categories: Categories.ids.filter(id => !Object.hasOwn(data.categories, id)), parts: Parts.ids.filter(id => !Parts.kept(data, id)) };
+  }
+
+  return { fresh, keep, base, contents, lacks };
 })();

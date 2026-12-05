@@ -35,6 +35,7 @@ async function main() {
   }
   console.log(`sold out: ${done.rows.filter(r => !r.now).map(r => r.ticker).join(", ")}`);
   console.log(`transactions ${done.transactions}, cash operations ${done.operations}, XTB cash ${done.cash}, since ${done.first}`);
+  if(done.part) console.log(`the project did not keep the part "${done.part}": the import ${dry ? "would bring" : "brought"} it in`);
   if(dry) console.log("dry run: nothing written");
   else console.log(`written, previous version kept in ${save(target, data)}`);
 }

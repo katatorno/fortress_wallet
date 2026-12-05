@@ -31,14 +31,16 @@ module.exports = async function walk(h) {
     true`);
   const TXT = await js(`({ dashboard: t('tab_dashboard'), market: t('tab_market'), metals: t('cat_metals'), bonds: t('cat_bonds'), equities: t('cat_equities'), cash: t('tab_cash'), transactions: t('tab_transactions'),
     calculator: t('tab_calculator'), mortgage: t('tab_mortgage'), recommendations: t('tab_recommendations'), settings: t('tab_settings'), privacy: t('tab_privacy'), errView: t('err_view'),
-    fx: t('fx_title'), prices: t('btn_prices'), instruments: t('instruments_title'), other: t('tab_other'), saved: t('flash_settings_saved') })`);
+    fx: t('fx_title'), prices: t('btn_prices'), instruments: t('instruments_title'), other: t('tab_other'), saved: t('flash_settings_saved'), plus: t('add_part_title') })`);
   const fixed = [TXT.cash, TXT.transactions, TXT.calculator, TXT.mortgage, TXT.recommendations, TXT.settings, TXT.privacy];
+  // the plus ends the rail while the wallet lacks a category the app knows: Add to the project
+  const plusFor = (set) => set.length < 3 ? [TXT.plus] : [];
   const tabOf = { equities: TXT.market, metals: TXT.metals, bonds: TXT.bonds };
   const toastsNow = async (color) => await js(`toasts('${color}')`);
   /** Every tab opened in turn: its heading, what it holds, and whether it drew. */
   async function visited() {
     const out = [];
-    for(const label of await js("rail()")) {
+    for(const label of (await js("rail()")).filter(l => l !== TXT.plus)) { // the plus is no view: a click on it opens a window
       await js(`openTab(${JSON.stringify(label)})`); await quiet();
       out.push({ label, heading: await js("heading()"), panels: await js("panels()"), broke: (await js("viewText()")).includes(TXT.errView), instruments: await js("instrumentNames()"),
         hasPrices: await js("!!button(t('btn_prices'), document.querySelector('.view'))"), hasRates: (await js("panels()")).includes(TXT.fx) });
@@ -90,7 +92,7 @@ module.exports = async function walk(h) {
   const afterC = JSON.parse(await wallet());
   see("C. said", await toastsNow("ok"));
   see("C. the rail", await js("rail()"));
-  check("taken out: its tab is gone, the settings stay open, and the wallet has neither the category nor its bucket", JSON.stringify(await js("rail()")) === JSON.stringify([TXT.dashboard, TXT.market, TXT.metals, ...fixed])
+  check("taken out: its tab is gone, the settings stay open, and the wallet has neither the category nor its bucket", JSON.stringify(await js("rail()")) === JSON.stringify([TXT.dashboard, TXT.market, TXT.metals, ...fixed, ...plusFor([1, 2])])
     && await js("heading()") === TXT.settings && JSON.stringify(Object.keys(afterC.categories)) === JSON.stringify(["equities", "metals"]) && !Object.values(afterC.buckets).some(b => b.category === "bonds")
     && afterC.categories.equities.target_pct === 85 && afterC.categories.metals.target_pct === 15 && (await toastsNow("ok")).includes(TXT.saved), [await js("rail()"), afterC.categories, afterC.buckets]);
   check("the table offers it again, not ticked", JSON.stringify((await js("catRows()")).map(r => [r[0], r[1]])) === JSON.stringify([[TXT.equities, true], [TXT.metals, true], [TXT.bonds, false]]), await js("catRows()"));
@@ -140,6 +142,12 @@ module.exports = async function walk(h) {
     await quiet(); await clear();
     if(set === sets[0]) check("a wallet opened while the tab of a category it lacks was open shows the dashboard", wasOpen === TXT.bonds && await js("heading()") === TXT.dashboard, [wasOpen, await js("heading()")]);
     const railE = await js("rail()");
+    // the plus, where the rail has it, opens the window of what the wallet lacks; what it offers is read and the window is closed
+    const plusThere = await js(`(() => { const p = [...document.querySelectorAll('.sidebar button')].find(b => b.getAttribute('aria-label') === t('add_part_title')); if(p) p.click(); return !!p; })()`);
+    await quiet();
+    const offered = plusThere ? await js(`(() => { const d = [...document.querySelectorAll('.modal')].find(m => !m.hidden && m.isConnected); if(!d) return null;
+      const rows = [...d.querySelectorAll('row')].filter(r => [...r.querySelectorAll('button')].some(b => b.textContent.trim().endsWith(t('btn_add')))).map(r => r.querySelector('strong')?.textContent.trim()); d.querySelector('button').click(); return rows; })()`) : [];
+    await quiet();
     const all = await visited();
     if(!set.length) {
       await js(`openTab(${JSON.stringify(TXT.dashboard)})`); await quiet();
@@ -151,13 +159,15 @@ module.exports = async function walk(h) {
     if(!set.length) for(const [label, file] of [[TXT.dashboard, "20-none-dashboard.png"], [TXT.calculator, "20-none-calculator.png"], [TXT.settings, "20-none-settings.png"], [TXT.cash, "20-none-cash.png"]]) {
       await js(`openTab(${JSON.stringify(label)})`); await quiet(); await shot(file);
     }
-    drawn.push({ set, opened, rail: railE, broke: all.filter(v => v.broke || v.heading !== v.label).map(v => v.label), rates: all.filter(v => v.hasRates).map(v => v.label), prices: all.filter(v => v.hasPrices).map(v => v.label),
+    drawn.push({ set, opened, rail: railE, offered, broke: all.filter(v => v.broke || v.heading !== v.label).map(v => v.label), rates: all.filter(v => v.hasRates).map(v => v.label), prices: all.filter(v => v.hasPrices).map(v => v.label),
       cash: all.find(v => v.label === TXT.cash)?.panels, dashboard: all.find(v => v.label === TXT.dashboard)?.panels, calculator: all.find(v => v.label === TXT.calculator)?.panels,
       settingsRows: (await js(`openTab(${JSON.stringify(TXT.settings)})`), await quiet(), await js("catRows().map(r => [r[0], r[1]])")) });
     see(`E. ${JSON.stringify(set)}`, { rail: railE.slice(0, railE.indexOf(TXT.cash) + 1), broke: drawn.at(-1).broke, rates: drawn.at(-1).rates, prices: drawn.at(-1).prices, table: drawn.at(-1).settingsRows });
   }
   check("every tab of every such wallet draws, under its own heading, and no error is logged", drawn.every(x => x.opened && !x.broke.length) && !errors.length, [drawn.filter(x => x.broke.length).map(x => [x.set, x.broke]), errors.slice(0, 4)]);
-  check("the rail of each: the dashboard, a tab for each of its categories in its order, then the others", drawn.every(x => JSON.stringify(x.rail) === JSON.stringify([TXT.dashboard, ...x.set.map(c => tabOf[c]), ...fixed])), drawn.map(x => x.rail.slice(0, 5)));
+  check("the rail of each: the dashboard, a tab for each of its categories in its order, then the others, and the plus while a category is lacking", drawn.every(x => JSON.stringify(x.rail) === JSON.stringify([TXT.dashboard, ...x.set.map(c => tabOf[c]), ...fixed, ...plusFor(x.set)])), drawn.map(x => x.rail.slice(0, 5)));
+  check("the plus of the rail offers exactly the categories the wallet lacks, in the app's order, under their names and nothing besides (the parts are both kept); the wallet which lacks none has no plus",
+    drawn.every(x => JSON.stringify(x.offered) === JSON.stringify(["equities", "metals", "bonds"].filter(c => !x.set.includes(c)).map(c => TXT[c]))), drawn.map(x => [x.set, x.offered]));
   check("the rates stand in each category's tab; a wallet without a category has them in the cash tab, and nowhere the way to the price window", drawn.every(x => JSON.stringify(x.rates) === JSON.stringify(x.set.length ? x.set.map(c => tabOf[c]) : [TXT.cash])
     && JSON.stringify(x.prices) === JSON.stringify(x.set.map(c => tabOf[c]))), drawn.map(x => [x.set, x.rates, x.prices]));
   check("the settings list the wallet's categories ticked, in its order, then the others it may take in", drawn.every(x => JSON.stringify(x.settingsRows) === JSON.stringify([...x.set.map(c => [TXT[c], true]),
@@ -166,7 +176,7 @@ module.exports = async function walk(h) {
   await js(`setHeld(${JSON.stringify(TXT.metals)}, true); setTarget(${JSON.stringify(TXT.metals)}, 100); saveSettings()`); await quiet();
   const last = JSON.parse(await wallet());
   check("a wallet without a category takes one in: its tab is there, with a bucket of its name", JSON.stringify(Object.keys(last.categories)) === JSON.stringify(["metals"]) && JSON.stringify(last.buckets) === JSON.stringify({ [TXT.metals]: { category: "metals" } })
-    && JSON.stringify(await js("rail()")) === JSON.stringify([TXT.dashboard, TXT.metals, ...fixed]), [last.categories, last.buckets, await js("rail()")]);
+    && JSON.stringify(await js("rail()")) === JSON.stringify([TXT.dashboard, TXT.metals, ...fixed, ...plusFor([1])]), [last.categories, last.buckets, await js("rail()")]);
   await clear();
   check("none of it was sent to either service", inPhase("subsets").length === 0, inPhase("subsets").map(bare));
 

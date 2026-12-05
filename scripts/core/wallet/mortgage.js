@@ -4,7 +4,8 @@
 // projection to the end, what prepaying is worth, and every change of the loan:
 // booking and deleting payments and prepayments, and the save of the home and the
 // loan's parameters. No booking is cut by the schedule or records a capital part below
-// 0, and no booking, save or deletion has more cut off a recorded event than before it.
+// 0, and no booking, save or deletion has more cut off a recorded event than before it. The loan is a part of the
+// project (`Parts`): a project which does not keep it refuses every booking and every save of the home and the loan.
 
 const Mortgage = (() => {
   const MODES = ["reduce_term", "reduce_payment"];
@@ -368,6 +369,7 @@ const Mortgage = (() => {
    * the payment is less than the interest, which would book a capital part below 0.
    */
   function bookPayment(data) {
+    Parts.need(data, "loan");
     const m = data.mortgage;
     if(paidOff(m)) throw new Rules.RuleError("warn_mortgage_paid_off");
     const event = nextPaymentEvent(m);
@@ -383,6 +385,7 @@ const Mortgage = (() => {
    * @param {{date?:string, amount?:any, interest?:any, principal?:any}} statement
    */
   function bookStatement(data, { date = null, amount = null, interest = null, principal = null }) {
+    Parts.need(data, "loan");
     const m = data.mortgage;
     const day = Rules.date(data, date, "field_date") || run(m, [], false).info.next_due;
     const part = (v, key) => Base.isBlank(v) ? 0 : Rules.number(data, v, key, 0);
@@ -402,6 +405,7 @@ const Mortgage = (() => {
    *   an empty date is today, an empty fee 0
    */
   function bookPrepayment(data, { fromPot = false, ...prepayment }) {
+    Parts.need(data, "loan");
     const event = _prepayment(data, prepayment);
     const { cost } = prepaymentCost(event.amount, event.fee_pct);
     const pot = fromPot ? prepaymentPot(data) : null;
@@ -440,6 +444,7 @@ const Mortgage = (() => {
    * @param {{amount, rate_pct, term_months, first_payment_date, bank_payment, prepayment_fee_pct, default_mode}} loan
    */
   function save(data, house, loan) {
+    Parts.need(data, "loan");
     const h = {
       purchase_price: Rules.number(data, house.purchase_price ?? 0, "field_purchase_price", 0),
       value: Rules.number(data, house.value ?? 0, "field_house_value", 0),

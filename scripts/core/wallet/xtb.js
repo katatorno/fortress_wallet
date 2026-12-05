@@ -104,10 +104,11 @@ const Xtb = (() => {
    * holds `before` this import, whatever brought it (an opening quantity, its own transactions, an earlier import),
    * `now` the quantity after it, and the `price` the wallet has of it), `first` the
    * first day of the cash operations and transactions, `cash` the balance of the broker's account, `operations`
-   * the number of cash operations of the export and `transactions` those of the wallet after the import.
+   * the number of cash operations of the export, `transactions` those of the wallet after the import, and `part` the part the import
+   * brings into the project because the broker's account is cash (`"cash"`, where the project did not keep it), or null.
    * @typedef {{rows:Array<{ticker:string, id:string, name:string, added:boolean, category:string, bucket:string,
    *   currency:string, before:number, now:number, price:number}>, first:string, cash:number, operations:number,
-   *   transactions:number}} Imported
+   *   transactions:number, part:?string}} Imported
    */
 
   /**
@@ -189,7 +190,9 @@ const Xtb = (() => {
         before, now: Math.round(now * 1e4) / 1e4, price: asset.price });
     }
 
-    // the account's money
+    // the account's money: the broker's account is cash, so a project which does not keep the cash accounts comes to keep them
+    const brings = !Parts.kept(data, "cash");
+    if(brings) Parts.add(work, "cash");
     let account = work.cash.find(c => c.id === ACCOUNT);
     if(!account) {
       account = { id: ACCOUNT, name: "XTB", role: "other", currency: "EUR", amount: 0 };
@@ -206,13 +209,14 @@ const Xtb = (() => {
     // what the import leaves must open: an instrument in a currency with no rate, for one, would not
     const found = WalletFile.check(work);
     if(found.length) throw new Rules.RuleError("err_xtb_result", { problems: WalletFile.problemList(found) });
-    return { result: { rows, first, cash: account.amount, operations: x.cash.length, transactions: work.transactions.length }, work };
+    return { result: { rows, first, cash: account.amount, operations: x.cash.length, transactions: work.transactions.length, part: brings ? "cash" : null }, work };
   }
 
   /**
    * Puts an export into the wallet: replaces what an earlier import brought in (transactions and cash operations whose
    * ids start with `xtb-`), sets the opening quantity of every instrument of the export to 0, as it holds all of its
-   * lots, adds the instruments the wallet lacks, and puts the account's cash and its log in. Everything is checked
+   * lots, adds the instruments the wallet lacks, and puts the account's cash and its log in (the account is cash: a project which does
+   * not keep the cash accounts comes to keep them, and the result says so). Everything is checked
    * before anything is changed: it throws Rules.RuleError and leaves the wallet as it was when the account is
    * kept in another currency than euros, a ticker's market is not known, a new instrument has no bucket of its
    * category (or `buckets` gives it one of another), an instrument is held in another currency than its market's,
@@ -226,7 +230,7 @@ const Xtb = (() => {
   function apply(data, x, buckets = {}) {
     const { result, work } = _import(data, x, buckets);
     Object.assign(data, { assets: work.assets, transactions: work.transactions, cash: work.cash, cash_log: work.cash_log,
-      prices: work.prices });
+      prices: work.prices, parts: work.parts });
     return result;
   }
 

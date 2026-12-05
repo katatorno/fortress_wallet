@@ -1,7 +1,8 @@
 // scripts/Transactions.jsx
 //
 // Buy / sell / adjust, with the price in the currency it was paid in (the instrument's by default), cash deposits and
-// withdrawals, and both histories. Deleting a transaction undoes it: quantity = opening quantity + transactions.
+// withdrawals, and both histories (the cash ones only where the project keeps the cash accounts, `Parts.kept`). Deleting a
+// transaction undoes it: quantity = opening quantity + transactions.
 
 /** The form of a new transaction. */
 function _transactionForm(app, pos, byId) {
@@ -113,7 +114,7 @@ function _transactionHistory(app, byId) {
 /** The cash movements, newest first; null when there are none. */
 function _cashMovements(app) {
   const { data, T } = app;
-  if(!data.cash_log.length) return null;
+  if(!Parts.kept(data, "cash") || !data.cash_log.length) return null;
   const accounts = Object.fromEntries(data.cash.map(c => [c.id, c]));
   /** A movement as the log shows it, in its account's currency (the euro, the file's default, once the account is gone). */
   const movement = (c) => {
@@ -134,7 +135,7 @@ const TransactionsView = (app) => {
   const byId = Object.fromEntries(pos.map(p => [p.id, p]));
   return (
     <stack gap="md">
-      <row gap="md" align="start">{_transactionForm(app, pos, byId)}{_cashMovementForm(app)}</row>
+      <row gap="md" align="start">{_transactionForm(app, pos, byId)}{Parts.kept(app.data, "cash") ? _cashMovementForm(app) : null}</row>
       <Panel title={T("tx_history_title")} icon="receipt_long">{_transactionHistory(app, byId)}</Panel>
       {_cashMovements(app)}
     </stack>

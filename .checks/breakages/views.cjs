@@ -11,6 +11,7 @@
 const ACCOUNTS_JSX = "scripts/Accounts.jsx";
 const APP_JSX = "scripts/App.jsx";
 const APP_ROOT_JSX = "app.jsx";
+const BASICS_JSX = "scripts/Basics.jsx";
 const BONDS = "scripts/core/wallet/bonds.js";
 const BONDS_JSX = "scripts/Bonds.jsx";
 const CASH = "scripts/core/wallet/cash.js";
@@ -24,6 +25,8 @@ const FILEDIALOG_JSX = "scripts/FileDialog.jsx";
 const HOLDINGS = "scripts/core/wallet/holdings.js";
 const HOLDINGS_JSX = "scripts/Holdings.jsx";
 const IMPORT_JSX = "scripts/Import.jsx";
+const KEPT_JSX = "scripts/Kept.jsx";
+const LOAN_JSX = "scripts/Loan.jsx";
 const NEWPROJECT_JSX = "scripts/NewProject.jsx";
 const PRICE_HISTORY = "scripts/core/wallet/price-history.js";
 const PRICEDIALOG_JSX = "scripts/PriceDialog.jsx";
@@ -32,8 +35,10 @@ const RATES = "scripts/core/wallet/rates.js";
 const RATES_JSX = "scripts/Rates.jsx";
 const RULES = "scripts/core/wallet/rules.js";
 const SERIES = "scripts/core/wallet/series.js";
+const SETTINGS_JSX = "scripts/Settings.jsx";
 const START = "scripts/core/wallet/start.js";
 const STORE = "scripts/core/store.js";
+const TRANSACTIONS_JSX = "scripts/Transactions.jsx";
 const TRANSLATIONS = "locales/translations.toml";
 const VALUATION = "scripts/core/wallet/valuation.js";
 const WALLET_FILE = "scripts/core/wallet/wallet-file.js";
@@ -178,25 +183,25 @@ module.exports = [
   ["the metals' step of a new project has the two old tables", NEWPROJECT_JSX, ": [addInstrumentPanel(app, [category], true), holdingsPanel(app, category)]}", ": [addInstrumentPanel(app, [category], true), instrumentTable(app, [category]), openingPanel(app, category)]}", { walk: "project" }],
   ["the bonds' step has the general form and table again", NEWPROJECT_JSX, "bonds: { panels: (app, category) => [addBondPanel(app, category, true), bondsPanel(app, category), bondDetailsPanel(app)], help: \"new_bonds_help\" },", "bonds: { help: \"new_bonds_help\" },", { walk: "project" }],
   ["the equities' step does not list their instruments", NEWPROJECT_JSX, "panels: (app, category) => [addInstrumentPanel(app, [category], true), instrumentTable(app, [category]), openingPanel(app, category)],", "panels: (app, category) => [addInstrumentPanel(app, [category], true), openingPanel(app, category)],", { walk: "project" }],
-  ["Next of the first step leaves the categories as they were", NEWPROJECT_JSX, "changed = Start.keep(data, kept) || rebased;", "changed = rebased;", { walk: "project" }],
-  ["a refused choice goes on to the next step", NEWPROJECT_JSX, "if(!app.attempt(() => { const rebased = Start.base(data, _newBase ?? app.base); changed = Start.keep(data, kept) || rebased; })) return;", "app.attempt(() => { const rebased = Start.base(data, _newBase ?? app.base); changed = Start.keep(data, kept) || rebased; });", { walk: "project" }],
+  ["Next of the first step leaves the categories as they were", NEWPROJECT_JSX, "changed = Start.keep(data, kept, parts) || rebased;", "changed = rebased;", { walk: "project" }],
+  ["a refused choice goes on to the next step", NEWPROJECT_JSX, "if(!app.attempt(() => { const rebased = Start.base(data, _newBase ?? app.base); changed = Start.keep(data, kept, parts) || rebased; })) return;", "app.attempt(() => { const rebased = Start.base(data, _newBase ?? app.base); changed = Start.keep(data, kept, parts) || rebased; });", { walk: "project" }],
   ["the page is not built again after the categories change", NEWPROJECT_JSX, "  if(changed) app.commit(null, { rebuild: true });\n  else app.refresh();", "  app.refresh();", { walk: "project" }],
   ["the form of a new bond is folded in the step", NEWPROJECT_JSX, "addBondPanel(app, category, true), bondsPanel(app, category)", "addBondPanel(app, category), bondsPanel(app, category)", { walk: "project" }],
   ["the bonds' step has no details", NEWPROJECT_JSX, ", bondsPanel(app, category), bondDetailsPanel(app)], help:", ", bondsPanel(app, category)], help:", { walk: "project" }],
-  ["the choice of the first step is the wallet's whatever is ticked", NEWPROJECT_JSX, "const kept = Categories.ids.filter(c => (_newKept ?? Object.keys(data.categories)).includes(c));", "const kept = Categories.ids.filter(c => Object.keys(data.categories).includes(c));", { walk: "project" }],
+  ["the choice of the first step is the wallet's whatever is ticked", NEWPROJECT_JSX, "const kept = Categories.ids.filter(c => _newKept.includes(c));", "const kept = Categories.ids.filter(c => Object.keys(data.categories).includes(c));", { walk: "project" }],
   ["the step of the shares shows no import", NEWPROJECT_JSX, "      importPanel(app, true),\n", "", { walk: "project" }],
   ["the import in the step is folded", NEWPROJECT_JSX, "importPanel(app, true),", "importPanel(app),", { walk: "project" }],
-  ["the steps list every known category, kept or not", NEWPROJECT_JSX, "[\"hello\", ...Categories.ids.filter(c => Object.hasOwn(data.categories, c)), \"accounts\", \"loan\", \"done\"]", "[\"hello\", ...Categories.ids, \"accounts\", \"loan\", \"done\"]", { walk: "project" }],
-  ["the accounts come before the categories", NEWPROJECT_JSX, "[\"hello\", ...Categories.ids.filter(c => Object.hasOwn(data.categories, c)), \"accounts\", \"loan\", \"done\"]", "[\"hello\", \"accounts\", ...Categories.ids.filter(c => Object.hasOwn(data.categories, c)), \"loan\", \"done\"]", { walk: "project" }],
-  ["the new wallet is in English whatever the page", FILEDIALOG_JSX, "fresh = Start.fresh(app.L, []);", "fresh = Start.fresh(\"en\", []);", { walk: "project", lang: "pl" }],
-  ["a second project starts where the first ended", NEWPROJECT_JSX, "if(source !== _newSource) { _newSource = source; _newStep = \"hello\"; _newKept = null; _newBase = null; }", "if(source !== _newSource) { _newSource = source; }", { walk: "project" }],
+  ["the steps list every known category, kept or not", NEWPROJECT_JSX, "...Categories.ids.filter(c => Object.hasOwn(data.categories, c)), \"budget\",", "...Categories.ids, \"budget\",", { walk: "project" }],
+  ["the accounts come before the categories", NEWPROJECT_JSX, "[\"hello\", ...Categories.ids.filter(c => Object.hasOwn(data.categories, c)), \"budget\",", "[\"hello\", \"budget\", ...Categories.ids.filter(c => Object.hasOwn(data.categories, c)),", { walk: "project" }],
+  ["the new wallet is in English whatever the page", FILEDIALOG_JSX, "fresh = Start.fresh(app.L, [], \"EUR\", Parts.usual);", "fresh = Start.fresh(\"en\", [], \"EUR\", Parts.usual);", { walk: "project", lang: "pl" }],
+  ["a second project starts where the first ended", NEWPROJECT_JSX, "if(source !== _newSource) { _newSource = source; _newStep = \"hello\"; _newKept = null; _newParts = null; _newSeen = null; _newBase = null; }", "if(source !== _newSource) { _newSource = source; }", { walk: "project" }],
   ["Back is offered at the first step", NEWPROJECT_JSX, "{at > 0 ? <Button icon=\"arrow_back\"", "{at >= 0 ? <Button icon=\"arrow_back\"", { walk: "project" }],
   ["Next is offered at the last step", NEWPROJECT_JSX, "{at < steps.length - 1 ? <Button variant=\"primary\" icon=\"arrow_forward\"", "{at < steps.length ? <Button variant=\"primary\" icon=\"arrow_forward\"", { walk: "project" }],
   ["the step line counts from 0", NEWPROJECT_JSX, "T(\"new_step_of\", { step: at + 1, total: steps.length })", "T(\"new_step_of\", { step: at, total: steps.length })", { walk: "project" }],
   ["the budget of the step shows every setting and no save", NEWPROJECT_JSX, "budgetPanel(app, settingsFields(app), [\"emergency\", \"expenses\", \"income\"])", "budgetPanel(app, settingsFields(app))", { walk: "project" }],
   ["the step of the accounts has no form of a new currency", NEWPROJECT_JSX, "      {addCurrencyPanel(app, true)}\n", "", { walk: "project" }],
-  ["the form of a new account in the step is folded", NEWPROJECT_JSX, "{addAccountPanel(app, true)}", "{addAccountPanel(app)}", { walk: "project" }],
-  ["the step of the accounts has no table of the accounts", NEWPROJECT_JSX, "      {accountsPanel(app)}\n", "", { walk: "project" }],
+  ["the form of a new account in the step is folded", NEWPROJECT_JSX, "[accountsPanel(app), addAccountPanel(app, true)]", "[accountsPanel(app), addAccountPanel(app)]", { walk: "project" }],
+  ["the step of the accounts has no table of the accounts", NEWPROJECT_JSX, "[accountsPanel(app), addAccountPanel(app, true)]", "[addAccountPanel(app, true)]", { walk: "project" }],
   ["Done counts the transactions for the accounts", NEWPROJECT_JSX, "T(\"new_done_accounts\", { count: held.accounts })", "T(\"new_done_accounts\", { count: held.transactions })", { walk: "project" }],
   ["Done shows a net worth of 0", NEWPROJECT_JSX, "<strong>{money(held.net_worth)}</strong>", "<strong>{money(0)}</strong>", { walk: "project" }],
   ["Done lists no instruments by category", NEWPROJECT_JSX, "{held.categories.length\n", "{false\n", { walk: "project" }],
@@ -210,7 +215,7 @@ module.exports = [
   ["the view New project stays in the rail of a saved file", APP_JSX, "...(Store.state().source.kind === \"new\" ? [{ key: \"new\"", "...(Store.state().source.kind !== \"example\" ? [{ key: \"new\"", { walk: "project" }],
   ["a project just begun opens at the dashboard", APP_JSX, "  if(source.kind === \"new\" && source !== _appSource) current = \"new\"; // a project just begun starts at its steps\n", "", { walk: "project" }],
   ["a new project is called a file without a name", APP_JSX, ": st.source.kind === \"new\" ? T(\"source_new\") : T(\"source_local\", { name: st.source.name });", ": T(\"source_local\", { name: st.source.name });", { walk: "project" }],
-  ["New project opens a wallet with every category", FILEDIALOG_JSX, "fresh = Start.fresh(app.L, []);", "fresh = Start.fresh(app.L);", { walk: "project" }],
+  ["New project opens a wallet with every category", FILEDIALOG_JSX, "fresh = Start.fresh(app.L, [], \"EUR\", Parts.usual);", "fresh = Start.fresh(app.L, undefined, \"EUR\", Parts.usual);", { walk: "project" }],
   ["New project does not ask over unsaved changes", FILEDIALOG_JSX, "onClick={() => guarded(newProject)}", "onClick={() => { if(newProject() !== false) { modal.close(); app.reload(); } }}", { walk: "project" }],
   ["the ways in stand in another order: a new project first", FILEDIALOG_JSX, "<Button icon=\"science\" onClick={() => guarded(() => Store.openExample(app.L))}>{T(\"btn_load_example\")}</Button>\n        <Button icon=\"create_new_folder\" onClick={() => guarded(newProject)}>{T(\"btn_new_project\")}</Button>", "<Button icon=\"create_new_folder\" onClick={() => guarded(newProject)}>{T(\"btn_new_project\")}</Button>\n        <Button icon=\"science\" onClick={() => guarded(() => Store.openExample(app.L))}>{T(\"btn_load_example\")}</Button>", { walk: "project" }],
   ["the ways in stand in another order: the open file first (the old order)", FILEDIALOG_JSX, "<Button icon=\"science\" onClick={() => guarded(() => Store.openExample(app.L))}>{T(\"btn_load_example\")}</Button>\n        <Button icon=\"create_new_folder\" onClick={() => guarded(newProject)}>{T(\"btn_new_project\")}</Button>\n        <Button icon=\"folder_open\" onClick={() => guarded(() => Store.openLocal())}>{T(\"btn_open_local\")}</Button>", "<Button icon=\"folder_open\" onClick={() => guarded(() => Store.openLocal())}>{T(\"btn_open_local\")}</Button>\n        <Button icon=\"create_new_folder\" onClick={() => guarded(newProject)}>{T(\"btn_new_project\")}</Button>\n        <Button icon=\"science\" onClick={() => guarded(() => Store.openExample(app.L))}>{T(\"btn_load_example\")}</Button>", { walk: "project" }],
@@ -310,8 +315,8 @@ module.exports = [
   ["rates panel: the first currency is removed, whichever is pressed", RATES_JSX, "Rates.remove(data, cur)", "Rates.remove(data, Object.keys(data.settings.fx)[0])", { walk: "removals" }],
   ["rates panel: a removal says nothing", RATES_JSX, "app.commit(T(\"flash_currency_removed\", { currency: cur }))", "app.commit(null)", { walk: "removals" }],
   ["rates panel: the button of a currency has no name", RATES_JSX, "title={T(\"btn_remove_currency\", { currency: cur })}", "title=\"\"", { walk: "removals" }],
-  ["new project: no step of the loan", NEWPROJECT_JSX, "\"accounts\", \"loan\", \"done\"];", "\"accounts\", \"done\"];", { walk: "project" }],
-  ["new project: the loan comes before the accounts", NEWPROJECT_JSX, "\"accounts\", \"loan\", \"done\"];", "\"loan\", \"accounts\", \"done\"];", { walk: "project" }],
+  ["new project: no step of the loan", NEWPROJECT_JSX, "  ...(Parts.kept(data, \"loan\") ? [\"loan\"] : []), \"done\"];", "  \"done\"];", { walk: "project" }],
+  ["new project: the loan comes before the accounts", NEWPROJECT_JSX, "\"budget\",\n  ...(Parts.kept(data, \"loan\") ? [\"loan\"] : []), \"done\"];", "...(Parts.kept(data, \"loan\") ? [\"loan\"] : []), \"budget\",\n  \"done\"];", { walk: "project" }],
   ["new project: the step of the loan has panels of its own", NEWPROJECT_JSX, "      {loanPanels(app)}\n", "      <Panel title={app.T(\"tab_mortgage\")} icon=\"home\"><small>{app.T(\"tab_mortgage\")}</small></Panel>\n", { walk: "project" }],
   ["new project: the step of the loan has no help", NEWPROJECT_JSX, "      <small tone=\"note\">{app.T(\"new_loan_help\")}</small>\n", "", { walk: "project" }],
   ["new project: the step of the loan has another title than the tab", NEWPROJECT_JSX, "loan: T(\"tab_mortgage\"),", "loan: T(\"new_accounts_title\"),", { walk: "project" }],
@@ -388,4 +393,49 @@ module.exports = [
   ["the list of base currencies stays active where the wallet holds something", NEWPROJECT_JSX, "disabled={!free}", "disabled={false}", { walk: "project" }],
   ["the first step does not say that the rate of the base currency is a substitute", NEWPROJECT_JSX, "{free && chosen !== \"EUR\" ? <Note level=\"info\">{T(\"new_base_note\", { currency: chosen })}</Note> : null}\n", "", { walk: "project" }],
   ["the first step offers a currency which cannot be a base currency", NEWPROJECT_JSX, "{options(Rates.BASES.map(c => [c, c]))}", "{options([...Rates.BASES, \"GBP\"].map(c => [c, c]))}", { walk: "project" }],
+  // ---- the parts of a project: the rail, the plus, the settings, the steps (walks project and tabs, suite views)
+  ["parts: the tab of the loan is in the rail of a project which does not keep it", APP_JSX, "    ...kept(\"loan\", { key: \"mortgage\", icon: \"home\", title: T(\"tab_mortgage\"), render: MortgageView }),", "    { key: \"mortgage\", icon: \"home\", title: T(\"tab_mortgage\"), render: MortgageView },", { suite: "views" }],
+  ["parts: the tab of the accounts is in the rail of a project which does not keep them", APP_JSX, "    ...kept(\"cash\", { key: \"cash\", icon: \"account_balance_wallet\", title: T(\"tab_cash\"), render: CashView }),", "    { key: \"cash\", icon: \"account_balance_wallet\", title: T(\"tab_cash\"), render: CashView },", { walk: "project" }],
+  ["parts: the plus is in the rail when the project lacks nothing", APP_JSX, "if(!lacks.categories.length && !lacks.parts.length) return [];", "if(false) return [];", { walk: "project" }],
+  ["parts: the plus is there for a part which is lacking and not for a kind of assets", APP_JSX, "if(!lacks.categories.length && !lacks.parts.length) return [];", "if(!lacks.parts.length) return [];", { walk: "tabs" }],
+  ["parts: the plus follows the other buttons with no spacer between", APP_JSX, "return [<spacer />, <SidebarBtn icon=\"add\" title={app.T(\"add_part_title\")} onClick={() => openAddToProject(app)} />];", "return [<SidebarBtn icon=\"add\" title={app.T(\"add_part_title\")} onClick={() => openAddToProject(app)} />];", { walk: "project" }],
+  ["parts: the plus is named by another text than Add to the project", APP_JSX, "title={app.T(\"add_part_title\")} onClick", "title={app.T(\"tab_new_project\")} onClick", { walk: "project" }],
+  ["parts: Add builds the app again with no rebuild, so the new tab is not in the rail", KEPT_JSX, "const done = (message) => { modal.close(); app.commit(message, { rebuild: true }); };", "const done = (message) => { modal.close(); app.commit(message, { rebuild: false }); };", { walk: "project" }],
+  ["parts: Add leaves the window open", KEPT_JSX, "const done = (message) => { modal.close(); app.commit(", "const done = (message) => { app.commit(", { walk: "project" }],
+  ["parts: the window offers the parts the project keeps already", KEPT_JSX, "const parts = lacks.parts.map(id =>", "const parts = Parts.ids.map(id =>", { walk: "project" }],
+  ["parts: the window offers the kinds of assets the wallet has already", KEPT_JSX, "const kinds = lacks.categories.map(c =>", "const kinds = Categories.ids.map(c =>", { walk: "project" }],
+  ["parts: the window says the target a kind comes in with is 100", KEPT_JSX, "{ target: Settings.newTarget(data), settings: T(\"tab_settings\") }", "{ target: 100, settings: T(\"tab_settings\") }", { walk: "project" }],
+  ["parts: the message of a kind added says a target of 100", KEPT_JSX, "Texts.categoryLabel(data, category), target, settings", "Texts.categoryLabel(data, category), target: 100, settings", { walk: "project" }],
+  ["parts: the message of a part added names its id and not its tab", KEPT_JSX, "T(\"flash_part_added\", { part: T(Parts.nameKey(id)) })", "T(\"flash_part_added\", { part: id })", { walk: "project" }],
+  ["parts: a kind added by the plus does not go through the refusals", KEPT_JSX, "if(app.attempt(() => { target = Settings.addCategory(data, category); })) {", "if(true) { target = Settings.addCategory(data, category);", { suite: "views" }],
+  ["parts: the settings have no panel of the parts", SETTINGS_JSX, "      {partsPanel(app)}\n", "", { walk: "project" }],
+  ["parts: the panel of the parts saves with no rebuild, so the rail keeps the tab", KEPT_JSX, "app.commit(T(\"flash_settings_saved\"), { rebuild: changed });", "app.commit(T(\"flash_settings_saved\"));", { walk: "project" }],
+  ["parts: the panel of the parts saves with no refusal shown", KEPT_JSX, "if(!app.attempt(() => { changed = Parts.keep(data, ticked); })) {", "changed = Parts.keep(data, ticked);\n    if(false) {", { suite: "views" }],
+  ["parts: a tick of a part changes nothing when it is clicked", KEPT_JSX, "onChange={(on) => { const rest = ticked.filter(x => x !== id); ticked.splice(0, ticked.length, ...(on ? [...rest, id] : rest)); }} />", "onChange={() => {}} />", { walk: "project" }],
+  ["parts: the panel of the parts shows every part ticked", KEPT_JSX, "const ticked = [...Parts.list(data)];", "const ticked = [...Parts.ids];", { walk: "project" }],
+  ["parts: the fields of the budget about the loan are shown where it is not kept, and the others where it is", BASICS_JSX, ": loan || !_LOAN_FIELDS.includes(name));", ": !loan || _LOAN_FIELDS.includes(name));", { walk: "project" }],
+  ["parts: the first step has no ticks of the parts", NEWPROJECT_JSX, "<stack gap=\"sm\">{partTicks(app, _newParts)}</stack>", "<stack gap=\"sm\"></stack>", { walk: "project" }],
+  ["parts: the heading of the parts is gone from the first step", NEWPROJECT_JSX, "        <strong>{T(\"new_parts_heading\")}</strong>\n", "", { walk: "project" }],
+  ["parts: the heading of the kinds of assets is gone from the first step", NEWPROJECT_JSX, "        <strong>{T(\"new_kinds_heading\")}</strong>\n", "", { walk: "project" }],
+  ["parts: the step of the budget shows the accounts where the project keeps none", NEWPROJECT_JSX, "{cash ? [accountsPanel(app), addAccountPanel(app, true)] : null}", "{[accountsPanel(app), addAccountPanel(app, true)]}", { walk: "project" }],
+  ["parts: the step of the budget has the sentence of the accounts where the project keeps none", NEWPROJECT_JSX, "T(cash ? \"new_accounts_help\" : \"new_budget_help\")", "T(\"new_accounts_help\")", { walk: "project" }],
+  ["parts: the step of the budget is called the accounts where the project keeps none", NEWPROJECT_JSX, "T(Parts.kept(data, \"cash\") ? \"new_accounts_title\" : \"new_budget_title\")", "T(\"new_accounts_title\")", { walk: "project" }],
+  ["parts: the last step counts accounts where the project keeps none", NEWPROJECT_JSX, "{Parts.kept(data, \"cash\") ? <span>{T(\"new_done_accounts\", { count: held.accounts })}</span> : null}", "<span>{T(\"new_done_accounts\", { count: held.accounts })}</span>", { walk: "project" }],
+  ["parts: a project begun in the page keeps the loan at first", FILEDIALOG_JSX, "fresh = Start.fresh(app.L, [], \"EUR\", Parts.usual);", "fresh = Start.fresh(app.L, [], \"EUR\", Parts.ids);", { walk: "project" }],
+  ["parts: the dashboard shows the home where the project keeps no loan", DASHBOARD_JSX, "const home = !Parts.kept(data, \"loan\") ? []", "const home = false ? []", { suite: "views" }],
+  ["parts: the dashboard shows the other cash where the project keeps no accounts", DASHBOARD_JSX, "const other = Parts.kept(data, \"cash\") && !owned", "const other = !owned", { walk: "project" }],
+  ["parts: the transactions have the form of a cash movement where the project keeps no accounts", TRANSACTIONS_JSX, "{Parts.kept(app.data, \"cash\") ? _cashMovementForm(app) : null}", "{_cashMovementForm(app)}", { suite: "views" }],
+  ["parts: the import does not build the app again, so the tab of the accounts it brings is not in the rail", IMPORT_JSX, "{ rebuild: !!done.part }", "{ rebuild: false }", { walk: "project" }],
+  ["parts: the preview of the import says nothing of the part it brings in", IMPORT_JSX, "{result.part ? <Note level=\"info\">{T(\"import_part_added\", { part: T(Parts.nameKey(result.part)) })}</Note> : null}", "{null}", { walk: "project" }],
+  ["parts: the ticks of the first step do not take what the wallet gained meanwhile, the plus or the settings", NEWPROJECT_JSX, "...now.filter(x => !before.includes(x))])];", "])];", { walk: "project" }],
+  ["parts: the ticks of the first step keep what the wallet lost meanwhile", NEWPROJECT_JSX, "[...new Set([...(ticked ?? now).filter(x => !before.includes(x) || now.includes(x)), ", "[...new Set([...(ticked ?? now), ", { walk: "project" }],
+  ["parts: the ticks of the first step are the wallet's again at every draw, so those not applied are lost", NEWPROJECT_JSX, "[...new Set([...(ticked ?? now).filter(x => !before.includes(x) || now.includes(x)), ", "[...new Set([...now, ", { walk: "project" }],
+  ["parts: the ticks of the first step are matched on a copy, so the boxes already drawn tick a list nobody reads", NEWPROJECT_JSX, "    ticked.splice(0, ticked.length, ...next);\n    return ticked;", "    return next;", { walk: "project" }],
+  ["parts: the ticks of the first step do not remember what the wallet was when they were matched", NEWPROJECT_JSX, "  _newSeen = have;\n}", "}", { suite: "views" }],
+  ["parts: Next of the first step does not match the ticks to the wallet first", NEWPROJECT_JSX, "  const { data } = app;\n  _syncTicks(data);\n  const kept", "  const { data } = app;\n  const kept", { suite: "views" }],
+  ["parts: the first step draws the ticks of its last draw, whatever the wallet has become", NEWPROJECT_JSX, "  const { data, T } = app;\n  _syncTicks(data);\n", "  const { data, T } = app;\n  _newKept = [...(_newKept ?? Object.keys(data.categories))];\n  _newParts = [...(_newParts ?? Parts.list(data))];\n", { walk: "project" }],
+  ["parts: after a refusal the panel of the parts keeps the ticks the person made", KEPT_JSX, "      ticked.splice(0, ticked.length, ...Parts.list(data));\n      draw();\n      return;", "      return;", { walk: "project" }],
+  ["parts: after a refusal the whole view is drawn again, and what was typed in the other panels is lost", KEPT_JSX, "      draw();\n      return;", "      app.refresh();\n      return;", { walk: "project" }],
+  ["parts: the form of the home and the loan saves the amount of the loan as it was", LOAN_JSX, "amount: p.amount.value, rate_pct: p.rate.value", "amount: m.amount, rate_pct: p.rate.value", { walk: "project" }],
+  ["parts: the button of the events deletes none of those ticked", LOAN_JSX, "const gone = new Set(grid.rows.filter(r => r.delete).map(r => r.id));", "const gone = new Set(grid.rows.filter(r => r.delete && !r.id).map(r => r.id));", { walk: "project" }],
 ];

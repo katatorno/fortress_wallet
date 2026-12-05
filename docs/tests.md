@@ -30,7 +30,8 @@ tonka test fortress_wallet          # or one suite: node .tests/<name>.test.cjs
 | `history` | stored prices, the history built from them, what was put in against what it is worth, the rate of a day, and the ranges and axes of the charts |
 | `xlsx` | the .xlsx reader on a small export made up here: a zip, broken, cut and oversized files, all of which end in a refusal of the reader |
 | `xtb` | the records of an XTB export, its import, the preview of it, every refusal, and the bucket of a new instrument |
-| `start` | a wallet which holds nothing, for every set of known categories, the change of the set in place, its refusals, and what a wallet holds |
+| `start` | a wallet which holds nothing, for every set of known categories and of parts, the change of the set in place, its refusals, what a wallet holds and what it lacks |
+| `parts` | the parts a project keeps: the list, what a part holds, adding and removing, the entries which refuse a part not kept, a category by the plus, the XTB import which brings cash in |
 | `store` | saving the open wallet: autosave, a file changed elsewhere, downloads, a refused change undone, and a project made in the page |
 | `online` | the exchange rates: what is sent, past the browser's cache, what of the answer is taken, and that a wallet replaced meanwhile gets nothing |
 | `prices` | the download of prices and rates with the services stood in for, and `fetch-prices` from end to end |
@@ -64,6 +65,7 @@ Where the tests of a module are:
 | `Xlsx` | `xlsx` |
 | `Xtb` | `xtb` (and `tools` for the script) |
 | `Start` | `start` |
+| `Parts` | `parts` (`format` for the file, `start` for a project begun) |
 | `PriceHistory` | `prices`, `gaps` and `download` |
 | `Online` | `online`, `prices`, `download` |
 | `Store`, `LocalFile` | `store` (`Store.openNew` too) |

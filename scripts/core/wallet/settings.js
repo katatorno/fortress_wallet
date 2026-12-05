@@ -1,7 +1,8 @@
 // scripts/core/wallet/settings.js
 //
 // The save of the settings view: budget values, the wallet's categories and their
-// targets, and the bucket table; and the rows of the category table. And the key of the
+// targets, and the bucket table; and the rows of the category table. A known category
+// brought in on its own (the plus of the app), with the target it is given. And the key of the
 // price service: its save, and the form it may be shown in.
 
 const Settings = (() => {
@@ -106,6 +107,34 @@ const Settings = (() => {
   }
 
   /**
+   * The target a known category brought in by `addCategory` is given: 0, which leaves the targets of the wallet's categories as they are
+   * and still adding up to 100, or the whole 100 in a wallet where none of its categories has a target (or it has no category), as the
+   * targets must add up.
+   * @returns {number} 0 or 100
+   */
+  function newTarget(data) {
+    return categoryRows(data).some(r => r.held && r.target_pct > 0) ? 0 : 100;
+  }
+
+  /**
+   * Brings a known category the wallet lacks into the project, as `save` brings one in: the last of them, with a bucket of its name
+   * unless it then has one or the name is taken, bought or not as the app knows it, and with the target `newTarget` says (0, so that the
+   * targets of the categories which are there stay as they are, or the whole 100 where none has one). It goes through `save`: its
+   * refusals are met. Throws Rules.RuleError (`err_value_choice` for a category the app does not know, `err_category_present` for one
+   * the wallet has) and changes nothing.
+   * @param {string} category  the id of a known category
+   * @returns {number} the target the category was given
+   */
+  function addCategory(data, category) {
+    if(!Categories.ids.includes(category)) throw new Rules.RuleError("err_value_choice", { field: Texts.tr(data, "col_category") });
+    if(Object.hasOwn(data.categories, category)) throw new Rules.RuleError("err_category_present", { category: Texts.categoryLabel(data, category) });
+    const rows = categoryRows(data).filter(r => r.held).map(r => ({ category: r.category, held: true, target_pct: r.target_pct, buy: r.buy }));
+    const target = newTarget(data);
+    save(data, { categories: [...rows, { category, held: true, target_pct: target, buy: Categories.defaults()[category].buy }] });
+    return target;
+  }
+
+  /**
    * Saves the key of the price service, trimmed: an empty text removes it, any other is
    * 8 to 128 letters, digits, dots, dashes and underscores. Throws Rules.RuleError and
    * leaves the data as it was.
@@ -126,5 +155,5 @@ const Settings = (() => {
     return key && COVER + (key.length >= 8 ? key.slice(-4) : "");
   }
 
-  return { save, categoryRows, saveKey, shownKey };
+  return { save, addCategory, newTarget, categoryRows, saveKey, shownKey };
 })();
