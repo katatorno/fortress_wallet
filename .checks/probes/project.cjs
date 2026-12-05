@@ -5,7 +5,11 @@
 // reading of their forms, a wallet built from nothing by random changes of the app's own logic (an account, an
 // instrument, the opening stock, a purchase, a deposit, the budget, a currency, the XTB import, the bonds' table and a
 // new bond, the one table of a category) which opens after every one of them, and `Store.openNew`: unsaved from the start,
-// saved by a download or as a file, the file then written by itself.
+// saved by a download or as a file, the file then written by itself. And two counts of the prices: the prices of the last step
+// against my own count (`Start.contents(…).prices`, `instruments` and the net worth on a day, over instruments with and without
+// a price, held or not, with and without a symbol, and Polish bonds counted from their rates), and the newest close (made-up
+// answers given to `PriceHistory.takeAll`: the price and the day of an instrument with a price and of one with none, and the
+// history of closes, held to the rule written out here).
 // usage: node .checks/probes/project.cjs [--runs N] [--seed S] [--app <tree>]
 
 "use strict";
@@ -15,7 +19,7 @@ const P = require("../probe.cjs").start({ runs: 1000, seed: 230023 });
 const { core, rnd, pick, say, show, thin, done } = P;
 const RUNS = P.runs;
 const { loadCore } = require(path.join(P.app, "tools", "wallet.cjs"));
-const { Start, Cash, Settings, WalletFile, Rules, I18N, Texts, Valuation, Advice, Plan, PriceHistory, WalletHistory, Bonds, Instruments, Holdings, Buckets, Transactions, Xtb, Rates } = core;
+const { Start, Cash, Settings, WalletFile, Rules, I18N, Texts, Valuation, Advice, Plan, PriceHistory, WalletHistory, Bonds, Instruments, Holdings, Buckets, Transactions, Xtb, Rates, Series, Dates, Parts } = core;
 const upTo = (k) => P.int(k);
 const bump = (t, k) => { t[k] = (t[k] || 0) + 1; };
 /** The tally of the cases met, a line each. */
@@ -407,9 +411,171 @@ async function storeSection() {
   say(!off.length && checks > 0, `Store.openNew: unsaved from the start, a copy of its own, nothing written by itself until it is a file; saved by a download or as a file, which is then written after a change; a broken wallet not taken (${checks} looks)` + show(off));
 }
 
+/**
+ * E. The prices of the last step (`Start.contents(data, on).prices`, `instruments`, and the net worth, the one number the
+ * day `on` reaches) against my own count of a wallet made of instruments, some of them Polish bonds counted from their rates.
+ * The count is written here from the wallet alone: the quantities of `Transactions.quantities`, the price of a position the
+ * bond's `Series.price` where it gives a number and the price entered where not.
+ */
+function pricesSection() {
+  const today = Dates.today();
+  const seen = {}, off = [];
+  const days = [null, null, "2021-01-01", "2024-06-01", today, Dates.addDays(today, 30)];
+  const kinds = SUBSETS.filter(s => s.length);
+  for(let r = 0; r < RUNS; r++) {
+    const cats = pick(kinds);
+    const d = Start.fresh("en", cats, "EUR", Parts.usual);
+    const bucketOf = (c) => Object.keys(d.buckets).find(b => d.buckets[b].category === c);
+    for(let i = upTo(7); i > 0; i--) {
+      const category = pick(cats);
+      const metal = category === "metals";
+      const symbol = pick([undefined, undefined, "NKE", "GALP.LIS", "AAPL", "", "a b"]);
+      const made = refused(() => Instruments.add(d, {
+        name: `I${r}_${i}`, ticker: metal ? pick(["XAU", "XAG", "FOO", ""]) : pick(["", "NKE", "GALP"]), bucket: bucketOf(category),
+        currency: pick(["EUR", "USD", "PLN"]), opening_quantity: pick([0, 0, 1, 2.5, 10]), price: pick([0, 0, 3.5, 120]),
+        unit: metal ? pick(["oz", "g"]) : "pcs", price_symbol: symbol === "a b" ? undefined : symbol,
+      }));
+      if(made.error) { bump(seen, "an instrument refused"); continue; }
+      if(symbol === "a b") d.assets.at(-1).price_symbol = symbol; // the form refuses it; a file may hold it
+    }
+    // a purchase gives a quantity (and a price, where it has one), a sale of what was held takes it away
+    for(const a of d.assets) {
+      const t = rnd();
+      if(t < 0.2) refused(() => Transactions.record(d, { assetId: a.id, type: "buy", quantity: pick([1, 3]), price: pick([0, 0, 15]) }));
+      else if(t < 0.4 && a.opening_quantity > 0) refused(() => Transactions.record(d, { assetId: a.id, type: "sell", quantity: a.opening_quantity, price: 0 }));
+    }
+    // a Polish bond, mostly with rates, and the price it was entered with sometimes 0
+    if(cats.includes("bonds") && rnd() < 0.45) {
+      const bond = refused(() => Bonds.add(d, { kind: "EDO", bought: pick(["2023-06-01", "2024-01-01", "2025-03-15", Dates.addDays(today, -5)]), units: pick([1, 5, 10]), bucket: bucketOf("bonds") }, today));
+      if(bond.error) bump(seen, "a bond refused");
+      else if(rnd() < 0.75) Bonds.saveRates(d, bond.value.id, pick([[5], [5, 4], [6.5, 3, 2]]));
+    }
+    const on = pick(days);
+    for(const a of d.assets) if(Series.price(a, on) !== null && rnd() < 0.5) a.price = 0;
+    // my count
+    const q = Transactions.quantities(d);
+    const priceOf = (a) => Series.price(a, on) ?? Number(a.price || 0);
+    const held = d.assets.filter(a => q[a.id] > 0);
+    const missing = held.filter(a => !(priceOf(a) > 0)).length;
+    const askable = held.filter(a => PriceHistory.series(a) !== null);
+    const first = Object.keys(d.categories).find(c => askable.some(a => a.category === c)) ?? null;
+    const worth = d.assets.reduce((sum, a) => sum + q[a.id] * Rates.toBase(d, priceOf(a), a.currency), 0);
+    const got = Start.contents(d, on);
+    const mine = { missing, askable: askable.length, first };
+    const wrong = [
+      JSON.stringify(got.prices) !== JSON.stringify(mine) && `${JSON.stringify(got.prices)} for my ${JSON.stringify(mine)}`,
+      got.instruments !== d.assets.length && `instruments ${got.instruments} for my ${d.assets.length}`,
+      !(Math.abs(got.net_worth - worth) <= 1e-6 * Math.max(1, Math.abs(worth))) && `net worth ${got.net_worth} for my ${worth} on ${on}`,
+    ].filter(Boolean);
+    if(wrong.length) off.push(`wallet ${r}, on ${on}: ${wrong.join("; ")}`);
+    const rated = held.filter(a => Series.price(a, on) !== null);
+    const categoriesAsked = new Set(askable.map(a => a.category)).size;
+    const classes = {
+      "something held has no price": missing > 0, "something held can be asked about": askable.length > 0, "nothing to ask: the category is null": first === null,
+      "a bond held and counted from its rates": rated.length > 0, "a bond counted from its rates, its own price 0": rated.some(a => !(a.price > 0)),
+      "a bond counted from its rates on a day which is not today": rated.length > 0 && on !== null && on !== today,
+      "no longer held, with no price": d.assets.some(a => !(q[a.id] > 0) && !(priceOf(a) > 0)), "no longer held, to ask about": d.assets.some(a => !(q[a.id] > 0) && PriceHistory.series(a) !== null),
+      "held with no way to ask": held.some(a => PriceHistory.series(a) === null), "held with a symbol of a space": held.some(a => a.price_symbol === "a b"),
+      "the first to ask is not the wallet's first category": first !== null && first !== Object.keys(d.categories)[0], "two categories to ask about": categoriesAsked > 1,
+      "a held metal of a known ticker": held.some(a => a.category === "metals" && PriceHistory.series(a)?.metal), "a quantity from a purchase": d.transactions.some(t => t.type === "buy" && q[t.asset_id] > 0),
+    };
+    for(const [k, v] of Object.entries(classes)) if(v) bump(seen, k);
+  }
+  console.log(`${RUNS} wallets of instruments, counted twice`); list(seen);
+  const lacking = thin(seen, ["something held has no price", "something held can be asked about", "nothing to ask: the category is null", "a bond held and counted from its rates", "a bond counted from its rates, its own price 0",
+    "a bond counted from its rates on a day which is not today", "no longer held, with no price", "no longer held, to ask about", "held with no way to ask", "held with a symbol of a space",
+    "the first to ask is not the wallet's first category", "two categories to ask about", "a held metal of a known ticker", "a quantity from a purchase"], Math.max(1, Math.floor(RUNS / 50)));
+  say(!off.length && !seen["an instrument refused"] && !lacking.length, `the prices of the last step are my count of what is held without a price, of what can be asked about, and of the category asked first, and the net worth on the day given is mine (${RUNS} wallets${lacking.length ? "; TOO FEW: " + lacking.join(", ") : ""})` + show(off));
+}
+
+/**
+ * F. The newest close: made-up answers of the price service given to `PriceHistory.takeAll` over wallets of shares and metals,
+ * and the rule written here: an instrument whose price is not above 0 takes the newest close of an answer and the day of it, a
+ * price above 0 only when it has no day or the close is later than its day, and the history keeps every close the answer gave.
+ * The days of the rows and of the prices are laid out from the last day the questions ask for.
+ */
+function newestCloseSection() {
+  const seen = {}, off = [];
+  const ROWS = [[-90, -60], [-30, -3], [-2, -1], [-1], [0], [-3, 0], [], [-500, -300], [1], [-60], [-1, 0, 1, 3], [-10, -5, -1], [-500, -200, 0]];
+  const millionth = (x) => Math.round((x + Math.sign(x) * 1e-12) * 1e6) / 1e6;
+  /** What a close of an answer is as the wallet keeps it (docs/prices.md): a metal's in cents, divided by the units of the quotation; null for none. */
+  const closeOf = (text, metal, units) => {
+    if(typeof text !== "string" || !/^\d+(\.\d+)?$/.test(text)) return null;
+    const cents = metal ? Math.round(Number(text) * 100) / 100 : Number(text);
+    const kept = units === 1 ? cents : millionth(cents / units);
+    return kept > 0 && kept <= 1e12 ? kept : null;
+  };
+  /** The close an instrument has on a day in every answer which has a row for that day: the same one, so that a later answer written over an earlier one shows. */
+  const closeText = (id, day) => String(10 + ([...(id + day)].reduce((s, c) => (s * 31 + c.charCodeAt(0)) >>> 0, 7) % 400) / 4);
+  for(let r = 0; r < RUNS; r++) {
+    const d = Start.fresh("en", ["equities", "metals"], "EUR", Parts.usual);
+    const bucketOf = (c) => Object.keys(d.buckets).find(b => d.buckets[b].category === c);
+    for(let i = 1 + upTo(5); i > 0; i--) {
+      const metal = rnd() < 0.4;
+      Instruments.add(d, { name: `A${r}_${i}`, ticker: metal ? pick(["XAU", "XAG", "FOO"]) : "", bucket: bucketOf(metal ? "metals" : "equities"), currency: "EUR", opening_quantity: 1,
+        price: pick([0, 0, 0, 12.5, 0.0001, 300]), unit: metal ? pick(["oz", "g"]) : "pcs", price_symbol: metal ? undefined : pick(["AAA", "BBB", "", "CCC"]) });
+    }
+    const anchor = PriceHistory.gaps(d).list.find(x => !x.skip && x.kind !== "rates")?.until;
+    if(!anchor) { bump(seen, "a wallet nothing is asked of"); continue; }
+    for(const a of d.assets) a.price_updated = pick([null, -200, -40, -1, 0, 1, 30].map(n => n === null ? null : Dates.addDays(anchor, n)));
+    // what each instrument should come to, and every close the answers gave it
+    const mine = new Map(d.assets.map(a => [a.id, { price: a.price, day: a.price_updated, units: a.quote_units ?? 1, closes: {} }]));
+    const answers = PriceHistory.gaps(d).list.filter(x => !x.skip && x.kind !== "rates").map(question => {
+      const rows = pick(ROWS).map(n => {
+        const day = Dates.addDays(anchor, n), text = closeText(question.asset_id, day);
+        return [day, rnd() < 0.5 ? "" : text, rnd() < 0.85 ? text : pick(["", "n/a"])];
+      }).sort(() => rnd() - 0.5);
+      return { question, rows };
+    });
+    for(const { question, rows } of answers) {
+      const s = mine.get(question.asset_id), metal = question.kind === "metal";
+      const sound = rows.filter(([day]) => day >= question.since && day <= question.until)
+        .map(([day, , close]) => [day, closeOf(close, metal, s.units)]).filter(([, close]) => close !== null);
+      const newest = sound.reduce((m, row) => !m || row[0] > m[0] ? row : m, null);
+      for(const [day, close] of sound) s.closes[day] = close;
+      if(!rows.length) bump(seen, "an answer with no rows");
+      else if(!newest) bump(seen, "an answer with rows and no close of the period");
+      bump(seen, metal ? "an answer about a metal" : "an answer about a share");
+      if(metal && s.units !== 1) bump(seen, "an answer about a metal held in grams");
+      if(rows.some(([day]) => day > question.until)) bump(seen, "an answer with a row after the last day asked");
+      if(rows.some(([day]) => day < question.since)) bump(seen, "an answer with a row before the first day asked");
+      if(!newest) continue;
+      const [day, close] = newest;
+      const has = s.price > 0;
+      if(!has && !s.day) bump(seen, "no price, no day: takes the close");
+      if(!has && s.day && day > s.day) bump(seen, "no price, a day before the close: takes the close");
+      if(!has && s.day && day === s.day) bump(seen, "no price, the close on its day: takes the close");
+      if(!has && s.day && day < s.day) bump(seen, "no price, a day after the close: takes the close");
+      if(has && !s.day) bump(seen, "a price above 0 and no day: takes the close");
+      if(has && s.day && day > s.day) bump(seen, "a price above 0, the close later than its day: takes the close");
+      if(has && s.day && day === s.day) bump(seen, "a price above 0, the close on its day: keeps the price");
+      if(has && s.day && day < s.day) bump(seen, "a price above 0, the close before its day: keeps the price");
+      if(!has || !s.day || day > s.day) { s.price = close; s.day = day; }
+    }
+    const back = PriceHistory.takeAll(d, answers);
+    if(back.results.some(x => x.used === false)) { off.push(`wallet ${r}: an answer was not used though no purchase is paid`); continue; }
+    bump(seen, "a wallet taken");
+    for(const a of d.assets) {
+      const s = mine.get(a.id), stored = d.prices[a.id] ?? {};
+      if(a.price !== s.price || (a.price_updated ?? null) !== (s.day ?? null)) off.push(`wallet ${r}, ${a.name}: price ${a.price} of ${a.price_updated}, mine ${s.price} of ${s.day}`);
+      const days = Object.keys(stored).sort();
+      if(days.join() !== Object.keys(s.closes).sort().join() || days.some(day => stored[day][1] !== s.closes[day])) off.push(`wallet ${r}, ${a.name}: the closes kept are ${days.length} (${days.slice(0, 3)}), mine ${Object.keys(s.closes).length}`);
+    }
+  }
+  console.log(`${RUNS} wallets of shares and metals given made-up answers`); list(seen);
+  const need = ["a wallet taken", "an answer with no rows", "an answer with rows and no close of the period", "an answer about a metal", "an answer about a share", "an answer about a metal held in grams",
+    "an answer with a row after the last day asked", "an answer with a row before the first day asked", "no price, no day: takes the close", "no price, a day before the close: takes the close",
+    "no price, the close on its day: takes the close", "no price, a day after the close: takes the close", "a price above 0 and no day: takes the close",
+    "a price above 0, the close later than its day: takes the close", "a price above 0, the close on its day: keeps the price", "a price above 0, the close before its day: keeps the price"];
+  const lacking = thin(seen, need, Math.max(1, Math.floor(RUNS / 50)));
+  say(!off.length && !lacking.length, `the newest close of an answer is the price of an instrument with no price (and the day of the close), and of one with a price only when it is later than its day; the history keeps every close given (${seen["a wallet taken"] || 0} wallets${lacking.length ? "; TOO FEW: " + lacking.join(", ") : ""})` + show(off));
+}
+
 freshSection();
 keepSection();
 accountSection();
 currencySection();
 buildSection();
+pricesSection();
+newestCloseSection();
 storeSection().then(done);
