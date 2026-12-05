@@ -72,7 +72,8 @@ function importPanel(app, open = false) {
       <Button variant="primary" icon="upload_file" onClick={() => {
         let done = null;
         if(app.attempt(() => { done = Xtb.apply(data, x, choice); })) {
-          app.commit(T("flash_import_done", { instruments: done.rows.length, operations: done.operations }));
+          // a part the import brought in has a tab, which the rail is built again for
+          app.commit(T("flash_import_done", { instruments: done.rows.length, operations: done.operations }), { rebuild: !!done.part });
         }
       }}>{T("btn_import")}</Button>
     );
@@ -81,6 +82,7 @@ function importPanel(app, open = false) {
         {_importTable(app, result, choice, show)}
         <small tone="note">{T("import_preview_help")}</small>
         <span>{T("import_summary", { operations: result.operations, cash: Texts.amount(data, result.cash, "EUR", 2), first })}</span>
+        {result.part ? <Note level="info">{T("import_part_added", { part: T(Parts.nameKey(result.part)) })}</Note> : null}
         <small tone="note">{T("import_prices_help")}</small>
         <row>{go}</row>
       </stack>,

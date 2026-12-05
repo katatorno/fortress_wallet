@@ -3611,9 +3611,9 @@ pl = "Co posiadasz?"
 pt = "O que possui?"
 
 [new_keep_help]
-en = "Tick the kinds of assets you hold. Each one gets a tab of its own. You can come back to this step later and change the ticks: what you entered stays, but a kind which already holds an instrument cannot be removed."
-pl = "Zaznacz rodzaje majątku, które posiadasz. Każdy dostaje własną zakładkę. Możesz wrócić do tego kroku i zmienić zaznaczenie: to, co wpisano, zostaje, ale rodzaju, w którym jest już instrument, nie da się usunąć."
-pt = "Assinale os tipos de ativos que possui. Cada um ganha um separador próprio. Pode voltar a este passo mais tarde e mudar a escolha: o que introduziu fica, mas um tipo que já tenha um instrumento não pode ser retirado."
+en = "Tick what you have: each kind of asset and each part gets a tab of its own. What you leave out you can add later with the + at the bottom of the left bar. You can come back to this step and change the ticks: what you entered stays, but something which already holds anything cannot be taken out."
+pl = "Zaznacz, co masz: każdy rodzaj majątku i każda część dostaje własną zakładkę. To, co pominiesz, dodasz później przyciskiem + na dole lewego paska. Możesz wrócić do tego kroku i zmienić zaznaczenie: to, co wpisano, zostaje, ale czegoś, w czym już coś jest, nie da się wyjąć."
+pt = "Assinale o que tem: cada tipo de ativo e cada parte ganha um separador próprio. O que deixar de fora pode juntar mais tarde com o + no fundo da barra da esquerda. Pode voltar a este passo e mudar a escolha: o que introduziu fica, mas aquilo que já tenha algo não pode ser retirado."
 
 [welcome_what]
 en = "Fortress Wallet adds up what you own: shares, metals, bonds, cash, a home and its loan."
@@ -3829,3 +3829,147 @@ pt = "Descarregar cotações exige um navegador mais recente do que este, por is
 en = "This browser cannot give a request a time limit, so the ECB rates cannot be fetched here; type the rates in."
 pl = "Ta przeglądarka nie umie nałożyć na zapytanie limitu czasu, więc kursów EBC nie da się tu pobrać; wpisz kursy ręcznie."
 pt = "Este navegador não consegue dar um limite de tempo a um pedido, por isso as taxas do BCE não podem ser obtidas aqui; escreva-as à mão."
+
+# -----------------------------------------------------------------------------
+#  The parts of a project: what it keeps, the + which adds what it lacks
+# -----------------------------------------------------------------------------
+
+[col_part]
+en = "Part of the project"
+pl = "Część projektu"
+pt = "Parte do projeto"
+
+[err_part_off]
+en = "{part} is not part of this project, so nothing can be put into it. Add it first with the + at the bottom of the left bar."
+pl = "Część „{part}” nie należy do tego projektu, więc nic się do niej nie wpisze. Najpierw dodaj ją plusem na dole lewego paska."
+pt = "A parte «{part}» não faz parte deste projeto, por isso não se lhe pode juntar nada. Junte-a primeiro com o + no fundo da barra da esquerda."
+
+[err_part_holds]
+en = "{part} cannot be taken out while it holds something: {what}. Empty it first."
+pl = "Części „{part}” nie można wyjąć, dopóki coś w niej jest: {what}. Najpierw ją opróżnij."
+pt = "A parte «{part}» não pode sair enquanto tiver algo: {what}. Esvazie-a primeiro."
+
+[err_part_twice]
+en = "The part {part} is named twice."
+pl = "Część „{part}” jest wymieniona dwa razy."
+pt = "A parte «{part}» é indicada duas vezes."
+
+[err_category_present]
+en = "{category} is in the project already."
+pl = "Kategoria {category} jest już w projekcie."
+pt = "A categoria {category} já está no projeto."
+
+[val_part_off]
+en = "belongs to a part the project does not keep (see parts), and such a part holds nothing"
+pl = "należy do części, której projekt nie trzyma (patrz parts), a taka część nic nie trzyma"
+pt = "pertence a uma parte que o projeto não tem (ver parts), e uma parte assim não tem nada"
+
+[part_found_accounts]
+en = "accounts: {count}"
+pl = "konta: {count}"
+pt = "contas: {count}"
+
+[part_found_movements]
+en = "cash movements: {count}"
+pl = "ruchy gotówki: {count}"
+pt = "movimentos de dinheiro: {count}"
+
+[part_found_home]
+en = "an amount of the home"
+pl = "kwota domu"
+pt = "um montante da casa"
+
+[part_found_loan]
+en = "an amount of the loan"
+pl = "kwota kredytu"
+pt = "um montante do crédito"
+
+[part_found_events]
+en = "loan events: {count}"
+pl = "zdarzenia kredytu: {count}"
+pt = "movimentos do crédito: {count}"
+
+[part_cash_help]
+en = "Your cash accounts with their balances, and a log of deposits and withdrawals."
+pl = "Twoje konta gotówkowe z saldami i dziennik wpłat i wypłat."
+pt = "As suas contas de dinheiro com os saldos, e um registo dos depósitos e levantamentos."
+
+[part_loan_help]
+en = "The home you own or save for, and its loan: payments, prepayments and what prepaying saves."
+pl = "Dom, który masz lub na który odkładasz, i jego kredyt: raty, nadpłaty i to, ile oszczędza nadpłacanie."
+pt = "A casa que tem ou para a qual poupa, e o crédito: prestações, amortizações antecipadas e quanto se poupa a amortizar."
+
+[cat_help_equities]
+en = "Shares and ETFs: what you hold, what to buy for an amount, the XTB import."
+pl = "Akcje i ETF-y: co trzymasz, co kupić za daną kwotę, import z XTB."
+pt = "Ações e ETF: o que tem, o que comprar com um montante, a importação da XTB."
+
+[cat_help_metals]
+en = "Precious metals: one table with the price paid and the worth now."
+pl = "Kruszce: jedna tabela z ceną zakupu i dzisiejszą wartością."
+pt = "Metais preciosos: uma tabela com o preço pago e o valor de agora."
+
+[cat_help_bonds]
+en = "Retail treasury bonds, worth what the rates you enter give."
+pl = "Obligacje skarbowe, warte tyle, ile dają wpisane przez Ciebie oprocentowania."
+pt = "Obrigações do Tesouro de retalho, valem o que as taxas que introduzir derem."
+
+[add_part_title]
+en = "Add to the project"
+pl = "Dodaj do projektu"
+pt = "Juntar ao projeto"
+
+[add_part_help]
+en = "Choose what the project does not keep yet. Nothing is taken out here; what you add gets a tab of its own."
+pl = "Wybierz to, czego projekt jeszcze nie trzyma. Tu niczego się nie wyjmuje; to, co dodasz, dostaje własną zakładkę."
+pt = "Escolha o que o projeto ainda não tem. Aqui não se retira nada; o que juntar ganha um separador próprio."
+
+[flash_part_added]
+en = "{part} added: its tab is in the bar now."
+pl = "Dodano część „{part}”: jej zakładka jest już na pasku."
+pt = "Parte «{part}» juntada: o separador já está na barra."
+
+[flash_category_added]
+en = "{category} added with a target of {target}%. Set the target in {settings}."
+pl = "Dodano kategorię {category} z celem {target}%. Cel ustawisz w zakładce „{settings}”."
+pt = "Categoria {category} juntada com um objetivo de {target}%. Defina o objetivo em «{settings}»."
+
+[settings_parts_title]
+en = "What the project keeps"
+pl = "Co trzyma projekt"
+pt = "O que o projeto tem"
+
+[settings_parts_help]
+en = "Tick what the project keeps. A part goes only while it holds nothing; a refusal says what to empty first."
+pl = "Zaznacz, co trzyma projekt. Część wychodzi tylko wtedy, gdy nic nie trzyma; odmowa mówi, co najpierw opróżnić."
+pt = "Assinale o que o projeto tem. Uma parte só sai quando não tiver nada; a recusa diz o que esvaziar primeiro."
+
+[new_kinds_heading]
+en = "Kinds of assets"
+pl = "Rodzaje majątku"
+pt = "Tipos de ativos"
+
+[new_parts_heading]
+en = "The rest of the project"
+pl = "Reszta projektu"
+pt = "O resto do projeto"
+
+[new_budget_title]
+en = "Budget"
+pl = "Budżet"
+pt = "Orçamento"
+
+[new_budget_help]
+en = "The three numbers of your budget: the emergency fund you aim at, the monthly expenses and the income."
+pl = "Trzy liczby budżetu: cel poduszki finansowej, miesięczne wydatki i dochód."
+pt = "Os três números do orçamento: o objetivo do fundo de emergência, as despesas mensais e o rendimento."
+
+[import_part_added]
+en = "The project does not keep {part} yet: this import brings it in, for the XTB account."
+pl = "Projekt nie trzyma jeszcze części „{part}”: ten import ją dodaje, dla konta XTB."
+pt = "O projeto ainda não tem a parte «{part}»: esta importação junta-a, para a conta XTB."
+
+[add_category_note]
+en = "A kind of assets joins last, with a target of {target} %, so the other targets stay as they are and all add up to 100. Set its target in {settings}."
+pl = "Rodzaj majątku dochodzi na końcu, z celem {target} %, więc pozostałe cele zostają, jakie były, i nadal dają razem 100. Cel ustawisz w zakładce „{settings}”."
+pt = "Um tipo de ativos entra no fim, com um objetivo de {target} %, por isso os outros objetivos ficam como estão e continuam a somar 100. Defina o objetivo em «{settings}»."

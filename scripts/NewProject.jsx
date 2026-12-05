@@ -2,16 +2,21 @@
 //
 // The view "New project", first in the rail while the project is in no file. It leads through the questions: a
 // first step of four frames (what a project is, the basics: the language, the theme and the currency the wallet counts in, the privacy
-// of the data, and what is kept); a step for each category kept (the shares and ETFs with the import of
-// an XTB export, the metals, the bonds), where what is held is entered; the accounts and the budget; the loan and the home,
-// which can be left empty; and the end, where the project is saved as a file. A step is put together of the panels the tabs use, none is a copy, and it changes the
+// of the data, and what is kept: the kinds of assets and the parts); a step for each category kept (the shares and ETFs with the import of
+// an XTB export, the metals, the bonds), where what is held is entered; the accounts and the budget (the budget alone where the project
+// does not keep the cash accounts); the loan and the home, where the project keeps them; and the end, where the project is saved as
+// a file. A step is put together of the panels the tabs use, none is a copy, and it changes the
 // wallet only through the functions of the logic. After every change the step is drawn again, with the wallet as it is.
-// What is kept is changed in place (`Start.keep`): what was entered stays. The base currency is chosen once (`Start.base`): the first step
-// changes it while the wallet holds nothing, and once it holds something the choice is shown, not offered.
+// What is kept, the categories and the parts, is changed in place (`Start.keep`): what was entered stays. The ticks of the first step
+// are not the wallet until "Next", and follow what the wallet gains or loses meanwhile (the plus, the settings: `_syncTicks`). The base
+// currency is chosen once (`Start.base`): the first step changes it while the wallet holds nothing, and once it holds something the
+// choice is shown, not offered.
 
 let _newSource = null;   // the source of the project the steps are for: another one starts at the first step
-let _newStep = "hello";  // the step open: "hello" (the first one), a category's id, "accounts", "loan" or "done"
+let _newStep = "hello";  // the step open: "hello" (the first one), a category's id, "budget", "loan" or "done"
 let _newKept = null;     // the categories ticked at the first step, until "Next" brings the wallet to them
+let _newParts = null;    // the parts ticked at the first step, until "Next" brings the wallet to them
+let _newSeen = null;     // the categories and the parts the wallet had when the ticks were last matched to it (`_syncTicks`)
 let _newBase = null;     // the base currency chosen at the first step, until "Next" brings the wallet to it
 
 // What the step of a known category shows besides the common panels (the form which adds an instrument, open, and the one
@@ -31,8 +36,12 @@ const _STEP_EXTRAS = {
   bonds: { panels: (app, category) => [addBondPanel(app, category, true), bondsPanel(app, category), bondDetailsPanel(app)], help: "new_bonds_help" },
 };
 
-/** The steps of a project in order: the greeting, a step for each known category the wallet has, the accounts and the budget, the loan and the home, the end. */
-const _newSteps = (data) => ["hello", ...Categories.ids.filter(c => Object.hasOwn(data.categories, c)), "accounts", "loan", "done"];
+/**
+ * The steps of a project in order: the greeting, a step for each known category the wallet has, the accounts and the budget (the budget
+ * alone without the cash accounts), the loan and the home where the project keeps them, the end.
+ */
+const _newSteps = (data) => ["hello", ...Categories.ids.filter(c => Object.hasOwn(data.categories, c)), "budget",
+  ...(Parts.kept(data, "loan") ? ["loan"] : []), "done"];
 
 /** The first frame of the first step: what a project is, and the two tabs to read on in (named by their own titles). */
 function _helloAbout(app) {
@@ -86,11 +95,36 @@ function _helloPrivacy(app) {
   );
 }
 
-/** The last frame of the first step, under the three: what the project covers, a switch for each known category. */
+/**
+ * Matches the ticks of the first step to the wallet, the one place which does: what the wallet gained since the ticks were last matched
+ * to it (a kind or a part brought in by the plus, or by the settings, whatever else is open) is ticked, what it lost is not, and every
+ * other tick stays as the user left it, one not yet applied too. Without ticks yet they are the wallet's. Draws and "Next" both ask it
+ * first, so neither works from ticks the wallet has left behind. A list which is there is changed in place: the boxes already drawn
+ * hold it (`partTicks`), and a copy would leave them ticking a list nobody reads.
+ * @param {object} data
+ */
+function _syncTicks(data) {
+  const have = { categories: Object.keys(data.categories), parts: Parts.list(data) };
+  const was = _newSeen ?? have;
+  const follow = (ticked, before, now) => {
+    const next = [...new Set([...(ticked ?? now).filter(x => !before.includes(x) || now.includes(x)), ...now.filter(x => !before.includes(x))])];
+    if(!ticked) return next;
+    ticked.splice(0, ticked.length, ...next);
+    return ticked;
+  };
+  _newKept = follow(_newKept, was.categories, have.categories);
+  _newParts = follow(_newParts, was.parts, have.parts);
+  _newSeen = have;
+}
+
+/**
+ * The last frame of the first step, under the three: what the project covers, in two groups, a tick for each known category and,
+ * below, a tick for each part (the cash accounts, the home and the loan) with a line of what it gives. The ticks stand until "Next",
+ * and follow what the wallet gains or loses meanwhile (`_syncTicks`).
+ */
 function _helloKeep(app) {
   const { data, T } = app;
-  const kept = _newKept ?? Object.keys(data.categories);
-  _newKept = [...kept];
+  _syncTicks(data);
   const boxes = Categories.ids.map(c => (
     <Checkbox label={Texts.categoryLabel(data, c)} checked={_newKept.includes(c)}
       onChange={(on) => { _newKept = on ? [...new Set([..._newKept, c])] : _newKept.filter(x => x !== c); }} />
@@ -99,7 +133,10 @@ function _helloKeep(app) {
     <Panel title={T("new_keep_title")} icon="inventory_2">
       <stack gap="sm">
         <small tone="note">{T("new_keep_help")}</small>
+        <strong>{T("new_kinds_heading")}</strong>
         <stack gap="xs">{boxes}</stack>
+        <strong>{T("new_parts_heading")}</strong>
+        <stack gap="sm">{partTicks(app, _newParts)}</stack>
       </stack>
     </Panel>
   );
@@ -137,14 +174,17 @@ function _categoryStep(app, category) {
   );
 }
 
-/** The step of the accounts and the budget: the table of the accounts and the form of a new one, three fields of the budget, the form of a new currency. */
-function _accountsStep(app) {
+/**
+ * The step of the accounts and the budget: the table of the accounts and the form of a new one (where the project keeps the cash
+ * accounts, `Parts.kept`), three fields of the budget, the form of a new currency. Without the cash accounts it is the budget alone.
+ */
+function _budgetStep(app) {
   const { T } = app;
+  const cash = Parts.kept(app.data, "cash");
   return (
     <stack gap="md">
-      <small tone="note">{T("new_accounts_help")}</small>
-      {accountsPanel(app)}
-      {addAccountPanel(app, true)}
+      <small tone="note">{T(cash ? "new_accounts_help" : "new_budget_help")}</small>
+      {cash ? [accountsPanel(app), addAccountPanel(app, true)] : null}
       {budgetPanel(app, settingsFields(app), ["emergency", "expenses", "income"])}
       <small tone="note">{T("new_currency_help")}</small>
       {addCurrencyPanel(app, true)}
@@ -175,7 +215,7 @@ function _doneStep(app) {
             ? <Table columns={[T("col_category"), T("new_done_instruments")]}
               rows={held.categories.map(c => [Texts.categoryLabel(data, c.category), String(c.instruments)])} />
             : null}
-          <span>{T("new_done_accounts", { count: held.accounts })}</span>
+          {Parts.kept(data, "cash") ? <span>{T("new_done_accounts", { count: held.accounts })}</span> : null}
           <span>{T("net_worth")}: <strong>{money(held.net_worth)}</strong></span>
         </stack>
       </Panel>
@@ -205,16 +245,21 @@ function _newGo(app, step, changed = false) {
 }
 
 /**
- * "Next" of the first step: the base currency becomes the one chosen (`Start.base`) and the categories kept those ticked, in place
- * (`Start.keep`), by `app.attempt`: what was entered stays, and a refusal (a category which holds an instrument cannot be taken
- * out) is shown, and the step stays. The whole app is built again after a change of either: it writes its amounts in the currency.
+ * "Next" of the first step: the base currency becomes the one chosen (`Start.base`), and the categories and the parts kept those
+ * ticked, in place (`Start.keep`), by `app.attempt`: what was entered stays, and a refusal (a category which holds an instrument, or
+ * a part which holds something, cannot be taken out) is shown, and the step stays with its ticks. The whole app is built again after a
+ * change of any: it writes its amounts in the currency, and its rail has a tab for each category and part.
  */
 function _helloNext(app) {
   const { data } = app;
-  const kept = Categories.ids.filter(c => (_newKept ?? Object.keys(data.categories)).includes(c));
+  _syncTicks(data);
+  const kept = Categories.ids.filter(c => _newKept.includes(c));
+  const parts = _newParts;
   let changed = false;
-  if(!app.attempt(() => { const rebased = Start.base(data, _newBase ?? app.base); changed = Start.keep(data, kept) || rebased; })) return;
+  if(!app.attempt(() => { const rebased = Start.base(data, _newBase ?? app.base); changed = Start.keep(data, kept, parts) || rebased; })) return;
   _newKept = null;
+  _newParts = null;
+  _newSeen = null;
   _newBase = null;
   _newGo(app, _newSteps(data)[1], changed);
 }
@@ -222,13 +267,13 @@ function _helloNext(app) {
 const NewProjectView = (app) => {
   const { data, T } = app;
   const source = Store.state().source;
-  if(source !== _newSource) { _newSource = source; _newStep = "hello"; _newKept = null; _newBase = null; } // a project begun: its first step
+  if(source !== _newSource) { _newSource = source; _newStep = "hello"; _newKept = null; _newParts = null; _newSeen = null; _newBase = null; } // a project begun: its first step
   const steps = _newSteps(data);
   if(!steps.includes(_newStep)) _newStep = "hello";
   const at = steps.indexOf(_newStep);
-  const titles = { hello: T("new_hello_title"), accounts: T("new_accounts_title"), loan: T("tab_mortgage"), done: T("new_done_title") };
+  const titles = { hello: T("new_hello_title"), budget: T(Parts.kept(data, "cash") ? "new_accounts_title" : "new_budget_title"), loan: T("tab_mortgage"), done: T("new_done_title") };
   const title = Object.hasOwn(titles, _newStep) ? titles[_newStep] : Texts.categoryLabel(data, _newStep);
-  const body = _newStep === "hello" ? _helloStep(app) : _newStep === "accounts" ? _accountsStep(app) : _newStep === "loan" ? _loanStep(app)
+  const body = _newStep === "hello" ? _helloStep(app) : _newStep === "budget" ? _budgetStep(app) : _newStep === "loan" ? _loanStep(app)
     : _newStep === "done" ? _doneStep(app) : _categoryStep(app, _newStep);
   const next = _newStep === "hello" ? () => _helloNext(app) : () => _newGo(app, steps[at + 1]);
   return (

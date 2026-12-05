@@ -3,7 +3,9 @@
 // A wallet which holds nothing (scripts/core/wallet/start.js): the one `Start.fresh` makes for every set of
 // categories and every language (their order, their buckets, their targets brought to 100, the budget at 0), that it
 // is the wallet the settings make by bringing the categories into an empty one, what it refuses, the change of the
-// set of categories in place (`Start.keep`), and what `Start.contents` says a wallet holds as it is filled in.
+// set of categories in place (`Start.keep`), and what `Start.contents` says a wallet holds as it is filled in. The parts the
+// project keeps go with them: every list of parts for `fresh` and `keep`, what a part which holds something does and what
+// each refusal leaves.
 //
 // In detail, what it holds: A wallet which holds nothing for every set of the known categories, in every language and
 // both orders (the app's order, a bucket of the category's name, the targets brought to 100, a budget of 0), that it is
@@ -19,7 +21,7 @@ const vm = require("node:vm");
 const { APP, CORE_FILES, loadCore } = require("../tools/wallet.cjs");
 
 const core = loadCore();
-const { Categories, I18N, Rules, Settings, Start, Texts, WalletFile } = core;
+const { Categories, I18N, Parts, Rules, Settings, Start, Texts, WalletFile } = core;
 const { ok, done, helpers } = require("./check.cjs");
 const { example, opens } = helpers(core);
 
@@ -307,7 +309,8 @@ function sharesOf(targets, chosen = IDS, from = null) {
   const held = Start.contents(d);
   ok("a wallet of nothing holds nothing: each category with no instrument, no account, no transaction, a net worth of 0, and is empty",
     same(held, { categories: [{ category: "equities", instruments: 0 }, { category: "metals", instruments: 0 }, { category: "bonds", instruments: 0 }],
-      accounts: 0, transactions: 0, empty: true, net_worth: 0 }) && same(Start.contents(Start.fresh("en", [])), { categories: [], accounts: 0, transactions: 0, empty: true, net_worth: 0 }));
+      parts: ["cash", "loan"], accounts: 0, transactions: 0, empty: true, net_worth: 0 })
+    && same(Start.contents(Start.fresh("en", [])), { categories: [], parts: ["cash", "loan"], accounts: 0, transactions: 0, empty: true, net_worth: 0 }));
   const e = Start.fresh("en", IDS);
   e.assets.push(WalletFile.instrument({ id: "w", name: "W", category: "equities", bucket: "Equities", currency: "EUR", opening_quantity: 2, price: 10 }),
     WalletFile.instrument({ id: "m", name: "M", category: "metals", bucket: "Metals", currency: "EUR", opening_quantity: 1, price: 5 }),
@@ -325,6 +328,162 @@ function sharesOf(targets, chosen = IDS, from = null) {
   ok("the example holds what it holds: its categories in order, its accounts and transactions", same(ex.categories.map(c => c.category), ["equities", "metals", "bonds"])
     && ex.accounts === example().cash.length && ex.transactions === example().transactions.length && ex.empty === false && ex.categories.every(c => c.instruments >= 0)
     && ex.categories.reduce((s, c) => s + c.instruments, 0) === example().assets.length);
+}
+
+// ---------------------------------------------------------------- the parts of a project
+{
+  const PARTS = [...Parts.ids];
+  const LISTS = [[], ["cash"], ["loan"], ["cash", "loan"]];
+  const text = (d) => JSON.stringify(d);
+  const keepKey = (d, categories, parts) => refused(() => Start.keep(d, categories, parts));
+  const choice = (r, language) => r.key === "err_value_choice" && r.vars.field === I18N.t(language, "col_part");
+  /** A wallet of the parts in `list` which holds, in each of them, the one thing named; nothing else. */
+  const holding = (list, what) => {
+    const d = Start.fresh("en", IDS, "EUR", list);
+    ({
+      account: () => d.cash.push({ id: "a", name: "A", role: "other", currency: "EUR", amount: 0 }),
+      movement: () => d.cash_log.push({ id: "m", date: "2026-01-02", account_id: "a", amount: 1, note: "" }),
+      price: () => { d.house.purchase_price = 1; },
+      value: () => { d.house.value = 1; },
+      deposit: () => { d.house.deposit_paid = 1; },
+      amount: () => { d.mortgage.amount = 1; },
+      payment: () => { d.mortgage.bank_payment = 1; },
+      event: () => d.mortgage.events.push({ id: "e", date: "2027-01-01", type: "payment", amount: 1 }),
+    })[what]();
+    return d;
+  };
+  const HELD = [["account", "cash"], ["movement", "cash"], ["price", "loan"], ["value", "loan"], ["deposit", "loan"], ["amount", "loan"],
+    ["payment", "loan"], ["event", "loan"]];
+
+  // fresh
+  const wrong = [];
+  for(const language of LANGUAGES) for(const set of SETS) for(const list of LISTS) for(const given of [list, [...list].reverse()]) {
+    const d = Start.fresh(language, set, "EUR", given), full = Start.fresh(language, set);
+    const name = `${language} ${set.join() || "none"} ${list.join() || "none"}`;
+    if(!same(d.parts, list)) wrong.push(`${name}: parts ${d.parts}`);
+    if(text({ ...d, parts: 0 }) !== text({ ...full, parts: 0 })) wrong.push(`${name}: not the wallet of both parts but for the list`);
+    if(!opens(d) || !Start.contents(d).empty || !same(Start.contents(d).parts, list)) wrong.push(`${name}: does not open empty`);
+  }
+  ok("for every set of categories, in every language and each list of parts, in both orders: the wallet is the one of both parts but for the list, which stands in the app's order, and it opens and holds nothing",
+    !wrong.length, wrong.slice(0, 5).join("\n       "));
+  ok("without a list of parts a new wallet keeps both, an empty list keeps none, and a base currency goes with either", same(Start.fresh("pt", IDS).parts, PARTS)
+    && same(Start.fresh("pt", IDS, "PLN").parts, PARTS) && same(Start.fresh("pt", IDS, "USD", []).parts, []) && Start.fresh("pt", IDS, "USD", []).settings.base_currency === "USD"
+    && same(Start.fresh("pt", IDS, "EUR", undefined).parts, PARTS) && text(Start.fresh("en", IDS)) === text(Start.fresh("en", IDS, "EUR", PARTS)));
+  ok("a project which keeps no part holds no account and no home: nothing but the categories and the budget", (() => {
+    const d = Start.fresh("en", IDS, "EUR", []);
+    return d.cash.length === 0 && d.cash_log.length === 0 && d.house.purchase_price === 0 && d.mortgage.amount === 0 && d.mortgage.events.length === 0 && !WalletFile.check(d).length;
+  })());
+
+  // the refusals of the list of parts: those of the categories' kind, in the wallet's language
+  const bad = [["garden"], ["Cash"], ["constructor"], ["__proto__"], [""], [null], [5], [{}], [["cash"]], ["cash", "garden"], ["garden", "cash"]];
+  ok("a part the app does not know is refused, whatever it is called, by fresh and by keep, naming the field in the wallet's language, and nothing is changed",
+    LANGUAGES.every(language => bad.every(list => {
+      const d = Start.fresh(language, IDS), before = text(d);
+      return choice(refused(() => Start.fresh(language, IDS, "EUR", list)), language) && choice(keepKey(d, IDS, list), language) && text(d) === before;
+    })));
+  ok("anything but a list of parts is refused: null, a text, a number, an object, true", [null, "cash", 3, {}, { 0: "cash", length: 1 }, true].every(list => {
+    const d = Start.fresh("pl", IDS), before = text(d);
+    return choice(refused(() => Start.fresh("pl", IDS, "EUR", list)), "pl") && choice(keepKey(d, IDS, list), "pl") && text(d) === before;
+  }));
+  ok("a part named twice is refused, naming it, wherever the two stand", PARTS.every(id => {
+    const [other] = PARTS.filter(p => p !== id);
+    return [[id, id], [id, other, id], [other, id, id]].every(list => {
+      const d = Start.fresh("en", IDS), before = text(d);
+      const r = keepKey(d, IDS, list);
+      return r.key === "err_part_twice" && r.vars.part === I18N.t("en", Parts.nameKey(id)) && text(d) === before
+        && refused(() => Start.fresh("en", IDS, "EUR", list)).key === "err_part_twice";
+    });
+  }));
+  ok("every refusal of the parts has a text in every language with the same placeholders", LANGUAGES.every(l => ["err_part_twice", "err_part_holds", "err_part_off", "col_part"]
+    .every(k => I18N.t(l, k) !== k && I18N.t(l, k).length > 6 && [...I18N.placeholders(I18N.t(l, k))].join() === [...I18N.placeholders(I18N.t("en", k))].join())));
+
+  // keep: from any list to any other
+  const moved = [];
+  for(const language of LANGUAGES) for(const from of LISTS) for(const to of LISTS) for(const set of [IDS, ["metals"], []]) {
+    const d = Start.fresh(language, set, "EUR", from), before = text(d);
+    const changed = Start.keep(d, set, to);
+    const name = `${language} ${set.join() || "none"} ${from.join() || "none"} -> ${to.join() || "none"}`;
+    if(changed !== (from.join() !== to.join())) moved.push(`${name}: says ${changed}`);
+    if(text(d) !== text(Start.fresh(language, set, "EUR", to))) moved.push(`${name}: not the wallet fresh makes`);
+    if(from.join() === to.join() && text(d) !== before) moved.push(`${name}: changed what it keeps`);
+  }
+  ok("from any list of parts to any other, in every language, with any set of categories: the wallet is what fresh makes of the new list, and keep says it changed one only when the list did", !moved.length, moved.slice(0, 5).join("\n       "));
+  ok("a list of parts which is left out is both parts: a call without one brings back what was taken out", (() => {
+    const d = Start.fresh("en", IDS, "EUR", ["cash"]);
+    return Start.keep(d, IDS) === true && same(d.parts, PARTS) && Start.keep(d, IDS) === false;
+  })());
+  ok("a change of the categories and of the parts together is one call, and the wallet is that which fresh makes of both", (() => {
+    const d = Start.fresh("en", ["metals"], "EUR", ["cash"]);
+    return Start.keep(d, ["equities", "bonds"], ["loan"]) === true && text(d) === text(Start.fresh("en", ["equities", "bonds"], "EUR", ["loan"]));
+  })());
+
+  // a part which holds something does not go; the refusal names it and what holds it, and changes nothing, in a call which changes the categories too
+  const held = [];
+  for(const language of LANGUAGES) for(const [what, part] of HELD) {
+    const d = holding(PARTS, what), before = text(d);
+    const without = PARTS.filter(p => p !== part);
+    const r = keepKey(d, IDS, without);
+    const name = `${language} ${what}`;
+    if(r.key !== "err_part_holds" || r.vars.part !== I18N.t("en", Parts.nameKey(part)) || !r.vars.what || text(d) !== before) held.push(`${name}: ${r.key ?? r}`);
+    const both = keepKey(d, ["metals"], without);
+    if(both.key !== "err_part_holds" || text(d) !== before) held.push(`${name}: with the categories, ${both.key ?? both}`);
+    if(Start.contents(d).empty !== false) held.push(`${name}: still empty`);
+    if(keepKey(d, IDS, PARTS) !== "none") held.push(`${name}: the list it has is refused`);
+  }
+  ok("a part which holds an account, a movement, a price, a value, a deposit, an amount, a payment or an event does not go: refused with err_part_holds naming the part and what holds it, in a call which changes the categories too, nothing changed",
+    !held.length, held.slice(0, 5).join("\n       "));
+  ok("what holds a part is named in the wallet's language", LANGUAGES.every(language => {
+    const d = Start.fresh(language, IDS);
+    d.cash.push({ id: "a", name: "A", role: "other", currency: "EUR", amount: 0 });
+    const r = keepKey(d, IDS, ["loan"]);
+    return r.key === "err_part_holds" && r.vars.part === I18N.t(language, "tab_cash") && r.vars.what === `${I18N.t(language, "part_found_accounts").replace("{count}", "1")}`;
+  }));
+  ok("a part which held something goes once it holds nothing: an account removed, a payment back to 0", (() => {
+    const d = holding(PARTS, "account"), e = holding(PARTS, "payment");
+    d.cash.pop();
+    e.mortgage.bank_payment = null;
+    return Start.keep(d, IDS, ["loan"]) === true && same(d.parts, ["loan"]) && Start.keep(e, IDS, ["cash"]) === true && same(e.parts, ["cash"]);
+  })());
+  ok("a part which is not kept and a part which holds something cannot be told apart by the base currency: a wallet of no part is empty and may change it", (() => {
+    const d = Start.fresh("en", IDS, "EUR", []);
+    return Start.contents(d).empty === true && Start.base(d, "PLN") === true;
+  })());
+  ok("the part which leaves is taken out whole when it holds nothing: the home and the loan are what a new wallet has", (() => {
+    const d = Start.fresh("en", IDS), plain = Start.fresh("en", IDS, "EUR", ["cash"]);
+    d.house.deed_date = "2026-01-01";
+    d.mortgage.rate_pct = 4;
+    d.mortgage.term_months = 120;
+    Start.keep(d, IDS, ["cash"]);
+    return text(d) === text(plain);
+  })());
+}
+
+// ---------------------------------------------------------------- what the project lacks
+{
+  const PARTS = [...Parts.ids];
+  const LISTS = [[], ["cash"], ["loan"], ["cash", "loan"]];
+  ok("a project which keeps everything the app knows lacks nothing, the example too", same(Start.lacks(Start.fresh("en", IDS)), { categories: [], parts: [] })
+    && same(Start.lacks(example()), { categories: [], parts: [] }));
+  ok("a wallet of no category and no part lacks all of them, in the app's order", same(Start.lacks(Start.fresh("en", [], "EUR", [])), { categories: IDS, parts: PARTS }));
+  const wrong = [];
+  for(const set of SETS) for(const list of LISTS) {
+    const lacks = Start.lacks(Start.fresh("pl", set, "EUR", list));
+    if(!same(lacks.categories, IDS.filter(c => !set.includes(c)))) wrong.push(`${set.join() || "none"}: categories ${lacks.categories}`);
+    if(!same(lacks.parts, PARTS.filter(p => !list.includes(p)))) wrong.push(`${list.join() || "none"}: parts ${lacks.parts}`);
+  }
+  ok("for every set of categories and list of parts what is lacking is exactly what is not there, each kind in the app's order", !wrong.length, wrong.slice(0, 5).join("\n       "));
+  ok("what the project lacks changes nothing in it, and what is brought in is no longer lacking", (() => {
+    const d = Start.fresh("en", ["metals"], "EUR", ["cash"]), before = JSON.stringify(d);
+    const first = Start.lacks(d);
+    Start.keep(d, IDS, PARTS);
+    return JSON.stringify(first) === JSON.stringify({ categories: ["equities", "bonds"], parts: ["loan"] }) && JSON.stringify(Start.lacks(d)) === JSON.stringify({ categories: [], parts: [] })
+      && JSON.stringify(Start.fresh("en", ["metals"], "EUR", ["cash"])) === before;
+  })());
+  ok("a category the app does not know in the wallet is no lack and no one's: the lack is of the known ones", (() => {
+    const d = Start.fresh("en", IDS);
+    d.categories.gems = { target_pct: 0, buy: false };
+    return same(Start.lacks(d), { categories: [], parts: [] });
+  })());
 }
 
 // ---------------------------------------------------------------- the base currency

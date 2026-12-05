@@ -32,7 +32,7 @@ A spreadsheet stopped being enough once a mortgage joined the portfolio. Fortres
 
 | View | What it does |
 |---|---|
-| **New project** | Leads you through starting a wallet in the page: what a project is, language, theme, the currency it counts in, where your data lies, categories, instruments, accounts, the loan, and saving it as a file. |
+| **New project** | Leads you through starting a wallet in the page: what a project is, language, theme, the currency it counts in, where your data lies, what the project covers, instruments, accounts, the loan, and saving it as a file. |
 | **Dashboard** | Shows net worth, allocation against target, what the portfolio is made of, and the net worth over time. |
 | **Market** | The tab of the shares and ETFs: what you put in against what it is worth, buckets, prices, what to buy for an amount, the XTB import. |
 | **Precious metals** | The tab of every other category: one table of its instruments, what you put in against what it is worth, and exchange rates. |
@@ -42,7 +42,7 @@ A spreadsheet stopped being enough once a mortgage joined the portfolio. Fortres
 | **Contribution calculator** | Turns an amount into an emergency fund, a prepayment pot and purchases by target, and records the plan. |
 | **Mortgage & home** | Payments, prepayments with a preview of their effect, charts of balance and interest, and a yearly prepayment simulator. |
 | **Recommendations** | Automatic hints about the emergency fund, drift, old prices and bond maturities, and your own strategy notes. |
-| **Settings** | Language, which categories the wallet keeps and their targets, buckets and the budget. |
+| **Settings** | Language, which categories and parts the project keeps and the targets, buckets and the budget. |
 | **Project** | A window to open the example, begin a new project or open one, and to save a copy. |
 | **Data & privacy** | How the app works in plain words, what the browser remembers, and whom the page talks to. |
 
@@ -101,7 +101,7 @@ The app opens with example data (made-up numbers). On a first visit a window sta
 
 The same three buttons are at the top of the **Project** window, which opens from the top bar at any time and also saves what you edit.
 
-A new project begins with a first step of four frames: what a project is, the basics (language, theme, currency), where your data lies, and what you keep. More in [A new project](docs/new-project.md#a-new-project).
+A new project begins with a first step of four frames: what a project is, the basics (language, theme, currency), where your data lies, and what it covers. A **+** in the rail adds what is missing. More in [A new project](docs/new-project.md#a-new-project).
 
 The page checks the browser before it starts. It needs at least Chrome or Edge 123, Firefox 121 or Safari 17.5. An older browser is told so in plain words, and the app does not start.
 

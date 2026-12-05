@@ -44,7 +44,9 @@ fortress_wallet/
 │   │   ├── wallet/           # the wallet logic, a module a file; touches no DOM
 │   │   │   ├── texts.js      #   texts, numbers and amounts in the wallet's language
 │   │   │   ├── rules.js      #   the refusal of a change and its level, checks of typed numbers and dates
-│   │   │   ├── categories.js #   the categories the app knows: their order, the key of their names, the targets of a new file, which are sold
+│   │   │   ├── categories.js #   the categories the app knows: their order, the key of their names and of a line of what each is, the targets of a new file, which are sold
+│   │   │   ├── parts.js      #   the parts a project keeps besides its categories, the cash accounts and the home with its loan: the list, what a part holds,
+│   │   │   │                 #     adding one, taking one out only while it holds nothing, the refusal of an entry into one the project does not keep
 │   │   │   ├── rates.js      #   exchange rates and their save, the rate of a day (the cross rate of the base currency), the currencies, the base currency and an amount into it and back
 │   │   │   ├── cash.js       #   cash accounts, their movements in cents and their table
 │   │   │   ├── transactions.js #  buy, sell, adjust, remove; quantities
@@ -60,13 +62,13 @@ fortress_wallet/
 │   │   │   ├── mortgage.js   #   the schedule, what prepaying is worth, changes of the loan checked against it
 │   │   │   ├── valuation.js  #   positions, worth in the base currency, net worth
 │   │   │   ├── plan.js       #   contribution calculator, recording its plan, every line checked
-│   │   │   ├── settings.js   #   the settings view's save, categories taken out and brought in, the price service key
+│   │   │   ├── settings.js   #   the settings view's save, categories taken out and brought in (one alone, with the target it is given), the price service key
 │   │   │   ├── wallet-history.js # snapshots, stored prices (and what each was on a day), the rate of a day, the history, what was put in against what it is worth
 │   │   │   ├── price-history.js #  what is missing of prices and rates, what to ask, what is taken of answers and
 │   │   │   │                 #     remembered as asked
 │   │   │   ├── xtb.js        #   the records of an XTB export, its import into a wallet and the preview of it
-│   │   │   ├── start.js      #   a wallet which holds nothing, for a project begun in the page, the change of what it keeps in place,
-│   │   │   │                 #     and what a wallet holds
+│   │   │   ├── start.js      #   a wallet which holds nothing, for a project begun in the page, the change of what it keeps (the categories and the parts) in place,
+│   │   │   │                 #     what a wallet holds, and what the project lacks of what the app knows
 │   │   │   ├── advice.js     #   recommendations, a rule a subject
 │   │   │   └── wallet-file.js #   format version, migrations, a new instrument, checks, JSON
 │   │   ├── base.js           # small helpers: rounding, blanks, numbers, ids, the entry of a record on a day
@@ -82,15 +84,15 @@ fortress_wallet/
 │   │   ├── remember.js       # the only place that keeps anything in the browser
 │   │   └── online.js         # the outside services and their addresses: ECB rates, the downloads of the tool and the page
 │   ├── ui/                   # TonkaUI kit (copy, never edited here)
-│   ├── App.jsx               # shell, navigation, file status, banners, the context a view is given (`commit`, `say`, `attempt`)
+│   ├── App.jsx               # shell, navigation (a tab for each part the project keeps, and the plus at the bottom), file status, banners, the context a view is given (`commit`, `say`, `attempt`)
 │   ├── Dashboard.jsx         # the view of the dashboard
 │   ├── Market.jsx            # the view of the equities
 │   ├── Category.jsx          # the view of any other category
-│   ├── Cash.jsx              # the view of the cash accounts
-│   ├── NewProject.jsx        # the view of a new project: its steps, put together of the panels the tabs use
+│   ├── Cash.jsx              # the view of the cash accounts (a tab only where the project keeps them)
+│   ├── NewProject.jsx        # the view of a new project: its steps (the loan only where the project keeps it), put together of the panels the tabs use
 │   ├── Transactions.jsx      # the view of buying, selling and cash movements
 │   ├── Calculator.jsx        # the view of the contribution calculator
-│   ├── Mortgage.jsx          # the view of the home and the mortgage: the panels of Loan.jsx one under another
+│   ├── Mortgage.jsx          # the view of the home and the mortgage (a tab only where the project keeps them): the panels of Loan.jsx one under another
 │   ├── Loan.jsx              # the panels of the home and the mortgage, shared by that view and by the step of a new project
 │   ├── Recommendations.jsx   # the view of the hints and the notes
 │   ├── Settings.jsx          # the view of the settings
@@ -104,6 +106,7 @@ fortress_wallet/
 │   ├── Rates.jsx             # the exchange rates panel, at the bottom of every category's tab, with the way to remove a currency, and the form of a new currency
 │   ├── Accounts.jsx          # the accounts' table (with the tick which closes one) and the form of a new account: of the cash view and of the steps
 │   ├── Basics.jsx            # the choices of the language and of the theme and the fields of the budget: of the settings view and of the steps
+│   ├── Kept.jsx              # what the project keeps: the tick of each part (of the first step and of the settings), the settings' panel for it, and the window of the plus
 │   ├── Plan.jsx              # a contribution plan as a table
 │   ├── FileDialog.jsx        # the Project window and the window of a first visit: example, new, open; save as, download a copy
 │   ├── PriceDialog.jsx       # the download of prices: the key, what is sent, the run, its result, the button which opens it, and the note under a chart with days of no quotes
@@ -127,10 +130,10 @@ fortress_wallet/
 │   ├── layer.cjs             #   runs the walks, the probes and the breakages (or a part of them, `--shard K/N`), several at a time, and says what came of each
 │   ├── walks/                #   one walk a feature, each run in English, Polish and Portuguese
 │   │   ├── prices.cjs        #     the download of prices and rates, and the category which goes first in the price window
-│   │   ├── tabs.cjs          #     the tabs of the categories and the settings which take a category in or out
+│   │   ├── tabs.cjs          #     the tabs of the categories and the settings which take a category in or out, and the plus of the rail with what it offers
 │   │   ├── invested.cjs      #     what was put in against the worth in every category, in steps, and the days with no worth
 │   │   ├── xtb.cjs           #     the XTB import in the page
-│   │   ├── project.cjs       #     a new project: the window, the steps, the save, the theme it keeps, the base currency chosen once (the zloty) and its list inactive after
+│   │   ├── project.cjs       #     a new project: the window, the steps, the save, the theme it keeps, the base currency chosen once (the zloty) and its list inactive after, the parts (the loan left out, the plus and its window, the settings, the import which brings the accounts in)
 │   │   ├── base.cjs          #     the example counted in dollars: the sign of the dollar in the amounts and on the axes of the charts, none of the euro, the settings' line
 │   │   ├── bonds.cjs         #     the bonds' tab: kinds, rates, the form, the chart (steps, days with no worth)
 │   │   ├── holdings.cjs      #     the one table of a category
@@ -145,6 +148,7 @@ fortress_wallet/
 │   │   ├── project.cjs       #     a wallet begun from nothing: the categories, an account, a currency, the store
 │   │   ├── base.cjs          #     a wallet in euros and the same amounts in another base currency: what it is worth, what it plans, what it advises, counted a second way
 │   │   ├── invested.cjs      #     what was put in against the worth, the opening stock, the days with no worth
+│   │   ├── parts.cjs         #     the parts a project keeps: add, remove and keep in random sequences, what a part holds, the numbers which stay, a file of version 12
 │   │   └── settings.cjs      #     the settings which take a category in or out
 │   └── breakages/            #   faults made on purpose, `[what is broken, file, from, to, options]`
 │       ├── places.cjs        #     the shape of an entry and the reading of its places, shared by the tool and by `checks.test.cjs`
@@ -182,7 +186,8 @@ fortress_wallet/
     ├── history.test.cjs      #   stored prices, the history, what was put in against what it is worth, the charts' ranges
     ├── xlsx.test.cjs         #   the .xlsx reader: a zip, one in a zip, broken and oversized files
     ├── xtb.test.cjs          #   the XTB export's records, its import, the preview, the refusals
-    ├── start.test.cjs        #   a wallet which holds nothing: every set of categories, the change of the set in place, its refusals, what a wallet holds
+    ├── start.test.cjs        #   a wallet which holds nothing: every set of categories and of parts, the change of the set in place, its refusals, what a wallet holds and what it lacks
+    ├── parts.test.cjs        #   the parts a project keeps: the list, what a part holds, adding, removing, keeping, the entries which refuse a part not kept, a category by the plus, the XTB import bringing cash in
     ├── store.test.cjs        #   saving the open wallet
     ├── online.test.cjs       #   the exchange rates, asked of the service
     ├── prices.test.cjs       #   the download of prices and rates, the services stood in for
@@ -214,11 +219,15 @@ A view changes the wallet through a function of the logic: it collects the field
 
 The views are the `.jsx` files of `scripts/` and `app.jsx`, loaded by name, so they share one global scope as the modules do. A view `XView` lives in `X.jsx`, and its file gives the other files nothing else. What several views use lies in a file with no view of its own. A name at the top level of a file which only that file reads begins with `_`, and one which another file reads does not; no view file needs another, not even round a circle. No function at the top level of a view's file is longer than 100 lines: a view is put together from panels, each a function of its own at the top of the file (`_xPanel(app, …)`), and what the panels share, such as `change` in the mortgage view, is given to them as an argument. One table in `Widgets.jsx` (`LEVELS`) says how each level of a message looks, its colour (a toast of the kit) and its icon; `Note` and `say` read it. The steps of a new project (`NewProject.jsx`) are put together of panels of other files, none of them a copy; the one table of what a known category's step shows beyond the common panels is there, and `core.test` lists that file with its reason. The views run in no suite, but `.tests/views.test.cjs` reads their text for these rules, for every component and function they use having a source, for every `Alert`, `Theme` and `UI` name they write being one the kit gives, and for the places where they meet a refusal. What a view draws differently where the browser lacks a feature, it asks `Browser.can` (the extras of the check of the browser, see browsers.md); a missing feature is no refusal of a change, so it is no `Rules.RuleError`.
 
+### Adding a known part
+
+A part the app knows is a row in `Parts` (`scripts/core/wallet/parts.js`: its id, the key of its name, which is the title of its tab, the key of the line which says what it gives, whether a project begun in the page keeps it at first), what it holds in `_found` of the same file (the one place which says that a part holds something; the file check, `Start` and the refusals all read it), and what a project without it leaves out in the views, each by asking `Parts.kept`. Besides them: the entries into the part which refuse with `Parts.need`, the keys of the texts (`part_<id>_help`, `part_found_…`), the migration of the file format, and the tests which list the parts (`parts.test`, `format.test`, `start.test`).
+
 ### Adding a known category
 
 A category the app knows is a row in `Categories` (`scripts/core/wallet/categories.js`: its id, the key of its name, the target and the buying of a new file, whether it is sold) and a row in `CATEGORY_LOOKS` (`scripts/Widgets.jsx`: the icon of its tab, its colour class and, if it has a line in the history of the net worth, the colour of that). Besides them:
 
-- a key `cat_<id>` in `locales/translations.toml`, in three languages;
+- a key `cat_<id>` and a key `cat_help_<id>` (the line the plus and the first step say of it) in `locales/translations.toml`, in three languages;
 - the colour class in `styles/app.css`: its variable `--cN` and every rule the classes of the others have, the fill of a chart and the key of its legend (`.chart .cN, …`), the line of a series (`.s-cN`, and its place in the `.chart-line` rule) and the bar of the target chart (`.tbar-plot.cN`);
 - the tests which list the categories: `core.test` (the list of known ones, which holds their order, targets and names) and every file `core.test` lists as naming one, which a new one may join with its reason.
 

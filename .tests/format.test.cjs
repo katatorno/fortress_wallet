@@ -12,7 +12,8 @@
 // of a bond, the currency of the purchase, a rate which is none refused in the words of a share, the version
 // docs/format.md names is the current one, the file with its numbers and text kept by a round trip, old category ids
 // migrated, a file of version 10 which gets a currency of null for each transaction, the refusals of a currency of a
-// price.
+// price, the parts of a project (a file of version 12 gets both, a list of them is refused for what is no list, no known
+// part or a part twice, and a part out of the list may hold nothing).
 // Run: tonka test fortress_wallet   (or: node .tests/format.test.cjs)
 
 const { readFileSync } = require("node:fs");
@@ -26,10 +27,10 @@ const example = () => WalletFile.parse(text);
 const { ok, done, near } = require("./check.cjs");
 
 // ---------------------------------------------------------------- the current format
-const VERSION = 12;
+const VERSION = 13;
 const words = (s) => s.split(" ");
 const SHAPE = {
-  file: words("version settings categories buckets assets transactions cash cash_log house mortgage history strategy_notes "
+  file: words("version settings categories parts buckets assets transactions cash cash_log house mortgage history strategy_notes "
     + "prices fx_history fx_asked"),
   settings: words("language theme price_api_key base_currency fx emergency_target monthly_expenses net_income "
     + "prepay_share_pct min_prepayment alt_safe_yield_pct drift_alert_pp stale_days"),
@@ -278,6 +279,43 @@ ok("the example carries no price service key", JSON.parse(text).settings.price_a
   ok("a file of version 11 is worth what it was after opening, in every figure, and writing it and reading it again changes nothing",
     worth(twelve) === worth(example()) && JSON.stringify(Valuation.summary(twelve)) === JSON.stringify(Valuation.summary(example()))
     && WalletFile.serialize(WalletFile.parse(WalletFile.serialize(twelve))) === WalletFile.serialize(twelve));
+  // a file of version 12: it keeps both parts of a project, as it was one whole, and is worth what it was
+  const twelveFile = JSON.parse(text);
+  twelveFile.version = 12;
+  delete twelveFile.parts;
+  const thirteen = WalletFile.parse(JSON.stringify(twelveFile));
+  const { version: v13, parts: grown13, ...kept13 } = thirteen;
+  const { version: v12b, ...same13 } = twelveFile;
+  ok("a file of version 12 opens in the current version keeping both parts, cash and loan, and is otherwise what it was",
+    v13 === VERSION && v12b === 12 && JSON.stringify(grown13) === '["cash","loan"]' && JSON.stringify(kept13) === JSON.stringify(same13),
+    JSON.stringify(grown13));
+  ok("a file of version 12 holding no account and no home still gets both parts: the migration asks nothing", (() => {
+    const bare = JSON.parse(text);
+    bare.version = 12;
+    delete bare.parts;
+    bare.cash = [];
+    bare.cash_log = [];
+    bare.house = { purchase_price: 0, value: 0, deposit_paid: 0, deed_date: null };
+    bare.mortgage = { amount: 0, rate_pct: 0, term_months: 360, first_payment_date: null, bank_payment: null, prepayment_fee_pct: 1, default_mode: "reduce_term", events: [] };
+    return JSON.stringify(WalletFile.parse(JSON.stringify(bare)).parts) === '["cash","loan"]';
+  })());
+  ok("a file of version 12 is worth what it was after opening, in every figure, and writing it and reading it again changes nothing",
+    JSON.stringify(Valuation.summary(thirteen)) === JSON.stringify(Valuation.summary(example())) && worth(thirteen) === worth(example())
+    && WalletFile.serialize(WalletFile.parse(WalletFile.serialize(thirteen))) === WalletFile.serialize(thirteen));
+  ok("a file of the current version without the key opens keeping both parts, and a new wallet keeps both", (() => {
+    const raw = JSON.parse(text);
+    delete raw.parts;
+    return raw.version === VERSION && JSON.stringify(WalletFile.parse(JSON.stringify(raw)).parts) === '["cash","loan"]'
+      && JSON.stringify(WalletFile.normalize({ version: VERSION }).parts) === '["cash","loan"]';
+  })());
+  ok("an empty list of parts is a project of none, kept through writing and reading", (() => {
+    const d = WalletFile.normalize({ version: VERSION, parts: [], cash: [] });
+    return JSON.stringify(WalletFile.parse(WalletFile.serialize(d)).parts) === "[]" && !WalletFile.check(d).length;
+  })());
+  ok("each list of parts, in the order of the app, is kept through writing and reading", [[], ["cash"], ["loan"], ["cash", "loan"]].every(list => {
+    const d = WalletFile.normalize({ version: VERSION, parts: list, cash: list.includes("cash") ? [{ id: "a", name: "A", role: "other", currency: "EUR", amount: 1 }] : [] });
+    return JSON.stringify(WalletFile.parse(WalletFile.serialize(d)).parts) === JSON.stringify(list);
+  }));
   ok("the base currency of the wallet, each of the three, is kept through writing and reading", ["EUR", "USD", "PLN"].every(currency => {
     const d = example();
     d.settings.base_currency = currency;
@@ -411,6 +449,23 @@ ok("the example carries no price service key", JSON.parse(text).settings.price_a
     ["a base currency of the dollar with no rate of it", (r) => { r.settings.base_currency = "USD"; delete r.settings.fx.USD; }, "settings.fx.USD"],
     ["a base currency of the zloty with no rate of it", (r) => { r.settings.base_currency = "PLN"; delete r.settings.fx.PLN; }, "settings.fx.PLN"],
     ["a base currency of the zloty whose rate is 0", (r) => { r.settings.base_currency = "PLN"; r.settings.fx.PLN = 0; }, "settings.fx.PLN"],
+    // the parts a project keeps: a list of the known ones, each once, and a part which is out of it holds nothing
+    ["parts that are no list", (r) => { r.parts = "cash"; }, "parts"],
+    ["parts that are an object", (r) => { r.parts = { cash: true }; }, "parts"],
+    ["parts that are null", (r) => { r.parts = null; }, "parts"],
+    ["a part which is none of the known", (r) => { r.parts = ["cash", "garden"]; }, "parts[1]"],
+    ["a part in capitals", (r) => { r.parts = ["Cash", "loan"]; }, "parts[0]"],
+    ["a part which is a number", (r) => { r.parts = [1]; }, "parts[0]"],
+    ["a part named after a property of every object", (r) => { r.parts = ["constructor"]; }, "parts[0]"],
+    ["a part named twice", (r) => { r.parts = ["cash", "loan", "cash"]; }, "parts[2]"],
+    ["accounts in a project which does not keep cash", (r) => { r.parts = ["loan"]; }, "cash"],
+    ["a cash movement in a project which does not keep cash", (r) => { r.parts = ["loan"]; r.cash = []; r.cash_log = [{ id: "m", date: "2026-01-02", account_id: "home", amount: 5, note: "" }]; }, "cash_log"],
+    ["a price of the home in a project which does not keep the loan", (r) => { r.parts = ["cash"]; r.house.value = 0; r.house.deposit_paid = 0; r.mortgage = {}; }, "house.purchase_price"],
+    ["a value of the home in a project which does not keep the loan", (r) => { r.parts = ["cash"]; r.house.purchase_price = 0; r.house.deposit_paid = 0; r.mortgage = {}; }, "house.value"],
+    ["a deposit in a project which does not keep the loan", (r) => { r.parts = ["cash"]; r.house.purchase_price = 0; r.house.value = 0; r.mortgage = {}; }, "house.deposit_paid"],
+    ["an amount of the loan in a project which does not keep it", (r) => { r.parts = ["cash"]; r.house = {}; r.mortgage.events = []; r.mortgage.bank_payment = null; }, "mortgage.amount"],
+    ["a payment of the contract in a project which does not keep the loan", (r) => { r.parts = ["cash"]; r.house = {}; r.mortgage.amount = 0; r.mortgage.events = []; r.mortgage.bank_payment = 900; }, "mortgage.bank_payment"],
+    ["an event of the loan in a project which does not keep it", (r) => { r.parts = ["cash"]; r.house = {}; r.mortgage.amount = 0; r.mortgage.bank_payment = null; r.mortgage.events = [{ id: "e", date: "2027-04-01", type: "payment", amount: 900, interest: 300, principal: 600, fee_pct: 0, mode: "reduce_term", note: "" }]; }, "mortgage.events"],
     ["rates that are no list", (r) => { r.assets[0].bond_rates = "7"; }, "assets[0].bond_rates"],
     ["rates that are null", (r) => { r.assets[0].bond_rates = null; }, "assets[0].bond_rates"],
     ["rates that are an object", (r) => { r.assets[0].bond_rates = { 0: 7 }; }, "assets[0].bond_rates"],

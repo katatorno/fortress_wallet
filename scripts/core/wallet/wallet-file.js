@@ -16,7 +16,7 @@ const WalletFile = (() => {
    * Whenever the format changes: raise it, add the step to MIGRATIONS and update
    * .tests/format.test.cjs. A file without a version is version 1.
    */
-  const FORMAT = 12;
+  const FORMAT = 13;
 
   /** MIGRATIONS[n] turns a file of version n into version n + 1. */
   const MIGRATIONS = {
@@ -84,6 +84,10 @@ const WalletFile = (() => {
     // 12: the currency the wallet counts in (every amount it holds of its own and every worth), the euro, as it was
     11(data) {
       Base.setDefault(Base.setDefault(data, "settings", {}), "base_currency", "EUR");
+    },
+    // 13: the parts a project keeps, the cash accounts and the home with its loan: a file which was made before keeps both
+    12(data) {
+      Base.setDefault(data, "parts", ["cash", "loan"]);
     },
   };
 
@@ -155,20 +159,7 @@ const WalletFile = (() => {
     Base.setDefault(data, "transactions", []);
     Base.setDefault(data, "cash", []);
     Base.setDefault(data, "cash_log", []);
-    const h = Base.setDefault(data, "house", {});
-    Base.setDefault(h, "purchase_price", 0);
-    Base.setDefault(h, "value", h.purchase_price);
-    Base.setDefault(h, "deposit_paid", 0);
-    Base.setDefault(h, "deed_date", null);
-    const m = Base.setDefault(data, "mortgage", {});
-    Base.setDefault(m, "amount", 0);
-    Base.setDefault(m, "rate_pct", 0);
-    Base.setDefault(m, "term_months", 360);
-    Base.setDefault(m, "first_payment_date", null);
-    Base.setDefault(m, "bank_payment", null);
-    Base.setDefault(m, "prepayment_fee_pct", 1);
-    Base.setDefault(m, "default_mode", "reduce_term");
-    Base.setDefault(m, "events", []);
+    Parts.complete(data); // the parts kept, the home and the loan
     Base.setDefault(data, "history", []);
     Base.setDefault(data, "prices", {});     // asset id → date → [open or null, close]
     Base.setDefault(data, "fx_history", {}); // date → units per 1 EUR, like settings.fx
@@ -182,7 +173,7 @@ const WalletFile = (() => {
       Base.setDefault(c, "amount", 0);
     }
     // deleting and booking go by id: without one, an item could not be told from the others
-    for(const x of [...data.transactions, ...data.cash, ...data.cash_log, ...m.events]) {
+    for(const x of [...data.transactions, ...data.cash, ...data.cash_log, ...data.mortgage.events]) {
       if(Base.isBlank(x.id)) x.id = Base.newId();
     }
     _migrateCategories(data);
@@ -266,6 +257,7 @@ const WalletFile = (() => {
     part("transactions", "list", true);
     part("cash", "list", true);
     part("cash_log", "list", true);
+    part("parts", "list");
     part("house", "object");
     part("mortgage", "object");
     part("history", "list", true);
@@ -363,6 +355,17 @@ const WalletFile = (() => {
     });
   }
 
+  /** The parts a project keeps: known ones, each once; and a part which is not kept holds nothing, which every place that holds something is named for. */
+  function _partProblems(data, c, out) {
+    const listed = Array.isArray(data.parts) ? data.parts : [];
+    for(const [i, id] of listed.entries()) {
+      if(c.choice(Parts.ids)(`parts[${i}]`, id) && listed.indexOf(id) !== i) out.push(`parts[${i}]: ${Texts.tr(data, "val_unique")}`);
+    }
+    for(const id of Parts.ids) {
+      if(!Parts.kept(data, id)) for(const place of Parts.places(data, id)) out.push(`${place}: ${Texts.tr(data, "val_part_off")}`);
+    }
+  }
+
   /** The values of the home and the loan with its events. */
   function _homeProblems(data, c) {
     const h = data.house, m = data.mortgage;
@@ -422,7 +425,7 @@ const WalletFile = (() => {
   function problems(data) {
     const out = [];
     const c = _checker(data, out);
-    for(const part of [_settingsProblems, _assetProblems, _moneyProblems, _homeProblems, _recordProblems]) part(data, c, out);
+    for(const part of [_settingsProblems, _assetProblems, _moneyProblems, _partProblems, _homeProblems, _recordProblems]) part(data, c, out);
     return out;
   }
 

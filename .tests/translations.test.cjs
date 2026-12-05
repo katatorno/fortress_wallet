@@ -119,7 +119,13 @@ ok("the search for a text named as a key finds one which is none: asked for, in 
   ok("the pointer to the two tabs in the first step has two places for their titles, settings and privacy, in every language", langs.every(l => [...I18N.placeholders(strings.new_about_more[l])].sort().join() === "privacy,settings"));
   ok("the sentence nobody understood is gone: its key is no key and no text of the file says it in any language",
     !Object.hasOwn(strings, "new_hello_text") && !Object.entries(strings).some(([key, entry]) => key !== I18N.META && langs.some(l => typeof entry[l] === "string" && OLD.some(old => entry[l].includes(old)))));
-  ok("no text of the first visit and the first step promises a button which the page has not got (a plus to add a kind later)", !FIRST.some(key => langs.some(l => /[+]|\bplus\b/i.test(strings[key][l]))));
+  // the plus at the bottom of the rail exists since tranche 36: of the texts of the first visit and of the first step only the help of what is
+  // kept names it, in every language, and only while the shell draws that button (its tooltip is the key `add_part_title`)
+  const plus = (key) => langs.map(l => /[+]|\bplus\b/i.test(strings[key][l]));
+  ok("no text of the first visit and the first step but the help of what the project keeps promises a button (a plus to add a kind later)",
+    !FIRST.filter(key => key !== "new_keep_help").some(key => plus(key).some(Boolean)));
+  ok("the help of what the project keeps names the plus in every language, and the shell has the button it names, with the tooltip of that key",
+    plus("new_keep_help").every(Boolean) && /\badd_part_title\b/.test(sources["scripts/App.jsx"]));
 }
 
 ok("number formats", I18N.money("en", 12345.6) === "€12,346" && I18N.money("pl", 12345.6) === "12 346 €"

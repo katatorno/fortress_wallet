@@ -418,6 +418,7 @@ module.exports = async function walk(h) {
       await js(`modalBtn('btn_new_project').click()`); await quiet();
       const tickBox = (name, on = true) => js(`(() => { for(const l of view().querySelectorAll('label.checkbox')) { if(l.querySelector('.checkbox-label').textContent.trim() === ${q(name)}) { const i = l.querySelector('input'); i.checked = ${on}; i.dispatchEvent(new Event('change', { bubbles: true })); } } })()`);
       await tickBox(T("cat_metals")); await tickBox(T("cat_equities")); await tickBox(T("cat_bonds"));
+      await tickBox(T("tab_mortgage")); // a new project does not keep the loan at first: the steps counted below are those with it
       await js(`press('btn_next')`); await quiet();
       const stepOf = (step, total) => T("new_step_of", { step, total });
       await js(`fill(exp(${q(T("add_instrument_title"))}), ['Share one', 'S1', null, 'EUR', '4', null, '10'])`);

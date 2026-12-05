@@ -1,6 +1,7 @@
 // scripts/Settings.jsx
 //
-// Budget and emergency fund, the wallet's categories and their allocation targets,
+// Budget and emergency fund (the fields about the loan only where the project keeps it), what the project keeps
+// (the panel of Kept.jsx, with a save of its own), the wallet's categories and their allocation targets,
 // buckets and language (the language and the budget's fields are Basics.jsx's, which the steps of
 // a new project show too). The rules of a save are in Settings.save: everything is checked
 // first, and a refused save changes nothing. A save which changed the set of categories
@@ -70,6 +71,7 @@ const SettingsView = (app) => {
         </stack>
       </Panel>
       {budgetPanel(app, f)}
+      {partsPanel(app)}
       <Panel title={T("settings_targets_title")} icon="pie_chart">
         <stack gap="sm">
           {targets}
