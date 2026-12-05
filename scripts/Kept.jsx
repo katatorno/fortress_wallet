@@ -1,7 +1,7 @@
 // scripts/Kept.jsx
 //
-// What a project keeps besides what it holds: the parts (the cash accounts, the home with its loan) and the kinds of assets the
-// app knows. Three things of the views share it, none a view: the group of ticks of a part each (the first step of a new project
+// What a project keeps besides what it holds: the parts (the cash accounts, the emergency fund, the home with its loan) and the
+// kinds of assets the app knows. Three things of the views share it, none a view: the group of ticks of a part each (the first step of a new project
 // and the settings both show it), the panel of the settings which changes the parts in place, and the window of the plus at the
 // bottom of the rail, which brings in a kind of assets or a part the project lacks. Whatever there is to offer comes from the logic
 // (`Start.lacks`); a change is `Parts.add`, `Parts.keep` and `Settings.addCategory`, made through `app.attempt`.

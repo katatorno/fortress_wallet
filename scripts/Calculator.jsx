@@ -10,11 +10,11 @@ const CalculatorView = (app) => {
   let plan = null;
 
   const amount = <NumberInput value={1000} min="0" step="100" onChange={() => update()} />;
-  const fill = <Checkbox checked label={T("calc_fill_emergency")} onChange={() => update()} />;
+  const fill = Parts.kept(data, "emergency") ? <Checkbox checked label={T("calc_fill_emergency")} onChange={() => update()} /> : null;
   const share = <Slider value={Number(s.prepay_share_pct)} suffix="%" onChange={() => update()} />;
 
   function update() {
-    plan = Plan.contribution(data, amount.value || 0, fill.checked, share.value);
+    plan = Plan.contribution(data, amount.value || 0, fill ? fill.checked : false, share.value);
     const alloc = Valuation.allocation(data);
     const cats = alloc.map(a => a.category);
     result.replaceChildren(
@@ -40,7 +40,7 @@ const CalculatorView = (app) => {
       <Panel title={T("calc_title")} icon="calculate">
         <stack gap="sm">
           {formRow(T("calc_amount"), amount)}
-          {formRow("", fill)}
+          {fill ? formRow("", fill) : null}
           {formRow(T("calc_prepay_share"), share)}
           {formNote(<small tone="note">{T("calc_prepay_share_help")}</small>)}
         </stack>

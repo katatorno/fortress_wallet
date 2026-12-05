@@ -28,8 +28,8 @@ module.exports = async function walk(h) {
     window.removeCurrency = async (code) => { const p = panelOf(t('fx_title')); const b = p && [...p.querySelectorAll('button')].find(b => b.dataset.tooltip === t('btn_remove_currency', { currency: code })); if(!b) return 'no button'; b.click();
       const asking = () => [...document.querySelectorAll('.alert')].find(a => a.querySelector('.alert-confirm')); for(let i = 0; i < 100 && !asking(); i++) await new Promise(r => setTimeout(r, 50));
       const a = asking(); if(!a) return 'no question'; a.querySelector('.alert-confirm').click(); return 'pressed'; };
-    window.tickClose = (name) => { const p = panelOf(t('cash_title')); const row = [...p.querySelectorAll('.edit-grid tbody tr')].find(r => r.children[0].querySelector('input')?.value === name); row.querySelector('input[type=checkbox]').click(); };
-    window.tickConfirmClose = () => [...panelOf(t('cash_title')).querySelectorAll('label.checkbox')].find(l => l.querySelector('.checkbox-label')?.textContent.trim() === t('confirm_close_accounts')).querySelector('input').click();
+    window.tickClose = (name) => { const p = panelOf(t('cash_title')) || panelOf(t('fund_accounts_title')); const row = [...p.querySelectorAll('.edit-grid tbody tr')].find(r => r.children[0].querySelector('input')?.value === name); row.querySelector('input[type=checkbox]').click(); };
+    window.tickConfirmClose = () => [...(panelOf(t('cash_title')) || panelOf(t('fund_accounts_title'))).querySelectorAll('label.checkbox')].find(l => l.querySelector('.checkbox-label')?.textContent.trim() === t('confirm_close_accounts')).querySelector('input').click();
     true`);
   const tab = async (code) => { const label = await js(code); const ok = await js(`openTab(${q(label)})`); await quiet(); if(!ok) throw new Error("no tab " + label); };
   const levels = [];
@@ -77,7 +77,7 @@ module.exports = async function walk(h) {
   await said("A", "price window, a key with a space in it", await js("press(t('btn_save_key'), dlg())"));
   await js("(() => { const b = dlg() && button(t('btn_close'), dlg()); if(b) b.click(); })()"); await quiet();
 
-  await tab("t('tab_cash')");
+  await tab("t('tab_emergency')");
   const emergency = await js("Store.get().cash.find(a => a.role === 'emergency').name");
   await js(`tickClose(${q(emergency)})`);
   await said("A", "cash, an account which holds money ticked and not confirmed", await js("press(t('btn_save_cash'))"));

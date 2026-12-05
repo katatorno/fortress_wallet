@@ -56,18 +56,18 @@ const Plan = (() => {
    */
 
   /**
-   * The plan of an amount of the base currency: `fillEmergency` puts the emergency fund first, `prepaySharePct` (the
-   * settings' by default) is the part of the rest for the prepayment pot.
+   * The plan of an amount of the base currency: `fillEmergency` puts the emergency fund first (a project which does not keep it
+   * has none to fill, whatever the flag says), `prepaySharePct` (the settings' by default) is the part of the rest for the
+   * prepayment pot.
    * @returns {Contribution}
    */
   function contribution(data, amount, fillEmergency = true, prepaySharePct = null) {
     const s = data.settings;
     const lines = [], notes = [];
     let left = Number(amount);
-    const cash = Valuation.cashByRole(data);
 
-    if(fillEmergency) {
-      const deficit = Math.max(0, Number(s.emergency_target) - (cash.emergency || 0));
+    if(fillEmergency && Parts.kept(data, "emergency")) {
+      const deficit = Valuation.emergencyFund(data).missing;
       const e = Math.min(deficit, left);
       if(e > 0.005) {
         const acc = Cash.account(data, "emergency");

@@ -418,16 +418,16 @@ module.exports = async function walk(h) {
       await js(`modalBtn('btn_new_project').click()`); await quiet();
       const tickBox = (name, on = true) => js(`(() => { for(const l of view().querySelectorAll('label.checkbox')) { if(l.querySelector('.checkbox-label').textContent.trim() === ${q(name)}) { const i = l.querySelector('input'); i.checked = ${on}; i.dispatchEvent(new Event('change', { bubbles: true })); } } })()`);
       await tickBox(T("cat_metals")); await tickBox(T("cat_equities")); await tickBox(T("cat_bonds"));
-      await tickBox(T("tab_mortgage")); // a new project does not keep the loan at first: the steps counted below are those with it
+      await tickBox(T("tab_mortgage")); // a new project keeps the accounts and the emergency fund and not the loan at first: the steps counted below (eight: the first, three categories, the accounts, the fund, the loan, the end) are those with it
       await js(`press('btn_next')`); await quiet();
       const stepOf = (step, total) => T("new_step_of", { step, total });
       await js(`fill(exp(${q(T("add_instrument_title"))}), ['Share one', 'S1', null, 'EUR', '4', null, '10'])`);
       await js(`press('btn_add', exp(${q(T("add_instrument_title"))}))`); await quiet();
-      check("the first category's step is the shares': their instrument table and the table of the opening stock, as it was", await js(`view().textContent.includes(${q(stepOf(2, 7))}) && [...view().querySelectorAll('.panel-title')].some(p => p.textContent === ${q(T("stock_title"))})
+      check("the first category's step is the shares': their instrument table and the table of the opening stock, as it was", await js(`view().textContent.includes(${q(stepOf(2, 8))}) && [...view().querySelectorAll('.panel-title')].some(p => p.textContent === ${q(T("stock_title"))})
         && [...view().querySelectorAll('.panel-title')].some(p => p.textContent === ${q(INST)})`).catch(() => false), JSON.stringify(await js("titles()")));
       await js(`press('btn_next')`); await quiet();
       const mstep = await js(`({ text: view().textContent, titles: [...view().querySelectorAll('.panel-title')].map(p => p.textContent), forms: [...view().querySelectorAll('details.expander')].map(d => [d.querySelector('summary').textContent.trim(), d.open]) })`);
-      check("the metals' step: the form of a new instrument, open, and the one table; no opening stock", mstep.text.includes(stepOf(3, 7)) && mstep.forms.some(([t, open]) => t.endsWith(T("add_instrument_title")) && open)
+      check("the metals' step: the form of a new instrument, open, and the one table; no opening stock", mstep.text.includes(stepOf(3, 8)) && mstep.forms.some(([t, open]) => t.endsWith(T("add_instrument_title")) && open)
         && !mstep.titles.includes(T("stock_title")), JSON.stringify(mstep.titles));
       check("the table of the step says there is nothing in it yet, and the form is above it", mstep.text.includes(T("bucket_empty")) && await js(`!!(exp(${q(T("add_instrument_title"))}).compareDocumentPosition(panel(${q(INST)})) & Node.DOCUMENT_POSITION_FOLLOWING)`));
       await js(`fill(exp(${q(T("add_instrument_title"))}), ['Gold coin', 'XAU', null, 'USD', '3', null, '1900'])`);
@@ -444,7 +444,7 @@ module.exports = async function walk(h) {
       check("the day, the amount and the currency of the purchase are entered in the step, as in the tab, and saved", await js(`Store.get().assets.some(a => a.name === 'Gold coin' && a.bought === '2021-09-14' && a.paid === 5000 && a.paid_currency === 'PLN')`));
       await js(`press('btn_next')`); await quiet();
       const bstep = await js(`({ text: view().textContent, titles: [...view().querySelectorAll('.panel-title')].map(p => p.textContent) })`);
-      check("the bonds' step: the form of a new bond, open, and the table of the bonds, not the table of the instruments", bstep.text.includes(stepOf(4, 7)) && bstep.titles.includes(T("bonds_title")) && !bstep.titles.includes(INST) && await js(`exp(${q(T("add_bond_title"))}).open`), JSON.stringify(bstep.titles));
+      check("the bonds' step: the form of a new bond, open, and the table of the bonds, not the table of the instruments", bstep.text.includes(stepOf(4, 8)) && bstep.titles.includes(T("bonds_title")) && !bstep.titles.includes(INST) && await js(`exp(${q(T("add_bond_title"))}).open`), JSON.stringify(bstep.titles));
       await js(`fill(exp(${q(T("add_bond_title"))}), ['EDO', '2024-01-10', '3', null])`);
       await js("Alert.clear()");
       await js(`press('btn_add', exp(${q(T("add_bond_title"))}))`); await quiet();

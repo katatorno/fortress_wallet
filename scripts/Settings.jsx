@@ -1,6 +1,6 @@
 // scripts/Settings.jsx
 //
-// Budget and emergency fund (the fields about the loan only where the project keeps it), what the project keeps
+// The budget and the thresholds (the fields of the emergency fund and of the loan only where the project keeps them), what the project keeps
 // (the panel of Kept.jsx, with a save of its own), the wallet's categories and their allocation targets,
 // buckets and language (the language and the budget's fields are Basics.jsx's, which the steps of
 // a new project show too). The rules of a save are in Settings.save: everything is checked

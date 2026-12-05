@@ -47,8 +47,25 @@ function themeSelect(app) {
 }
 
 /**
- * The fields of the budget and the thresholds, each with the setting it holds: `emergency`, `expenses`, `income`,
- * `share`, `minPrepay`, `alt`, `drift` and `stale`.
+ * The one table of the fields of the budget and the thresholds: the `name` of the field (`settingsFields`), the `key` of the
+ * setting it holds, the `label` (the key of its text) and the `part` the project must keep for it to make sense (`null`: every
+ * project). The settings view shows the fields of the parts the project keeps; the emergency fund's tab, the step of the loan and
+ * the one of the emergency fund show the fields they name (`budgetPanel` with `only`).
+ */
+const _BUDGET = [
+  { name: "emergency", key: "emergency_target", label: "set_emergency_target", part: "emergency" },
+  { name: "expenses", key: "monthly_expenses", label: "set_monthly_expenses", part: "emergency" },
+  { name: "income", key: "net_income", label: "set_net_income", part: "loan" },
+  { name: "share", key: "prepay_share_pct", label: "set_prepay_share", part: "loan" },
+  { name: "minPrepay", key: "min_prepayment", label: "set_min_prepayment", part: "loan" },
+  { name: "alt", key: "alt_safe_yield_pct", label: "set_alt_yield", part: "loan" },
+  { name: "drift", key: "drift_alert_pp", label: "set_drift", part: null },
+  { name: "stale", key: "stale_days", label: "set_stale_days", part: null },
+];
+
+/**
+ * The fields of the budget and the thresholds, each with the setting it holds (the names of `_BUDGET`): `emergency`,
+ * `expenses`, `income`, `share`, `minPrepay`, `alt`, `drift` and `stale`.
  * @param {object} app
  * @returns {Object<string, Element>}
  */
@@ -75,45 +92,33 @@ function settingsFields(app) {
  */
 function budgetSettings(app, f) {
   const s = app.data.settings;
-  const value = (input, fallback) => input.value ?? fallback;
-  return {
-    emergency_target: value(f.emergency, s.emergency_target), monthly_expenses: value(f.expenses, s.monthly_expenses),
-    net_income: value(f.income, s.net_income), prepay_share_pct: value(f.share, s.prepay_share_pct),
-    min_prepayment: value(f.minPrepay, s.min_prepayment), alt_safe_yield_pct: value(f.alt, s.alt_safe_yield_pct),
-    drift_alert_pp: value(f.drift, s.drift_alert_pp), stale_days: value(f.stale, s.stale_days),
-  };
+  return Object.fromEntries(_BUDGET.map(({ name, key }) => [key, f[name].value ?? s[key]]));
 }
 
-const _LOAN_FIELDS = ["share", "minPrepay", "alt"]; // the fields of the budget panel which are about the loan: shown where the project keeps it
-
 /**
- * The panel of the budget. Without `only` it holds every field of `settingsFields`, which the settings view saves
- * with its other tables (those about the loan only where the project keeps the loan, `Parts.kept`); with `only` (the names of
- * some of the fields) it holds those and a save of its own, which saves just them through `Settings.save`.
+ * The panel of the budget. A field is shown only where the project keeps the part it belongs to (`_BUDGET`, `Parts.kept`). Without
+ * `only` it holds all such fields, which the settings view saves with its other tables; with `only` (the names of some of the fields)
+ * it holds those of them, under `title` (the key of a text, the settings' by default), and a save of its own, which saves just them
+ * through `Settings.save`.
  * @param {object} app
  * @param {Object<string, Element>} f  the fields of `settingsFields`
  * @param {string[]} [only]
+ * @param {string} [title]
  * @returns {Element}
  */
-function budgetPanel(app, f, only = null) {
-  const { T } = app;
-  const loan = Parts.kept(app.data, "loan");
-  const rows = [
-    ["emergency", T("set_emergency_target")], ["expenses", T("set_monthly_expenses")], ["income", T("set_net_income")],
-    ["share", T("set_prepay_share")], ["minPrepay", T("set_min_prepayment")], ["alt", T("set_alt_yield")],
-    ["drift", T("set_drift")], ["stale", T("set_stale_days")],
-  ].filter(([name]) => only ? only.includes(name) : loan || !_LOAN_FIELDS.includes(name));
+function budgetPanel(app, f, only = null, title = "settings_budget_title") {
+  const { data, T } = app;
+  const rows = _BUDGET.filter(({ name, part }) => (!only || only.includes(name)) && (part === null || Parts.kept(data, part)));
   const save = () => {
     const all = budgetSettings(app, f);
-    const keys = { emergency: "emergency_target", expenses: "monthly_expenses", income: "net_income" };
-    const settings = Object.fromEntries(only.map(name => [keys[name], all[keys[name]]]));
-    if(app.attempt(() => Settings.save(app.data, { settings }))) app.commit(T("flash_settings_saved"));
+    const settings = Object.fromEntries(rows.map(({ key }) => [key, all[key]]));
+    if(app.attempt(() => Settings.save(data, { settings }))) app.commit(T("flash_settings_saved"));
   };
   return (
-    <Panel title={T("settings_budget_title")} icon="account_balance">
+    <Panel title={T(title)} icon="account_balance">
       <stack gap="sm">
-        {rows.flatMap(([name, label]) => [
-          formRow(label, f[name]),
+        {rows.flatMap(({ name, label }) => [
+          formRow(T(label), f[name]),
           ...(name === "alt" ? [formNote(<small tone="note">{T("set_alt_yield_help")}</small>)] : []),
         ])}
         {only ? <row><Button variant="primary" icon="save" onClick={save}>{T("btn_save")}</Button></row> : null}

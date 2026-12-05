@@ -31,6 +31,11 @@ en = "Cash"
 pl = "Gotówka"
 pt = "Dinheiro"
 
+[tab_emergency]
+en = "Emergency fund"
+pl = "Poduszka finansowa"
+pt = "Fundo de emergência"
+
 [tab_transactions]
 en = "Transactions"
 pl = "Transakcje"
@@ -960,6 +965,41 @@ en = "Cash movements"
 pl = "Ruchy gotówki"
 pt = "Movimentos de dinheiro"
 
+[fund_status_title]
+en = "Where the fund stands"
+pl = "Jak stoi poduszka"
+pt = "Como está o fundo"
+
+[fund_pct]
+en = "Share of the target"
+pl = "Procent celu"
+pt = "Percentagem do objetivo"
+
+[fund_months]
+en = "Months of expenses covered"
+pl = "Miesięcy wydatków pokrywa"
+pt = "Meses de despesas cobertos"
+
+[fund_missing]
+en = "Still missing"
+pl = "Jeszcze brakuje"
+pt = "Ainda falta"
+
+[fund_budget_title]
+en = "Target and monthly expenses"
+pl = "Cel i miesięczne wydatki"
+pt = "Objetivo e despesas mensais"
+
+[fund_accounts_title]
+en = "Accounts of the fund"
+pl = "Konta poduszki"
+pt = "Contas do fundo"
+
+[fund_accounts_help]
+en = "The accounts with the role Emergency fund: together they are the fund."
+pl = "Konta z rolą Poduszka finansowa: razem są poduszką."
+pt = "As contas com o papel Fundo de emergência: juntas são o fundo."
+
 # -----------------------------------------------------------------------------
 #  Contribution calculator
 # -----------------------------------------------------------------------------
@@ -1602,9 +1642,9 @@ pt = "Notas (Markdown)"
 # -----------------------------------------------------------------------------
 
 [settings_budget_title]
-en = "Budget and emergency fund"
-pl = "Budżet i poduszka"
-pt = "Orçamento e fundo de emergência"
+en = "Budget and thresholds"
+pl = "Budżet i progi"
+pt = "Orçamento e limiares"
 
 [set_emergency_target]
 en = "Emergency fund target ({currency})"
@@ -3500,6 +3540,11 @@ en = "Account {name} added."
 pl = "Dodano konto {name}."
 pt = "Conta {name} adicionada."
 
+[flash_account_moved]
+en = "{name} now lies in the {tab} tab."
+pl = "Konto {name} leży teraz w zakładce „{tab}”."
+pt = "A conta {name} está agora no separador «{tab}»."
+
 [add_currency_title]
 en = "Add a currency"
 pl = "Dodaj walutę"
@@ -3611,9 +3656,9 @@ pl = "Co posiadasz?"
 pt = "O que possui?"
 
 [new_keep_help]
-en = "Tick what you have: each kind of asset and each part gets a tab of its own. What you leave out you can add later with the + at the bottom of the left bar. You can come back to this step and change the ticks: what you entered stays, but something which already holds anything cannot be taken out."
-pl = "Zaznacz, co masz: każdy rodzaj majątku i każda część dostaje własną zakładkę. To, co pominiesz, dodasz później przyciskiem + na dole lewego paska. Możesz wrócić do tego kroku i zmienić zaznaczenie: to, co wpisano, zostaje, ale czegoś, w czym już coś jest, nie da się wyjąć."
-pt = "Assinale o que tem: cada tipo de ativo e cada parte ganha um separador próprio. O que deixar de fora pode juntar mais tarde com o + no fundo da barra da esquerda. Pode voltar a este passo e mudar a escolha: o que introduziu fica, mas aquilo que já tenha algo não pode ser retirado."
+en = "Tick what you have: each kind of asset and each part (the cash accounts, the emergency fund, the home with its loan) gets a tab of its own. What you leave out you can add later with the + at the bottom of the left bar. You can come back to this step and change the ticks: what you entered stays, but something which already holds anything cannot be taken out."
+pl = "Zaznacz, co masz: każdy rodzaj majątku i każda część (konta gotówkowe, poduszka finansowa, dom z kredytem) dostaje własną zakładkę. To, co pominiesz, dodasz później przyciskiem + na dole lewego paska. Możesz wrócić do tego kroku i zmienić zaznaczenie: to, co wpisano, zostaje, ale czegoś, w czym już coś jest, nie da się wyjąć."
+pt = "Assinale o que tem: cada tipo de ativo e cada parte (as contas de dinheiro, o fundo de emergência, a casa com o crédito) ganha um separador próprio. O que deixar de fora pode juntar mais tarde com o + no fundo da barra da esquerda. Pode voltar a este passo e mudar a escolha: o que introduziu fica, mas aquilo que já tenha algo não pode ser retirado."
 
 [welcome_what]
 en = "Fortress Wallet adds up what you own: shares, metals, bonds, cash, a home and its loan."
@@ -3666,14 +3711,14 @@ pl = "Dodaj każdą obligację: rodzaj, dzień zakupu i jednostki albo kwotę; w
 pt = "Adicione cada obrigação com o tipo, o dia da compra e as unidades ou o montante; em Mostrar detalhes indique a taxa de cada período, e o valor é calculado por elas."
 
 [new_accounts_title]
-en = "Accounts and budget"
-pl = "Konta i budżet"
-pt = "Contas e orçamento"
+en = "Accounts"
+pl = "Konta"
+pt = "Contas"
 
 [new_accounts_help]
-en = "Add your cash accounts: a name, what it is for, the currency and the balance now. Then the three numbers of your budget."
-pl = "Dodaj swoje konta gotówkowe: nazwę, do czego służy, walutę i saldo teraz. Potem trzy liczby budżetu."
-pt = "Adicione as suas contas de dinheiro: um nome, para que serve, a moeda e o saldo agora. Depois os três números do orçamento."
+en = "Add your cash accounts: a name, what it is for, the currency and the balance now."
+pl = "Dodaj swoje konta gotówkowe: nazwę, do czego służy, walutę i saldo teraz."
+pt = "Adicione as suas contas de dinheiro: um nome, para que serve, a moeda e o saldo agora."
 
 [new_currency_help]
 en = "If you keep money or instruments in a currency the wallet does not have, add it here with its rate."
@@ -3860,9 +3905,9 @@ pl = "Kategoria {category} jest już w projekcie."
 pt = "A categoria {category} já está no projeto."
 
 [val_part_off]
-en = "belongs to a part the project does not keep (see parts), and such a part holds nothing"
-pl = "należy do części, której projekt nie trzyma (patrz parts), a taka część nic nie trzyma"
-pt = "pertence a uma parte que o projeto não tem (ver parts), e uma parte assim não tem nada"
+en = "belongs to {part}, which the project does not keep (see parts), and such a part holds nothing"
+pl = "należy do części „{part}”, której projekt nie trzyma (patrz parts), a taka część nic nie trzyma"
+pt = "pertence à parte «{part}», que o projeto não tem (ver parts), e uma parte assim não tem nada"
 
 [part_found_accounts]
 en = "accounts: {count}"
@@ -3889,10 +3934,35 @@ en = "loan events: {count}"
 pl = "zdarzenia kredytu: {count}"
 pt = "movimentos do crédito: {count}"
 
+[part_found_emergency]
+en = "emergency fund accounts: {count}"
+pl = "konta poduszki: {count}"
+pt = "contas do fundo de emergência: {count}"
+
+[part_found_target]
+en = "a target"
+pl = "cel"
+pt = "um objetivo"
+
+[part_found_expenses]
+en = "monthly expenses"
+pl = "miesięczne wydatki"
+pt = "despesas mensais"
+
+[part_found_saving]
+en = "accounts for the prepayment or the home: {count}"
+pl = "konta na nadpłaty lub dom: {count}"
+pt = "contas para amortizar ou para a casa: {count}"
+
 [part_cash_help]
 en = "Your cash accounts with their balances, and a log of deposits and withdrawals."
 pl = "Twoje konta gotówkowe z saldami i dziennik wpłat i wypłat."
 pt = "As suas contas de dinheiro com os saldos, e um registo dos depósitos e levantamentos."
+
+[part_emergency_help]
+en = "Money set aside for emergencies: a target and the monthly expenses, how much there is, how many months it covers, and the accounts it lies in."
+pl = "Pieniądze odłożone na nagłe wypadki: cel i miesięczne wydatki, ile jest, ile miesięcy pokrywa i konta, na których leży."
+pt = "Dinheiro posto de parte para emergências: um objetivo e as despesas mensais, quanto há, quantos meses cobre e as contas onde está."
 
 [part_loan_help]
 en = "The home you own or save for, and its loan: payments, prepayments and what prepaying saves."
@@ -3954,15 +4024,15 @@ en = "The rest of the project"
 pl = "Reszta projektu"
 pt = "O resto do projeto"
 
-[new_budget_title]
-en = "Budget"
-pl = "Budżet"
-pt = "Orçamento"
+[new_fund_help]
+en = "Set the target of your emergency fund and your monthly expenses, then add the accounts it lies in."
+pl = "Ustaw cel poduszki i miesięczne wydatki, potem dodaj konta, na których leży."
+pt = "Defina o objetivo do fundo de emergência e as despesas mensais, depois adicione as contas onde está."
 
-[new_budget_help]
-en = "The three numbers of your budget: the emergency fund you aim at, the monthly expenses and the income."
-pl = "Trzy liczby budżetu: cel poduszki finansowej, miesięczne wydatki i dochód."
-pt = "Os três números do orçamento: o objetivo do fundo de emergência, as despesas mensais e o rendimento."
+[new_income_title]
+en = "Income"
+pl = "Dochód"
+pt = "Rendimento"
 
 [import_part_added]
 en = "The project does not keep {part} yet: this import brings it in, for the XTB account."

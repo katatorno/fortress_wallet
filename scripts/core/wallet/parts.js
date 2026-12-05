@@ -1,13 +1,16 @@
 // scripts/core/wallet/parts.js
 //
-// The parts a project keeps besides its categories: the cash accounts (`cash`: their movements too) and the home with its loan
-// (`loan`). A wallet file lists the ones it keeps in `parts`, in the app's order; a part which is not kept holds nothing, and what
-// puts something into it is refused. Here are the parts the app knows, what a part holds (the one place every rule asks), the
-// changes of the list, the home and the loan as a wallet which keeps none has them, and the refusal of a change while a part holds something.
+// The parts a project keeps besides its categories: the cash accounts (`cash`: their movements too), the emergency fund
+// (`emergency`: its accounts and their movements, its target and the monthly expenses) and the home with its loan (`loan`). A
+// wallet file lists the ones it keeps in `parts`, in the app's order; a part which is not kept holds nothing, and what puts
+// something into it is refused. Here are the parts the app knows, the one table which says which parts an account of a role needs,
+// what a part holds (the one place every rule asks), the changes of the list, the home and the loan as a wallet which keeps none
+// has them, and the refusal of a change while a part holds something.
 
 const Parts = (() => {
   const KNOWN = [
     { id: "cash", name: "tab_cash", help: "part_cash_help", usual: true },
+    { id: "emergency", name: "tab_emergency", help: "part_emergency_help", usual: true },
     { id: "loan", name: "tab_mortgage", help: "part_loan_help", usual: false },
   ];
   /** The known part with this id, or undefined; an id such as `toString` is not one. */
@@ -17,8 +20,9 @@ const Parts = (() => {
   const ids = Object.freeze(KNOWN.map(p => p.id));
 
   /**
-   * The parts a project begun in the page keeps at first: the cash accounts, and not the home and the loan, which the first step
-   * offers as an option. A wallet made by `Start.fresh` without a list keeps all of them; this is what the page begins with.
+   * The parts a project begun in the page keeps at first: the cash accounts and the emergency fund, and not the home and the loan,
+   * which the first step offers as an option. A wallet made by `Start.fresh` without a list keeps all of them; this is what the page
+   * begins with.
    */
   const usual = Object.freeze(KNOWN.filter(p => p.usual).map(p => p.id));
 
@@ -29,16 +33,46 @@ const Parts = (() => {
   const helpKey = (id) => _known(id)?.help ?? null;
 
   /**
+   * The one table of the roles of an account (`Cash.ROLES`) and the parts a project must keep for an account of the role to be in it,
+   * in the app's order: the emergency fund's account needs the emergency fund, the prepayment pot and the home fund need the cash
+   * accounts and the loan, any other account the cash accounts. An account belongs to every part its role needs: what a part holds,
+   * which roles a project can give and which entries are refused all follow from it.
+   */
+  const roleNeeds = Object.freeze({
+    emergency: Object.freeze(["emergency"]),
+    prepay: Object.freeze(["cash", "loan"]),
+    home: Object.freeze(["cash", "loan"]),
+    other: Object.freeze(["cash"]),
+  });
+
+  /** The parts an account of a role needs; a role the table lacks (a file's, which the check of a file refuses) counts as the cash accounts'. */
+  const _needsOf = (role) => Object.hasOwn(roleNeeds, role) ? roleNeeds[role] : roleNeeds.other;
+
+  /** Whether an account belongs to a part: its role needs the part (`roleNeeds`). The accounts a part's tab shows are these. */
+  const inPart = (account, id) => _needsOf(account.role).includes(id);
+
+  /**
    * What a part holds, as `[place of the file, key of the text which says it, how many]`: one entry for each thing in the wallet which
    * belongs to the part and is not nothing. The one predicate for "holds something": the file check, `Start` and the refusals all read it.
+   * An account belongs to the parts its role needs (`roleNeeds`) and so do its movements; a movement of an account the list lacks goes
+   * with the cash accounts, as it always did.
    * @returns {Array<[string, string, number]>}
    */
   function _found(data, id) {
-    const h = data.house, m = data.mortgage;
+    const h = data.house, m = data.mortgage, s = data.settings;
     const amount = (value) => Number(value) ? 1 : 0;
+    const mine = data.cash.filter(c => inPart(c, id)).map(c => c.id);
+    const lost = (log) => !data.cash.some(c => c.id === log.account_id);
+    const moved = data.cash_log.filter(l => mine.includes(l.account_id) || (id === "cash" && lost(l))).length;
     const all = {
-      cash: [["cash", "part_found_accounts", data.cash.length], ["cash_log", "part_found_movements", data.cash_log.length]],
+      cash: [["cash", "part_found_accounts", mine.length], ["cash_log", "part_found_movements", moved]],
+      emergency: [
+        ["cash", "part_found_emergency", mine.length], ["cash_log", "part_found_movements", moved],
+        ["settings.emergency_target", "part_found_target", amount(s.emergency_target)],
+        ["settings.monthly_expenses", "part_found_expenses", amount(s.monthly_expenses)],
+      ],
       loan: [
+        ["cash", "part_found_saving", mine.length], ["cash_log", "part_found_movements", moved],
         ["house.purchase_price", "part_found_home", amount(h.purchase_price)], ["house.value", "part_found_home", amount(h.value)],
         ["house.deposit_paid", "part_found_home", amount(h.deposit_paid)],
         ["mortgage.amount", "part_found_loan", amount(m.amount)], ["mortgage.bank_payment", "part_found_loan", Base.isBlank(m.bank_payment) ? 0 : 1],
@@ -54,10 +88,13 @@ const Parts = (() => {
   /** Whether the project keeps a part. */
   const kept = (data, id) => list(data).includes(id);
 
-  /** Whether a part holds something: an account or a movement, an amount of the home or of the loan, a payment of the contract, an event. */
+  /**
+   * Whether a part holds something: an account of a role which needs it or a movement of one, the emergency fund's target or the
+   * monthly expenses, an amount of the home or of the loan, a payment of the contract, an event.
+   */
   const holds = (data, id) => _found(data, id).length > 0;
 
-  /** The places of the file where a part holds something, e.g. `cash` or `mortgage.events`: what the check of a file names. */
+  /** The places of the file where a part holds something, e.g. `cash`, `settings.emergency_target` or `mortgage.events`: what the check of a file names. */
   const places = (data, id) => _found(data, id).map(([place]) => place);
 
   /** The refusal of a part the app does not know. */
@@ -68,7 +105,7 @@ const Parts = (() => {
 
   /**
    * Refuses a change which puts something into a part the project does not keep (`err_part_off`, naming the part): the one check of
-   * every entry into `cash` and `loan`. Throws Rules.RuleError (`err_value_choice` for a part the app does not know) and changes nothing.
+   * every entry into a part. Throws Rules.RuleError (`err_value_choice` for a part the app does not know) and changes nothing.
    * @param {object} data
    * @param {string} id
    */
@@ -76,6 +113,19 @@ const Parts = (() => {
     if(!ids.includes(id)) throw _unknown(data);
     if(!kept(data, id)) throw new Rules.RuleError("err_part_off", { part: _label(data, id) });
   }
+
+  /**
+   * Refuses an account of a role the project cannot have: the first part the role needs (`roleNeeds`) which the project does not
+   * keep is named, as `need` does. Throws Rules.RuleError and changes nothing.
+   * @param {object} data
+   * @param {string} role  one of `Cash.ROLES`
+   */
+  function needRole(data, role) {
+    for(const id of _needsOf(role)) need(data, id);
+  }
+
+  /** Whether the project keeps every part an account of the role needs: a role it can give. */
+  const allows = (data, role) => _needsOf(role).every(id => kept(data, id));
 
   /** The refusal of a part which holds something and so cannot go: it names the part and what it holds, each kind of thing once. */
   function _holding(data, id) {
@@ -180,5 +230,5 @@ const Parts = (() => {
     return true;
   }
 
-  return { ids, usual, nameKey, helpKey, list, kept, holds, places, need, chosen, complete, add, remove, keep };
+  return { ids, usual, nameKey, helpKey, roleNeeds, inPart, list, kept, holds, places, need, needRole, allows, chosen, complete, add, remove, keep };
 })();

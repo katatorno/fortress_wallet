@@ -14,6 +14,7 @@ const Settings = (() => {
   };
   const KEY = /^[A-Za-z0-9._-]{8,128}$/; // what a key of the price service may be
   const COVER = "••••";                  // stands for what is not shown of it, however long
+  const EMERGENCY_KEYS = ["emergency_target", "monthly_expenses"]; // the settings of the emergency fund: a project which does not keep it has none
 
   /**
    * The rows of the category table: the wallet's categories in its order, then the known
@@ -48,7 +49,8 @@ const Settings = (() => {
    * language unless it then has a bucket or the name is taken. The targets of the
    * categories which stay or come add up to 100. The bucket table is held to the wallet
    * the save leaves; its rows of the buckets going with a category are passed over. The
-   * history stays as it is. Throws Rules.RuleError and leaves the data as it was.
+   * history stays as it is. A target or monthly expenses above 0 are refused (`err_part_off`) when the project does not keep the
+   * emergency fund (0 is always allowed). Throws Rules.RuleError and leaves the data as it was.
    * @param {{settings?:object, categories?:Array<{category:string, target_pct:any, buy:boolean, held?:boolean}>,
    *   buckets?:object[]}} form
    */
@@ -60,6 +62,7 @@ const Settings = (() => {
       const x = Rules.number(data, v, key, min, max);
       values[k] = k === "stale_days" ? Math.round(x) : x;
     }
+    if(EMERGENCY_KEYS.some(k => values[k])) Parts.need(data, "emergency");
     const kept = [], added = [], gone = new Set(); // rows of categories staying and coming; those going
     for(const r of categories) {
       const here = Object.hasOwn(data.categories, r.category);

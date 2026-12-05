@@ -3,9 +3,9 @@
 // The view "New project", first in the rail while the project is in no file. It leads through the questions: a
 // first step of four frames (what a project is, the basics: the language, the theme and the currency the wallet counts in, the privacy
 // of the data, and what is kept: the kinds of assets and the parts); a step for each category kept (the shares and ETFs with the import of
-// an XTB export, the metals, the bonds), where what is held is entered; the accounts and the budget (the budget alone where the project
-// does not keep the cash accounts); the loan and the home, where the project keeps them; and the end, where the project is saved as
-// a file. A step is put together of the panels the tabs use, none is a copy, and it changes the
+// an XTB export, the metals, the bonds), where what is held is entered; a step for each part the project keeps: the accounts, the
+// emergency fund (its target and monthly expenses, and the accounts it lies in) and the loan and the home (with the income); and the
+// end, where the project is saved as a file. A step is put together of the panels the tabs use, none is a copy, and it changes the
 // wallet only through the functions of the logic. After every change the step is drawn again, with the wallet as it is.
 // What is kept, the categories and the parts, is changed in place (`Start.keep`): what was entered stays. The ticks of the first step
 // are not the wallet until "Next", and follow what the wallet gains or loses meanwhile (the plus, the settings: `_syncTicks`). The base
@@ -13,7 +13,7 @@
 // choice is shown, not offered.
 
 let _newSource = null;   // the source of the project the steps are for: another one starts at the first step
-let _newStep = "hello";  // the step open: "hello" (the first one), a category's id, "budget", "loan" or "done"
+let _newStep = "hello";  // the step open: "hello" (the first one), a category's id, "accounts", "emergency", "loan" or "done"
 let _newKept = null;     // the categories ticked at the first step, until "Next" brings the wallet to them
 let _newParts = null;    // the parts ticked at the first step, until "Next" brings the wallet to them
 let _newSeen = null;     // the categories and the parts the wallet had when the ticks were last matched to it (`_syncTicks`)
@@ -37,10 +37,11 @@ const _STEP_EXTRAS = {
 };
 
 /**
- * The steps of a project in order: the greeting, a step for each known category the wallet has, the accounts and the budget (the budget
- * alone without the cash accounts), the loan and the home where the project keeps them, the end.
+ * The steps of a project in order: the greeting, a step for each known category the wallet has, a step for each part the project
+ * keeps (`Parts.kept`: the accounts, the emergency fund, the loan and the home), the end.
  */
-const _newSteps = (data) => ["hello", ...Categories.ids.filter(c => Object.hasOwn(data.categories, c)), "budget",
+const _newSteps = (data) => ["hello", ...Categories.ids.filter(c => Object.hasOwn(data.categories, c)),
+  ...(Parts.kept(data, "cash") ? ["accounts"] : []), ...(Parts.kept(data, "emergency") ? ["emergency"] : []),
   ...(Parts.kept(data, "loan") ? ["loan"] : []), "done"];
 
 /** The first frame of the first step: what a project is, and the two tabs to read on in (named by their own titles). */
@@ -119,7 +120,7 @@ function _syncTicks(data) {
 
 /**
  * The last frame of the first step, under the three: what the project covers, in two groups, a tick for each known category and,
- * below, a tick for each part (the cash accounts, the home and the loan) with a line of what it gives. The ticks stand until "Next",
+ * below, a tick for each part (`Parts`) with a line of what it gives. The ticks stand until "Next",
  * and follow what the wallet gains or loses meanwhile (`_syncTicks`).
  */
 function _helloKeep(app) {
@@ -174,29 +175,41 @@ function _categoryStep(app, category) {
   );
 }
 
-/**
- * The step of the accounts and the budget: the table of the accounts and the form of a new one (where the project keeps the cash
- * accounts, `Parts.kept`), three fields of the budget, the form of a new currency. Without the cash accounts it is the budget alone.
- */
-function _budgetStep(app) {
-  const { T } = app;
-  const cash = Parts.kept(app.data, "cash");
+/** The sentence and the form of a new currency, which the step of the accounts and the step of the emergency fund without the accounts end with. */
+const _currencyForm = (app) => [<small tone="note">{app.T("new_currency_help")}</small>, addCurrencyPanel(app, true)];
+
+/** The step of the accounts: the table of the accounts and the form of a new one (where the project keeps the cash accounts), the form of a new currency. */
+function _accountsStep(app) {
   return (
     <stack gap="md">
-      <small tone="note">{T(cash ? "new_accounts_help" : "new_budget_help")}</small>
-      {cash ? [accountsPanel(app), addAccountPanel(app, true)] : null}
-      {budgetPanel(app, settingsFields(app), ["emergency", "expenses", "income"])}
-      <small tone="note">{T("new_currency_help")}</small>
-      {addCurrencyPanel(app, true)}
+      <small tone="note">{app.T("new_accounts_help")}</small>
+      {accountsPanel(app, "cash")}
+      {addAccountPanel(app, { open: true })}
+      {_currencyForm(app)}
     </stack>
   );
 }
 
-/** The step of the loan and the home: the panels of the tab "Mortgage & home" (`loanPanels`), none a copy; nothing has to be entered. */
+/**
+ * The step of the emergency fund: the panels of the tab (`emergencyPanels`, none a copy), and the form of a new currency where the
+ * project keeps no cash accounts, which have no step, as an account of the fund may be in another currency.
+ */
+function _emergencyStep(app) {
+  return (
+    <stack gap="md">
+      <small tone="note">{app.T("new_fund_help")}</small>
+      {emergencyPanels(app, true)}
+      {Parts.kept(app.data, "cash") ? null : _currencyForm(app)}
+    </stack>
+  );
+}
+
+/** The step of the loan and the home: the income, and the panels of the tab "Mortgage & home" (`loanPanels`, none a copy); nothing has to be entered. */
 function _loanStep(app) {
   return (
     <stack gap="md">
       <small tone="note">{app.T("new_loan_help")}</small>
+      {budgetPanel(app, settingsFields(app), ["income"], "new_income_title")}
       {loanPanels(app)}
     </stack>
   );
@@ -215,7 +228,7 @@ function _doneStep(app) {
             ? <Table columns={[T("col_category"), T("new_done_instruments")]}
               rows={held.categories.map(c => [Texts.categoryLabel(data, c.category), String(c.instruments)])} />
             : null}
-          {Parts.kept(data, "cash") ? <span>{T("new_done_accounts", { count: held.accounts })}</span> : null}
+          {Parts.kept(data, "cash") || Parts.kept(data, "emergency") ? <span>{T("new_done_accounts", { count: held.accounts })}</span> : null}
           <span>{T("net_worth")}: <strong>{money(held.net_worth)}</strong></span>
         </stack>
       </Panel>
@@ -271,10 +284,10 @@ const NewProjectView = (app) => {
   const steps = _newSteps(data);
   if(!steps.includes(_newStep)) _newStep = "hello";
   const at = steps.indexOf(_newStep);
-  const titles = { hello: T("new_hello_title"), budget: T(Parts.kept(data, "cash") ? "new_accounts_title" : "new_budget_title"), loan: T("tab_mortgage"), done: T("new_done_title") };
+  const titles = { hello: T("new_hello_title"), accounts: T("new_accounts_title"), emergency: T("tab_emergency"), loan: T("tab_mortgage"), done: T("new_done_title") };
+  const bodies = { hello: _helloStep, accounts: _accountsStep, emergency: _emergencyStep, loan: _loanStep, done: _doneStep };
   const title = Object.hasOwn(titles, _newStep) ? titles[_newStep] : Texts.categoryLabel(data, _newStep);
-  const body = _newStep === "hello" ? _helloStep(app) : _newStep === "budget" ? _budgetStep(app) : _newStep === "loan" ? _loanStep(app)
-    : _newStep === "done" ? _doneStep(app) : _categoryStep(app, _newStep);
+  const body = Object.hasOwn(bodies, _newStep) ? bodies[_newStep](app) : _categoryStep(app, _newStep);
   const next = _newStep === "hello" ? () => _helloNext(app) : () => _newGo(app, steps[at + 1]);
   return (
     <stack gap="md">

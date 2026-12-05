@@ -1,16 +1,25 @@
 // scripts/core/wallet/cash.js
 //
-// Cash accounts: their roles, a new account, their movements in cents, each in its account's
+// Cash accounts: their roles, the roles a project can give, a new account, their movements in cents, each in its account's
 // currency and noted in the cash log (as they come, or checked as the form sends one), the
 // save of the cash table, which changes a currency only where the log holds nothing and takes out
-// the accounts ticked, and the closing of an account whose balance is 0. The accounts are a part of the
-// project (`Parts`): a project which does not keep it refuses what puts an account or a movement in.
+// the accounts ticked, and the closing of an account whose balance is 0. An account belongs to the parts its role needs
+// (`Parts.roleNeeds`: the cash accounts, the emergency fund, the loan): a project which does not keep them refuses what puts an
+// account of that role or a movement on it in, and gives no such role.
 
 const Cash = (() => {
   const ROLES = ["emergency", "prepay", "home", "other"];
 
+  /** The roles the project can give an account now: those whose parts it keeps (`Parts.allows`), in the order of `ROLES`. */
+  const roles = (data) => ROLES.filter(role => Parts.allows(data, role));
+
   /** The first account of a role, or null. */
   const account = (data, role) => data.cash.find(c => c.role === role) || null;
+
+  /** Refuses an entry on the account of an id where the project lacks a part its role needs; one the list lacks is the cash accounts'. */
+  function _needAccount(data, id) {
+    Parts.needRole(data, data.cash.find(c => c.id === id)?.role ?? "other");
+  }
 
   /** The account of an id; a refusal when there is none. */
   function _existing(data, id) {
@@ -49,7 +58,7 @@ const Cash = (() => {
    * @returns {number} the movement booked
    */
   function add(data, accountId, amount, note = "", on = null) {
-    Parts.need(data, "cash");
+    _needAccount(data, accountId);
     const acc = _existing(data, accountId);
     const date = Rules.date(data, on, "field_date") || Dates.today();
     const moved = Base.round2(Number(amount));
@@ -71,7 +80,7 @@ const Cash = (() => {
    * @returns {number} the movement booked, in the account's currency
    */
   function record(data, { accountId, amount, date = null, note = "" }) {
-    Parts.need(data, "cash");
+    _needAccount(data, accountId);
     if(!Base.isNumeric(amount) || !Base.round2(Number(amount))) throw new Rules.RuleError("warn_amount_zero");
     if(!countable(data.cash.find(c => c.id === accountId)?.amount || 0, amount)) {
       throw new Rules.RuleError("err_value_number", { field: Texts.tr(data, "field_amount_signed") });
@@ -83,7 +92,8 @@ const Cash = (() => {
    * The cash table: names, roles, currencies and balances. A changed balance goes to the
    * cash log as a correction with `note`. The log's amounts are in their account's
    * currency, so an account with a movement keeps it; one without may change it, and the
-   * balance saved with that is not logged, as no money moved. A row with `delete` closes its
+   * balance saved with that is not logged, as no money moved. A role a row gives is one the project can give (`roles`), a row
+   * which keeps its role is not asked. A row with `delete` closes its
    * account as `close` does and is read no further: its balance has to be 0 as the wallet holds
    * it, not as the row says. A table names each account once: one which names an account twice
    * (a row to close it and another to change it, or two to change it) is refused, as it says two
@@ -92,7 +102,6 @@ const Cash = (() => {
    * @param {Array<{id:string, name:string, role:string, currency:string, amount:any, delete?:boolean}>} rows
    */
   function save(data, rows, note = "", on = null) {
-    Parts.need(data, "cash");
     const date = Rules.date(data, on, "field_date");
     const currencies = Rates.currencies(data);
     const named = new Set();
@@ -106,6 +115,7 @@ const Cash = (() => {
       const name = String(r.name ?? "").trim();
       const field = (key) => `${name || acc.id} · ${Texts.tr(data, key)}`;
       if(!ROLES.includes(r.role)) throw new Rules.RuleError("err_value_choice", { field: field("col_role") });
+      if(r.role !== acc.role) Parts.needRole(data, r.role);
       if(!currencies.includes(r.currency)) throw new Rules.RuleError("err_value_choice", { field: field("col_currency") });
       const switched = r.currency !== (acc.currency || "EUR");
       if(switched && data.cash_log.some(l => l.account_id === acc.id)) {
@@ -132,12 +142,13 @@ const Cash = (() => {
    * A new account, the last of the list, with an id of its own. `name` is a text, not empty once its spaces are cut (a
    * number is no name); `role` one of the roles (`other` where none is given); `currency` one of the wallet's (the base currency where
    * none is given); `amount` a number, below 0 too, kept in cents, an empty one is 0. The opening balance is no
-   * movement: nothing is noted in the cash log, as no money moved. Throws Rules.RuleError and leaves the data as it was.
+   * movement: nothing is noted in the cash log, as no money moved. The project must keep the parts the role needs. Throws
+   * Rules.RuleError and leaves the data as it was.
    * @param {{name:any, role?:string, currency?:string, amount?:any}} fields
    * @returns {{id:string, name:string, role:string, currency:string, amount:number}} the account made
    */
   function open(data, { name, role = "other", currency = Rates.base(data), amount = 0 }) {
-    Parts.need(data, "cash");
+    Parts.needRole(data, role);
     if(typeof name !== "string" || !name.trim()) throw new Rules.RuleError("warn_name_required");
     if(!ROLES.includes(role)) throw new Rules.RuleError("err_value_choice", { field: Texts.tr(data, "col_role") });
     if(!Rates.currencies(data).includes(currency)) throw new Rules.RuleError("err_value_choice", { field: Texts.tr(data, "col_currency") });
@@ -162,5 +173,5 @@ const Cash = (() => {
     _drop(data, _closable(data, id));
   }
 
-  return { ROLES, account, add, countable, record, save, open, close };
+  return { ROLES, roles, account, add, countable, record, save, open, close };
 })();

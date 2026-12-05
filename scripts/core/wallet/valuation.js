@@ -1,7 +1,7 @@
 // scripts/core/wallet/valuation.js
 //
-// What the wallet is worth in its base currency (the euro, the dollar or the zloty): positions, categories, buckets, cash, the home and
-// net worth, and how the investments divide into categories, buckets and instruments
+// What the wallet is worth in its base currency (the euro, the dollar or the zloty): positions, categories, buckets, cash, the emergency
+// fund against its target, the home and net worth, and how the investments divide into categories, buckets and instruments
 // against their targets.
 
 const Valuation = (() => {
@@ -74,6 +74,19 @@ const Valuation = (() => {
       out[role] = (out[role] || 0) + Rates.toBase(data, c.amount, c.currency || "EUR");
     }
     return out;
+  }
+
+  /**
+   * The emergency fund in numbers, the one place they are counted (the rule of the advice, the dashboard, the tab and the plan read
+   * it): `have` is what the accounts of the role `emergency` hold, `target` the setting, `pct` what part of the target that is (0
+   * without a target), `months` how many months of the monthly expenses it covers (0 without expenses) and `missing` what is short
+   * of the target (never below 0). It says nothing of whether the project keeps the emergency fund (`Parts`): the caller asks.
+   * @returns {{have:number, target:number, pct:number, months:number, missing:number}}
+   */
+  function emergencyFund(data) {
+    const have = cashByRole(data).emergency || 0;
+    const target = Number(data.settings.emergency_target), expenses = Number(data.settings.monthly_expenses);
+    return { have, target, pct: target ? have / target * 100 : 0, months: expenses ? have / expenses : 0, missing: Math.max(0, target - have) };
   }
 
   /**
@@ -193,5 +206,5 @@ const Valuation = (() => {
     };
   }
 
-  return { positions, categoryValues, bucketValues, cashByRole, summary, allocationPct, allocation, bucketShares, bucketMembers };
+  return { positions, categoryValues, bucketValues, cashByRole, emergencyFund, summary, allocationPct, allocation, bucketShares, bucketMembers };
 })();

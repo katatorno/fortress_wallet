@@ -13,7 +13,8 @@
 // source, a name only its file reads begins with `_`, a view `XView` is in `X.jsx` and gives nothing else, no view file
 // needs another, not round a circle either, no function longer than 100 lines, a refusal caught only where the list
 // says, every `Alert`, `Theme` and `UI` name one the kit gives, the table of levels, what belongs to a part shown only where
-// `Parts.kept` says the project keeps it (the rail, the steps, the dashboard, the transactions, the budget panel), the plus asking
+// `Parts.kept` says the project keeps it (the rail, the steps, the dashboard, the calculator, the transactions, the budget panel with its table of fields and
+// parts), the accounts offered the roles of `Cash.roles` and shown by the one table of Accounts.jsx, the plus asking
 // `Start.lacks` and keeping no table of ids of its own, every change of what the project keeps made inside `app.attempt`, and the
 // ticks of the first step of a new project matched to the wallet by one function before any is read.
 // Run: tonka test fortress_wallet   (or: node .tests/views.test.cjs)
@@ -274,35 +275,52 @@ function declText(text, name) {
 }
 
 /** The tabs of the rail which belong to a part, `[key of the tab, the part]`: each is put in by `kept(part, …)`, which asks `Parts.kept`. */
-const PART_TABS = [["cash", "cash"], ["mortgage", "loan"]];
+const PART_TABS = [["cash", "cash"], ["emergency", "emergency"], ["mortgage", "loan"]];
+
+/** The steps of a new project which belong to a part, `[the step, the part]`: each is put in by `Parts.kept(…, part)`. */
+const PART_STEPS = [["accounts", "cash"], ["emergency", "emergency"], ["loan", "loan"]];
 
 /**
  * The faults of the views which belong to a part, in the texts of `App.jsx` and `NewProject.jsx`: the rail puts a part's tab in only by
- * asking `Parts.kept` (`kept(part, …)` in `_appViews`); the step of the loan is put in by the same question and no step names the cash
- * accounts, whose panels live in the step of the budget, which every project has; and that step shows the table of the accounts and the
- * form of a new one only where the project keeps them, and the budget always.
+ * asking `Parts.kept` (`kept(part, …)` in `_appViews`); each step of a part (the accounts, the emergency fund, the loan) is put in by the same
+ * question; and there is no step "budget": the fields of the budget stand in the steps of the parts they belong to.
  */
 function partViews(app, project) {
-  const wrong = [], rail = declText(app, "_appViews"), steps = declText(project, "_newSteps"), budget = declText(project, "_budgetStep");
+  const wrong = [], rail = declText(app, "_appViews"), steps = declText(project, "_newSteps");
   if(!/const kept = \(id, view\) => Parts\.kept\(\w+, id\)/.test(rail)) wrong.push("_appViews does not ask Parts.kept before it puts a part's tab in");
   for(const [key, part] of PART_TABS) {
     if(!new RegExp(`\\.\\.\\.kept\\("${part}",\\s*\\{\\s*key: "${key}"`).test(rail)) wrong.push(`the tab "${key}" is not put in by kept("${part}", …)`);
   }
-  if(!/\.\.\.\(Parts\.kept\(\w+, "loan"\) \? \["loan"\] : \[\]\)/.test(steps)) wrong.push('the step "loan" is not put in by Parts.kept(…, "loan")');
-  if(/"cash"/.test(steps)) wrong.push("_newSteps names a step of the cash accounts: they are in the step of the budget, which stays without them");
-  const at = steps.indexOf("Parts.kept");
-  if(!/"budget"/.test(steps.slice(0, at < 0 ? steps.length : at))) wrong.push('the step "budget" stands under a question of a part: every project has it');
-  if(!/Parts\.kept\([^)]*"cash"\)/.test(budget) || !/cash\s*\?\s*\[\s*accountsPanel\(app\)/.test(budget)) wrong.push("the step of the budget shows the table of the accounts whatever the project keeps");
-  if(!/\{budgetPanel\(/.test(budget)) wrong.push("the step of the budget does not show the budget");
+  for(const [step, part] of PART_STEPS) {
+    if(!new RegExp(`\\.\\.\\.\\(Parts\\.kept\\(\\w+, "${part}"\\) \\? \\["${step}"\\] : \\[\\]\\)`).test(steps)) wrong.push(`the step "${step}" is not put in by Parts.kept(…, "${part}")`);
+  }
+  if(!/"hello"/.test(steps) || !/"done"/.test(steps)) wrong.push("_newSteps does not begin with the greeting and end with the end");
+  if(/"budget"/.test(steps) || declText(project, "_budgetStep")) wrong.push('there is a step "budget": the fields of the budget stand in the steps of the emergency fund and the loan, and no project has a step of its own for them');
   return wrong;
+}
+
+/**
+ * The faults of the steps of the parts, in the text of `NewProject.jsx`: each is put together of the panels the tab of its part uses (the
+ * accounts' table and form, `emergencyPanels`, `loanPanels`, the income through the budget panel), and writes no table or panel of its own.
+ */
+function stepPanels(project) {
+  const wanted = { _accountsStep: [/\baccountsPanel\(\w+, "cash"\)/, /\baddAccountPanel\(/], _emergencyStep: [/\bemergencyPanels\(/],
+    _loanStep: [/\bloanPanels\(/, /\bbudgetPanel\([^\n]*\["income"\]/] };
+  return Object.entries(wanted).flatMap(([name, calls]) => {
+    const body = declText(project, name);
+    if(!body) return [`${name} is not there`];
+    return [...calls.filter(call => !call.test(body)).map(call => `${name} does not call ${call.source.slice(0, 40)}`),
+      ...(/<EditGrid|<Panel\b/.test(body) ? [`${name} writes a table or a panel of its own`] : [])];
+  });
 }
 
 /** Where a view shows what belongs to a part, `[file, declaration, part]`: its text asks `Parts.kept(…, part)`. */
 const PART_GUARDS = [
-  ["scripts/NewProject.jsx", "_newSteps", "loan"],
-  ["scripts/NewProject.jsx", "_budgetStep", "cash"], ["scripts/NewProject.jsx", "_doneStep", "cash"],
-  ["scripts/Dashboard.jsx", "_dashboardMetrics", "loan"], ["scripts/Dashboard.jsx", "_dashboardMetrics", "cash"], ["scripts/Dashboard.jsx", "DashboardView", "cash"],
-  ["scripts/Transactions.jsx", "TransactionsView", "cash"], ["scripts/Transactions.jsx", "_cashMovements", "cash"], ["scripts/Basics.jsx", "budgetPanel", "loan"],
+  ["scripts/NewProject.jsx", "_newSteps", "cash"], ["scripts/NewProject.jsx", "_newSteps", "emergency"], ["scripts/NewProject.jsx", "_newSteps", "loan"],
+  ["scripts/NewProject.jsx", "_doneStep", "cash"], ["scripts/NewProject.jsx", "_doneStep", "emergency"],
+  ["scripts/Dashboard.jsx", "_dashboardMetrics", "loan"], ["scripts/Dashboard.jsx", "_dashboardMetrics", "cash"], ["scripts/Dashboard.jsx", "_dashboardMetrics", "emergency"],
+  ["scripts/Dashboard.jsx", "DashboardView", "cash"], ["scripts/Dashboard.jsx", "DashboardView", "emergency"], ["scripts/Calculator.jsx", "CalculatorView", "emergency"],
+  ["scripts/Transactions.jsx", "TransactionsView", "cash"], ["scripts/Transactions.jsx", "TransactionsView", "emergency"],
 ];
 
 /** The faults of what a view shows of a part: a place of `PART_GUARDS` which does not ask `Parts.kept(…, part)`, in the texts of the files. */
@@ -314,8 +332,56 @@ function partGuards(texts, guards = PART_GUARDS) {
   });
 }
 
+/** The fields of the budget and the part each belongs to (null: none), as `_BUDGET` of Basics.jsx says: the one table which links a field to a part. */
+const BUDGET_PARTS = [["emergency", "emergency"], ["expenses", "emergency"], ["income", "loan"], ["share", "loan"], ["minPrepay", "loan"], ["alt", "loan"], ["drift", null], ["stale", null]];
+
+/**
+ * The faults of how the budget's fields are linked to the parts, in the text of `Basics.jsx`: `_BUDGET` holds each field with its part (the
+ * table above), and `budgetPanel` asks `Parts.kept` of the part of each field, with or without a list of fields to show, so that a field of a
+ * part the project does not keep is never shown; no other file keeps a table of fields and parts.
+ */
+function budgetParts(texts) {
+  const basics = texts["scripts/Basics.jsx"] ?? "", table = declText(basics, "_BUDGET"), body = declText(basics, "budgetPanel");
+  if(!table) return ["_BUDGET is not there"];
+  const wrong = [];
+  for(const [name, part] of BUDGET_PARTS) {
+    if(!new RegExp(`name: "${name}",[^}]*part: ${part === null ? "null" : `"${part}"`} \\}`).test(table)) wrong.push(`the field ${name} is not linked to ${part === null ? "no part" : `the part ${part}`} by _BUDGET`);
+  }
+  if(!/_BUDGET\.filter\(\(\{[^)]*\bpart\b[^)]*\}\) => [^;]*&& \(part === null \|\| Parts\.kept\(\w+, part\)\)\)/.test(body)) wrong.push("budgetPanel does not ask Parts.kept of the part of each field of _BUDGET");
+  for(const [file, text] of Object.entries(texts)) {
+    if(file !== "scripts/Basics.jsx" && /\bemergency_target\b|\bmonthly_expenses\b|\bnet_income\b/.test(declText(text, "budgetPanel"))) wrong.push(`${file}: has a table of budget fields of its own`);
+  }
+  return wrong;
+}
+
+/**
+ * The faults of what the accounts are offered with and shown by, in the texts of the views: the roles a project can give are `Cash.roles(data)`'s
+ * (no view reads `Cash.ROLES`, the roles there are, or writes a list of roles of its own), only Accounts.jsx reads what a role needs
+ * (`Parts.roleNeeds`), only Accounts.jsx has a table of the accounts, which holds those of one part (`Parts.inPart`), and each part's tab and step
+ * shows the table of its own part: the cash view and the step of the accounts the cash's, `emergencyPanels` the emergency fund's, with its form
+ * of a new account of that role.
+ */
+function accountTables(texts) {
+  const wrong = [], bare = (text) => text.replace(/\/\*[\s\S]*?\*\/|(^|\s)\/\/.*$/gm, "$1");
+  for(const [file, text] of Object.entries(texts)) {
+    const code = bare(text);
+    if(/\bCash\.ROLES\b/.test(code)) wrong.push(`${file}: reads Cash.ROLES: the roles a project can give are Cash.roles(data)'s`);
+    if(file !== "scripts/Accounts.jsx" && /\bParts\.roleNeeds\b/.test(code)) wrong.push(`${file}: reads Parts.roleNeeds: a table of roles and parts of its own`);
+    if(/\[\s*"(?:emergency|prepay|home|other)"\s*(?:,\s*"(?:emergency|prepay|home|other)"\s*)+\]/.test(code)) wrong.push(`${file}: writes a list of roles of its own`);
+    if(file !== "scripts/Accounts.jsx" && /<EditGrid\s+rows=\{[^}]*\bdata\.cash\b/.test(code)) wrong.push(`${file}: has a table of the accounts of its own`);
+  }
+  const accounts = texts["scripts/Accounts.jsx"] ?? "";
+  if(!/Cash\.roles\(/.test(declText(accounts, "_roleOptions"))) wrong.push("Accounts.jsx: the roles offered are not Cash.roles(data)'s");
+  if(!/<EditGrid\s+rows=\{data\.cash\.filter\(\w+ => Parts\.inPart\(\w+, part\)\)/.test(declText(accounts, "accountsPanel"))) wrong.push("Accounts.jsx: the table does not hold just the accounts of its part (Parts.inPart)");
+  for(const [file, name, call] of [["scripts/Cash.jsx", "CashView", /\baccountsPanel\(\w+, "cash"\)/], ["scripts/NewProject.jsx", "_accountsStep", /\baccountsPanel\(\w+, "cash"\)/],
+    ["scripts/Fund.jsx", "emergencyPanels", /\baccountsPanel\(\w+, "emergency"/], ["scripts/Fund.jsx", "emergencyPanels", /\baddAccountPanel\(\w+, \{ role: "emergency"/]]) {
+    if(!call.test(declText(texts[file] ?? "", name))) wrong.push(`${file}: ${name} does not show ${call.source.slice(0, 40)}`);
+  }
+  return wrong;
+}
+
 /** The ids of the known parts and categories, as a view could write them in a table of its own. */
-const KNOWN_IDS = ["cash", "loan", "equities", "metals", "bonds"];
+const KNOWN_IDS = ["cash", "emergency", "loan", "equities", "metals", "bonds"];
 
 /**
  * The faults of what the plus offers and where it stands, in the texts of `App.jsx` and `Kept.jsx`: `_appPlus` and the window `openAddToProject`
@@ -406,8 +472,11 @@ check("every chart which draws amounts of money is given the currency the wallet
 check("the Project window shows the three ways in in one order, the example, a new project, a project of this device, from the one function both windows call", waysIn(viewTexts["scripts/FileDialog.jsx"]));
 check("the first step of a new project is four frames in this order: what a project is, the basics, the privacy of the data, what the project covers; the privacy is a frame of its own", helloFrames(viewTexts["scripts/NewProject.jsx"]));
 check("the list of themes and the theme button of the top bar choose the theme through the one function, and neither shows it or keeps it by itself", themePath({ basics: viewTexts["scripts/Basics.jsx"], app: viewTexts["scripts/App.jsx"] }));
-check("the rail puts a part's tab in only by asking Parts.kept, and the steps of a new project do the same for the loan, while the accounts and the budget are one step which every project has", partViews(viewTexts["scripts/App.jsx"], viewTexts["scripts/NewProject.jsx"]));
-check("what a view shows of a part, in the rail, the steps, the dashboard, the transactions and the budget panel, is shown only where Parts.kept says the project keeps it", partGuards(viewTexts));
+check("the rail puts a part's tab in only by asking Parts.kept, and the steps of a new project do the same for the accounts, the emergency fund and the loan, while there is no step of the budget", partViews(viewTexts["scripts/App.jsx"], viewTexts["scripts/NewProject.jsx"]));
+check("the steps of the parts are put together of the panels of their tabs: the accounts, the emergency fund's panels and the loan's, with the income through the budget panel, none a table or a panel of its own", stepPanels(viewTexts["scripts/NewProject.jsx"]));
+check("what a view shows of a part, in the rail, the steps, the dashboard, the calculator and the transactions, is shown only where Parts.kept says the project keeps it", partGuards(viewTexts));
+check("the budget's fields are linked to their parts by the one table of Basics.jsx, and the budget panel shows a field only where the project keeps its part", budgetParts(viewTexts));
+check("the accounts are offered the roles of Cash.roles and shown by the one table of Accounts.jsx, of one part each: no view reads Cash.ROLES or what a role needs, or writes a list of roles or a table of the accounts of its own", accountTables(viewTexts));
 check("the plus asks the logic what the project lacks, writes no table of ids of its own, stands behind a spacer after the views and has its tooltip", plusOffers(viewTexts["scripts/App.jsx"], viewTexts["scripts/Kept.jsx"]));
 check("every change of what the project keeps, by the plus, by the settings and by the first step, goes through the logic inside app.attempt and writes nothing into the wallet itself", keepWrites(viewTexts));
 check("the ticks of the first step are matched to the wallet by one function, which each draw and the Next of the step ask before they read a tick, so what the plus or the settings change is not undone", tickSync(viewTexts["scripts/NewProject.jsx"]));
@@ -506,24 +575,72 @@ ok("the search for the choice of the theme finds a list or a button which does n
   && themePath({ ...goodTheme, app: goodTheme.app.replace(/chooseTheme\(app, [^)]*\)[^)]*\)/, "Theme.toggle()") }).length === 2
   && themePath({ ...goodTheme, basics: goodTheme.basics.replace("chooseTheme(app, v)", "{ chooseTheme(app, v); app.data.settings.theme = v; }") }).length === 1
   && themePath({ basics: "", app: "" }).length === 2);
-const goodRail = `function _appViews(app) {\n  const kept = (id, view) => Parts.kept(data, id) ? [view] : [];\n  return [...kept("cash", { key: "cash" }), ...kept("loan", { key: "mortgage" })];\n}\n`;
-const goodSteps = `const _newSteps = (data) => ["hello", "budget",\n  ...(Parts.kept(data, "loan") ? ["loan"] : []), "done"];\n\nfunction _budgetStep(app) {\n  const cash = Parts.kept(app.data, "cash");\n  return <stack>{cash ? [accountsPanel(app), addAccountPanel(app, true)] : null}{budgetPanel(app)}</stack>;\n}\n`;
-ok("the search for a part's view finds a tab put in with no question, a question which is no Parts.kept, a loan step with no question, a step of the cash accounts, a budget step under a question and one which shows the accounts whatever the project keeps, and spares the right ones",
+const goodRail = `function _appViews(app) {\n  const kept = (id, view) => Parts.kept(data, id) ? [view] : [];\n  return [...kept("cash", { key: "cash" }), ...kept("emergency", { key: "emergency" }), ...kept("loan", { key: "mortgage" })];\n}\n`;
+const goodSteps = `const _newSteps = (data) => ["hello",\n  ...(Parts.kept(data, "cash") ? ["accounts"] : []), ...(Parts.kept(data, "emergency") ? ["emergency"] : []),\n  ...(Parts.kept(data, "loan") ? ["loan"] : []), "done"];\n`;
+ok("the search for a part's view finds a tab put in with no question, a question which is no Parts.kept, a step of a part with no question, a step of the budget, and spares the right ones",
   !partViews(goodRail, goodSteps).length
   && partViews(goodRail.replace('...kept("loan", { key: "mortgage" })', '{ key: "mortgage" }'), goodSteps).length === 1
+  && partViews(goodRail.replace('...kept("emergency", { key: "emergency" })', '{ key: "emergency" }'), goodSteps).length === 1
   && partViews(goodRail.replace('...kept("cash", { key: "cash" })', '{ key: "cash" }'), goodSteps).length === 1
   && partViews(goodRail.replace("Parts.kept(data, id) ? [view] : []", "[view]"), goodSteps).length === 1
   && partViews(goodRail, goodSteps.replace('...(Parts.kept(data, "loan") ? ["loan"] : [])', '"loan"')).length === 1
-  && partViews(goodRail, goodSteps.replace('"done"]', '"cash", "done"]')).length === 1
-  && partViews(goodRail, goodSteps.replace('"hello", "budget",\n  ...(Parts.kept(data, "loan") ? ["loan"] : [])', '"hello", ...(Parts.kept(data, "loan") ? ["loan"] : []), "budget"')).length === 1
-  && partViews(goodRail, goodSteps.replace("cash ? [accountsPanel(app), addAccountPanel(app, true)] : null", "[accountsPanel(app), addAccountPanel(app, true)]")).length === 1
-  && partViews(goodRail, goodSteps.replace("{budgetPanel(app)}", "")).length === 1 && partViews("", "").length >= 4);
+  && partViews(goodRail, goodSteps.replace('...(Parts.kept(data, "emergency") ? ["emergency"] : [])', '"emergency"')).length === 1
+  && partViews(goodRail, goodSteps.replace('...(Parts.kept(data, "cash") ? ["accounts"] : [])', '"accounts"')).length === 1
+  && partViews(goodRail, goodSteps.replace('"hello",', '"hello", "budget",')).length === 1
+  && partViews(goodRail, goodSteps + "function _budgetStep(app) {\n  return 1;\n}\n").length === 1
+  && partViews(goodRail, goodSteps.replace('"done"', '"end"')).length === 1 && partViews("", "").length >= 5);
+const goodStepBodies = `function _accountsStep(app) {\n  return <stack>{accountsPanel(app, "cash")}{addAccountPanel(app, { open: true })}</stack>;\n}\n\n`
+  + `function _emergencyStep(app) {\n  return <stack>{emergencyPanels(app, true)}</stack>;\n}\n\n`
+  + `function _loanStep(app) {\n  return <stack>{budgetPanel(app, settingsFields(app), ["income"], "t")}{loanPanels(app)}</stack>;\n}\n`;
+ok("the search for the steps of the parts finds a step without its panels, one with a table or a panel of its own, an income without the budget panel, and one which is not there, and spares the right ones",
+  !stepPanels(goodStepBodies).length
+  && stepPanels(goodStepBodies.replace('accountsPanel(app, "cash")', "1")).length === 1 && stepPanels(goodStepBodies.replace('accountsPanel(app, "cash")', 'accountsPanel(app, "emergency")')).length === 1
+  && stepPanels(goodStepBodies.replace("addAccountPanel(app, { open: true })", "")).length === 1
+  && stepPanels(goodStepBodies.replace("emergencyPanels(app, true)", "<EditGrid rows={data.cash} />")).length === 2
+  && stepPanels(goodStepBodies.replace("emergencyPanels(app, true)", "emergencyPanels(app, true)<Panel>x</Panel>")).length === 1
+  && stepPanels(goodStepBodies.replace('["income"]', '["expenses"]')).length === 1 && stepPanels(goodStepBodies.replace("{loanPanels(app)}", "")).length === 1
+  && stepPanels("").length === 3);
 const goodGuards = { "a.jsx": "function _a(app) {\n  return Parts.kept(app.data, \"cash\") ? 1 : 0;\n}\n\nconst B = (app) => {\n  const loan = Parts.kept(data, \"loan\");\n  return loan;\n};\n" };
 ok("the search for what a view shows of a part finds a place which does not ask Parts.kept, one which asks for the other part, and one which is not there, and spares the places which ask",
   !partGuards(goodGuards, [["a.jsx", "_a", "cash"], ["a.jsx", "B", "loan"]]).length
   && partGuards(goodGuards, [["a.jsx", "_a", "loan"]]).length === 1 && partGuards({ "a.jsx": "function _a(app) {\n  return 1;\n}\n" }, [["a.jsx", "_a", "cash"]]).length === 1
   && partGuards(goodGuards, [["a.jsx", "_missing", "cash"], ["b.jsx", "_a", "cash"]]).length === 2
-  && partGuards(viewTexts, PART_GUARDS.map(([file, name]) => [file, name, "garden"])).length === PART_GUARDS.length);
+  && partGuards(viewTexts, PART_GUARDS.map(([file, name]) => [file, name, "garden"])).length === PART_GUARDS.length
+  && ["emergency", "cash", "loan"].every(part => PART_GUARDS.some(([, , asked]) => asked === part)));
+const goodBasics = { "scripts/Basics.jsx": "const _BUDGET = [\n" + BUDGET_PARTS.map(([name, part]) => `  { name: "${name}", key: "k", label: "l", part: ${part === null ? "null" : `"${part}"`} },`).join("\n")
+  + "\n];\n\nfunction budgetPanel(app, f, only = null) {\n  const rows = _BUDGET.filter(({ name, part }) => (!only || only.includes(name)) && (part === null || Parts.kept(data, part)));\n  return rows;\n}\n" };
+const basicsWith = (from, to) => budgetParts({ "scripts/Basics.jsx": goodBasics["scripts/Basics.jsx"].replace(from, to) }).length;
+ok("the search for the budget's fields and parts finds a field linked to another part or to none, a table which is not there, a panel which does not ask Parts.kept of each field's part, and a table of fields of its own, and spares the right one",
+  !budgetParts(goodBasics).length
+  && basicsWith('name: "income", key: "k", label: "l", part: "loan"', 'name: "income", key: "k", label: "l", part: "emergency"') === 1
+  && basicsWith('name: "expenses", key: "k", label: "l", part: "emergency"', 'name: "expenses", key: "k", label: "l", part: null') === 1
+  && basicsWith('name: "stale", key: "k", label: "l", part: null', 'name: "stale", key: "k", label: "l", part: "loan"') === 1
+  && basicsWith("part === null || Parts.kept(data, part)", "part === null") === 1
+  && basicsWith("(!only || only.includes(name)) && (part === null || Parts.kept(data, part))", "only ? only.includes(name) : part === null || Parts.kept(data, part)") === 1
+  && budgetParts({ "scripts/Basics.jsx": "" }).length === 1
+  && budgetParts({ ...goodBasics, "x.jsx": "function budgetPanel(app) {\n  return app.data.settings.net_income;\n}\n" }).length === 1);
+const goodAccountTexts = {
+  "scripts/Accounts.jsx": "const _roleOptions = (data) => Cash.roles(data).map(r => [r, 1]);\n\nfunction accountsPanel(app, part) {\n  return <EditGrid rows={data.cash.filter(c => Parts.inPart(c, part)).map(c => c)} columns={[]} />;\n}\n\nfunction moved(r) {\n  return Parts.roleNeeds[r.role];\n}\n",
+  "scripts/Cash.jsx": "const CashView = (app) => <stack>{accountsPanel(app, \"cash\")}</stack>;\n",
+  "scripts/Fund.jsx": "function emergencyPanels(app, open) {\n  return [accountsPanel(app, \"emergency\", \"t\"), addAccountPanel(app, { role: \"emergency\", open })];\n}\n",
+  "scripts/NewProject.jsx": "function _accountsStep(app) {\n  return <stack>{accountsPanel(app, \"cash\")}</stack>;\n}\n",
+};
+/** How many faults the rule finds in the made-up accounts' texts with `from` of `file` changed to `to`. */
+const accountFaults = (file, from, to) => accountTables({ ...goodAccountTexts, [file]: goodAccountTexts[file].replace(from, to) }).length;
+ok("the search for the accounts' tables and roles finds a view which reads Cash.ROLES or what a role needs, one with a list of roles or a table of the accounts of its own, a table of all the accounts, roles which are not Cash.roles's, a part's tab with the table of another part, and spares the right ones, a comment too",
+  !accountTables(goodAccountTexts).length
+  && accountFaults("scripts/Accounts.jsx", "Cash.roles(data)", "Cash.ROLES") === 2
+  && accountFaults("scripts/Accounts.jsx", "data.cash.filter(c => Parts.inPart(c, part))", "data.cash") === 1
+  && accountFaults("scripts/Cash.jsx", "{accountsPanel(app, \"cash\")}", "{accountsPanel(app, \"cash\")}<EditGrid rows={data.cash} />") === 1
+  && accountFaults("scripts/Cash.jsx", "{accountsPanel(app, \"cash\")}", "{Parts.roleNeeds.other}{accountsPanel(app, \"cash\")}") === 1
+  && accountFaults("scripts/Cash.jsx", "<stack>", "<stack>{[\"prepay\", \"home\"].map(r => r)}") === 1
+  && accountFaults("scripts/Cash.jsx", "<stack>", "<stack>{Cash.ROLES.map(r => r)}") === 1
+  && accountFaults("scripts/Cash.jsx", "accountsPanel(app, \"cash\")", "accountsPanel(app, \"emergency\")") === 1
+  && accountFaults("scripts/NewProject.jsx", "accountsPanel(app, \"cash\")", "accountsPanel(app)") === 1
+  && accountFaults("scripts/Fund.jsx", "accountsPanel(app, \"emergency\", \"t\")", "accountsPanel(app, \"cash\", \"t\")") === 1
+  && accountFaults("scripts/Fund.jsx", "{ role: \"emergency\", open }", "{ open }") === 1
+  && accountFaults("scripts/Cash.jsx", "<stack>", "<stack>{/* Cash.ROLES, [\"prepay\", \"home\"] */}") === 0
+  && accountTables({}).length >= 4);
 const goodPlusApp = `function _appPlus(app) {\n  const lacks = Start.lacks(app.data);\n  return [<spacer />, <SidebarBtn icon="add" title={app.T("add_part_title")} />];\n}\n\nconst App = () => {\n  return <Sidebar>{views.map(v => v.nav)}{_appPlus(app)}</Sidebar>;\n};\n`;
 const goodPlusKept = `function openAddToProject(app) {\n  const lacks = Start.lacks(app.data);\n  return lacks;\n}\n`;
 ok("the search for what the plus offers finds a table of ids of its own, a list of the known ones, an offer which does not ask Start.lacks, a plus before the views or with no spacer or no tooltip, and spares the right one",

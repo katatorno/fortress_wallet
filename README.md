@@ -32,12 +32,13 @@ A spreadsheet stopped being enough once a mortgage joined the portfolio. Fortres
 
 | View | What it does |
 |---|---|
-| **New project** | Leads you through starting a wallet in the page: what a project is, language, theme, the currency it counts in, where your data lies, what the project covers, instruments, accounts, the loan, and saving it as a file. |
+| **New project** | Leads you through starting a wallet in the page: what a project is, language, theme, the currency it counts in, where your data lies, what the project covers, instruments, accounts, the emergency fund, the loan, and saving it as a file. |
 | **Dashboard** | Shows net worth, allocation against target, what the portfolio is made of, and the net worth over time. |
 | **Market** | The tab of the shares and ETFs: what you put in against what it is worth, buckets, prices, what to buy for an amount, the XTB import. |
 | **Precious metals** | The tab of every other category: one table of its instruments, what you put in against what it is worth, and exchange rates. |
 | **Bonds** | Retail treasury bonds worth what the rates you enter give, day by day, with cost, gain and the details of each period. |
 | **Cash** | Cash accounts with their roles, currencies and balances, to open and to close. |
+| **Emergency fund** | A target and the monthly expenses, how much the fund holds, how many months it covers, and the accounts it lies in. |
 | **Transactions** | Buy, sell and adjust in any currency of the wallet, and cash deposits and withdrawals. |
 | **Contribution calculator** | Turns an amount into an emergency fund, a prepayment pot and purchases by target, and records the plan. |
 | **Mortgage & home** | Payments, prepayments with a preview of their effect, charts of balance and interest, and a yearly prepayment simulator. |

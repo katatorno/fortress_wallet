@@ -3,9 +3,10 @@
 // Net worth at a glance: headline numbers, allocation vs target, what the portfolio is
 // made of, net worth history (with a line for the metals, one for the bonds and a dashed
 // one for what was put in) and each bought bucket vs its targets. What belongs to a part the project does not keep
-// (`Parts.kept`) is not shown: the home and the loan, the other cash and the line of the cash.
+// (`Parts.kept`) is not shown: the emergency fund, the home and the loan, the other cash; the line of the cash stays where the
+// project keeps the cash accounts or the emergency fund, as the sum of both is what it draws.
 
-/** The headline numbers: net worth, the investments, the emergency fund, and what the parts the project keeps add (the home and the loan, the other cash). */
+/** The headline numbers: net worth, the investments, and what the parts the project keeps add (the emergency fund, the home and the loan, the other cash). */
 function _dashboardMetrics(app, summ) {
   const { data, T, money } = app;
   const house = summ.house, owned = house.status === "owned";
@@ -14,13 +15,14 @@ function _dashboardMetrics(app, summ) {
       : [<Metric label={T("house_deposit")} value={money(house.equity)} />];
   const other = Parts.kept(data, "cash") && !owned
     ? [<Metric label={T("other_cash")} value={money(summ.cash_total - (summ.cash.emergency || 0))} />] : [];
+  const fund = Valuation.emergencyFund(data);
+  const emergency = !Parts.kept(data, "emergency") ? []
+    : [<Metric label={Texts.roleLabel(data, "emergency")} value={money(fund.have)} help={T("target_value", { value: money(fund.target) })} />];
   return (
     <div class="metrics">
       <Metric label={T("net_worth")} value={money(summ.net_worth)} />
       <Metric label={T("investments")} value={money(summ.investments)} />
-      <Metric label={Texts.roleLabel(data, "emergency")} value={money(summ.cash.emergency || 0)}
-        help={T("target_value", { value: money(Number(data.settings.emergency_target)) })} />
-      {home}{other}
+      {emergency}{home}{other}
     </div>
   );
 }
@@ -64,7 +66,7 @@ const DashboardView = (app) => {
           { name: T("investments"), cls: "c2", points: line("investments") },
           ...(invested.some(d => d.invested > 0)
             ? [{ name: T("legend_invested"), cls: "cn", dash: true, steps: true, points: invested.map(d => [d.date, d.invested]) }] : []),
-          ...(Parts.kept(data, "cash") ? [{ name: T("cash"), cls: "c3", points: line("cash") }] : []),
+          ...(Parts.kept(data, "cash") || Parts.kept(data, "emergency") ? [{ name: T("cash"), cls: "c3", points: line("cash") }] : []),
           ...Object.entries(CATEGORY_LOOKS).filter(([c, look]) => look.line && hist.some(h => h[`cat_${c}`]))
             .map(([c, look]) => ({ name: Texts.categoryLabel(data, c), cls: look.line, points: line(`cat_${c}`) })),
         ]} />
