@@ -7,7 +7,7 @@
 // stays, the next download which does not ask for it and one added again which is asked about from the start, 500 random
 // wallets against a count of its own), EUR and back, a currency a transaction's price is in, which holds it, the base
 // currency (the euro, the dollar or the zloty: an amount into it and out of it worked by hand, the cross rate of a day,
-// the one currency not taken out nor added).
+// a rate stored under the euro in the history which is not read, the one currency not taken out nor added).
 // Run: tonka test fortress_wallet   (or: node .tests/rates.test.cjs)
 
 const { loadCore } = require("../tools/wallet.cjs");
@@ -300,6 +300,28 @@ const { example, opens, refusal } = helpers(core);
       const d = stored(b), rate = Rates.rater(d);
       return ["EUR", "USD", "PLN"].every(c => days.every(day => rate(c, day, "2026-12-04") === Rates.on(d, c, day, "2026-12-04") && rate(c, day, "2026-12-04") === WalletHistory.rateOn(d, c, day, "2026-12-04")));
     }));
+  }
+  {
+    // the file's format takes a rate under any key of a day, `EUR` too (it holds only that the value is a rate); the euro is the axis of
+    // every rate, so what is stored under it is not read: its rate is 1, and no cross rate is divided by it
+    const days = ["2025-01-01", "2026-03-02", "2026-03-03", "2026-03-04", "2026-03-09", "2026-12-01", null];
+    const withEuro = (currency) => {
+      const d = stored(currency);
+      for(const [day, rates] of Object.entries(d.fx_history)) rates.EUR = day === "2026-03-04" ? 0.5 : 2;
+      return d;
+    };
+    ok("a rate stored under the euro in the history of rates is not read: in each base every rate of a day is what it is with no such entry, the euro against the euro is 1", Rates.BASES.every(b => {
+      const d = withEuro(b), without = stored(b), rate = Rates.rater(d);
+      return opens(d) && ["EUR", "USD", "PLN"].every(c => days.every(day => {
+        const want = Rates.on(without, c, day, "2026-12-04");
+        return Rates.on(d, c, day, "2026-12-04") === want && rate(c, day, "2026-12-04") === want && WalletHistory.rateOn(d, c, day, "2026-12-04") === want;
+      }));
+    }) && Rates.on(withEuro("EUR"), "EUR", "2026-03-02") === 1 && Rates.on(withEuro("EUR"), "EUR", "2026-03-04") === 1);
+    ok("and by hand: with the euro as base the dollar of the 2nd is 1.1 and the zloty 4.5 (not 0.55 and 2.25), with the zloty as base the euro is 1 / 4.5, with the dollar as base the euro is 1 / 1.1 and the zloty 4.5 / 1.1", (() => {
+      const e = withEuro("EUR"), p = withEuro("PLN"), u = withEuro("USD");
+      return Rates.on(e, "USD", "2026-03-02") === 1.1 && Rates.on(e, "PLN", "2026-03-02") === 4.5 && close(Rates.on(p, "EUR", "2026-03-02"), 1 / 4.5)
+        && close(Rates.on(u, "EUR", "2026-03-02"), 1 / 1.1) && close(Rates.on(u, "PLN", "2026-03-02"), 4.5 / 1.1);
+    })());
   }
   // the base currency is not taken out, nor added again
   const bare = (currency) => Start.fresh("en", ["equities"], currency);

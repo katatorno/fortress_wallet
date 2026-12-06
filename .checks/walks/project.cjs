@@ -396,6 +396,10 @@ module.exports = async function walk(h) {
   see("6. a bond added by the form: its kind and days", [said6, bondRow]);
   check("6. a ten-year bond added by the form (EDO, 12 January 2024, 10 units) is named after its series, EDO0134, and stands in the bonds' table with its kind and its days; the form is open again and the step stays",
     said6.length === 1 && said6[0].startsWith("ok | " + await T("flash_bond_added", { name: "EDO0134" })) && JSON.stringify(bondRow) === q(["EDO", "2024-01-12", "2034-01-12"]) && await stepIs(3, 7, BO) && await js(`${bform}.open`), [said6, bondRow]);
+  const details6 = await js(`(() => { const p = panel('bond_details_title'); if(!p) return null; const r = [...p.querySelectorAll('row')].find(x => x.querySelector(':scope > strong')?.textContent.trim() === 'EDO0134');
+    const box = r && r.querySelector('label.checkbox'); return { names: [...p.querySelectorAll('row > strong')].map(x => x.textContent.trim()), on: box ? box.querySelector('input').checked : null, label: box ? box.querySelector('.checkbox-label').textContent.trim() : null }; })()`);
+  check("6. with that bond in it the step has the panel of the bonds' details too, with one row for EDO0134 and its box \"Show details\" not ticked: the periods are there to be shown",
+    details6 !== null && JSON.stringify(details6.names) === q(["EDO0134"]) && details6.on === false && details6.label === await T("btn_show_details") && await stepIs(3, 7, BO), details6);
 
   // ---------------------------------------------------------------- 7. accounts and a currency
   await next();
