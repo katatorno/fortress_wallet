@@ -3,7 +3,7 @@
 # The checks of the project on GitHub (docs/tests.md, "Checks in continuous integration").
 # A push gets the tests (`tonka test`, by the workspace's workflow) and one short walk of the page.
 # A pull request to `main`, and a run started by hand, gets the tests and the whole slow layer: the walks in the three
-# languages, the probes and the faults made on purpose in four parts. The job `slow` waits for all of it, and is the one
+# languages, the probes and the faults made on purpose in eight parts. The job `slow` waits for all of it, and is the one
 # check a branch protection of `main` is to ask for, whatever number of jobs the layer holds. Nothing here reads or sends
 # anything of `data/`, and no job needs more than the right to read the repository.
 
@@ -84,7 +84,7 @@ jobs:
       - uses: ./.ci/.github/actions/workspace
       - run: node tools/checks.cjs probes
 
-  # the faults made on purpose, in four parts which together are all of them, each once
+  # the faults made on purpose, in eight parts which together are all of them, each once
   breakages:
     if: github.event_name != 'push'
     runs-on: windows-latest
@@ -92,7 +92,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     defaults:
       run:
         shell: bash
@@ -103,7 +103,7 @@ jobs:
           path: .ci
           sparse-checkout: .github/actions
       - uses: ./.ci/.github/actions/workspace
-      - run: node tools/checks.cjs breakages --shard ${{ matrix.shard }}/4
+      - run: node tools/checks.cjs breakages --shard ${{ matrix.shard }}/8
 
   # the one check to require: it passes when every job of the layer, and the tests, passed
   slow:
