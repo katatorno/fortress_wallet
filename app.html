@@ -102,11 +102,12 @@
 
       var seen = {};
       w.FortressProbe = function (key) { seen[key] = true; };
-      /** Whether this browser parsed the piece of syntax: a script of its own is made and run, and only a browser which parses it calls back. */
+      /** Whether this browser parsed the piece of syntax: a script of its own is made and run, and only a browser which parses it
+          calls back. The piece stands in a function, so that its names are not the page's: the built page has short names too. */
       function parses(thing) {
         try {
           var host = d.head || d.documentElement, s = d.createElement("script");
-          s.text = thing.code + "\nFortressProbe(\"" + thing.key + "\");";
+          s.text = "(function () {\n" + thing.code + "\n})();\nFortressProbe(\"" + thing.key + "\");";
           host.appendChild(s);
           host.removeChild(s);
           return seen[thing.key] === true;

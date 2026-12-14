@@ -689,6 +689,7 @@ module.exports = [
   ["docs: a suite opens with another path than its own", ".tests/rules.test.cjs", "// .tests/rules.test.cjs\n", "// .tests/rule.test.cjs\n", { suite: "docs" }],
 
   // ---- tranche 32: the check of the browser (app.html), Browser.can and what the sources hold it to
+  ["browser: a piece of syntax is run at the top of the page, where its names stay", APP_HTML, '"(function () {\\n" + thing.code + "\\n})();\\nFortressProbe(', 'thing.code + "\\nFortressProbe(', { suite: "browser" }],
   ["browser: a thing of the core is cut out of the list of the check", APP_HTML, '        { key: "hasOwn", core: CORE, label: "Object.hasOwn", v: [93, 92, 15.4], test: function () { return typeof Object.hasOwn === "function"; } },\n', "", { suite: "browser" }],
   ["browser: a thing is put in the list of the check which the code does not use", APP_HTML, '        { key: "remember", core: EXTRA,', '        { key: "ghost", core: EXTRA, label: "ghost", v: [1, 1, 1], test: function () { return true; } },\n        { key: "remember", core: EXTRA,', { suite: "browser" }],
   ["browser: the Polish message names no version of Chrome", APP_HTML, "Chrome lub Edge {chrome}", "Chrome lub Edge", { suite: "browser" }],

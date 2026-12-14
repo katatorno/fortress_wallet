@@ -4,8 +4,8 @@
 // the browser has before anything else runs. It is run here with made-up browsers (a window, a document and a navigator built
 // in a `vm`): a full one, one which lacks each thing of its list singly, one which lacks everything, in three languages and a
 // fourth. The message of a browser which lacks a thing of the core is there when and only when it lacks one; `FortressBlocked`
-// and `FortressCaps` say what they should; the script never throws, is ES5, sends and stores nothing and holds nothing a page
-// or a build reads as its own. The sources of the page are held to the list in both directions (`needs.cjs`): what the code
+// and `FortressCaps` say what they should; the script never throws, is ES5, sends and stores nothing, holds nothing a page
+// or a build reads as its own and leaves no name on the page but its three. The sources of the page are held to the list in both directions (`needs.cjs`): what the code
 // uses is in the check and what is in the check is used, in the scripts and in the styles (`needs.cjs`); the cosmetic CSS is given in
 // docs/browsers.md with its versions, and the lowest versions in the message, the README and the docs are those of the list. The
 // suite reads the script of app.html as a person's browser does, and the built page when there is one (build.test).
@@ -39,7 +39,8 @@ const textOf = (node) => node.tagName === "#text" ? node.text : (node.children |
  * Makes a browser and runs `source` in it. `lacks`: keys of the list it does not have; `language`: its `navigator.language`;
  * `body`: whether the document has a body yet (a page's head runs before it); `navigator`: what it has (null: none);
  * `deflateRaw`: whether its decompression stream knows that format; `setup(context, document)` may spoil it further.
- * @returns {{context: object, document: object, listeners: object, caps: object, blocked: boolean, list: object[], box: ?object}}
+ * @returns {{context: object, document: object, listeners: object, caps: object, blocked: boolean, list: object[], box: ?object,
+ *   added: string[]}}  `added`: the names the script left on the window
  */
 function browser({ lacks = [], language = "en-US", body = true, navigator: nav, deflateRaw = true, setup = null, source = script } = {}) {
   const lacking = new Set(lacks);
@@ -107,9 +108,11 @@ function browser({ lacks = [], language = "en-US", body = true, navigator: nav, 
   };
   for(const key of lacks) if(remove[key]) remove[key]();
   if(setup) setup(context, document);
+  const had = new Set(Object.getOwnPropertyNames(context));
   vm.runInContext(source, context);
+  const added = Object.getOwnPropertyNames(context).filter(name => !had.has(name)).sort();
   const places = [...(document.documentElement?.children ?? []), ...(document.body?.children ?? [])];
-  return { context, document, listeners, executed, caps: context.FortressCaps, blocked: context.FortressBlocked, list: context.FortressList,
+  return { context, document, listeners, executed, added, caps: context.FortressCaps, blocked: context.FortressBlocked, list: context.FortressList,
     box: places.find(node => node.id === "fortress-blocked") ?? null };
 }
 
@@ -200,6 +203,14 @@ const hostile = {
 };
 const thrown = Object.entries(hostile).flatMap(([name, options]) => { try { browser(options); return []; } catch(e) { return [`${name}: ${e.message}`]; } });
 ok("the script never throws: with no body, no navigator, an empty one, no head, no document, no window, a document which cannot make an element", !thrown.length, thrown.join(" | "));
+
+// ---------------------------------------------------------------- what it leaves on the page
+const OWN = "FortressBlocked FortressCaps FortressList";
+const more = [full, nothing, browser({ lacks: ["hasOwn"] })].flatMap(b => b.added).filter(name => !OWN.split(" ").includes(name));
+ok("the check leaves its three names on the page and none of a piece of syntax which it ran: the built page has short names of its own, and a script which declares one a second time does not run",
+  [full, nothing].every(b => b.added.join(" ") === OWN) && !more.length, [...new Set(more)].join(", "));
+ok("the search for the names a script leaves on the page finds a variable and a property of the window",
+  browser({ source: "var stray = 1; window.other = 2;" }).added.join(" ") === "other stray");
 
 // ---------------------------------------------------------------- what the script is written in and what it does
 /** What a text written for ES5 must not hold, outside its strings and comments. */
