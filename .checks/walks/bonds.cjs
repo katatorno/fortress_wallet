@@ -109,7 +109,7 @@ module.exports = async function walk(h) {
   check("2. with a worth on every day (the bond is counted from its rates) there is no sentence of missing quotes and no button of the prices in the panel", await js("!button(t('btn_prices'), panel('bond_history_title', { currency: 'PLN' }))"));
   check("2. the legend's mark of the dashed line is dashed (3 2), the other's is not", h2.legend.length === 2 && !h2.legend[0].dash && h2.legend[0].drawn === "none" && h2.legend[1].dash && h2.legend[1].drawn.replace(/px/g, "").replace(/,\s*/g, " ") === "3 2", h2.legend);
   check("2. the chart's axis writes no euro: the amounts are zlotys", await js("!panel('bond_history_title', { currency: 'PLN' }).querySelector('svg.chart').textContent.includes('€')"));
-  check("2. with the choice of dates the shares have: all (chosen), a year, three months, a month, a week", q(h2.ranges) === q(["all", "year", "quarter", "month", "week"]) && h2.range === "all", [h2.ranges, h2.range]);
+  check("2. with the choice of dates the shares have, the seven in order: all (chosen), five years, three years, a year, three months, a month, a week", q(h2.ranges) === q(["all", "five_years", "three_years", "year", "quarter", "month", "week"]) && h2.range === "all", [h2.ranges, h2.range]);
 
   // ---------------------------------------------------------------- 3. the table
   const KINDS = ["OTS", "ROR", "DOR", "TOS", "COI", "EDO", "ROS", "ROD"];

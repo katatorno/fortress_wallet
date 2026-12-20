@@ -1,16 +1,16 @@
 // scripts/core/chart-math.js
 //
 // The numbers behind the charts: the ranges of a history chart, the points a range
-// shows, the points of a line which runs in steps, the runs of a series which has gaps, the
-// limits of an axis, from zero or close around the values, and how its ticks are written.
+// shows, the points of a line which runs in steps or jumps on a day, the runs of a series which has gaps, the
+// limits of an axis, from zero or close around the values, how its ticks are written, and the months a time axis names.
 
 const ChartMath = (() => {
   /** How far back a history chart looks. */
-  const RANGES = ["all", "year", "quarter", "month", "week"];
+  const RANGES = ["all", "five_years", "three_years", "year", "quarter", "month", "week"];
 
   /** The first day of a range ending on `to`; null for the whole history. */
   function rangeStart(range, to = Dates.today()) {
-    const months = { year: 12, quarter: 3, month: 1 }[range];
+    const months = { five_years: 60, three_years: 36, year: 12, quarter: 3, month: 1 }[range];
     if(months) return Dates.addMonths(to, -months);
     if(range !== "week") return null;
     const [y, m, d] = to.split("-").map(Number);
@@ -38,6 +38,19 @@ const ChartMath = (() => {
    */
   function stepPoints(points) {
     return points.flatMap((p, i) => i ? [[p[0], points[i - 1][1]], p] : [p]);
+  }
+
+  /**
+   * The points of a line which jumps on a day: a point which has a third item (the value just before the day's moves) is
+   * preceded by one on its own day at that value, so the line runs to the day at the value it had and then goes straight up
+   * or down to the value after it. The points of the series stay as they are: this is for drawing the path alone. A third
+   * item of null (not known) or none inserts nothing.
+   * [[a, 1], [b, 3, 2], [c, 4]] gives [[a, 1], [b, 2], [b, 3, 2], [c, 4]].
+   * @param {Array<[string, number, ?number]>} points  by date, oldest first
+   * @returns {Array<Array>}
+   */
+  function jumpPoints(points) {
+    return points.flatMap(p => typeof p[2] === "number" ? [[p[0], p[2]], p] : [p]);
   }
 
   /**
@@ -95,5 +108,30 @@ const ChartMath = (() => {
     return { unit, decimals };
   }
 
-  return { RANGES, rangeStart, clipPoints, stepPoints, runs, niceMax, axisRange, tickLabels };
+  /**
+   * The months a time axis names, where it can name them: the first of each month which is a multiple of `every` months (so
+   * January is always one: 1, 2, 3, 6 or 12), `every` the smallest of those with which two labels are at least 70 pixels
+   * apart in `width` pixels. A period of about six years at most (2200 days) and more than two months has them; any other,
+   * and one on which even a year is too close, none (null): the axis then names years.
+   * @param {number} x0  first time (ms)
+   * @param {number} x1  last time (ms)
+   * @param {number} width  pixels the period is drawn in
+   * @returns {?{every:number, times:number[]}} the times (ms) of the first days of those months, within the period and at least 16 pixels
+   *   from its end (a label is about 45 pixels wide and is centred on its day: one nearer would run off the chart)
+   */
+  function monthTicks(x0, x1, width) {
+    const days = (x1 - x0) / 86400000;
+    if(days <= 62 || days > 2200) return null;
+    const every = [1, 2, 3, 6, 12].find(e => e * 30.44 / days * width >= 70);
+    if(!every) return null;
+    const times = [];
+    const first = new Date(x0);
+    for(let y = first.getUTCFullYear(), m = first.getUTCMonth(); Date.UTC(y, m, 1) <= x1; m++) {
+      const t = Date.UTC(y, m, 1);
+      if(t >= x0 && m % every === 0 && (x1 - t) / (x1 - x0) * width >= 16) times.push(t);
+    }
+    return { every, times };
+  }
+
+  return { RANGES, rangeStart, clipPoints, stepPoints, jumpPoints, monthTicks, runs, niceMax, axisRange, tickLabels };
 })();

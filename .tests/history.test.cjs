@@ -6,8 +6,10 @@
 // In detail, what it holds: Stored prices, the history built from them, what was put in against what it is worth (the
 // day and the price of an opening stock, an opening quantity bought after the last day, every instrument, what was put
 // in on each day of the history, a price paid in another currency counted at the rate of the day bought), the rate of a
-// day (the day, before, after, no currency stored, no day, today), the ranges and axes of the charts and how the ticks
-// of an axis are written, by hand and on thousands of axes: each exact, no two alike.
+// day (the day, before, after, no currency stored, no day, today), what the worth was just before the moves of a day
+// (`before`) and what a day with no worth known would be worth with what has no quote at its cost (`estimate`), the ranges
+// (five and three years too) and axes of the charts, the months a time axis names, and how the ticks of an axis are written,
+// by hand and on thousands of axes: each exact, no two alike.
 // Run: tonka test fortress_wallet   (or: node .tests/history.test.cjs)
 
 const { ChartMath, Dates, Series, WalletFile, WalletHistory } = require("../tools/wallet.cjs");
@@ -154,6 +156,60 @@ const wallet = () => WalletFile.normalize({
   ok("a range opens with a gap where the value before its first day was unknown, and with the value known where it was",
     same(ChartMath.clipPoints([["2026-11-01", null], ["2026-11-15", 2]], "2026-11-10"), [["2026-11-10", null], ["2026-11-15", 2]])
     && same(ChartMath.clipPoints([["2026-11-01", 1], ["2026-11-15", null]], "2026-11-10"), [["2026-11-10", 1], ["2026-11-15", null]]));
+  ok("the ranges are seven, the whole history first and then the shorter ones, longest to shortest",
+    ChartMath.RANGES.join() === "all,five_years,three_years,year,quarter,month,week");
+  ok("five years and three years start where they should: 60 and 36 months back",
+    ChartMath.rangeStart("five_years", to) === "2021-11-27" && ChartMath.rangeStart("three_years", to) === "2023-11-27");
+  ok("from a 29 February the day five or three years back which has no 29 February is the 28th, and from a leap day four years back it is the 29th",
+    ChartMath.rangeStart("five_years", "2028-02-29") === "2023-02-28" && ChartMath.rangeStart("three_years", "2028-02-29") === "2025-02-28"
+    && ChartMath.rangeStart("three_years", "2024-02-29") === "2021-02-28" && ChartMath.rangeStart("five_years", "2029-02-28") === "2024-02-28");
+  ok("from the end of a month the same day, or the last of a shorter month: 31 August, 30 November, 31 May",
+    ChartMath.rangeStart("five_years", "2026-08-31") === "2021-08-31" && ChartMath.rangeStart("three_years", "2026-11-30") === "2023-11-30"
+    && ChartMath.rangeStart("five_years", "2026-05-31") === "2021-05-31" && ChartMath.rangeStart("three_years", "2027-02-28") === "2024-02-28");
+  ok("a year, a quarter, a month and a week start as before, whatever is between them and the whole history",
+    ChartMath.rangeStart("year", "2028-02-29") === "2027-02-28" && ChartMath.rangeStart("quarter", "2026-05-31") === "2026-02-28");
+  const jumps = ChartMath.jumpPoints([["a", 1], ["b", 3, 2], ["c", 4], ["d", 5, null], ["e", 6, 6]]);
+  ok("a point with the value before its day's moves is preceded by a point of that value on its own day, only to draw the path: the level run, then straight up or down",
+    same(jumps, [["a", 1], ["b", 2], ["b", 3, 2], ["c", 4], ["d", 5, null], ["e", 6], ["e", 6, 6]]));
+  ok("a third item of null, or none, inserts nothing, an empty series is empty, and the points are left as they were", (() => {
+    const own = [["a", 1], ["b", 3, 2]], was = JSON.stringify(own);
+    ChartMath.jumpPoints(own);
+    return JSON.stringify(own) === was && same(ChartMath.jumpPoints([]), []) && same(ChartMath.jumpPoints([["a", 1, null]]), [["a", 1, null]]);
+  })());
+  ok("a jump is straight in a run which the range opened: the point which opens the run keeps its third item, a point carried from before the range has none",
+    same(ChartMath.jumpPoints(ChartMath.clipPoints([["2026-11-01", 1], ["2026-11-15", 2, 1.5], ["2026-11-27", 4]], "2026-11-10")), [["2026-11-10", 1], ["2026-11-15", 1.5], ["2026-11-15", 2, 1.5], ["2026-11-27", 4]]));
+  const day = (iso) => Date.UTC(...iso.split("-").map((v, i) => i === 1 ? v - 1 : +v));
+  const labelled = (e) => e && e.times.map(t => new Date(t).toISOString().slice(0, 7)).join();
+  ok("three years of a phone's width, 322 pixels: a label a year, in January",
+    labelled(ChartMath.monthTicks(day("2023-11-01"), day("2026-11-01"), 322)) === "2024-01,2025-01,2026-01" && ChartMath.monthTicks(day("2023-11-01"), day("2026-11-01"), 322).every === 12);
+  ok("a year at 322 pixels: every third month from January; at 1232 pixels: every month, from the month of the first day",
+    labelled(ChartMath.monthTicks(day("2025-11-01"), day("2026-11-01"), 322)) === "2026-01,2026-04,2026-07,2026-10"
+    && ChartMath.monthTicks(day("2025-11-01"), day("2026-11-01"), 1232).times.length === 12 && ChartMath.monthTicks(day("2025-11-01"), day("2026-11-01"), 1232).every === 1);
+  ok("a month which begins on the last day of the period is not named, its label would run off the chart: 1 November 2026 ends the year above, and October is the last; one day earlier it is named",
+    labelled(ChartMath.monthTicks(day("2025-11-01"), day("2026-11-01"), 1232)).endsWith("2026-10") && labelled(ChartMath.monthTicks(day("2025-11-01"), day("2026-11-01"), 322)).endsWith("2026-10")
+    && labelled(ChartMath.monthTicks(day("2025-10-31"), day("2026-10-31"), 1232)).endsWith("2026-10") && labelled(ChartMath.monthTicks(day("2025-11-01"), day("2026-11-20"), 1232)).endsWith("2026-11"));
+  ok("five years at 1232 pixels: January and July; at 322 pixels the months do not fit and the axis names years (none)",
+    labelled(ChartMath.monthTicks(day("2021-11-27"), day("2026-11-27"), 1232)) === "2022-01,2022-07,2023-01,2023-07,2024-01,2024-07,2025-01,2025-07,2026-01,2026-07"
+    && ChartMath.monthTicks(day("2021-11-27"), day("2026-11-27"), 322) === null);
+  ok("a period of two months or less, and one of more than six years, have no months (days, years)",
+    ChartMath.monthTicks(day("2026-01-01"), day("2026-03-03"), 1232) === null && ChartMath.monthTicks(day("2026-01-01"), day("2026-03-05"), 1232) !== null
+    && ChartMath.monthTicks(day("2019-01-01"), day("2026-01-01"), 5000) === null);
+  ok("on thousands of periods and widths the months are the first of a month, January is one of them whenever the step is a year, a label is within the period and 16 pixels from its end, and two are at least 62 pixels apart", (() => {
+    let seed = 7;
+    const rand = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+    for(let n = 0; n < 4000; n++) {
+      const x0 = Date.UTC(2015, 0, 1) + Math.floor(rand() * 3650) * 86400000, span = 1 + Math.floor(rand() * 2600), x1 = x0 + span * 86400000, w = 230 + Math.floor(rand() * 1100);
+      const m = ChartMath.monthTicks(x0, x1, w);
+      if(!m) { if(span > 62 && span <= 2200 && [1, 2, 3, 6, 12].some(e => e * 30.44 / span * w >= 70)) return false; continue; }
+      if(span <= 62 || span > 2200 || ![1, 2, 3, 6, 12].includes(m.every)) return false;
+      for(const [i, t] of m.times.entries()) {
+        const d = new Date(t);
+        if(d.getUTCDate() !== 1 || d.getUTCMonth() % m.every !== 0 || t < x0 || (x1 - t) / (x1 - x0) * w < 16) return false;
+        if(i && (t - m.times[i - 1]) / (x1 - x0) * w < 62) return false;
+      }
+    }
+    return true;
+  })());
   const axis = ChartMath.axisRange(18966, 20350);
   ok("a zoomed axis holds the values closely", axis.lo <= 18966 && axis.hi >= 20350 && axis.lo > 18000 && axis.hi < 21500);
   ok("its steps are even and end at the limits", axis.ticks[0] === axis.lo && axis.ticks.at(-1) === axis.hi
@@ -544,6 +600,82 @@ const wallet = () => WalletFile.normalize({
     return c.known && Math.abs(c.cost - 625 * 2 / 3) < 1e-9 && last === Math.round(c.cost * 100) / 100
       && WalletHistory.costs(gold([trade("2022-03-14", "buy", 1, 1, "PLN"), trade("2022-03-15", "sell", 1, 1, "PLN")]), "metals", "2026-01-10").g.cost === 0;
   })());
+}
+
+// ---------------------------------------------------------------- the worth just before a day's moves, and the estimate of a day with no worth
+{
+  const TO = "2026-01-20";
+  /** A wallet of hand-made instruments, all of equities in euro, `more` given to the file; the price entered is the current one. */
+  const make = (assets, more = {}) => WalletFile.normalize({ version: WalletFile.FORMAT, settings: { fx: { USD: 2 } },
+    categories: { equities: { target_pct: 100, buy: true } }, buckets: { e: { category: "equities", target_pct_in_category: 100 } },
+    assets: assets.map(a => ({ currency: "EUR", price_updated: "2026-01-02", category: "equities", bucket: "e", name: a.id, ...a })), ...more });
+  const priced = (d, id, prices) => { for(const [date, close] of Object.entries(prices)) WalletHistory.addPrice(d, id, date, null, close); return d; };
+  const trade = (d, id, date, type, quantity, price = 1) => d.transactions.push({ id: `t${d.transactions.length}`, date, asset_id: id, type, quantity, price, fee: 0 });
+  // by hand: [date, invested, value, before] of every day, with before left out where the day has none
+  const lines = (d, category = "equities") => WalletHistory.portfolio(d, category, TO).map(x => [x.date, x.invested, x.value, Object.hasOwn(x, "before") ? x.before : "-"].join(" "));
+
+  const one = () => priced(make([{ id: "a", price: 20 }]), "a", { "2026-01-05": 10, "2026-01-12": 12, "2026-01-19": 14 });
+  const d1 = one();
+  trade(d1, "a", "2026-01-05", "buy", 2, 10);
+  trade(d1, "a", "2026-01-15", "buy", 2, 13);
+  ok("a purchase between quotes has the worth of what was held before it at the price of its day: 2 at the 12 of the 12th are 24 before the purchase of the 15th and 48 after it; the days with no move have none, and the first day has none",
+    lines(d1).join() === "2026-01-05 20 20 -,2026-01-12 20 24 -,2026-01-15 46 48 24,2026-01-19 46 56 -,2026-01-20 46 80 -", lines(d1));
+  trade(d1, "a", "2026-01-17", "sell", 1, 15);
+  trade(d1, "a", "2026-01-18", "sell", 3, 15);
+  ok("a partial sale has what was held before it, and a sale of all of it leaves nothing: 4 at 12 are 48 before the sale of one and 36 before that of the other three, which leaves 0",
+    lines(d1).slice(2, 5).join() === "2026-01-15 46 48 24,2026-01-17 34.5 36 48,2026-01-18 0 0 36" && lines(d1).at(-1) === "2026-01-20 0 0 -", lines(d1));
+  const d2 = one();
+  trade(d2, "a", "2026-01-05", "buy", 2, 10);
+  trade(d2, "a", "2026-01-15", "buy", 2, 13);
+  trade(d2, "a", "2026-01-15", "sell", 1, 15);
+  ok("two moves of one day have one figure, that of before both: 2 at 12 are 24, and 3 at 12 are 36 after a purchase of two and a sale of one",
+    lines(d2)[2] === "2026-01-15 34.5 36 24" && lines(d2).length === 5, lines(d2));
+  const d3 = one();
+  trade(d3, "a", "2026-01-05", "buy", 2, 10);
+  trade(d3, "a", "2026-01-20", "buy", 1, 21);
+  ok("a move today is counted at the current price, as the last day is: 2 at 20 are 40 before the purchase, 60 after it",
+    lines(d3).at(-1) === "2026-01-20 41 60 40", lines(d3));
+  const d4 = one();
+  trade(d4, "a", "2026-01-05", "buy", 2, 10);
+  trade(d4, "a", "2026-01-12", "buy", 1, 12);
+  ok("the figures of a day which a quote and a move share are the quote's price: 2 at 12 before, 3 at 12 after", lines(d4)[1] === "2026-01-12 32 36 24", lines(d4));
+  const cents = priced(make([{ id: "a", price: 11.111111 }]), "a", { "2026-01-05": 11.111111 });
+  trade(cents, "a", "2026-01-05", "buy", 3, 11);
+  trade(cents, "a", "2026-01-08", "buy", 1, 11);
+  ok("the worth before a move is to the grosz, as the worth is: 3 at 11.111111 are 33.333333 before the purchase of the 8th, which is 33.33, and 44.44 after it",
+    WalletHistory.portfolio(cents, "equities", TO)[1].before === 33.33 && WalletHistory.portfolio(cents, "equities", TO)[1].value === 44.44, WalletHistory.portfolio(cents, "equities", TO));
+  const opens = priced(make([{ id: "a", price: 20, opening_quantity: 3, bought: "2026-01-05", paid: 10 }, { id: "b", price: 7, opening_quantity: 2, bought: "2026-01-08", paid: 20 }]), "a", { "2026-01-05": 12, "2026-01-08": 15 });
+  ok("an opening quantity entering is a move: on the day the second enters, the first, 3 at 15, is 45 before it and 59 with it (2 at 7); the first day has none",
+    lines(opens).join() === "2026-01-05 30 36 -,2026-01-08 70 59 45,2026-01-20 70 74 -", lines(opens));
+  const first = priced(make([{ id: "a", price: 20 }]), "a", { "2026-01-05": 10 });
+  trade(first, "a", "2026-01-05", "buy", 1, 10);
+  trade(first, "a", "2026-01-12", "buy", 1, 10);
+  trade(first, "a", "2026-01-13", "sell", 2, 10);
+  trade(first, "a", "2026-01-14", "buy", 1, 10);
+  ok("after everything is sold a new purchase has 0 before it: nothing was held", lines(first).filter(x => x.startsWith("2026-01-14")).join() === "2026-01-14 10 10 0" && lines(first)[0] === "2026-01-05 10 10 -", lines(first));
+
+  // the days with no worth: b has its first quote on the 9th, a is quoted from the 2nd
+  const gap = priced(make([{ id: "a", price: 12 }, { id: "b", price: 6 }]), "a", { "2026-01-02": 10, "2026-01-12": 12 });
+  priced(gap, "b", { "2026-01-09": 6 });
+  trade(gap, "a", "2026-01-02", "buy", 2, 8);
+  trade(gap, "b", "2026-01-05", "buy", 3, 5);
+  const days = WalletHistory.portfolio(gap, "equities", "2026-01-12"), at = (date) => days.find(x => x.date === date);
+  ok("a move on a day with no worth known has the worth of what was held before it where that is known: the 20 of a (bought at 8, quoted at 10), with b bought on the day and unquoted until the 9th; value none",
+    at("2026-01-05").before === 20 && at("2026-01-05").value === null && at("2026-01-05").invested === 31, days);
+  ok("the estimate of that day counts what has no quote at its cost and the rest at its price: a's 20 (it cost 16) and b's 15 are 35; the first quote of b makes the worth known again, 20 + 18 = 38, and the day has no estimate",
+    at("2026-01-05").estimate === 35 && at("2026-01-09").value === 38 && !Object.hasOwn(at("2026-01-09"), "estimate"), days);
+  ok("no day with a worth has an estimate, and every day without one has: the estimate is the only field of that day which a quote changes",
+    days.every(x => (x.value === null) === Object.hasOwn(x, "estimate")) && days.map(x => x.date).join() === "2026-01-02,2026-01-05,2026-01-09,2026-01-12");
+  const blind = priced(make([{ id: "a", price: 99 }]), "a", { "2026-01-10": 12 });
+  trade(blind, "a", "2026-01-03", "buy", 1, 10);
+  trade(blind, "a", "2026-01-04", "buy", 1, 11);
+  const bd = WalletHistory.portfolio(blind, "equities", TO), bAt = (date) => bd.find(x => x.date === date);
+  ok("where what was held has no worth known either, before is null, the estimate is the cost of all of it (10, then 21), and the days of the first quote and after have no estimate",
+    bAt("2026-01-03").value === null && bAt("2026-01-03").estimate === 10 && !Object.hasOwn(bAt("2026-01-03"), "before")
+    && bAt("2026-01-04").before === null && bAt("2026-01-04").estimate === 21 && bAt("2026-01-10").value === 24 && !Object.hasOwn(bAt("2026-01-10"), "estimate"), bd);
+  ok("what was put in and what it is worth are what they were before the fields were added: 10 and none, 21 and none, 21 and 24, and today 21 and 2 at the price entered, 198",
+    bd.map(x => [x.date, x.invested, x.value].join()).join(";") === "2026-01-03,10,;2026-01-04,21,;2026-01-10,21,24;2026-01-20,21,198", bd);
+  ok("costs are those of the replay still: the one instrument which is held costs what it cost", WalletHistory.costs(blind, "equities", TO).a.cost === 21);
 }
 
 done();

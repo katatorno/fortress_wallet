@@ -2,12 +2,13 @@
 //
 // What was put in against the worth in every category's tab, from the day bought: the opening stock, the chart and its figures, counted in the walk apart from the logic.
 // What was put in is drawn in steps (it arrives on a day), and where some days have no worth for want of quotes the line of the worth is broken there,
-// with a sentence under the chart and the way to the price window.
+// with a sentence under the chart and the way to the price window, a dashed line of the estimate through the gap alone, and the worth jumps
+// straight up on the day of a purchase; the range buttons are seven.
 
 "use strict";
 
 module.exports = async function walk(h) {
-  const { js, quiet, check, see, state, net, errors, bare, clear, wallet, ms, TODAY } = h;
+  const { js, quiet, check, see, state, net, errors, bare, clear, wallet, ms, TODAY, resize, shot } = h;
   // What was put in against the worth in every category: a wallet of the walk's own (the example with stored prices of its
   // metals, a second bond bought by a transaction, and a history of five days), walked as a person would: the one table of
   // the metals' tab (what was held to begin with: the day, the amount, its refusals and its save), the chart which then
@@ -244,9 +245,13 @@ module.exports = async function walk(h) {
   const lines7 = await js("linesOf(" + p7 + ")");
   see("7. the lines of the chart with days of no worth", lines7);
   const markers7 = await js("panelOf(" + q(tHistory) + ").querySelectorAll('svg.chart circle.chart-dot[r=\"4\"]:not([visibility])').length");
-  check("7. a point is marked for each day with a worth and none for a day without: 6 days of the worth and 8 of what was put in make 14 marks", markers7 === 6 + 8, markers7);
-  check("7. the line of the worth is broken where the worth is not known: two runs of points (before the gap, and after it), none drawn across it; what was put in is still one run, in steps",
-    lines7.length === 2 && lines7[0].runs === 2 && lines7[0].points === 6 && lines7[1].dash && lines7[1].runs === 1 && lines7[1].points === 2 * 8 - 1 && lines7[1].slanted === 0, lines7);
+  const tEstimate = await T("legend_estimate");
+  check("7. a point is marked for each day with a worth and none for a day without: 6 days of the worth, 8 of what was put in and the 2 of the estimate make 16 marks", markers7 === 6 + 8 + 2, markers7);
+  check("7. the line of the worth is broken where the worth is not known: two runs of points (before the gap, and after it), none drawn across it, the one jump of the day the gold joined with its own point; what was put in is still one run, in steps",
+    lines7.length === 3 && lines7[0].runs === 2 && lines7[0].points === 6 + 1 && lines7[0].rise === 1 && lines7[1].dash && lines7[1].runs === 1 && lines7[1].points === 2 * 8 - 1 && lines7[1].slanted === 0, lines7);
+  const legend7 = await js(`legendOf(panelOf(${q(tHistory)}))`);
+  check("7. a third line, dashed, is the estimate: one run of two points, the two days with no worth, and nothing else; its legend says there are no quotes",
+    lines7[2].dash && lines7[2].runs === 1 && lines7[2].points === 2 && legend7.length === 3 && legend7[2].startsWith(tEstimate) && legend7[2].includes("s-c1") && legend7[2].includes("chart-dash"), [lines7, legend7]);
   const text7 = await T("gap_quotes", { from: dmy("2026-01-01"), to: dmy("2026-02-10") });
   const note7 = await js("(() => { const p = " + p7 + ", n = [...p.querySelectorAll('small')].find(x => x.textContent.trim() === " + q(text7) + "); if(!n) return null; const box = n.parentElement; return { below: !!(p.querySelector('svg.chart').compareDocumentPosition(n) & Node.DOCUMENT_POSITION_FOLLOWING), button: [...box.querySelectorAll('button')].map(b => b.textContent.trim()), metrics: [...p.querySelectorAll('.metric-value')].map(x => x.textContent.trim()) }; })()");
   see("7. the sentence under the chart", [text7, note7]);
@@ -265,8 +270,8 @@ module.exports = async function walk(h) {
   const hover7 = await js("hoverAt(" + p7 + ", " + at("2026-01-01") + ")");
   const hover7b = await js("hoverAt(" + p7 + ", " + at("2025-06-02") + ")");
   see("7. the pointer on 1 January 2026 and on 2 June 2025", [hover7, hover7b]);
-  check("7. on a day with no worth the read-out has the figure of what was put in alone, and one dot, that of the dashed line; on a day with a worth both",
-    !!hover7.tip && hover7.tip.length === 1 && hover7.tip[0].startsWith(await T("legend_invested")) && hover7.dots.join() === "s-cn"
+  check("7. on a day with no worth the read-out has the figure of what was put in and the estimate, no worth, and the dots of the two dashed lines; on a day with a worth both of the worth and of what was put in",
+    !!hover7.tip && hover7.tip.length === 2 && hover7.tip[0].startsWith(await T("legend_invested")) && hover7.tip[1].startsWith(tEstimate) && hover7.dots.join() === "s-cn,s-c1"
     && !!hover7b.tip && hover7b.tip.length === 2 && hover7b.dots.length === 2, [hover7, hover7b]);
   // a year: the axis is fitted around the values, which the days with no worth are none of (it does not reach down to 0)
   await js(p7 + ".querySelector('.toggle [data-value=year]').click()"); await quiet();
@@ -275,6 +280,80 @@ module.exports = async function walk(h) {
   see("7. a year: the axis and the lines", [axis7, lines7y]);
   check("7. in the range of a year the value axis starts above 0 although days of it have no worth, and the line of the worth is still broken", axis7.length >= 2 && axis7.every(x => !/^0([^0-9]|$)/.test(x)) && lines7y[0].runs >= 2, [axis7, lines7y]);
   await js(p7 + ".querySelector('.toggle [data-value=all]').click()"); await quiet();
+
+  // ---------------------------------------------------------------- 8. the jump on the day of a purchase and of a sale, the ranges, the months of the axis
+  // a gold of 1 held from D0, 1000 days before today (paid 900, quoted 900), a second bought on D1, 600 days before today, between quotes (the quote of 900 still in force), quotes of
+  // 1200 on D2 (500 days before) and of 1900 on D3 (300 days before), the day one of the two is sold (so that the worth before the sale, 2 at 1900, is above every other point of
+  // the chart); today 1900. The days are counted back from today, so that the axis has the same shape whenever the walk runs
+  const dayOff = (n) => new Date(ms(TODAY) + n * 864e5).toISOString().slice(0, 10);
+  const [D0, D1, D2, D3] = [dayOff(-1000), dayOff(-600), dayOff(-500), dayOff(-300)];
+  const jump = JSON.parse(JSON.stringify(own));
+  Object.assign(jump.assets.find(a => a.id === "gold"), { currency: "EUR", opening_quantity: 1, bought: D0, paid: 900, price: 1900 });
+  jump.assets.find(a => a.id === "silver").opening_quantity = 0;
+  jump.prices = { gold: { [D0]: [null, 900], [D2]: [null, 1200], [D3]: [null, 1900] } };
+  jump.fx_history = {};
+  jump.transactions = [{ id: "j1", date: D1, asset_id: "gold", type: "buy", quantity: 1, price: 1100, fee: 0 },
+    { id: "j2", date: D3, asset_id: "gold", type: "sell", quantity: 1, price: 1900, fee: 0 }];
+  await js("(async () => { LocalFile.open = async () => ({ text: " + q(JSON.stringify(jump)) + ", name: 'jump.json' }); const ok = await Store.openLocal(); mountApp(); return ok; })()");
+  await quiet(); await clear();
+  await tab("cat('metals')");
+  const p8 = "panelOf(" + q(tHistory) + ")";
+  await js(p8 + ".querySelector('.toggle [data-value=all]').click()"); await quiet();
+  const days8 = await js("WalletHistory.portfolio(Store.get(), 'metals')");
+  see("8. the metals' days", days8.map(d => [d.date, d.invested, d.value, d.before].join(" ")));
+  // my count: 900 on the first day (no day before it); on 1.3.2025 one gold at the 900 in force is 900 before the purchase, two are 1800 after it and cost 2000;
+  // on 2.6.2025 two are 2400; on 15.9.2025 two at 1900 are 3800 before the sale and one is 1900 after it, which cost 1000; today one at the price entered
+  check("8. the metals' days are my count, and only the days of a move have the worth before it: the purchase of 1 March 2025 (900 before, 1800 after) and the sale of 15 September (3800 before, 1900 after)",
+    days8.map(d => [d.date, d.invested, d.value, d.before ?? "-"].join(" ")).join() === [D0 + " 900 900 -", D1 + " 2000 1800 900", D2 + " 2000 2400 -", D3 + " 1000 1900 3800", TODAY + " 1000 1900 -"].join(), days8);
+  // the chart, drawn apart from the logic: the axis from 0 to 4000 (the 3800 before the sale is on it), the width of the plot 56 to W - 12
+  const geometry = await js("(() => { const svg = " + p8 + ".querySelector('svg.chart'); const W = svg.viewBox.baseVal.width;"
+    + " const d = svg.querySelector('path.chart-line.s-c1').getAttribute('d'); const pts = d.split(/[ML]/).filter(Boolean).map(x => x.trim().split(' ').map(Number));"
+    + " return { W, pts, axis: [...svg.querySelectorAll('text.chart-axis')].filter(x => x.getAttribute('text-anchor') === 'end').map(x => x.textContent.trim()) }; })()");
+  see("8. the path of the worth", geometry);
+  const X8 = (day) => 56 + (ms(day) - ms(D0)) / (ms(TODAY) - ms(D0)) * (geometry.W - 68), Y8 = (v) => 12 + (1 - v / 4000) * 222;
+  const near8 = (a, b) => Math.abs(a - b) < 0.2;
+  const want8 = [[D0, 900], [D1, 900], [D1, 1800], [D2, 2400], [D3, 3800], [D3, 1900], [TODAY, 1900]];
+  check("8. the worth is drawn level to the day of the purchase and straight up there (900 to 1800), on to 2400, and straight down on the day of the sale from 3800, which is within the chart (the axis reaches 4000): seven points, my own coordinates",
+    geometry.pts.length === 7 && want8.every(([day, v], k) => near8(geometry.pts[k][0], X8(day)) && near8(geometry.pts[k][1], Y8(v))) && geometry.pts.every(p => p[1] >= 12 && p[1] <= 234), [geometry.pts, want8.map(([day, v]) => [X8(day), Y8(v)])]);
+  const lines8 = await js("linesOf(" + p8 + ")");
+  check("8. so the worth has two straight stretches, the rise of the purchase and the fall of the sale, and slants between them; the estimate line is not there, no day being without a worth",
+    lines8.length === 2 && lines8[0].rise === 2 && lines8[0].slanted >= 2 && lines8[0].runs === 1, lines8);
+  const hover8 = await js("hoverAt(" + p8 + ", " + (ms(D1) - ms(D0)) / (ms(TODAY) - ms(D0)) + ")");
+  const after8 = await js("I18N.money(lang(), 1800)");
+  check("8. the read-out on the day of the purchase has the worth after it, 1800, not the 900 before", !!hover8.tip && hover8.tip[0].includes(after8) && !hover8.tip[0].includes(await js("I18N.money(lang(), 900)")), hover8);
+  // the seven ranges, in order
+  const buttons8 = await js("[...panelOf(" + q(tHistory) + ").querySelectorAll('.range-pick button')].map(b => b.textContent.trim())");
+  const keys8 = ["range_all", "range_five_years", "range_three_years", "range_year", "range_quarter", "range_month", "range_week"];
+  const names8 = []; for(const k of keys8) names8.push(await T(k));
+  see("8. the range buttons", buttons8);
+  check("8. the range buttons are seven: all, 5 years, 3 years, a year, 3 months, a month, a week, in that order", buttons8.join("|") === names8.join("|"), [buttons8, names8]);
+  // the time axis, at the width of the page and of a phone: the labels of the months are from January, none overlaps another, none runs off the chart
+  const axisOf = (root) => "(() => { const svg = " + root + ".querySelector('svg.chart'), b = svg.getBoundingClientRect();"
+    + " const t = [...svg.querySelectorAll('text.chart-axis')].filter(x => x.getAttribute('text-anchor') === 'middle').map(x => { const r = x.getBoundingClientRect(); return { text: x.textContent.trim(), left: r.left, right: r.right }; }).sort((a, c) => a.left - c.left);"
+    + " return { labels: t.map(x => x.text), overlap: t.some((x, k) => k && x.left < t[k - 1].right + 4), outside: t.some(x => x.left < b.left || x.right > b.right) }; })()";
+  // my own list of the months which must be named: every January between the first day and today
+  const januaries = []; for(let y = +D0.slice(0, 4) + 1; y <= +TODAY.slice(0, 4); y++) if(ms(y + "-01-01") > ms(D0) && ms(y + "-01-01") < ms(TODAY)) januaries.push("01." + y);
+  const wide = await js(axisOf(p8));
+  see("8. the labels of the time axis at 1300 px", wide);
+  check("8. at 1300 px the history of nearly three years has months, from January (the January of each year in it is one), none overlapping and none outside the chart", wide.labels.length >= 3 && januaries.every(l => wide.labels.includes(l)) && !wide.overlap && !wide.outside, wide);
+  await resize(390, 1050); await quiet();
+  const narrow = await js(axisOf(p8));
+  const fit8 = await js("(() => { const p = " + p8 + ", box = p.getBoundingClientRect(); const bs = [...p.querySelectorAll('.range-pick button')].map(b => b.getBoundingClientRect()); return { panel: [box.left, box.right], buttons: bs.length, out: bs.some(r => r.left < box.left - 1 || r.right > box.right + 1), window: window.innerWidth }; })()");
+  see("8. at 390 px", [narrow, fit8]);
+  check("8. at 390 px the months are every 12th (a label a year, each in January), none overlapping or outside the chart, and the seven range buttons are all inside the panel",
+    narrow.labels.length >= 2 && narrow.labels.every(l => l.startsWith("01.")) && !narrow.overlap && !narrow.outside && fit8.buttons === 7 && !fit8.out, [narrow, fit8]);
+  await shot("invested-390-" + (await js("lang()")) + ".png");
+  await resize(1300, 1050); await quiet();
+  await shot("invested-1300-" + (await js("lang()")) + ".png");
+  // the two new ranges, five years and three years: each takes the whole history here (it is a day short of three years), the axis is zoomed
+  for(const r of ["five_years", "three_years"]) {
+    await js(p8 + ".querySelector('.toggle [data-value=" + r + "]').click()"); await quiet();
+    const shown = await js("(() => { const p = " + p8 + "; return { range: rangeOf(p), lines: linesOf(p).length, axis: [...p.querySelectorAll('svg.chart text.chart-axis')].filter(x => x.getAttribute('text-anchor') === 'end').map(x => x.textContent.trim()) }; })()");
+    see("8. the range " + r, shown);
+    check("8. the range of " + r.replace("_", " ") + " can be chosen: it is marked, the chart is drawn with two lines and the value axis, fitted around the values, still reaches the 3800 before the sale (its top tick is 4k)",
+      shown.range === r && shown.lines === 2 && shown.axis.length >= 2 && shown.axis.at(-1).startsWith("4"), shown);
+  }
+  await js(p8 + ".querySelector('.toggle [data-value=all]').click()"); await quiet();
 
   check("nothing of this was sent to either service", net.filter(x => x.phase !== "probe").length === 0, net.filter(x => x.phase !== "probe").map(bare));
   check("no error was logged", !errors.length, errors.slice(0, 5));

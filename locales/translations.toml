@@ -527,6 +527,11 @@ en = "Value"
 pl = "Wartość"
 pt = "Valor"
 
+[legend_estimate]
+en = "estimate: no quotes"
+pl = "szacunek: brak notowań"
+pt = "estimativa: sem cotações"
+
 [market_gain]
 en = "Gain / loss"
 pl = "Zysk / strata"
@@ -551,6 +556,16 @@ pt = "O gráfico aparece quando houver dois dias com uma transação ou com a co
 en = "All"
 pl = "Wszystko"
 pt = "Tudo"
+
+[range_five_years]
+en = "5 years"
+pl = "5 lat"
+pt = "5 anos"
+
+[range_three_years]
+en = "3 years"
+pl = "3 lata"
+pt = "3 anos"
 
 [range_year]
 en = "1 year"

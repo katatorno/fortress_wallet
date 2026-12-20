@@ -239,7 +239,9 @@ const _StackedBars = ({ xs, series, lang, currency }, W) => {
  * Lines over time with a crosshair read-out that follows the pointer.
  * @param {{series:Array<{name:string, cls:string, dash?:boolean, steps?:boolean, points:Array<[string, ?number]>}>,
  *   lang:string, currency?:string, marker?:string, height?:number, markers?:boolean, zoom?:boolean, money?:(v:number) => string}} props
- *   points are [isoDate, value], a value of null for a day with none: the line is broken there, it is not drawn across
+ *   points are [isoDate, value] or [isoDate, value, before]: the third item, where it is a number, is what was worth just before that
+ *   day's moves, so the line runs to the day at it and goes straight to the value (the read-out, the dots and the legend are those of the
+ *   point; the value axis takes it in), and a value of null for a day with none: the line is broken there, it is not drawn across
  *   the gap, and the read-out names no value for it; a series with `steps` holds each value until the next point's day
  *   and then jumps (a sum put in, which arrives on a day), its points, read-out and legend being those of any other;
  *   `marker` an ISO date drawn as a dotted line (today);
@@ -248,7 +250,7 @@ const _StackedBars = ({ xs, series, lang, currency }, W) => {
  */
 const LineChart = (props) => _responsiveChart((W) => _LineChart(props, W));
 
-/** What the time axis of a line chart shows between two times: days for a couple of months, then months, then years. */
+/** What the time axis of a line chart shows between two times: days for a couple of months, then months (`ChartMath.monthTicks`: up to about six years, where they fit), then years. */
 function _timeTicks(x0, x1, W, left, right) {
   const y0 = new Date(x0).getUTCFullYear(), y1 = new Date(x1).getUTCFullYear();
   const span = y1 - y0;
@@ -257,15 +259,9 @@ function _timeTicks(x0, x1, W, left, right) {
   for(let y = y0 + 1; y <= y1; y++) if((y - y0) % yearStep === 0) years.push(y);
   const spanDays = (x1 - x0) / 86400000;
   const showDays = spanDays <= 62;
-  const byMonth = !showDays && spanDays <= 900;
-  const months = [];
-  if(byMonth) {
-    // as many labels as fit, about one per 70 pixels
-    const every = Math.max(1, Math.ceil(spanDays / 30.4 / ((W - left - right) / 70)));
-    const first = new Date(x0);
-    for(let m = first.getUTCMonth() + 1; Date.UTC(y0, m, 1) <= x1; m += every) months.push(Date.UTC(y0, m, 1));
-  }
-  return { years, months, showDays, byMonth };
+  // months every 1, 2, 3, 6 or 12, from January, as many as fit about 70 pixels apart
+  const monthly = showDays ? null : ChartMath.monthTicks(x0, x1, W - left - right);
+  return { years, months: monthly ? monthly.times : [], showDays, byMonth: !!monthly };
 }
 
 /**
@@ -340,14 +336,16 @@ const _LineChart = ({ series, lang, currency, marker, height = 260, markers, zoo
   if(!pts.length) return <Empty icon="show_chart" />;
   const xs = pts.map(p => _ts(p[0]));
   const x0 = Math.min(...xs), x1 = Math.max(...xs, x0 + 86400000);
-  const valued = pts.map(p => p[1]).filter(v => v !== null && v !== undefined); // a day with no value is no point of the axis
+  // a day with no value is no point of the axis; the value before a day's jump (a third item) is one
+  const valued = pts.flatMap(p => [p[1], p[2]]).filter(v => v !== null && v !== undefined);
   const { axis, label } = _valueAxis(valued.length ? valued : [0], zoom, lang, money, currency);
   const amount = money || ((v) => I18N.money(lang, v, 0, currency));
   const X = (t) => left + (t - x0) / (x1 - x0) * (W - left - right);
   const Y = (v) => top + (1 - (v - axis.lo) / (axis.hi - axis.lo)) * (h - top - bottom);
   const draw = (points) => points.map((p, i) => `${i ? "L" : "M"}${X(_ts(p[0])).toFixed(1)} ${Y(p[1]).toFixed(1)}`).join(" ");
   // a line through each run of days with a value, none across a gap; a series of steps holds each value until the next day
-  const path = (s) => ChartMath.runs(s.points).map(run => draw(s.steps ? ChartMath.stepPoints(run) : run)).join(" ");
+  // and a series whose points carry the value before the day's moves (a third item) runs level to the day and jumps there
+  const path = (s) => ChartMath.runs(s.points).map(run => draw(s.steps ? ChartMath.stepPoints(run) : ChartMath.jumpPoints(run))).join(" ");
   const { years, months, showDays, byMonth } = _timeTicks(x0, x1, W, left, right);
   const monthLabel = (t) => Dates.monthYear(new Date(t).toISOString().slice(0, 10));
 
@@ -391,11 +389,11 @@ const _LineChart = ({ series, lang, currency, marker, height = 260, markers, zoo
 // the range chosen for each history chart, for as long as the page is open
 const _chartRanges = {};
 // the key of the text of each range (`ChartMath.RANGES`)
-const _RANGE_KEYS = { all: "range_all", year: "range_year", quarter: "range_quarter", month: "range_month", week: "range_week" };
+const _RANGE_KEYS = { all: "range_all", five_years: "range_five_years", three_years: "range_three_years", year: "range_year", quarter: "range_quarter", month: "range_month", week: "range_week" };
 
 /**
  * A history chart with the choice of how far back it looks: the whole history to
- * start with, or the last year, three months, month or week. Its amounts are in the wallet's base currency, or written as `money` says.
+ * start with, or the last five years, three years, year, three months, month or week. Its amounts are in the wallet's base currency, or written as `money` says.
  * @param {{app:object, id:string, series:Array<{name:string, cls:string, dash?:boolean, steps?:boolean,
  *   points:Array<[string, ?number]>}>, money?:(v:number) => string}} props  the series as `LineChart` takes them
  */
