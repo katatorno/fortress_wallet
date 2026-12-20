@@ -22,7 +22,7 @@ fortress_wallet/
 │   ├── translations.md       #   where the texts live and how a language is added
 │   ├── structure.md          #   this file: the tree, the rules of the modules and the views, a new known category
 │   └── tests.md              #   the suites, the slow checks, what to look at by hand
-├── .gitignore                # keeps out of git the built page, your own wallet files, the tools' copies, all of data/ but the example
+├── .gitignore                # keeps out of git the built page, your own wallet files, the tools' copies, all of data/ but the example, and work/
 ├── .gitattributes            # line endings
 ├── .github/
 │   ├── workflows/
@@ -39,6 +39,7 @@ fortress_wallet/
 │   └── translations.toml     # every text in the app, EN / PL / PT side by side
 ├── data/
 │   └── wallet.example.json   # example wallet (made-up numbers)
+├── work/                     # not in git, not in this map: the plans, prompts, reports and notes of whoever builds, and the copies a check is tried on (see AGENTS.md)
 ├── scripts/
 │   ├── core/                 # plain JS, no JSX – the part that never depends on the views
 │   │   ├── wallet/           # the wallet logic, a module a file; touches no DOM

@@ -352,10 +352,10 @@ const { example } = helpers(loaded);
   /**
    * Whether the map leaves a path out (a path with slashes, from the project's folder): the copies of the kit, what git keeps out (the built
    * page, the scratch of the tests, the libraries the slow checks keep, the copies of the tools, an editor's folder), the state of the tools
-   * which work in the folder (`.claude/`, git's folder: nothing of the project lies there) and the private data: of `data/` the folder is not
-   * read at all, only the example is looked for.
+   * which work in the folder (`.claude/`, git's folder: nothing of the project lies there), the work folder `work/` (plans, prompts, reports and the
+   * copies a check is tried on, kept out of git) and the private data: of `data/` the folder is not read at all, only the example is looked for.
    */
-  const skipped = (p) => ["scripts/ui", "styles/ui", "styles/face", ".git", ".claude", "node_modules", "data", ".tests/.run", ".checks/.cache", ".vscode", ".idea", ".env"].includes(p)
+  const skipped = (p) => ["scripts/ui", "styles/ui", "styles/face", ".git", ".claude", "node_modules", "work", "data", ".tests/.run", ".checks/.cache", ".vscode", ".idea", ".env"].includes(p)
     || /^index\.html(\.gz|\.br)?$/.test(p) || /\.(backup|tmp)-/.test(p) || p.endsWith(".DS_Store");
   /** The files below `dir` as paths with slashes, the entries of a folder given by `entries(dir)` (name and isDirectory), but those `skipped` leaves out. */
   const filesBelow = (entries, dir = "") => entries(dir).flatMap(e => {
@@ -385,8 +385,8 @@ const { example } = helpers(loaded);
 
   // the same rule on a made-up folder: the lock of a session of Claude Code in `.claude/` is no file of the project, a stranger beside the tree is one,
   // and a line of the tree with no file is found
-  const madeFolder = { "": ["README.md", "docs/", "scripts/", ".claude/", ".git/", "notes.txt"], docs: ["structure.md"], scripts: ["app.js", "notes.txt", "ui/"],
-    ".claude": ["scheduled_tasks.lock"], ".git": ["HEAD"], "scripts/ui": ["kit.js"] };
+  const madeFolder = { "": ["README.md", "docs/", "scripts/", ".claude/", ".git/", "work/", "notes.txt"], docs: ["structure.md"], scripts: ["app.js", "notes.txt", "ui/"],
+    ".claude": ["scheduled_tasks.lock"], ".git": ["HEAD"], work: ["plan.txt"], "scripts/ui": ["kit.js"] };
   const madeUp = filesBelow((dir) => (madeFolder[dir] ?? []).map(name => ({ name: name.replace(/\/$/, ""), isDirectory: () => name.endsWith("/") })));
   const mapOf = (lines) => ["## Project structure", "", "```", "proj/", ...lines, "```", ""].join("\n");
   const drawn = mapOf(["├── README.md", "├── docs/", "│   └── structure.md", "└── scripts/", "    └── app.js"]);
@@ -395,6 +395,15 @@ const { example } = helpers(loaded);
     && untreed(drawn, madeUp).sort().join("|") === "notes.txt: is no line of the tree|scripts/notes.txt: is no line of the tree"
     && !has(untreed(drawn, madeUp), ".claude") && !untreed(mapOf(["├── README.md", "├── docs/", "│   └── structure.md", "├── notes.txt", "└── scripts/", "    ├── app.js", "    └── notes.txt"]), madeUp).length
     && has(untreed(mapOf(["├── README.md", "├── docs/", "│   └── structure.md", "├── notes.txt", "└── scripts/", "    ├── app.js", "    ├── ghost.js", "    └── notes.txt"]), madeUp), "scripts/ghost.js: is a line of the tree and no file"));
+
+  // the work folder is one name in three places: git's ignore file, the skipped paths of the map and the copies the slow checks make of the tree
+  const ignoresWork = (text) => text.split(/\r?\n/).some(line => line.trim() === "/work/");
+  const copiesLeaveWorkOut = (text) => /const copied = \(rel\) => !\[[^\]]*"work"[^\]]*\]/.test(text);
+  ok("the work folder is kept out in all three places: git's ignore file, the map of the tree and the copies the slow checks make of it",
+    ignoresWork(readFileSync(path.join(APP, ".gitignore"), "utf8")) && skipped("work") && copiesLeaveWorkOut(readFileSync(path.join(APP, ".checks", "layer.cjs"), "utf8")));
+  ok("the search for the places which keep the work folder out finds an ignore file which names data alone and a list of copies which has no work in it, and takes the right ones for none",
+    ignoresWork("data/*\n/work/\n") && !ignoresWork("data/*\n!data/wallet.example.json\n") && !ignoresWork("work-notes/\n")
+    && copiesLeaveWorkOut('const copied = (rel) => ![".git", "work", "data"].includes(rel);') && !copiesLeaveWorkOut('const copied = (rel) => ![".git", "data"].includes(rel);'));
 
   // ---- what the browser's stores and a wallet's file are called
 
