@@ -59,7 +59,7 @@ const say = (status, text, details = []) => {
     console.log(`\n== ${l}`);
     const r = await layer[l]({ name, lang, runs, jobs, shard, emit: say });
     failed += r.failed;
-    lines.push(`${l}: ${r.passed} passed, ${r.failed} failed, ${layer.seconds(r.ms)}`);
+    lines.push(layer.summaryLine(l, r));
   }
   console.log(`\n${lines.join("\n")}`);
   console.log(failed ? `\n${failed} failed` : "\nall good");

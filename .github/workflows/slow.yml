@@ -1,0 +1,109 @@
+# .github/workflows/slow.yml
+#
+# The slow layer of the checks on GitHub (docs/tests.md, "Checks in continuous integration"): the tests and the whole of the slow layer,
+# the walks in the three languages, the probes and the faults made on purpose in eight parts. It runs on a pull request to `main` and on a
+# run started by hand, and on nothing else: a push is `ci.yml`'s. The job `slow` waits for all of it, and is the one check a branch
+# protection of `main` is to ask for, whatever number of jobs the layer holds. It lives in this file alone, because a job which GitHub
+# skips counts as passed: in a workflow which a push starts, `slow` would pass at once on every push, and a protection which asks for it
+# would let through what still runs, has failed or never had a pull request. Nothing here reads or sends anything of `data/`, and no job
+# needs more than the right to read the repository.
+
+name: Slow checks
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# a newer run on the same pull request, or on the same branch by hand, takes the place of the older one
+concurrency:
+  group: slow-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # the same `tonka test` as before: the workspace's workflow, which has its own limit of time
+  test:
+    uses: Xaeian/TonkaJSX/.github/workflows/app.yml@main
+
+  # every walk of the page, in a headless Edge, a language to a job
+  walks:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        lang: [en, pl, pt]
+    defaults:
+      run:
+        shell: bash
+        working-directory: tonka/${{ github.event.repository.name }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: .ci
+          sparse-checkout: .github/actions
+      - uses: ./.ci/.github/actions/workspace
+      - run: node tools/checks.cjs walks --lang ${{ matrix.lang }}
+
+  # random wallets held to a second count
+  probes:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+        working-directory: tonka/${{ github.event.repository.name }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: .ci
+          sparse-checkout: .github/actions
+      - uses: ./.ci/.github/actions/workspace
+      - run: node tools/checks.cjs probes
+
+  # the faults made on purpose, in eight parts which together are all of them, each once
+  breakages:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+    defaults:
+      run:
+        shell: bash
+        working-directory: tonka/${{ github.event.repository.name }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: .ci
+          sparse-checkout: .github/actions
+      - uses: ./.ci/.github/actions/workspace
+      - run: node tools/checks.cjs breakages --shard ${{ matrix.shard }}/8
+
+  # the one check to require: it passes when every job of the layer, and the tests, passed
+  slow:
+    name: slow
+    if: always()
+    needs: [test, walks, probes, breakages]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "the jobs ended: $RESULTS"
+          set -- $RESULTS
+          if [ "$#" -ne 4 ]; then
+            echo "slow wants the results of 4 jobs, and has $#"
+            exit 1
+          fi
+          for result in "$@"; do
+            if [ "$result" != success ]; then
+              echo "the slow layer did not pass"
+              exit 1
+            fi
+          done

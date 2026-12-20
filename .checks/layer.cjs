@@ -197,6 +197,37 @@ function selectEntries(name) {
 }
 
 /**
+ * Why a fault is not tried, or null where it is: the control of the tree failed the suites (every fault of the logic waits on them) or the walk the fault
+ * names (`broken` holds "logic" and "walk <name> <language>" for the controls which failed).
+ * @param {{kind: string, walk?: string, lang?: string}} entry
+ * @param {Set<string>} broken
+ * @returns {?string}
+ */
+function notTriedBecause(entry, broken) {
+  if(entry.kind === "logic") return broken.has("logic") ? "the control of the suites failed" : null;
+  const key = entry.walk ? `walk ${entry.walk} ${entry.lang}` : null;
+  return key && broken.has(key) ? `the control of the ${key.replace(/ (\w+)$/, " [$1]")} failed` : null;
+}
+
+/**
+ * Takes out of the entries those whose control failed, and says of each, by its name, that it was not tried and why (the run is red already, for the control):
+ * a fault passed over in silence looks like a fault which was noticed.
+ * @param {object[]} entries
+ * @param {Set<string>} broken  as for `notTriedBecause`
+ * @param {function(string, string, string[]): void} emit
+ * @returns {{rest: object[], skipped: number}}  the entries to try, and how many were left out
+ */
+function leaveOut(entries, broken, emit) {
+  const rest = [];
+  for(const entry of entries) {
+    const why = notTriedBecause(entry, broken);
+    if(why) emit("FAIL", `[${entry.kind}] ${entry.name}: not tried, ${why}`, []);
+    else rest.push(entry);
+  }
+  return { rest, skipped: entries.length - rest.length };
+}
+
+/**
  * `K/N` of `--shard` as `{ k, n }`, whole numbers with 1 <= K <= N; anything else is refused in a sentence (`Missing`, which the tool ends on
  * with code 2 before it runs anything).
  * @param {?string} text
@@ -206,6 +237,9 @@ function parseShard(text) {
   if(!m || Number(m[1]) > Number(m[2])) throw new Missing(`--shard wants K/N, whole numbers with 1 <= K <= N, as 2/4; it was given ${text === undefined || text === null ? "nothing" : JSON.stringify(text)}`);
   return { k: Number(m[1]), n: Number(m[2]) };
 }
+
+/** The line of a layer in the summary of a run: what passed and what failed, how many faults were not tried (their control failed) where there were any, and the time. */
+const summaryLine = (name, r) => `${name}: ${r.passed} passed, ${r.failed} failed${r.skipped ? `, ${r.skipped} not tried (their control failed)` : ""}, ${seconds(r.ms)}`;
 
 /** The shard `{ k, n }` of a list: every n-th entry from the k-th, in the order of the list, so that the shards 1 to n hold every entry once and none twice. */
 const shardOf = (list, { k, n }) => list.filter((_, i) => i % n === k - 1);
@@ -231,7 +265,7 @@ async function breakages({ name, lang, jobs, shard, dry = false, emit }) {
   if(entries.some(e => e.kind === "views" && e.walk)) needBrowser();
   const work = fs.mkdtempSync(path.join(os.tmpdir(), "fw-break-"));
   const t0 = Date.now();
-  const tally = { passed: 0, failed: 0 };
+  const tally = { passed: 0, failed: 0, skipped: 0 };
   const count = (good) => { tally[good ? "passed" : "failed"]++; };
   try {
     // the controls: a tree without a fault which does not pass is no ground to break
@@ -250,9 +284,10 @@ async function breakages({ name, lang, jobs, shard, dry = false, emit }) {
     });
     remove(control);
 
-    await pool(entries, jobs, async (entry, i) => {
+    const { rest, skipped } = leaveOut(entries, broken, emit);
+    tally.skipped = skipped;
+    await pool(rest, jobs, async (entry, i) => {
       const label = `[${entry.kind}] ${entry.name}`;
-      if(entry.kind === "logic" ? broken.has("logic") : entry.walk && broken.has(`walk ${entry.walk} ${entry.lang}`)) return; // the control said it
       const tree = path.join(work, `b${i}`);
       copyTree(tree);
       const lost = make(tree, entry);
@@ -270,4 +305,4 @@ async function breakages({ name, lang, jobs, shard, dry = false, emit }) {
   return { ...tally, ms: Date.now() - t0 };
 }
 
-module.exports = { walks, probes, breakages, breakageEntries, parseShard, shardOf, copied, Missing, needBrowser, walkNames, probeNames, seconds, LANGS };
+module.exports = { walks, probes, breakages, breakageEntries, leaveOut, summaryLine, parseShard, shardOf, copied, Missing, needBrowser, walkNames, probeNames, seconds, LANGS };

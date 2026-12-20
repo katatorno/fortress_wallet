@@ -26,7 +26,8 @@ fortress_wallet/
 ├── .gitattributes            # line endings
 ├── .github/
 │   ├── workflows/
-│   │   └── ci.yml            #   the checks on GitHub: the tests and a smoke walk on a push, the whole slow layer on a pull request to main and on a run by hand, and the job `slow` which waits for it (see tests.md)
+│   │   ├── ci.yml            #   the checks on GitHub which a push gets: the tests and a smoke walk (no job `slow` is here: a job a push skips counts as passed; see tests.md)
+│   │   └── slow.yml          #   the checks on GitHub which a pull request to main and a run by hand get: the tests, the whole slow layer and the job `slow` which waits for it (see tests.md)
 │   └── actions/
 │       └── workspace/
 │           └── action.yml    #   the workspace a job of the slow layer stands on: TonkaJSX with the app in it, the library, Node, the packages and the libraries of the walks
@@ -169,7 +170,7 @@ fortress_wallet/
     ├── checks.test.cjs       #   the quick rules of the slow checks: every place of every breakage in its file once, no private file named
     ├── docs.test.cjs         #   the README and `docs/`: the length of the README, the links, the opening of each file, the table of suites
     ├── browser.test.cjs      #   the check of the browser in app.html run in made-up browsers, and the sources held to its list
-    ├── ci.test.cjs           #   the workflow and the action of the checks on GitHub, read by a reader of YAML made here, and the parts the breakages are run in
+    ├── ci.test.cjs           #   the two workflows and the action of the checks on GitHub, read by a reader of YAML made here, the parts the breakages are run in, how the harness loads the page, and the faults a run does not try
     ├── valuation.test.cjs    #   valuation in the base currency (and in zloty, by hand), how the investments divide against their targets
     ├── plan.test.cjs         #   the contribution calculator, the purchases of one category
     ├── mortgage.test.cjs     #   the loan: its schedule, the saves and bookings, what the view shows
