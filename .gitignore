@@ -14,6 +14,9 @@ wallet.json
 data/*
 !data/wallet.example.json
 
+# the work of whoever builds the project: plans, prompts, reports, notes, screenshots and the copies a check is tried on; private, never published
+/work/
+
 # tests
 .tests/.run/
 

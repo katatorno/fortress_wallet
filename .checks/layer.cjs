@@ -117,8 +117,8 @@ async function probes({ name, runs, jobs, emit }) {
 
 // ---------------------------------------------------------------- breakages
 
-/** Whether the copy of the tree for a breakage takes a path (with slashes, from the project's folder): not the folders of the tools (git, Claude Code, `node_modules`), the libraries' cache, the scratch of the tests and the owner's data. */
-const copied = (rel) => ![".git", ".claude", ".checks/.cache", ".tests/.run", "node_modules", "data"].includes(rel);
+/** Whether the copy of the tree for a breakage takes a path (with slashes, from the project's folder): not the folders of the tools (git, Claude Code, `node_modules`), the libraries' cache, the scratch of the tests, the owner's data and the work folder. */
+const copied = (rel) => ![".git", ".claude", ".checks/.cache", ".tests/.run", "node_modules", "work", "data"].includes(rel);
 
 /** A copy of the tree for a breakage: the project but what `copied` leaves out (the example of the data stays). */
 function copyTree(dest) {

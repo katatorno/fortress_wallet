@@ -31,4 +31,6 @@ Kept short on purpose: what a change has to keep, and what holds it.
 
 **Plan** is `ROADMAP.md`, kept by whoever builds a tranche: it moves the tranche to Done with the commit of the one before and brings the rest up to date; a map of the tranches, not an instruction; what a tranche builds is what its prompt says.
 
-**Private** is everything in `data/` but `wallet.example.json`.
+**Place** is this folder. What the work of building makes (plans, prompts, reports, notes, screenshots and the copies a check is tried on) lies in `work/`: git keeps it out, and so do the map and the copies of the slow checks, so it is never published. A model writes nothing outside the folder; what the tools write elsewhere is theirs (the temporary folder, the session's scratchpad and memory). Beyond the folder it reads only the workspace's brief one level up, the `tonka` CLI and the kit there, and the browser of the walks. A copy of the tree is `git ls-files -co --exclude-standard`, never the folder whole (it holds `data/` and `work/`).
+
+**Private** is everything in `data/` but `wallet.example.json`; `work/` is kept out of git as well.

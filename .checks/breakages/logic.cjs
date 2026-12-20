@@ -993,4 +993,9 @@ module.exports = [
   ["instruments: the save says that an instrument moved when it went to another bucket of its own category", "scripts/core/wallet/instruments.js", "if(a.category !== was) moved.push(", "if(away) moved.push(", {"suite":"instruments"}],
   ["instruments: the save says that an instrument it deleted moved", "scripts/core/wallet/instruments.js", "if(r.delete) { gone.add(r.id); changed.add(a.bucket); continue; }", "if(r.delete) { gone.add(r.id); changed.add(a.bucket); moved.push({ name: a.name, category: a.category }); continue; }", {"suite":"instruments"}],
   ["instruments: the save names the category the instrument left", "scripts/core/wallet/instruments.js", "moved.push({ name: a.name, category: a.category });", "moved.push({ name: a.name, category: was });", {"suite":"instruments"}],
+
+  // ---- the work folder (plans, prompts, reports and scratch copies lie in work/, kept out of git, of the map and of the copies of the checks)
+  ["work: git does not keep the work folder out", ".gitignore", "/work/\n", "", { suite: "core" }],
+  ["work: the map of the tree reads the work folder", ".tests/core.test.cjs", '"node_modules", "work", "data"', '"node_modules", "data"', { suite: "core" }],
+  ["work: the copies of the slow checks take the work folder along", ".checks/layer.cjs", '"node_modules", "work", "data"', '"node_modules", "data"', { suite: "core" }],
 ];
