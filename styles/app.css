@@ -136,8 +136,8 @@ select.cell-input { min-width: 8.5rem; border-color: var(--border); cursor: poin
 .tbar-target { top: 0; bottom: 0; opacity: var(--pale); }
 .tbar-current { top: 6px; bottom: 6px; min-width: 2px; }
 
-/* the chart's range buttons scroll on a very narrow screen */
-.range-pick { overflow-x: auto; }
+/* the chart's seven range buttons wrap onto a second line on a narrow screen, none runs out of the panel */
+.range-pick .toggle { flex-wrap: wrap; height: auto; max-width: 100%; }
 
 /* ---------------------------------------------------------------- data & privacy: sentences, read from the left */
 .facts-list { margin: 0; padding-left: 1.4rem; display: flex; flex-direction: column; gap: var(--space-xs); }

@@ -115,7 +115,13 @@ const WalletHistory = (() => {
    * before has no `value` (null: what the day was worth is not known), as the first price stored would be a price of a
    * day before it; an instrument with no stored price is worth the price entered, as before, and so is one whose price the
    * rates give. `invested` is a number on every day, those days too, and is the same with or without the prices stored.
-   * @returns {Array<{date:string, invested:number, value:?number}>} from the first transaction or the first day an
+   *   A day on which something moves (a transaction, an opening quantity entering) has `before` too, except the first day, which has
+   *   nothing before it: the worth of what was held before those moves, at the prices and rates of that day, by the same rules (the
+   *   last day at the current ones, null where it is not known), so that a chart can draw the jump of the day straight up or down;
+   *   the other days have no such field. A day with no `value` has `estimate`: the worth with each instrument whose worth is not
+   *   known (no quote from that day or before) counted at what it cost, the others at their price of the day; no other day has it.
+   *   It changes neither `value`, `invested` nor `before`.
+   * @returns {Array<{date:string, invested:number, value:?number, before?:?number, estimate?:number}>} from the first transaction or the first day an
    *   opening quantity was bought, whichever is earlier, to `to`; the last day uses the current prices and rates, and
    *   has a value
    */
@@ -171,7 +177,11 @@ const WalletHistory = (() => {
       a, day: Object.hasOwn(bought, a.id) ? (first[a.id] < bought[a.id] ? first[a.id] : bought[a.id]) : start, entered: false,
     }));
     let next = 0;
-    const days = dates.map(date => {
+    const days = dates.map((date, i) => {
+      // what the portfolio was worth just before the moves of this day (a transaction, an opening quantity entering), at the
+      // prices and rates of the day: the first day has nothing before it, and a day with no move has no such figure
+      const moving = entering.some(x => !x.entered && x.day <= date) || (next < moves.length && moves[next].date <= date);
+      const before = i && moving ? _worth(assets, held, date, blind, price, rate) : undefined;
       for(const e of entering.filter(x => !x.entered && x.day <= date)) {
         const quantity = Number(e.a.opening_quantity), h = held[e.a.id];
         const priced = !Base.isBlank(e.a.paid);
@@ -189,17 +199,35 @@ const WalletHistory = (() => {
         h.quantity = Transactions.settled(h.quantity + q);
         if(h.quantity === 0) h.cost = 0;
       }
-      let invested = 0, value = 0, unknown = false;
+      let invested = 0, value = 0, estimate = 0, unknown = false;
       for(const a of assets) {
         const h = held[a.id];
         if(!h.quantity) continue;
         invested += h.cost;
-        if(blind(a, date)) unknown = true;
-        value += h.quantity * price(a, date) / rate(a.currency, date);
+        const worth = h.quantity * price(a, date) / rate(a.currency, date);
+        if(blind(a, date)) { unknown = true; estimate += h.cost; } else estimate += worth;
+        value += worth;
       }
-      return { date, invested: Base.round2(invested), value: unknown ? null : Base.round2(value) };
+      const day = { date, invested: Base.round2(invested), value: unknown ? null : Base.round2(value) };
+      if(before !== undefined) day.before = before;
+      if(unknown) day.estimate = Base.round2(estimate);
+      return day;
     });
     return { days, held };
+  }
+
+  /**
+   * What the instruments held were worth on a day, in the base currency, at the prices and rates of that day, by the same
+   * rules as the `value` of a day: null where one of them has no worth known (`blind`).
+   */
+  function _worth(assets, held, date, blind, price, rate) {
+    let value = 0;
+    for(const a of assets) {
+      if(!held[a.id].quantity) continue;
+      if(blind(a, date)) return null;
+      value += held[a.id].quantity * price(a, date) / rate(a.currency, date);
+    }
+    return Base.round2(value);
   }
 
   /**

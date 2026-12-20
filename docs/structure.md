@@ -76,7 +76,7 @@ fortress_wallet/
 │   │   ├── base.js           # small helpers: rounding, blanks, numbers, ids, the entry of a record on a day
 │   │   ├── browser.js        # what this browser can do, as the check in app.html found out (`Browser.can`)
 │   │   ├── dates.js          # ISO dates of the calendar
-│   │   ├── chart-math.js     # ranges of the history charts, steps and runs of a line, axes of the charts
+│   │   ├── chart-math.js     # ranges of the history charts, steps, jumps and runs of a line, axes of the charts, months of a time axis
 │   │   ├── i18n.js           # translations + number formats
 │   │   ├── links.js          # where a link in the wallet's notes may lead
 │   │   ├── xlsx.js           # the .xlsx reader (a zip by hand, DecompressionStream), the same in the page and in Node
