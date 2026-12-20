@@ -24,6 +24,7 @@ const TYPES = { ".html": "text/html", ".css": "text/css", ".js": "application/ja
   ".json": "application/json", ".svg": "image/svg+xml", ".toml": "text/plain" };
 const KEY = "PROBEKEY1234WXYZ";
 const sleep = (t) => new Promise(r => setTimeout(r, t));
+const ATTEMPTS = 3; // how many times the page is loaded, each given 25 seconds, before the app is said not to start
 
 /** The browser to drive: `FORTRESS_BROWSER`, else Edge or Chrome in their usual places; null where none is found. */
 function findBrowser() {
@@ -235,11 +236,17 @@ async function open({ app = APP, lang = "en", scratch = os.tmpdir(), keepProject
   await send("Emulation.setDeviceMetricsOverride", { width: 1300, height: 1050, deviceScaleFactor: 1, mobile: false });
   // the page's quiet: what a walk waits for after an action is the end of the page's changes, not a time; the observer is there at every load
   await send("Page.addScriptToEvaluateOnNewDocument", { source: "window.__changed = performance.now(); new MutationObserver(() => { window.__changed = performance.now(); }).observe(document, { subtree: true, childList: true, attributes: true, characterData: true });" });
-  let up = false;
-  for(let attempt = 0; attempt < 3 && !up; attempt++) {
-    await send("Page.navigate", { url: base });
-    up = await waitFor("!!document.querySelector('.shell')", 25000, 150);
+  /** Loads the page, up to three times, 25 seconds each (a request left without an answer, a slow machine); whether the app came up. */
+  async function bringUp() {
+    for(let attempt = 0; attempt < ATTEMPTS; attempt++) {
+      await send("Page.navigate", { url: base });
+      if(await waitFor("!!document.querySelector('.shell')", 25000, 150)) return true;
+    }
+    return false;
   }
+  /** What to say when the app did not come up: what the page logged, the hosts nobody gave leave to, the loads which failed, those since `from` (the lengths of the three lists when the load began). */
+  const notUp = (head, from = [0, 0, 0]) => `${head}: ${errors.slice(from[0]).join(" | ")} // other hosts: ${JSON.stringify([...new Set(others.slice(from[1]))].slice(0, 10))} // failed loads: ${JSON.stringify(loadFailed.slice(from[2]).slice(0, 12))}`;
+  const up = await bringUp();
   const closeAll = async () => {
     await send("Browser.close").catch(() => {});
     try { ws.close(); } catch(e) { /* closed already */ }
@@ -249,7 +256,7 @@ async function open({ app = APP, lang = "en", scratch = os.tmpdir(), keepProject
     try { fs.rmSync(profile, { recursive: true, force: true, maxRetries: 8, retryDelay: 400 }); } catch(e) { /* a folder the browser still holds is left behind */ }
   };
   if(!up) {
-    const why = `the app did not start: ${errors.join(" | ")} // other hosts: ${JSON.stringify([...new Set(others)].slice(0, 10))} // failed loads: ${JSON.stringify(loadFailed.slice(0, 12))}`;
+    const why = notUp("the app did not start");
     await closeAll();
     throw new Error(why);
   }
@@ -287,8 +294,8 @@ async function open({ app = APP, lang = "en", scratch = os.tmpdir(), keepProject
   await setLanguage(lang);
   /** The page loaded again, as a person reloads it: the example open, the language chosen again (not with `chooseLanguage: false`, which leaves what the start-up showed as it was). */
   async function reload({ chooseLanguage = true } = {}) {
-    await send("Page.navigate", { url: base });
-    if(!await waitFor("!!document.querySelector('.shell')", 25000, 150)) throw new Error("the app did not start again");
+    const from = [errors.length, others.length, loadFailed.length];
+    if(!await bringUp()) throw new Error(notUp("the app did not start again", from));
     await js(PAGE_HELPERS);
     if(!keepProjectWindow) await closeProjectWindow();
     if(chooseLanguage) await setLanguage(lang);
