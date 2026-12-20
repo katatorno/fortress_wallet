@@ -153,6 +153,7 @@ module.exports = async function walk(h) {
     ["t('tab_transactions')", "a cash movement", "Cash.record", "press(t('btn_save'), panelOf(t('cash_op_title')))"],
     ["t('tab_transactions')", "transactions deleted", "Transactions.remove", "(() => { const box = document.querySelector('.view .edit-grid tbody tr input[type=checkbox]'); if(!box) return 'no transaction'; if(!box.checked) box.click(); return press(t('btn_delete_transactions')); })()"],
     ["t('tab_calculator')", "the plan of the calculator", "Plan.apply", "press(t('btn_apply_plan'))"],
+    ["t('tab_dashboard')", "the plan of the dashboard", "Plan.apply", "press(t('btn_apply_plan'))"],
     ["t('tab_mortgage')", "a payment booked", "Mortgage.bookPayment", "press(t('btn_book_payment'))"],
     ["t('tab_mortgage')", "the parameters of the loan", "Mortgage.save", "press(t('btn_save_params'), fold(t('mortgage_params_title')))"],
     ["t('tab_settings')", "the settings", "Settings.save", "press(t('btn_save_settings'))"],

@@ -297,7 +297,8 @@ const App = () => {
 
   const app = { data, L, T, base, money, refresh, reload: mountApp, sourceText };
   const changes = _appChanges(app);
-  Object.assign(app, { accept: changes.accept, commit: changes.commit, say: changes.say, attempt: changes.attempt });
+  // `openView(key)` opens a tab of the rail by its key (the dashboard's panel opens the calculator)
+  Object.assign(app, { accept: changes.accept, commit: changes.commit, say: changes.say, attempt: changes.attempt, openView: (key) => show(key) });
   _appCurrent = app;
 
   // ---------------------------------------------------------- views

@@ -1144,6 +1144,16 @@ en = "Amount {currency}"
 pl = "Kwota {currency}"
 pt = "Montante {currency}"
 
+[dash_invest_title]
+en = "I have money to put in"
+pl = "Mam do wpłacenia"
+pt = "Tenho dinheiro para investir"
+
+[dash_invest_more]
+en = "Full calculator"
+pl = "Pełny kalkulator"
+pt = "Calculadora completa"
+
 [calc_apply_help]
 en = "After making the transfers and purchases, record the plan – it adds transactions at current prices and increases the cash balances. You can fine-tune details later in Transactions."
 pl = "Po wykonaniu przelewów i zakupów zaksięguj plan – doda transakcje po bieżących cenach i zwiększy salda kont gotówkowych. Szczegóły możesz potem poprawić w zakładce Transakcje."

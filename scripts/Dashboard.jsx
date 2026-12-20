@@ -2,7 +2,8 @@
 //
 // Net worth at a glance: headline numbers, allocation vs target, what the portfolio is
 // made of, net worth history (with a line for the metals, one for the bonds and a dashed
-// one for what was put in) and each bought bucket vs its targets. What belongs to a part the project does not keep
+// one for what was put in) and, last, the panel "I have money to put in" (what an amount would do, the plan of the calculator, with the way to it).
+// The buckets' panels are in the tabs of their categories, not here. What belongs to a part the project does not keep
 // (`Parts.kept`) is not shown: the emergency fund, the home and the loan, the other cash; the line of the cash stays where the
 // project keeps the cash accounts or the emergency fund, as the sum of both is what it draws.
 
@@ -24,6 +25,35 @@ function _dashboardMetrics(app, summ) {
       <Metric label={T("investments")} value={money(summ.investments)} />
       {emergency}{home}{other}
     </div>
+  );
+}
+
+/**
+ * "I have money to put in": an amount (500 to begin with), the box "emergency fund first" where the project keeps one, the plan
+ * `Plan.contribution` makes of it with the share of the prepayment pot of the settings, its table and notes, the day and the button which
+ * record it, and the button to the calculator (the tab which has the slider of that share and the chart of before and after).
+ */
+function _investPanel(app) {
+  const { data, T } = app;
+  const result = <stack gap="md"></stack>;
+  let plan = null;
+  const amount = <NumberInput value={500} min="0" step="100" onChange={() => update()} />;
+  const fill = planFillBox(app, () => update());
+  function update() {
+    plan = Plan.contribution(data, amount.value || 0, fill ? fill.checked : false, Number(data.settings.prepay_share_pct));
+    result.replaceChildren(...planResult(app, plan));
+  }
+  update();
+  return (
+    <Panel title={T("dash_invest_title")} icon="savings">
+      <stack gap="sm">
+        {formRow(T("calc_amount"), amount)}
+        {fill ? formRow("", fill) : null}
+        {result}
+        <small tone="note">{T("calc_apply_help")}</small>
+        {planRecordRow(app, () => plan, <Button icon="calculate" onClick={() => app.openView("calculator")}>{T("dash_invest_more")}</Button>)}
+      </stack>
+    </Panel>
   );
 }
 
@@ -74,18 +104,12 @@ const DashboardView = (app) => {
     </Panel>
   );
 
-  // buckets being bought that have targets and hold something
-  const buckets = Object.entries(data.buckets)
-    .filter(([b, cfg]) => data.categories[cfg.category]?.buy && summ.positions.some(p =>
-      p.bucket === b && Number(p.target_in_bucket || 0) > 0 && p.value_base > 0))
-    .map(([b]) => <BucketPanel app={app} positions={summ.positions} bucket={b} />);
-
   return (
     <stack gap="md">
       {metrics}
       <row gap="md" align="stretch">{allocation}{composition}</row>
       {history}
-      {buckets}
+      {_investPanel(app)}
     </stack>
   );
 };
