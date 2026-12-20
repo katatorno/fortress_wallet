@@ -4,13 +4,13 @@
 // prepayment pot, then purchases by target, without selling anything.
 
 const CalculatorView = (app) => {
-  const { data, T, money } = app;
+  const { data, T } = app;
   const s = data.settings;
   const result = <stack gap="md"></stack>;
   let plan = null;
 
   const amount = <NumberInput value={1000} min="0" step="100" onChange={() => update()} />;
-  const fill = Parts.kept(data, "emergency") ? <Checkbox checked label={T("calc_fill_emergency")} onChange={() => update()} /> : null;
+  const fill = planFillBox(app, () => update());
   const share = <Slider value={Number(s.prepay_share_pct)} suffix="%" onChange={() => update()} />;
 
   function update() {
@@ -18,8 +18,7 @@ const CalculatorView = (app) => {
     const alloc = Valuation.allocation(data);
     const cats = alloc.map(a => a.category);
     result.replaceChildren(
-      planTable(app, plan),
-      ...plan.notes.map(n => <Note level="info">{n}</Note>),
+      ...planResult(app, plan),
       <Panel title={T("chart_before_after")} icon="bar_chart">
         {cats.length
           ? <GroupedBars lang={app.L} currency={app.base} cats={cats.map(c => Texts.categoryLabel(data, c))} targetName={T("legend_target")}
@@ -34,7 +33,6 @@ const CalculatorView = (app) => {
   }
   update();
 
-  const applyDate = <DatePicker format="%Y-%m-%d" value={Dates.today()} />;
   return (
     <stack gap="md">
       <Panel title={T("calc_title")} icon="calculate">
@@ -49,14 +47,7 @@ const CalculatorView = (app) => {
       <Panel icon="task_alt" title={T("calc_record_title")}>
         <stack gap="sm">
           <small tone="note">{T("calc_apply_help")}</small>
-          <row gap="sm" align="center">
-            {applyDate}
-            <Button variant="primary" icon="check" onClick={() => {
-              if(!plan?.lines.length) return;
-              if(!app.attempt(() => Plan.apply(data, plan, applyDate.value))) return;
-              app.commit(T("flash_plan_applied", { amount: money(plan.amount) }));
-            }}>{T("btn_apply_plan")}</Button>
-          </row>
+          {planRecordRow(app, () => plan)}
         </stack>
       </Panel>
     </stack>

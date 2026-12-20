@@ -324,7 +324,7 @@ const PART_GUARDS = [
   ["scripts/NewProject.jsx", "_newSteps", "cash"], ["scripts/NewProject.jsx", "_newSteps", "emergency"], ["scripts/NewProject.jsx", "_newSteps", "loan"],
   ["scripts/NewProject.jsx", "_doneStep", "cash"], ["scripts/NewProject.jsx", "_doneStep", "emergency"],
   ["scripts/Dashboard.jsx", "_dashboardMetrics", "loan"], ["scripts/Dashboard.jsx", "_dashboardMetrics", "cash"], ["scripts/Dashboard.jsx", "_dashboardMetrics", "emergency"],
-  ["scripts/Dashboard.jsx", "DashboardView", "cash"], ["scripts/Dashboard.jsx", "DashboardView", "emergency"], ["scripts/Calculator.jsx", "CalculatorView", "emergency"],
+  ["scripts/Dashboard.jsx", "DashboardView", "cash"], ["scripts/Dashboard.jsx", "DashboardView", "emergency"], ["scripts/Plan.jsx", "planFillBox", "emergency"],
   ["scripts/Transactions.jsx", "TransactionsView", "cash"], ["scripts/Transactions.jsx", "TransactionsView", "emergency"],
 ];
 

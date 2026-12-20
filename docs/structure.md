@@ -87,7 +87,7 @@ fortress_wallet/
 │   │   └── online.js         # the outside services and their addresses: ECB rates, the downloads of the tool and the page
 │   ├── ui/                   # TonkaUI kit (copy, never edited here)
 │   ├── App.jsx               # shell, navigation (a tab for each part the project keeps, and the plus at the bottom), file status, banners, the context a view is given (`commit`, `say`, `attempt`)
-│   ├── Dashboard.jsx         # the view of the dashboard
+│   ├── Dashboard.jsx         # the view of the dashboard, with its panel of the money to put in
 │   ├── Market.jsx            # the view of the equities
 │   ├── Category.jsx          # the view of any other category
 │   ├── Cash.jsx              # the view of the cash accounts (a tab only where the project keeps them)
@@ -111,7 +111,7 @@ fortress_wallet/
 │   ├── Accounts.jsx          # the accounts' table (with the tick which closes one) and the form of a new account, of the accounts of one part: of the cash view, the emergency fund's view and the steps
 │   ├── Basics.jsx            # the choices of the language and of the theme and the fields of the budget, each linked to its part by one table: of the settings view and of the steps
 │   ├── Kept.jsx              # what the project keeps: the tick of each part (of the first step and of the settings), the settings' panel for it, and the window of the plus
-│   ├── Plan.jsx              # a contribution plan as a table
+│   ├── Plan.jsx              # a contribution plan as a table, its notes, the box of the emergency fund and the record, which the calculator and the dashboard share
 │   ├── FileDialog.jsx        # the Project window and the window of a first visit: example, new, open; save as, download a copy
 │   ├── PriceDialog.jsx       # the download of prices: the key, what is sent, the run, its result, the button which opens it, and the note under a chart with days of no quotes
 │   ├── Charts.jsx            # SVG charts, no library; the line chart writes amounts in the wallet's base currency, or as it is told, draws steps and breaks a line where a day has no value
@@ -140,6 +140,7 @@ fortress_wallet/
 │   │   ├── project.cjs       #     a new project: the window, the steps, the save, the theme it keeps, the base currency chosen once (the zloty) and its list inactive after, the parts (the loan left out, the plus and its window, the settings, the import which brings the accounts in)
 │   │   ├── base.cjs          #     the example counted in dollars: the sign of the dollar in the amounts and on the axes of the charts, none of the euro, the settings' line
 │   │   ├── bonds.cjs         #     the bonds' tab: kinds, rates, the form, the chart (steps, days with no worth), a click of the mouse on Show details
+│   │   ├── dashboard.cjs     #     the dashboard's panel of the money to put in, the buckets no longer on it, the record and the way to the calculator
 │   │   ├── holdings.cjs      #     the one table of a category
 │   │   ├── categories.cjs    #     a wallet with more in it: the axes of the charts, the poorer bonds' tab (and what the details of a bond lack), the one table in all its cases, the steps of a new project
 │   │   ├── removals.cjs      #     an account closed and a currency removed, with the refusals
