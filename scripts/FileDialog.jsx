@@ -3,8 +3,9 @@
 // The "Project" window: a project is the .json file which holds a wallet. At the top the three ways in, side by
 // side: open the example, begin a new project, open a project (a file on this device); under them the state of the
 // save, "Save as" and the download of a copy. The window of a first visit, which a page that remembers no project opens
-// over the example, is the same window with the page's name for its title, two sentences on top which say what the page is
-// and nothing of the save under the buttons (there is nothing to save: the example is open). And the two things the
+// over the example, is the same window with the page's name for its title, a welcome on top (a line to lead, four short rows each
+// with its emoji, an encouragement), the example as the suggested button and nothing of the save under the buttons (there is nothing
+// to save: the example is open). And the two things the
 // steps of a new project share with it: saving the project as a file, and downloading a copy of it.
 
 const _SITE_NAME = "Fortress Wallet";
@@ -34,8 +35,29 @@ function downloadProject(app) {
 }
 
 /**
- * The "Project" window. With `first` it is the window of a first visit: the page's name for a title, two sentences of what the page is
- * on top of the three ways in, nothing of the save, and the focus on the first of the three, the example.
+ * What the window of a first visit says above the three ways in: a line to lead, four short rows (what it holds, what it plans, where the
+ * data lives, when it goes online), each with the emoji it begins with, and the encouragement to begin with the example.
+ * @param {function} T the texts of the page
+ * @returns {Element}
+ */
+function _welcome(T) {
+  return (
+    <div class="welcome">
+      <strong class="welcome-lead">{T("welcome_lead")}</strong>
+      <div class="welcome-rows">
+        <span>{T("welcome_assets")}</span>
+        <span>{T("welcome_plan")}</span>
+        <span>{T("welcome_private")}</span>
+        <span>{T("welcome_online")}</span>
+      </div>
+      <span class="welcome-start">{T("welcome_start")}</span>
+    </div>
+  );
+}
+
+/**
+ * The "Project" window. With `first` it is the window of a first visit: the page's name for a title, the welcome (`_welcome`) on top of
+ * the three ways in, the example as the suggested one, nothing of the save, and the focus on the example.
  * @param {object} app
  * @param {{first?: boolean}} [options]
  */
@@ -68,7 +90,7 @@ function openFileDialog(app, { first = false } = {}) {
   function entries() {
     return (
       <row gap="sm">
-        <Button icon="science" onClick={() => guarded(() => Store.openExample(app.L))}>{T("btn_load_example")}</Button>
+        <Button icon="science" variant={first ? "primary" : undefined} onClick={() => guarded(() => Store.openExample(app.L))}>{T("btn_load_example")}</Button>
         <Button icon="create_new_folder" onClick={() => guarded(newProject)}>{T("btn_new_project")}</Button>
         <Button icon="folder_open" onClick={() => guarded(() => Store.openLocal())}>{T("btn_open_local")}</Button>
       </row>
@@ -90,7 +112,7 @@ function openFileDialog(app, { first = false } = {}) {
   }
 
   function render() {
-    if(first) { body.replaceChildren(<span>{`${T("welcome_what")} ${T("welcome_data")}`}</span>, entries()); return; }
+    if(first) { body.replaceChildren(_welcome(T), entries()); return; }
     const st = Store.state();
     body.replaceChildren(
       entries(),

@@ -98,7 +98,7 @@ git clone https://github.com/<your-username>/fortress_wallet.git
 tonka serve fortress_wallet   # http://localhost:3000
 ```
 
-The app opens with example data (made-up numbers). On a first visit a window stands over it: two sentences on what the page is, and three buttons in this order: open the example, begin a new project, open a project.
+The app opens with example data (made-up numbers). On a first visit a window stands over it: a short welcome (four rows with emoji) and three buttons in this order: open the example (the suggested one), begin a new project, open a project.
 
 The same three buttons are at the top of the **Project** window, which opens from the top bar at any time and also saves what you edit.
 

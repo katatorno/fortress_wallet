@@ -149,3 +149,9 @@ select.cell-input { min-width: 8.5rem; border-color: var(--border); cursor: poin
 
 /* ---------------------------------------------------------------- notes and markdown */
 .note .panel-main span { color: var(--text2); }
+
+/* ---------------------------------------------------------------- the window of a first visit: a line to lead, four rows, the encouragement */
+.welcome { display: flex; flex-direction: column; gap: var(--space-md); }
+.welcome-lead { font-size: var(--text-xl); line-height: 1.25; }
+.welcome-rows { display: flex; flex-direction: column; gap: var(--space-sm); color: var(--text2); line-height: 1.45; }
+.welcome-start { font-weight: 600; }

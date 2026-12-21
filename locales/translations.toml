@@ -3855,15 +3855,35 @@ en = "Tick what you have: each kind of asset and each part (the cash accounts, t
 pl = "Zaznacz, co masz: każdy rodzaj majątku i każda część (konta gotówkowe, poduszka finansowa, dom z kredytem) dostaje własną zakładkę. To, co pominiesz, dodasz później przyciskiem + na dole lewego paska. Możesz wrócić do tego kroku i zmienić zaznaczenie: to, co wpisano, zostaje, ale czegoś, w czym już coś jest, nie da się wyjąć."
 pt = "Assinale o que tem: cada tipo de ativo e cada parte (as contas de dinheiro, o fundo de emergência, a casa com o crédito) ganha um separador próprio. O que deixar de fora pode juntar mais tarde com o + no fundo da barra da esquerda. Pode voltar a este passo e mudar a escolha: o que introduziu fica, mas aquilo que já tenha algo não pode ser retirado."
 
-[welcome_what]
-en = "Fortress Wallet adds up what you own: shares, metals, bonds, cash, a home and its loan."
-pl = "Fortress Wallet podlicza Twój majątek: akcje, metale, obligacje, gotówkę, dom i kredyt."
-pt = "O Fortress Wallet soma o que possui: ações, metais, obrigações, dinheiro, uma casa e o respetivo crédito."
+[welcome_lead]
+en = "Everything you own, in one place. And only yours."
+pl = "Cały Twój majątek w jednym miejscu. I tylko u Ciebie."
+pt = "Todo o seu património num só lugar. E só seu."
 
-[welcome_data]
-en = "It runs in your browser and keeps everything in a file on your device; it asks the outside only for exchange rates and prices, and only when you tell it to."
-pl = "Działa w przeglądarce i trzyma wszystko w pliku na Twoim urządzeniu; z zewnątrz pobiera tylko kursy walut i ceny, i tylko na Twoje polecenie."
-pt = "Funciona no navegador e guarda tudo num ficheiro no seu dispositivo; só vai buscar ao exterior as taxas de câmbio e os preços, e apenas quando o pedir."
+[welcome_assets]
+en = "📈 Shares and ETFs, 🥇 gold and silver, 🏦 bonds, 💶 cash, 🏠 your home and its loan: one number, one chart."
+pl = "📈 Akcje i ETF-y, 🥇 złoto i srebro, 🏦 obligacje, 💶 gotówka, 🏠 dom z kredytem: jedna kwota, jeden wykres."
+pt = "📈 Ações e ETF, 🥇 ouro e prata, 🏦 obrigações, 💶 dinheiro, 🏠 a casa e o crédito: um número, um gráfico."
+
+[welcome_plan]
+en = "🎯 Say how much you have to invest and see what to buy. Without selling anything."
+pl = "🎯 Wpisujesz, ile masz do wpłacenia, a aplikacja podpowiada, co dokupić. Nic nie każe sprzedawać."
+pt = "🎯 Diga quanto tem para investir e veja o que comprar. Sem vender nada."
+
+[welcome_private]
+en = "🔒 No account, no cloud: your wallet is a file on your device."
+pl = "🔒 Bez konta i bez chmury. Twój portfel to plik na Twoim dysku."
+pt = "🔒 Sem conta e sem nuvem: a sua carteira é um ficheiro no seu dispositivo."
+
+[welcome_online]
+en = "🌐 It goes online only for exchange rates and prices, and only when you click."
+pl = "🌐 Na zewnątrz zagląda tylko po kursy i ceny, i tylko gdy klikniesz."
+pt = "🌐 Só vai à internet buscar câmbios e preços, e apenas quando clicar."
+
+[welcome_start]
+en = "Start with the example: you can't break anything. 👇"
+pl = "Zacznij od przykładu: nic nie zepsujesz. 👇"
+pt = "Comece pelo exemplo: não há nada que se possa estragar. 👇"
 
 [new_base_help]
 en = "The currency the wallet counts in, chosen once: the amounts you type and every worth are in it. Euro, dollar or zloty."

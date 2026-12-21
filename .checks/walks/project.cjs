@@ -1,7 +1,7 @@
 // .checks/walks/project.cjs
 //
 // A project begun in the page: the window of a first visit which the page opens by itself at its start (once, and nothing kept for it: the name
-// of the page, two sentences, the three ways in, the focus on the example, Escape), the window "Project" opened later, a new project led
+// of the page, the welcome of a line to lead, four rows with their emoji and an encouragement, the three ways in with the example the suggested one and the focus on it, Escape), the window "Project" opened later, a new project led
 // through its steps (the first one's four frames and its theme, what is kept, the broker's export, an instrument, a bond, an account,
 // a currency, the emergency fund with its target and monthly expenses, the loan and the home with the income), back to the first step, a copy
 // downloaded, saved as a file (the browser's file functions stood in) and written by itself after, the metals alone, the refusals, the parts
@@ -41,13 +41,15 @@ module.exports = async function walk(h) {
   const TS = (key) => core.I18N.t(startLang, key);
   const at0 = await openModals();
   const browser0 = await inBrowser();
-  // the window of a first visit: what is in it, read from the page (the sentences of the description are counted at their full stops)
+  // the window of a first visit: what is in it, read from the page (the welcome: the line to lead, the four rows, the encouragement; which button
+  // is the suggested one and which one has the focus, as the page has it, not as the code says)
   const winState = () => js(`(() => { const m = [...document.querySelectorAll('.modal')].find(x => x.opened); if(!m) return null;
-    const body = m.querySelector('.modal-body'), kids = [...(body.firstElementChild?.children ?? [])], intro = kids.find(k => k.tagName === 'SPAN');
-    return { title: m.querySelector('.modal-title')?.textContent.trim() ?? '', buttons: [...body.querySelectorAll('button')].map(b => b.textContent.trim()), kids: kids.map(k => k.tagName.toLowerCase()),
-      intro: intro ? intro.textContent.trim() : null, sentences: intro ? intro.textContent.trim().split(/(?<=[.!?])\\s+/).filter(Boolean).length : 0,
-      panels: body.querySelectorAll('.panel').length, notes: body.querySelectorAll('.note, [level]').length, text: body.innerText,
-      focus: body.contains(document.activeElement) ? document.activeElement.textContent.trim() : null }; })()`);
+    const body = m.querySelector('.modal-body'), kids = [...(body.firstElementChild?.children ?? [])], text = (el) => el ? el.textContent.trim() : null;
+    const on = body.contains(document.activeElement) ? document.activeElement : null;
+    return { title: m.querySelector('.modal-title')?.textContent.trim() ?? '', buttons: [...body.querySelectorAll('button')].map(b => b.textContent.trim()), kids: kids.map(k => k.tagName.toLowerCase() + (k.className ? '.' + k.className : '')),
+      lead: text(body.querySelector('.welcome > .welcome-lead')), rows: [...body.querySelectorAll('.welcome > .welcome-rows > span')].map(text), start: text(body.querySelector('.welcome > .welcome-start')),
+      primary: [...body.querySelectorAll('button.btn-primary')].map(text), panels: body.querySelectorAll('.panel').length, notes: body.querySelectorAll('.note, [level]').length, text: body.innerText,
+      focus: on ? on.textContent.trim() : null, focusPrimary: !!on && on.classList.contains('btn-primary') && on.tagName === 'BUTTON' }; })()`);
   await waitFor("(() => { const m = [...document.querySelectorAll('.modal')].find(x => x.opened); return !!m && m.querySelector('.modal-body').contains(document.activeElement); })()", 3000);
   const first0 = await winState();
   const SITE = "Fortress Wallet";
@@ -57,11 +59,16 @@ module.exports = async function walk(h) {
   check("0. a page which remembers no project has opened exactly one window by itself, offering the three ways in: open the example, new project, open a project, in that order",
     at0.length === 1 && first0.buttons.length === 3 && ORDER0.every((label, i) => first0.buttons[i].endsWith(label)), [at0, first0]);
   check("0. its title is the name of the page, not the title of the Project window", first0.title === SITE && first0.title !== TS("file_title"), first0.title);
-  check("0. on top of the three ways in stand two sentences which say what the page is, the two keys of the texts, one after the other, and nothing else is above the buttons",
-    first0.intro === TS("welcome_what") + " " + TS("welcome_data") && first0.sentences === 2 && JSON.stringify(first0.kids) === q(["span", "row"]), first0);
+  const ROWS = ["welcome_assets", "welcome_plan", "welcome_private", "welcome_online"].map(TS);
+  check("0. on top of the three ways in stands the welcome: the line to lead, the four rows in their order (what it adds up, what it plans, where the data lives, when it goes online) and the encouragement, the six texts of the keys, and nothing else is above the buttons",
+    first0.lead === TS("welcome_lead") && JSON.stringify(first0.rows) === q(ROWS) && first0.start === TS("welcome_start") && JSON.stringify(first0.kids) === q(["div.welcome", "row"]), first0);
+  check("0. each of the four rows begins with an emoji and the whole window has no flag in it (Windows draws a flag as two letters), the encouragement ends with the pointing hand",
+    first0.rows.length === 4 && first0.rows.every(r => /^\p{Extended_Pictographic}/u.test(r)) && !/\p{Regional_Indicator}/u.test(first0.text) && first0.start.endsWith("👇"), first0);
+  check("0. the example is the suggested button, and the only one: the one with the primary look is the first of the three",
+    first0.primary.length === 1 && first0.primary[0].endsWith(TS("btn_load_example")) && first0.buttons[0] === first0.primary[0], first0);
   check("0. in it nothing of the save is shown: no state of the save, no Save as, no download of a copy, no frame",
     first0.panels === 0 && first0.notes === 0 && !first0.text.includes(TS("source_example")) && !first0.buttons.some(b => b.endsWith(TS("btn_save_as")) || b.endsWith(TS("btn_download_copy"))), first0);
-  check("0. the keyboard is at the example: the button which opens it has the focus", first0.focus !== null && first0.focus.endsWith(TS("btn_load_example")), first0.focus);
+  check("0. the keyboard is at the example: the element of the page which has the focus (document.activeElement) is the button which opens it, the suggested one, not the close button", first0.focus !== null && first0.focus.endsWith(TS("btn_load_example")) && first0.focusPrimary, [first0.focus, first0.focusPrimary]);
   check("0. behind it the example is open, saved nowhere", await js("Store.state().source.kind") === "example" && (await js("document.querySelector('.banner-slot').textContent")).includes(core.I18N.t(LG, "banner_example")), await js("document.querySelector('.banner-slot').textContent"));
   await h.closeProjectWindow();
   const gone0 = await openModals();
@@ -207,8 +214,12 @@ module.exports = async function walk(h) {
   check("1. at its top the three ways in stand side by side in the order of the window of a first visit (the example, a new project, a project of this device); under them the state of the save, Save as and the download of a copy",
     win.title.includes(WORDS[0]) && win.three.every(Boolean) && win.sameLine && win.inOrder && win.sameParent && win.before && win.all === 5
     && win.text.includes(await T("source_example")) && win.text.indexOf(await T("source_example")) > win.text.indexOf(WORDS[3]), win);
-  check("1. the window opened later is called Project, not by the name of the page, and has no description above the buttons: the two sentences of a first visit are not in it",
-    win.title !== SITE && !win.text.includes(await T("welcome_what")) && !win.text.includes(await T("welcome_data")), win);
+  const WELCOME = ["welcome_lead", "welcome_assets", "welcome_plan", "welcome_private", "welcome_online", "welcome_start"];
+  const hasWelcome = await js(`(() => { const b = dlg().querySelector('.modal-body'); return !!b.querySelector('.welcome') || b.querySelectorAll('button.btn-primary').length > 0; })()`);
+  const inLater = [];
+  for(const key of WELCOME) if(win.text.includes(await T(key))) inLater.push(key);
+  check("1. the window opened later is called Project, not by the name of the page, and has no welcome above the buttons and no suggested button: none of the six texts of a first visit is in it",
+    win.title !== SITE && inLater.length === 0 && hasWelcome === false, [win.title, inLater, hasWelcome]);
 
   // ---------------------------------------------------------------- 2. a new project
   const exampleText = await wallet();
