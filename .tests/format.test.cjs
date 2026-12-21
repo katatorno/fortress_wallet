@@ -30,7 +30,7 @@ const example = () => WalletFile.parse(text);
 const { ok, done, near } = require("./check.cjs");
 
 // ---------------------------------------------------------------- the current format
-const VERSION = 15;
+const VERSION = 16;
 const words = (s) => s.split(" ");
 const SHAPE = {
   file: words("version settings categories parts buckets assets transactions cash cash_log house mortgage history strategy_notes "
@@ -46,7 +46,7 @@ const SHAPE = {
   transaction: words("id date asset_id type quantity price currency fee note"),
   cash: words("id name role currency amount"),
   cash_log: words("id date account_id amount note"),
-  house: words("purchase_price value deposit_paid deed_date"),
+  house: words("purchase_price value deposit_paid deposit_date deed_date"),
   mortgage: words("amount rate_pct term_months first_payment_date bank_payment prepayment_fee_pct default_mode events"),
   event: words("id date type amount interest principal fee_pct mode note"),
   snapshot: words("date investments cash house_equity mortgage net_worth cat_equities cat_metals cat_bonds"),
@@ -342,7 +342,8 @@ ok("the example carries no price service key", JSON.parse(text).settings.price_a
     }
     return raw;
   };
-  const without = (raw) => { const { version, parts, ...rest } = raw; return JSON.stringify(rest); };
+  // the day of the deposit is what version 16 gives a home, empty, whatever the file: not a change of what the file said
+  const without = (raw) => { const { version, parts, house, ...rest } = raw; const { deposit_date, ...home } = house; return JSON.stringify({ ...rest, house: home }); };
   ok("a file of version 13 opens keeping the emergency fund, in the app's order between the parts it had, whatever the list it had: none, cash, loan or both, and is otherwise what it was", lists13.every(list => {
     const raw = file13(list), opened = WalletFile.parse(JSON.stringify(raw));
     return opened.version === VERSION && JSON.stringify(opened.parts) === JSON.stringify(PARTS_OF[list.join()]) && without(opened) === without(raw);
@@ -409,6 +410,36 @@ ok("the example carries no price service key", JSON.parse(text).settings.price_a
       raw.assets[0].quote_units = 31.1034768;
       const opened = WalletFile.parse(JSON.stringify(raw));
       return opened.assets[0].quote_units === 31.1034768 && opened.assets.slice(1).every(a => a.quote_units === 1);
+    })());
+  }
+  // a file of version 15: the home gets the day its deposit was paid, null (counted from always, as it was)
+  {
+    const raw15 = JSON.parse(text);
+    raw15.version = 15;
+    delete raw15.house.deposit_date;
+    const opened = WalletFile.parse(JSON.stringify(raw15));
+    const { version: v16, house: home16, ...kept16 } = opened;
+    const { version: v15, house: home15, ...same16 } = raw15;
+    ok("a file of version 15 opens in the current version with the day of the deposit empty, and is otherwise what it was",
+      v16 === VERSION && v15 === 15 && home16.deposit_date === null && JSON.stringify({ ...home16, deposit_date: undefined }) === JSON.stringify({ ...home15, deposit_date: undefined })
+      && JSON.stringify(kept16) === JSON.stringify(same16), JSON.stringify(home16));
+    ok("a file of version 15 is worth what it was after opening, today and on every day of its history",
+      JSON.stringify(Valuation.summary(opened)) === JSON.stringify(Valuation.summary(example()))
+      && ["2026-01-01", "2026-06-15", "2026-11-25"].every(day => JSON.stringify(Valuation.houseState(opened, day)) === JSON.stringify(Valuation.houseState(example(), day))));
+    ok("a file of any older version gets the day of the deposit empty too, whatever step it begins at, a file with no home included", [1, 5, 9, 12, 13, 14, 15].every(version => {
+      const raw = JSON.parse(text);
+      raw.version = version;
+      delete raw.house.deposit_date;
+      for(const a of raw.assets) delete a.quote_units;
+      const bare = JSON.parse(JSON.stringify(raw));
+      delete bare.house;
+      return WalletFile.parse(JSON.stringify(raw)).house.deposit_date === null && WalletFile.parse(JSON.stringify(bare)).house.deposit_date === null;
+    }));
+    ok("a file which has a day of the deposit keeps it: the migration gives the default and takes nothing back", (() => {
+      const raw = JSON.parse(text);
+      raw.version = 15;
+      raw.house.deposit_date = "2026-03-02";
+      return WalletFile.parse(JSON.stringify(raw)).house.deposit_date === "2026-03-02";
     })());
   }
   ok("a file of version 12 or older goes through both steps: the list of cash and loan, then the emergency fund between them", [1, 6, 11, 12].every(version => {
@@ -520,6 +551,8 @@ ok("the example carries no price service key", JSON.parse(text).settings.price_a
     ["a transaction on 30 February", (r) => { r.transactions = [{ id: "t", asset_id: "webg", type: "buy", quantity: 1, date: "2026-02-30" }]; }, "transactions[0].date"],
     ["a cash movement in a 13th month", (r) => { r.cash_log = [{ date: "2026-13-45", account_id: "home", amount: 1 }]; }, "cash_log[0].date"],
     ["a deed signed on 31 April", (r) => { r.house.deed_date = "2026-04-31"; }, "house.deed_date"],
+    ["a deposit paid on 31 April", (r) => { r.house.deposit_date = "2026-04-31"; }, "house.deposit_date"],
+    ["a deposit paid on a day that is text", (r) => { r.house.deposit_date = "last spring"; }, "house.deposit_date"],
     ["a first payment on day 0", (r) => { r.mortgage.first_payment_date = "2027-03-00"; }, "mortgage.first_payment_date"],
     ["a mortgage event on 29 February of a common year", (r) => { r.mortgage.events = [{ date: "2027-02-29", type: "payment", amount: 1 }]; }, "mortgage.events[0].date"],
     ["a price dated in month 0", (r) => { r.assets[0].price_updated = "2026-00-10"; }, "assets[0].price_updated"],

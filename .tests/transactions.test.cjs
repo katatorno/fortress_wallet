@@ -275,4 +275,68 @@ const total = (lines) => lines.reduce((s, l) => s + l.base, 0);
   }
 }
 
+// ---------------------------------------------------------------- a sale dated back: no day below what is held
+{
+  const D = (n) => Dates.addDays("2026-01-01", n - 1); // the day n of January
+  /** The example with "webg" held only by the purchases and sales given: [day, "buy"|"sell"|"adjust", quantity]. */
+  const book = (opening, ...list) => {
+    const d = example();
+    Object.assign(asset(d, "webg"), { opening_quantity: opening, target_in_bucket: 0 });
+    d.transactions = list.map(([day, type, quantity], i) => ({ id: "m" + i, date: D(day), asset_id: "webg", type, quantity, price: 1, fee: 0, note: "" }));
+    return d;
+  };
+  /** What recording a sale or a purchase on a day does: the refusal (key and the least held it names) or null, and whether the wallet is as it was after a refusal. */
+  const sell = (d, day, quantity, type = "sell") => {
+    const before = JSON.stringify(d);
+    try { Transactions.record(d, { assetId: "webg", type, quantity, price: 1, date: D(day), updatePrice: false }); }
+    catch(e) { return { key: e.key, held: Number(e.vars.held), same: JSON.stringify(d) === before }; }
+    return null;
+  };
+  // the one of the owner's example: 10 bought on the 1st, 8 sold on the 5th, 5 bought on the 10th: from the 3rd the stock falls to 2
+  const owner = () => book(0, [1, "buy", 10], [5, "sell", 8], [10, "buy", 5]);
+  const six = sell(owner(), 3, 6);
+  ok("a sale dated back which a later sale would overdraw is refused, with the least held from that day on in the message: 6 on the 3rd, where the stock falls to 2 on the 5th",
+    six?.key === "warn_sell_more" && six.held === 2 && six.same, JSON.stringify(six));
+  ok("a sale of exactly that least goes through: 2 on the 3rd", sell(owner(), 3, 2) === null);
+  const over = sell(owner(), 3, 2.01);
+  ok("and one which is more by a hundredth of a unit is refused", over?.key === "warn_sell_more" && over.held === 2 && over.same, JSON.stringify(over));
+  ok("a sale takes from the end of its own day too: where 10 are held on the 2nd and more are bought later, 10 may be sold and 10.5 may not",
+    sell(book(0, [1, "buy", 10], [5, "buy", 5]), 2, 10) === null && sell(book(0, [1, "buy", 10], [5, "buy", 5]), 2, 10.5)?.held === 10);
+  ok("a sale dated after every transaction is limited by what is held then, as it was", sell(owner(), 11, 7) === null && sell(owner(), 11, 7.5)?.held === 7);
+  ok("a sale dated the day of a later sale counts the end of that day: on the 5th 2 are left at its end, so 3 are refused and 2 go",
+    sell(owner(), 5, 3)?.held === 2 && sell(owner(), 5, 2) === null);
+  // two sales on one day: the second counts the first
+  {
+    const d = owner();
+    ok("two sales of one day count one another: 1.5 of the 2 which the stock keeps from the 3rd, then 0.6 is more than the 0.5 left, and 0.5 is not",
+      sell(d, 3, 1.5) === null && sell(d, 3, 0.6)?.held === 0.5 && sell(d, 3, 0.5) === null);
+  }
+  // a purchase and a sale of the same day
+  {
+    const d = book(0, [1, "buy", 4], [9, "buy", 1]);
+    ok("a purchase and a sale of the same day: 3 and 7 bought on the 4th, on top of 4 held, and then 7 sold on that day (the end of the day holds 14, then 7 is taken)",
+      sell(d, 4, 3, "buy") === null && sell(d, 4, 7, "buy") === null && sell(d, 4, 7) === null);
+    ok("but not more than the end of that day: 14 are held at the end of the 4th and 15 on the 9th, so 14.01 is refused, with 14 in the message, and 14 goes", (() => {
+      const e = book(0, [1, "buy", 4], [4, "buy", 10], [9, "buy", 1]);
+      const r = sell(e, 4, 14.01);
+      return r?.key === "warn_sell_more" && r.held === 14 && sell(e, 4, 14) === null;
+    })());
+  }
+  ok("an opening quantity is held from before the first day: 4 held, a sale of 4 on the 2nd goes where only a later purchase follows, 4.01 does not",
+    sell(book(4, [5, "buy", 2]), 2, 4) === null && sell(book(4, [5, "buy", 2]), 2, 4.01)?.held === 4);
+  ok("an adjustment which takes units away counts like a sale: 2 held and 1 taken on the 8th leave 1, so a sale of 2 on the 6th is refused and of 1 goes",
+    sell(book(2, [8, "adjust", -1]), 6, 2)?.held === 1 && sell(book(2, [8, "adjust", -1]), 6, 1) === null);
+  ok("only the end of a day counts: a sale and a purchase of a later day, the sale listed first, do not lower the least below what the day ends with (5 held, 4 sold and 4 bought on the 3rd: the 3rd ends at 5)",
+    sell(book(0, [1, "buy", 5], [3, "sell", 4], [3, "buy", 4]), 2, 5) === null && sell(book(0, [1, "buy", 5], [3, "sell", 4], [3, "buy", 4]), 2, 5.25)?.held === 5);
+  ok("a purchase is never refused by this: it adds to every day it reaches", sell(owner(), 3, 100, "buy") === null);
+  ok("a sale on a day which holds nothing, because everything was sold out the day before, is refused with 0 in the message",
+    sell(book(0, [1, "buy", 2], [3, "sell", 2]), 4, 0.5)?.held === 0);
+  ok("the quantity compares with a tolerance of a billionth: the least, written with an error of 1e-10, is still sold", sell(owner(), 3, 2 + 1e-10) === null && sell(owner(), 3, 2 + 1e-6)?.key === "warn_sell_more");
+  ok("the import of the broker's file and the calculator record nothing through here: Transactions.add takes any date, as it did", (() => {
+    const d = owner();
+    Transactions.add(d, "webg", "sell", 6, 1, 0, D(3), "", false);
+    return d.transactions.length === 4;
+  })());
+}
+
 done();

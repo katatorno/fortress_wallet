@@ -31,10 +31,12 @@ function _mortgageParams(app) {
   const h = data.house;
   const m = data.mortgage;
   const deed = Dates.parse(h.deed_date);
+  const owned = Valuation.houseState(data).status === "owned"; // a deed dated after today, as a file may hold one, is no home owned yet
   const p = {
     purchase: <NumberInput value={Number(h.purchase_price)} min="0" step="1000" />,
     value: <NumberInput value={Number(h.value)} min="0" step="1000" title={T("field_house_value_help")} />,
     deposit: <NumberInput value={Number(h.deposit_paid)} min="0" step="500" />,
+    depositDate: <DatePicker format="%Y-%m-%d" value={Dates.parse(h.deposit_date)} />,
     signed: <Checkbox checked={!!deed} label={T("field_deed_signed")} />,
     deedDate: <DatePicker format="%Y-%m-%d" value={deed || Dates.today()} />,
     amount: <NumberInput value={Number(m.amount)} min="0" step="500" onChange={() => implied()} />,
@@ -53,12 +55,14 @@ function _mortgageParams(app) {
   }
   implied();
   return (
-    <Expander title={T("mortgage_params_title")} icon="tune" open={!deed}>
+    <Expander title={T("mortgage_params_title")} icon="tune" open={!owned}>
       <stack gap="sm">
         {formRow(T("field_purchase_price"), p.purchase)}
         {formRow(T("field_house_value"), p.value)}
         {formNote(<small tone="note">{T("field_house_value_help")}</small>)}
         {formRow(T("field_deposit"), p.deposit)}
+        {formRow(T("field_deposit_date"), p.depositDate)}
+        {formNote(<small tone="note">{T("field_deposit_date_help")}</small>)}
         {formRow(T("field_deed_date"), p.signed, p.deedDate)}
         <sep />
         {formRow(T("field_loan_amount"), p.amount)}
@@ -71,7 +75,7 @@ function _mortgageParams(app) {
         {formRow(T("field_default_mode"), p.mode)}
         <row><Button variant="primary" icon="save" onClick={() => {
           const saved = app.attempt(() => Mortgage.save(data, {
-            purchase_price: p.purchase.value, value: p.value.value, deposit_paid: p.deposit.value,
+            purchase_price: p.purchase.value, value: p.value.value, deposit_paid: p.deposit.value, deposit_date: p.depositDate.value || null,
             deed_date: p.signed.checked ? (p.deedDate.value || Dates.today()) : null,
           }, {
             amount: p.amount.value, rate_pct: p.rate.value, term_months: p.term.value,
@@ -291,7 +295,7 @@ function loanPanels(app) {
   const m = data.mortgage;
   const out = [];
 
-  if(!Dates.parse(data.house.deed_date)) out.push(<Note level="info">{T("mortgage_planning_mode")}</Note>);
+  if(Valuation.houseState(data).status !== "owned") out.push(<Note level="info">{T("mortgage_planning_mode")}</Note>);
   if(!Number(m.amount)) out.push(<Note level="info">{T("mortgage_enter_amount")}</Note>);
 
   let report = null;

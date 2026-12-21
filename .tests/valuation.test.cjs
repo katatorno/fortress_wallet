@@ -426,4 +426,49 @@ const { example } = helpers(core);
   }
 }
 
+// ---------------------------------------------------------------- the home on a day
+{
+  // a loan of 100000 with the figures of its events given, so that every balance is counted here by hand:
+  // 100000, less 400 on 2026-06-01, less 500 on 2026-07-01, less a prepayment of 2000 on 2026-09-01
+  const home = (more = {}) => {
+    const d = example();
+    Object.assign(d.house, { purchase_price: 300000, value: 320000, deposit_paid: 5000, deposit_date: "2026-02-10", deed_date: "2026-05-20", ...more });
+    Object.assign(d.mortgage, { amount: 100000, rate_pct: 3, term_months: 360, first_payment_date: "2026-06-01", events: [
+      { id: "e1", date: "2026-06-01", type: "payment", amount: 1100, interest: 700, principal: 400, fee_pct: null, mode: null, note: "" },
+      { id: "e2", date: "2026-07-01", type: "payment", amount: 1100, interest: 600, principal: 500, fee_pct: null, mode: null, note: "" },
+      { id: "e3", date: "2026-09-01", type: "prepayment", amount: 2000, interest: null, principal: null, fee_pct: 0, mode: "reduce_term", note: "" },
+    ] });
+    return d;
+  };
+  const at = (d, day) => { const h = Valuation.houseState(d, day); return [h.status, h.asset, h.mortgage, h.equity].join("/"); };
+  const d = home();
+  ok("before the deposit was paid the home is worth nothing: the day before it, 0", at(d, "2026-02-09") === "deposit/0/0/0");
+  ok("from the day the deposit was paid, that day included, the deposit counts: 5000, until the day before the deed", at(d, "2026-02-10") === "deposit/5000/0/5000" && at(d, "2026-05-19") === "deposit/5000/0/5000");
+  ok("from the day of the deed, that day included, the home is owned: its value, 320000, less the whole loan, 100000, with no event yet", at(d, "2026-05-20") === "owned/320000/100000/220000");
+  ok("the loan is what the events up to the day leave, those of the day included: 99600 on the 1st of June, 99100 on the 1st of July and until the end of August, 97100 on the 1st of September",
+    at(d, "2026-05-31") === "owned/320000/100000/220000" && at(d, "2026-06-01") === "owned/320000/99600/220400" && at(d, "2026-06-30") === "owned/320000/99600/220400"
+    && at(d, "2026-07-01") === "owned/320000/99100/220900" && at(d, "2026-08-31") === "owned/320000/99100/220900" && at(d, "2026-09-01") === "owned/320000/97100/222900" && at(d, "2030-01-01") === "owned/320000/97100/222900");
+  ok("a home with no deposit date has the deposit from always: on a day long before everything", at(home({ deposit_date: null }), "2001-01-01") === "deposit/5000/0/5000");
+  ok("a home with no deed is only a deposit, on any day, however late", at(home({ deed_date: null }), "2030-01-01") === "deposit/5000/0/5000" && at(home({ deed_date: null }), "2026-12-31") === "deposit/5000/0/5000");
+  ok("a home with no value is worth its price", at(home({ value: 0 }), "2026-06-30") === "owned/300000/99600/200400");
+  ok("a deed dated after the day is no home yet: on the day before it the deposit stands, and a file whose deed lies in the future counts the home as not yet bought today",
+    at(d, "2026-05-19") === "deposit/5000/0/5000" && (() => {
+      const f = home({ deed_date: Dates.addDays(Dates.today(), 30) });
+      return at(f, null) === "deposit/5000/0/5000" && Valuation.houseState(f).status === "deposit" && Valuation.summary(f).house.status === "deposit";
+    })());
+  ok("without a day it is today: the same as the day written", at(d, null) === at(d, Dates.today()) && at(d, undefined) === at(d, Dates.today()));
+  ok("the summary of a day has the home of that day, and the net worth with it: 5000 more from the day of the deposit, then 220000 and the loan of the day",
+    (() => {
+      const net = (day) => Valuation.summary(d, day).net_worth;
+      const base = net("2026-02-09");
+      return Valuation.summary(d, "2026-02-09").house.equity === 0 && near(net("2026-02-10") - base, 5000, 1e-6) && near(net("2026-05-20") - base, 220000, 1e-6)
+        && near(net("2026-09-01") - base, 222900, 1e-6) && Valuation.summary(d, "2026-06-01").house.mortgage === 99600;
+    })());
+  ok("with the deed signed and a loan of no amount nothing is owed on any day: the home is its value; and the loan of the example amount is all owed on the day of the deed",
+    at(home({ deposit_date: null }), "2026-05-20") === "owned/320000/100000/220000" && (() => {
+      const e = home(); e.mortgage.amount = 0; e.mortgage.events = [];
+      return at(e, "2026-06-01") === "owned/320000/0/320000";
+    })());
+}
+
 done();

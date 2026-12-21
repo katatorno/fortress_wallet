@@ -40,6 +40,24 @@ const Transactions = (() => {
   }
 
   /**
+   * The least an instrument holds at the end of any day from `day` on: of `day` itself and of every later day on which one of its
+   * transactions falls, the last of them included. A sale on `day` takes from all of those days, so it may not be more than this.
+   * @param {string} day  "YYYY-MM-DD"
+   * @returns {number} `settled`
+   */
+  function _leastHeldFrom(data, a, day) {
+    const own = data.transactions.filter(t => t.asset_id === a.id).map(t => ({ day: Dates.parse(t.date), by: change(t) }))
+      .sort((x, y) => x.day.localeCompare(y.day));
+    let held = Number(a.opening_quantity || 0), least = Infinity;
+    for(const [i, t] of own.entries()) {
+      if(t.day > day && least === Infinity) least = held; // the end of `day` itself, before the first later day moves
+      held += t.by;
+      if(t.day > day && own[i + 1]?.day !== t.day) least = Math.min(least, held); // the end of a later day
+    }
+    return settled(least === Infinity ? held : least);
+  }
+
+  /**
    * The price of an instrument's unit that a price in another currency comes to, at the rates of the day of the transaction
    * (`Rates.on`, as every other reader of the price of a transaction counts it): the price as it is for the instrument's own
    * currency; null where either currency has no rate, which is no price to take.
@@ -74,8 +92,9 @@ const Transactions = (() => {
   /**
    * A new transaction from the form, checked: a known instrument, a quantity that
    * is not 0 (above 0 for a buy or a sale), a price and fee of 0 or more, the currency of the price (empty: the
-   * instrument's own; else one of the wallet's, a refusal for another), and no sale of more than is held that day
-   * or afterwards.
+   * instrument's own; else one of the wallet's, a refusal for another), and no sale of more than the least held at the end of any
+   * day from the day of the sale on (the day itself and every later day of a transaction): a sale dated before a later one which
+   * the instrument's stock could not bear is refused with that least in the message.
    */
   function record(data, { assetId, type, quantity, price = 0, fee = 0, date = null, note = "", updatePrice = true, currency = null }) {
     const a = data.assets.find(x => x.id === assetId);
@@ -91,7 +110,7 @@ const Transactions = (() => {
       throw new Rules.RuleError("err_value_choice", { field: Texts.tr(data, "col_currency") });
     }
     if(type === "sell") {
-      const held = Math.min(heldOn(data, assetId, day), heldOn(data, assetId));
+      const held = _leastHeldFrom(data, a, day);
       if(q > held + 1e-9) throw new Rules.RuleError("warn_sell_more", { name: a.name, held: Texts.num(data, held, 4) });
     }
     add(data, assetId, type, q, p, f, day, note, updatePrice, currency);

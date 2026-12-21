@@ -14,7 +14,7 @@ const { loadCore } = require("../tools/wallet.cjs");
 const { ok, done, near, helpers } = require("./check.cjs");
 
 const core = loadCore();
-const { Base, Cash, Dates, Mortgage, Rules, WalletFile } = core;
+const { Base, Cash, Dates, Mortgage, Rules, Valuation, WalletFile } = core;
 const { example, opens, refusal } = helpers(core);
 
 const sum = (d, bucket) => Buckets.targetSum(d.assets, bucket);
@@ -34,6 +34,47 @@ const total = (lines) => lines.reduce((s, l) => s + l.base, 0);
   ok("a negative price is refused", refusal(d => Mortgage.save(d, { ...house, value: -5 }, loan)) === "err_value_min");
   ok("a date that is none is refused", refusal(d => Mortgage.save(d, { ...house, deed_date: "soon" }, loan)) === "err_date");
   ok("an unknown mode is refused", refusal(d => Mortgage.save(d, house, { ...loan, default_mode: "fast" })) === "err_value_choice");
+}
+
+// ---------------------------------------------------------------- the day of the deposit and the day of the deed
+{
+  const today = Dates.today(), later = Dates.addDays(today, 1), earlier = Dates.addDays(today, -1);
+  const house = { purchase_price: 300000, value: 310000, deposit_paid: 500, deposit_date: "2026-02-03", deed_date: "2026-12-20" };
+  const loan = { amount: 270000, rate_pct: 3.5, term_months: 420, first_payment_date: "2027-03-01", bank_payment: 0, prepayment_fee_pct: 1, default_mode: "reduce_term" };
+  const saves = (h) => refusal(d => Mortgage.save(d, { ...house, ...h }, loan));
+  const d = example();
+  Mortgage.save(d, house, loan);
+  ok("the day the deposit was paid is saved, and an empty one is saved as none (the deposit counts from always)", d.house.deposit_date === "2026-02-03"
+    && (() => { Mortgage.save(d, { ...house, deposit_date: "" }, loan); return d.house.deposit_date === null; })()
+    && (() => { Mortgage.save(d, { ...house, deposit_date: null }, loan); return d.house.deposit_date === null; })());
+  ok("a day of the deposit which is no date is refused", saves({ deposit_date: "soon" }) === "err_date" && saves({ deposit_date: "2026-02-30" }) === "err_date");
+  ok("a deed dated after today is refused, with a warning (warn_deed_future), and the wallet is as it was: tomorrow", saves({ deed_date: later }) === "warn_deed_future" && Rules.level("warn_deed_future") === "warn");
+  ok("a deed dated today or before is saved", saves({ deed_date: today }) === null && saves({ deed_date: earlier }) === null && saves({ deed_date: null }) === null);
+  ok("a deposit dated after today is refused, with a warning (warn_deposit_future), and the wallet is as it was", saves({ deposit_date: later }) === "warn_deposit_future" && Rules.level("warn_deposit_future") === "warn");
+  ok("a deposit dated today or before is saved, and its date may be after the deed's, which it does not touch", saves({ deposit_date: today }) === null && saves({ deposit_date: earlier }) === null && saves({ deposit_date: today, deed_date: earlier }) === null);
+  ok("both days in the future: the deed's is the refusal which is named, and nothing is saved", saves({ deed_date: later, deposit_date: later }) === "warn_deed_future");
+  ok("a refusal for a future day leaves the loan alone too: no field of the loan is saved either", (() => {
+    const e = example(), before = JSON.stringify([e.house, e.mortgage]);
+    try { Mortgage.save(e, { ...house, deed_date: later }, { ...loan, amount: 1 }); } catch(x) { return x.key === "warn_deed_future" && JSON.stringify([e.house, e.mortgage]) === before; }
+    return false;
+  })());
+  ok("a file which holds a deed dated after today opens and passes its check, and its home is not yet bought", (() => {
+    const e = example();
+    e.house.deed_date = later;
+    return !WalletFile.check(e).length && Valuation.houseState(e).status === "deposit";
+  })());
+}
+
+// ---------------------------------------------------------------- what is left to repay on a day
+{
+  const m = { amount: 100000, rate_pct: 3, term_months: 360, first_payment_date: "2026-06-01", bank_payment: null, prepayment_fee_pct: 0, default_mode: "reduce_term", events: [
+    { id: "e1", date: "2026-06-01", type: "payment", amount: 1100, interest: 700, principal: 400 },
+    { id: "e2", date: "2026-07-01", type: "payment", amount: 1100, interest: 600, principal: 500 },
+    { id: "e3", date: "2026-09-01", type: "prepayment", amount: 2000, fee_pct: 0, mode: "reduce_term" }] };
+  const bal = (day) => Mortgage.balanceOn(m, day);
+  ok("the balance on a day is what the events up to it, those of the day included, leave: 100000 before the first, 99600, 99100, 97100", bal("2026-05-31") === 100000 && bal("2026-06-01") === 99600
+    && bal("2026-06-30") === 99600 && bal("2026-07-01") === 99100 && bal("2026-08-31") === 99100 && bal("2026-09-01") === 97100 && bal("2040-01-01") === 97100);
+  ok("the balance of the last day is the balance of the loan, and the loan itself is not changed", bal("2099-01-01") === Mortgage.state(m).balance && m.events.length === 3);
 }
 
 // ---------------------------------------------------------------- the changes of the loan

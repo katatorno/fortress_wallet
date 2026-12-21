@@ -17,7 +17,7 @@ const WalletFile = (() => {
    * Whenever the format changes: raise it, add the step to MIGRATIONS and update
    * .tests/format.test.cjs. A file without a version is version 1.
    */
-  const FORMAT = 15;
+  const FORMAT = 16;
 
   /** MIGRATIONS[n] turns a file of version n into version n + 1. */
   const MIGRATIONS = {
@@ -105,6 +105,11 @@ const WalletFile = (() => {
     // instrument a file had, whose prices were always in the units it is held in
     14(data) {
       for(const a of data.assets || []) Base.setDefault(a, "quote_units", 1);
+    },
+    // 16: the day the deposit of the home was paid (`house.deposit_date`): null for every file made before, which counts it from always, as
+    // it did. A file with no home leaves it to `Parts.complete`, which gives the home its keys
+    15(data) {
+      if(data.house && typeof data.house === "object") Base.setDefault(data.house, "deposit_date", null);
     },
   };
 
@@ -397,6 +402,7 @@ const WalletFile = (() => {
     const h = data.house, m = data.mortgage;
     for(const k of ["purchase_price", "value", "deposit_paid"]) c.maybe(c.positive)(`house.${k}`, h[k]);
     c.maybe(c.date)("house.deed_date", h.deed_date);
+    c.maybe(c.date)("house.deposit_date", h.deposit_date);
     for(const k of ["amount", "term_months", "prepayment_fee_pct"]) c.maybe(c.positive)(`mortgage.${k}`, m[k]);
     c.maybe(c.number)("mortgage.rate_pct", m.rate_pct);
     c.maybe(c.date)("mortgage.first_payment_date", m.first_payment_date);

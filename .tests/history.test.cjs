@@ -678,4 +678,47 @@ const wallet = () => WalletFile.normalize({
   ok("costs are those of the replay still: the one instrument which is held costs what it cost", WalletHistory.costs(blind, "equities", TO).a.cost === 21);
 }
 
+// ---------------------------------------------------------------- the history of the home and the days which are written
+{
+  // the home as of each day, by hand: the deposit of 5000 paid on 2026-01-08, the deed on 2026-03-01, a loan of 100000 less 400 repaid on 2026-04-01
+  const home = (more = {}) => {
+    const d = wallet();
+    Object.assign(d.house, { purchase_price: 300000, value: 320000, deposit_paid: 5000, deposit_date: "2026-01-08", deed_date: "2026-03-01", ...more });
+    Object.assign(d.mortgage, { amount: 100000, rate_pct: 3, term_months: 360, first_payment_date: "2026-04-01", events: [
+      { id: "p1", date: "2026-04-01", type: "payment", amount: 1100, interest: 700, principal: 400, fee_pct: null, mode: null, note: "" }] });
+    d.transactions.push({ id: "a", date: "2026-01-05", asset_id: "webg", type: "buy", quantity: 2, price: 10, fee: 0 },
+      { id: "b", date: "2026-02-10", asset_id: "webg", type: "buy", quantity: 1, price: 10, fee: 0 });
+    d.cash_log.push({ id: "c", date: "2026-04-01", account_id: "safe", amount: 10, note: "" });
+    for(const [date, close] of [["2026-01-05", 10], ["2026-03-01", 10], ["2026-05-01", 10]]) WalletHistory.addPrice(d, "webg", date, null, close);
+    return d;
+  };
+  const rows = (d) => d.history.map(h => [h.date, h.house_equity, h.mortgage].join(":")).join(" ");
+  const d = home();
+  const written = WalletHistory.rebuild(d, "2026-01-01", "2026-12-31");
+  ok("a day is written for every day with a price, a transaction or a movement of the cash: the 5th of January, the 10th of February, the 1st of March, the 1st of April (the cash only) and the 1st of May", written === 5 && d.history.map(h => h.date).join() === "2026-01-05,2026-02-10,2026-03-01,2026-04-01,2026-05-01");
+  ok("each day has the home as it was: no deposit yet on the 5th of January, the 5000 on the 10th of February, the deed on the 1st of March with the whole loan, the loan less 400 from the 1st of April",
+    rows(d) === "2026-01-05:0:0 2026-02-10:5000:0 2026-03-01:220000:100000 2026-04-01:220400:99600 2026-05-01:220400:99600", rows(d));
+  ok("and the net worth of the day has it: the investments, the cash of the day and the home of the day, each counted by hand, on the 5th of January 20 + 90, on the 1st of March 30 + 90 + 220000",
+    d.history[0].net_worth === 110 && d.history[2].net_worth === 220120, JSON.stringify([d.history[0].net_worth, d.history[2].net_worth]));
+  ok("the days before the deed do not count the loan of today, nor the deed's home: not the home as it is today", d.history.slice(0, 2).every(h => h.mortgage === 0 && h.house_equity < 6000));
+  // the day of the deed moved to a later day: the days before both days are as they were, the ones between change
+  const before = JSON.stringify(d.history.slice(0, 2));
+  d.house.deed_date = "2026-04-01";
+  WalletHistory.rebuild(d, "2026-01-01", "2026-12-31");
+  ok("with the deed moved to the 1st of April and the history written again, the days before the old date are as they were, the day of the old deed is only a deposit now and the 1st of April holds the home",
+    JSON.stringify(d.history.slice(0, 2)) === before && rows(d) === "2026-01-05:0:0 2026-02-10:5000:0 2026-03-01:5000:0 2026-04-01:220400:99600 2026-05-01:220400:99600", rows(d));
+  const o = home({ deposit_date: null });
+  WalletHistory.rebuild(o, "2026-01-01", "2026-12-31");
+  ok("a deposit with no day counts from always: from the first day written", o.history[0].house_equity === 5000);
+  const late = home({ deed_date: "2099-01-01" });
+  WalletHistory.rebuild(late, "2026-01-01", "2026-12-31");
+  ok("a deed in the future is no home on any day written: the deposit stands, and no loan", late.history.every(h => h.mortgage === 0) && late.history[2].house_equity === 5000);
+  const cut = home();
+  ok("only the days from the day given to the last one given are written, those of a transaction and of the cash too", WalletHistory.rebuild(cut, "2026-02-01", "2026-04-01") === 3 && cut.history.map(h => h.date).join() === "2026-02-10,2026-03-01,2026-04-01");
+  const own = home();
+  WalletHistory.upsertSnapshot(own, "2026-03-01");
+  const kept = own.history[0];
+  ok("the snapshot of a day taken as the wallet stands is the home of that day too", kept.date === "2026-03-01" && kept.house_equity === 220000 && kept.mortgage === 100000);
+}
+
 done();

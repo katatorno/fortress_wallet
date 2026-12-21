@@ -90,18 +90,24 @@ const Valuation = (() => {
   }
 
   /**
-   * The home as the wallet counts it: with the deed signed it is owned, its value less what
-   * is left of the loan; before it, only the deposit counts.
+   * The home as the wallet counts it on a day: once the deed is signed (`deed_date` is that day or before it) it is owned, its value
+   * (its price where no value is given) less what was left of the loan that day (`Mortgage.balanceOn`: the events up to it); before
+   * the deed, or with none, only the deposit counts, and only from the day it was paid (`deposit_date`; with none, from always). The
+   * value of the home is the one entered, whatever the day: the wallet keeps no history of it. A deed dated after the day, as a
+   * file may hold one, is a home not yet bought on that day.
+   * @param {?string} [on]  the day, today by default
    * @returns {{status:"owned"|"deposit", asset:number, mortgage:number, equity:number}}
    */
-  function houseState(data) {
-    const h = data.house;
-    if(Dates.parse(h.deed_date)) {
-      const balance = Mortgage.state(data.mortgage).balance;
+  function houseState(data, on = null) {
+    const h = data.house, day = Dates.parse(on) || Dates.today();
+    const deed = Dates.parse(h.deed_date);
+    if(deed && deed <= day) {
+      const balance = Mortgage.balanceOn(data.mortgage, day);
       const value = Number(h.value || h.purchase_price || 0);
       return { status: "owned", asset: value, mortgage: balance, equity: value - balance };
     }
-    const deposit = Number(h.deposit_paid || 0);
+    const paid = Dates.parse(h.deposit_date);
+    const deposit = !paid || paid <= day ? Number(h.deposit_paid || 0) : 0;
     return { status: "deposit", asset: deposit, mortgage: 0, equity: deposit };
   }
 
@@ -113,8 +119,8 @@ const Valuation = (() => {
    * @property {number} investments  the sum of the categories
    * @property {Object<string, number>} cash  by role, see `cashByRole`
    * @property {number} cash_total
-   * @property {{status:string, asset:number, mortgage:number, equity:number}} house  see `houseState`
-   * @property {number} net_worth  investments, cash and what the home is worth to its owner
+   * @property {{status:string, asset:number, mortgage:number, equity:number}} house  on the day, see `houseState`
+   * @property {number} net_worth  investments, cash and what the home is worth to its owner on the day
    */
 
   /**
@@ -128,7 +134,7 @@ const Valuation = (() => {
     const investments = Object.values(cats).reduce((a, b) => a + b, 0);
     const cash = cashByRole(data);
     const cashTotal = Object.values(cash).reduce((a, b) => a + b, 0);
-    const house = houseState(data);
+    const house = houseState(data, on);
     return {
       positions: pos, categories: cats, investments, cash, cash_total: cashTotal, house,
       net_worth: investments + cashTotal + house.equity,
@@ -206,5 +212,5 @@ const Valuation = (() => {
     };
   }
 
-  return { positions, categoryValues, bucketValues, cashByRole, emergencyFund, summary, allocationPct, allocation, bucketShares, bucketMembers };
+  return { positions, categoryValues, bucketValues, cashByRole, emergencyFund, houseState, summary, allocationPct, allocation, bucketShares, bucketMembers };
 })();
