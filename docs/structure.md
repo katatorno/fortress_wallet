@@ -112,7 +112,7 @@ fortress_wallet/
 │   ├── Basics.jsx            # the choices of the language and of the theme and the fields of the budget, each linked to its part by one table: of the settings view and of the steps
 │   ├── Kept.jsx              # what the project keeps: the tick of each part (of the first step and of the settings), the settings' panel for it, and the window of the plus
 │   ├── Plan.jsx              # a contribution plan as a table, its notes, the box of the emergency fund and the record, which the calculator and the dashboard share
-│   ├── FileDialog.jsx        # the Project window and the window of a first visit: example, new, open; save as, download a copy
+│   ├── FileDialog.jsx        # the Project window and the window of a first visit (with its welcome): example, new, open; save as, download a copy
 │   ├── PriceDialog.jsx       # the download of prices: the key, what is sent, the run, its result, the button which opens it, and the note under a chart with days of no quotes
 │   ├── Charts.jsx            # SVG charts, no library; the line chart writes amounts in the wallet's base currency, or as it is told, draws steps and breaks a line where a day has no value
 │   └── Widgets.jsx           # metric, editable table, expander, note, slider; how the known categories look

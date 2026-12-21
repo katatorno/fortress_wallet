@@ -118,7 +118,8 @@ ok("the search for a text named as a key finds one which is none: asked for, in 
 
 {
   // the first visit and the first step of a new project
-  const FIRST = ["welcome_what", "welcome_data", "new_about_title", "new_about_text", "new_about_more", "new_basics_title", "set_theme", "theme_choice_system", "theme_choice_light",
+  const WELCOME_ROWS = ["welcome_assets", "welcome_plan", "welcome_private", "welcome_online"];
+  const FIRST = ["welcome_lead", ...WELCOME_ROWS, "welcome_start", "new_about_title", "new_about_text", "new_about_more", "new_basics_title", "set_theme", "theme_choice_system", "theme_choice_light",
     "theme_choice_dark", "new_privacy_title", "new_privacy_where", "new_privacy_out", "new_privacy_open", "new_keep_title", "new_keep_help"];
   const OLD = ["Here you say what you keep", "Tutaj mówisz, co trzymasz", "Aqui diz o que tem"];
   /** The sentences of a text: what the full stops, question marks and exclamation marks which are followed by a space or end it part. */
@@ -126,8 +127,18 @@ ok("the search for a text named as a key finds one which is none: asked for, in 
   ok("the count of sentences takes a full stop, a question mark and an exclamation mark for the end of one, and a colon or a semicolon for none", sentences("One. Two? Three!") === 3 && sentences("One: two; three, four") === 1 && sentences("A b.") === 1);
   ok("the texts of the first visit and of the first step are in the three languages, and none of them is a warning (no prefix warn_)",
     FIRST.every(key => Object.hasOwn(strings, key) && langs.every(l => typeof strings[key][l] === "string" && strings[key][l].trim()) && !key.startsWith("warn_")), FIRST.filter(key => !Object.hasOwn(strings, key)).join(", "));
-  ok("the window of a first visit says two sentences in every language, one in each of its two texts, so that the description cannot be longer",
-    langs.every(l => sentences(strings.welcome_what[l]) === 1 && sentences(strings.welcome_data[l]) === 1), langs.map(l => `${l}: ${sentences(strings.welcome_what[l])} + ${sentences(strings.welcome_data[l])}`).join(", "));
+  /** Whether a text begins with an emoji (a pictograph), and whether it holds a flag (two regional indicators, which Windows draws as two letters). */
+  const startsWithEmoji = (text) => /^\p{Extended_Pictographic}/u.test(text);
+  const hasFlag = (text) => /\p{Regional_Indicator}/u.test(text);
+  ok("the rule for the welcome's emoji takes a text which begins with a pictograph, and finds one which begins with a letter, one with a flag and one with a flag in the middle",
+    startsWithEmoji("🎯 Say") && !startsWithEmoji("Say 🎯") && !startsWithEmoji("") && hasFlag("🇵🇹 Portugal") && hasFlag("In 🇵🇱 it") && !hasFlag("🎯 Say 👇"));
+  ok("the welcome of a first visit has, in every language, a line to lead of two short sentences and four rows, each beginning with an emoji, and the encouragement to begin with the example, ending with the pointing hand",
+    langs.every(l => sentences(strings.welcome_lead[l]) === 2 && WELCOME_ROWS.every(key => startsWithEmoji(strings[key][l])) && strings.welcome_start[l].trim().endsWith("👇")),
+    langs.map(l => `${l}: ${WELCOME_ROWS.map(key => startsWithEmoji(strings[key][l])).join("/")}`).join(", "));
+  ok("no text of the welcome has a flag, in any language: Windows does not draw them",
+    langs.every(l => ["welcome_lead", ...WELCOME_ROWS, "welcome_start"].every(key => !hasFlag(strings[key][l]))));
+  ok("the texts of the welcome have no {placeholder}, so each is shown as it stands", langs.every(l => ["welcome_lead", ...WELCOME_ROWS, "welcome_start"].every(key => I18N.placeholders(strings[key][l]).size === 0)));
+  ok("the two sentences of the old window are gone: neither key is a key", !Object.hasOwn(strings, "welcome_what") && !Object.hasOwn(strings, "welcome_data"));
   ok("the pointer to the two tabs in the first step has two places for their titles, settings and privacy, in every language", langs.every(l => [...I18N.placeholders(strings.new_about_more[l])].sort().join() === "privacy,settings"));
   ok("the sentence nobody understood is gone: its key is no key and no text of the file says it in any language",
     !Object.hasOwn(strings, "new_hello_text") && !Object.entries(strings).some(([key, entry]) => key !== I18N.META && langs.some(l => typeof entry[l] === "string" && OLD.some(old => entry[l].includes(old)))));
