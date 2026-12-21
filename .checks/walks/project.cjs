@@ -1160,6 +1160,42 @@ module.exports = async function walk(h) {
     JSON.stringify(filled51) === q([["300000"], ["310000"], ["60000"], ["240000"], ["3.5"], ["1100"]]) && said51.length === 1 && said51[0] === "ok | " + await T("flash_params_saved")
     && said52.length === 1 && said52[0] === "ok | " + await T("flash_payment_booked")
     && s51.house.purchase_price === 300000 && s51.house.value === 310000 && s51.house.deposit_paid === 60000 && s51.loan.amount === 240000 && s51.loan.bank_payment === 1100 && s51.events === 1 && s51.holds === true, [filled51, said51, said52, s51]);
+  // the day the deposit was paid, under the deposit: typed and saved, refused when it lies after today, emptied; and the deed dated after today
+  const paidOn = await js("Dates.addDays(Dates.today(), -40)"), soon = await js("Dates.addDays(Dates.today(), 10)");
+  const DEPOSIT_DAY = "ctrls(" + PARAMS + ", t('field_deposit_date'))";
+  const dep_shape57 = await js(`({ boxes: ${DEPOSIT_DAY}.map(x => x.type), now: ${DEPOSIT_DAY}.map(x => x.value), help: !!${PARAMS}.textContent.includes(t('field_deposit_date_help')) })`);
+  check("20. the form of the home has, under the deposit, the field 'When it was paid': one date field, empty, with its help sentence under it", JSON.stringify(dep_shape57.boxes) === q(["date"]) && JSON.stringify(dep_shape57.now) === q([""]) && dep_shape57.help, dep_shape57);
+  const dep_typed57 = await js(`fill(${PARAMS}, t('field_deposit_date'), [${q(paidOn)}])`);
+  await press(`button(t('btn_save_params'), ${PARAMS}).click()`);
+  const dep_said57 = await toasts();
+  const dep_s57 = await js(`({ day: Store.get().house.deposit_date, on: Valuation.houseState(Store.get(), ${q(paidOn)}).asset, before: Valuation.houseState(Store.get(), Dates.addDays(${q(paidOn)}, -1)).asset, shown: ${DEPOSIT_DAY}.map(x => x.value) })`);
+  check("20. a day typed in it is saved with the parameters, said in green: the wallet holds the day, the deposit of 60000 counts from that day and not on the day before, and the form shows the day again",
+    JSON.stringify(dep_typed57) === q([paidOn]) && dep_said57.length === 1 && dep_said57[0] === "ok | " + await T("flash_params_saved") && dep_s57.day === paidOn && dep_s57.on === 60000 && dep_s57.before === 0 && JSON.stringify(dep_s57.shown) === q([paidOn]), [dep_typed57, dep_said57, dep_s57]);
+  const dep_kept58 = await wallet();
+  await js(`fill(${PARAMS}, t('field_deposit_date'), [${q(soon)}])`);
+  await press(`button(t('btn_save_params'), ${PARAMS}).click()`);
+  const dep_said58 = await toasts();
+  check("20. a day after today is refused in yellow with its own sentence, and the wallet is as it was", dep_said58.length === 1 && dep_said58[0] === "wrn | " + await T("warn_deposit_future") && await wallet() === dep_kept58, [dep_said58]);
+  await js(`fill(${PARAMS}, t('field_deposit_date'), [''])`);
+  await press(`button(t('btn_save_params'), ${PARAMS}).click()`);
+  const dep_said59 = await toasts();
+  const dep_s59 = await js("({ day: Store.get().house.deposit_date, before: Valuation.houseState(Store.get(), '2001-01-01').asset })");
+  check("20. emptied, the field saves no day, and the deposit counts from always again", dep_said59.length === 1 && dep_said59[0] === "ok | " + await T("flash_params_saved") && dep_s59.day === null && dep_s59.before === 60000, [dep_said59, dep_s59]);
+  // the deed: ticked with a day after today it is refused, and the form is left as the wallet has it
+  const DEED = "ctrls(" + PARAMS + ", t('field_deed_date'))";
+  await js(`(() => { const c = ${DEED}; c[0].click(); setVal(c[1], ${q(soon)}); })()`);
+  const dep_kept60 = await wallet();
+  await press(`button(t('btn_save_params'), ${PARAMS}).click()`);
+  const dep_said60 = await toasts();
+  check("20. the deed ticked with a day after today is refused in yellow with its own sentence, and the wallet is as it was", dep_said60.length === 1 && dep_said60[0] === "wrn | " + await T("warn_deed_future") && await wallet() === dep_kept60, [dep_said60]);
+  await js(`${DEED}[0].click()`); // unticked again: the next save keeps no deed
+  // a file which holds a deed after today: the tab says the home is not bought yet, as with no deed
+  await js(`Store.get().house.deed_date = ${q(soon)}`);
+  await tab(tSettings); await tab(LOAN);
+  const planning = await js(`({ note: document.querySelector('.view').textContent.includes(t('mortgage_planning_mode')), open: !!${PARAMS}?.open, state: Valuation.houseState(Store.get()).status })`);
+  check("20. a deed dated after today, as a file may hold it, is shown as a home not bought yet: the note of the planning, the parameters open, the home counted as a deposit", planning.note && planning.open && planning.state === "deposit", planning);
+  await js("Store.get().house.deed_date = null");
+  await tab(tSettings); await tab(LOAN);
   // taking the loan out is refused while it holds that, and the ticks show what the project keeps
   await tab(tSettings);
   const held53 = await wallet();

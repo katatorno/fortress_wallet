@@ -163,6 +163,7 @@ const Parts = (() => {
     Base.setDefault(h, "purchase_price", 0);
     Base.setDefault(h, "value", h.purchase_price);
     Base.setDefault(h, "deposit_paid", 0);
+    Base.setDefault(h, "deposit_date", null);
     Base.setDefault(h, "deed_date", null);
     const m = Base.setDefault(data, "mortgage", {});
     Base.setDefault(m, "amount", 0);

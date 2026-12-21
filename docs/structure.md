@@ -153,6 +153,7 @@ fortress_wallet/
 │   │   ├── project.cjs       #     a wallet begun from nothing: the categories, an account, a currency, the store, the prices of the last step, the newest close of an answer
 │   │   ├── base.cjs          #     a wallet in euros and the same amounts in another base currency: what it is worth, what it plans, what it advises, counted a second way
 │   │   ├── invested.cjs      #     what was put in against the worth, the opening stock, the days with no worth
+│   │   ├── home.cjs          #     the history day by day: the home on each day, the days written, the deed moved, the sale dated back
 │   │   ├── parts.cjs         #     the parts a project keeps: add, remove and keep in random sequences, what a part holds, the numbers which stay, a file of version 12
 │   │   └── settings.cjs      #     the settings which take a category in or out
 │   └── breakages/            #   faults made on purpose, `[what is broken, file, from, to, options]`

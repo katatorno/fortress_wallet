@@ -73,17 +73,18 @@ const WalletHistory = (() => {
   const rateOn = (data, currency, day, today = Dates.today()) => Rates.on(data, currency, day, today);
 
   /**
-   * Writes a snapshot for every day from `from` that has a stored price: quantities
-   * and cash as they were then (by the transactions and the cash log), prices and
-   * rates of that day or the last one known, the bonds counted from their rates at
-   * the prices of that day. What has no history (a home deposit,
-   * an account without a log, a price never stored) counts as it is today.
+   * Writes a snapshot for every day from `from` (to `to`) that has a stored price, a transaction or a movement of the cash:
+   * quantities and cash as they were then (by the transactions and the cash log), prices and rates of that day or the last one
+   * known, the bonds counted from their rates at the prices of that day, and the home as it was that day (`Valuation.houseState`: owned
+   * from the deed, with the loan as the events up to the day left it; before the deed the deposit from the day it was paid). What has no
+   * history (an account without a log, a price never stored, the value of the home, which is the one entered) counts as it is today.
    * @returns {number} days written
    */
   function rebuild(data, from, to = Dates.today()) {
     const known = Object.fromEntries(Object.entries(data.prices).map(([id, p]) => [id, Object.keys(p).sort()]));
     const fxDates = Object.keys(data.fx_history).sort();
-    const dates = [...new Set(Object.values(known).flat())].filter(d => d >= from && d <= to).sort();
+    const moved = [...data.transactions, ...data.cash_log].map(x => Dates.parse(x.date));
+    const dates = [...new Set([...Object.values(known).flat(), ...moved])].filter(d => d >= from && d <= to).sort();
     const snaps = dates.map(date => _snapshot({
       ...data,
       settings: { ...data.settings, fx: { ...data.settings.fx, ...(fxDates.length ? Base.asOf(data.fx_history, fxDates, date) : {}) } },

@@ -285,8 +285,14 @@ const Mortgage = (() => {
   /** Whether the events recorded leave nothing to pay. */
   const paidOff = (m) => run(m, [], false).info.balance <= 0;
 
-  /** The balance after the events recorded up to a day, those of that day included. */
-  const _balanceOn = (m, day) =>
+  /**
+   * What is left to repay on a day: the balance after the events recorded up to it, those of that day included (the ones
+   * after it are not in it, nor is any projection).
+   * @param {object} m  the loan
+   * @param {string} day  "YYYY-MM-DD"
+   * @returns {number}
+   */
+  const balanceOn = (m, day) =>
     run({ ...m, events: m.events.filter(e => Dates.parse(e.date) <= day) }, [], false).info.balance;
 
   /**
@@ -343,7 +349,7 @@ const Mortgage = (() => {
     const day = Rules.date(data, date, "field_date") || Dates.today();
     const percent = Base.isBlank(feePct) ? 0 : Rules.number(data, feePct, "field_fee_pct", 0, 100);
     if(!MODES.includes(mode)) throw new Rules.RuleError("err_value_choice", { field: Texts.tr(data, "field_mode") });
-    const balance = _balanceOn(data.mortgage, day);
+    const balance = balanceOn(data.mortgage, day);
     if(sum > balance + 1e-9) {
       throw new Rules.RuleError("warn_prepayment_over_balance", { balance: Texts.money(data, balance, 2) });
     }
@@ -439,8 +445,9 @@ const Mortgage = (() => {
 
   /**
    * The home and mortgage parameters. Refused, like a booking, when the schedule they give
-   * would cut more off a recorded event than the one in force (see `_worsened`).
-   * @param {{purchase_price, value, deposit_paid, deed_date}} house
+   * would cut more off a recorded event than the one in force (see `_worsened`), and when the deed or the paying of the deposit
+   * is dated after today (`warn_deed_future`, `warn_deposit_future`: a day which has not come is no day it happened on).
+   * @param {{purchase_price, value, deposit_paid, deposit_date, deed_date}} house  `deposit_date` empty: the deposit counts from always
    * @param {{amount, rate_pct, term_months, first_payment_date, bank_payment, prepayment_fee_pct, default_mode}} loan
    */
   function save(data, house, loan) {
@@ -450,7 +457,10 @@ const Mortgage = (() => {
       value: Rules.number(data, house.value ?? 0, "field_house_value", 0),
       deposit_paid: Rules.number(data, house.deposit_paid ?? 0, "field_deposit", 0),
       deed_date: Rules.date(data, house.deed_date, "field_deed_date"),
+      deposit_date: Rules.date(data, house.deposit_date, "field_deposit_date"),
     };
+    if(h.deed_date && h.deed_date > Dates.today()) throw new Rules.RuleError("warn_deed_future");
+    if(h.deposit_date && h.deposit_date > Dates.today()) throw new Rules.RuleError("warn_deposit_future");
     if(!MODES.includes(loan.default_mode)) throw new Rules.RuleError("err_value_choice", { field: Texts.tr(data, "field_default_mode") });
     const bank = Base.isBlank(loan.bank_payment) ? 0 : Rules.number(data, loan.bank_payment, "field_bank_payment", 0);
     const m = {
@@ -471,7 +481,7 @@ const Mortgage = (() => {
   return {
     MODES, annuity, impliedRate, firstPaymentDate, initialPayment, prepaymentCost, run, state,
     report, yearlyPrepayments, prepaymentBreakEvenMonths, yearlyTotals, paymentOn,
-    prepaymentEffect, nextPaymentEvent, paidOff, prepaymentPot, bookPayment, bookStatement,
+    prepaymentEffect, nextPaymentEvent, paidOff, balanceOn, prepaymentPot, bookPayment, bookStatement,
     bookPrepayment, deleteEvents, save,
   };
 })();

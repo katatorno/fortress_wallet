@@ -1278,6 +1278,16 @@ en = "Deed date"
 pl = "Data aktu"
 pt = "Data da escritura"
 
+[field_deposit_date]
+en = "When it was paid"
+pl = "Kiedy wpłacony"
+pt = "Quando foi pago"
+
+[field_deposit_date_help]
+en = "The day the deposit was paid; the history counts it from then. Empty: from always."
+pl = "Dzień wpłaty zadatku; historia liczy go dopiero od niego. Puste: od zawsze."
+pt = "O dia em que o sinal foi pago; o histórico conta-o só a partir daí. Vazio: desde sempre."
+
 [field_loan_amount]
 en = "Loan amount ({currency})"
 pl = "Kwota kredytu ({currency})"
@@ -2576,6 +2586,16 @@ pt = "{field}: indique uma data que exista no calendário."
 en = "{field}: the day cannot be later than today."
 pl = "{field}: dzień nie może być późniejszy niż dziś."
 pt = "{field}: o dia não pode ser posterior a hoje."
+
+[warn_deed_future]
+en = "The deed cannot be dated in the future: enter the day it was signed, or leave the deed unsigned until then."
+pl = "Aktu nie można datować w przyszłości: wpisz dzień podpisania albo zostaw akt niepodpisany do tego czasu."
+pt = "A escritura não pode ter data futura: indique o dia em que foi assinada, ou deixe-a por assinar até lá."
+
+[warn_deposit_future]
+en = "The deposit cannot be dated in the future: enter the day it was paid, or leave the date empty."
+pl = "Zadatku nie można datować w przyszłości: wpisz dzień wpłaty albo zostaw datę pustą."
+pt = "O sinal não pode ter data futura: indique o dia do pagamento, ou deixe a data vazia."
 
 [warn_sell_more]
 en = "{name}: only {held} held on that day or later, so no more can be sold."
