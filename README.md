@@ -49,6 +49,18 @@ A spreadsheet stopped being enough once a mortgage joined the portfolio. Fortres
 
 Every view in full: [docs/features.md](docs/features.md).
 
+## New in 2.1
+
+- **The charts of the net worth draw what happened**: a purchase is a jump on its day, a dashed line estimates the days with no quotes, and there are ranges of 5 and 3 years.
+- **The dashboard** has a panel at the bottom, *I have money to put in*: an amount, what it would buy and a button to record the plan.
+- **A first visit opens a welcome window**, with the example as the suggested button.
+- **The XTB import tells you how to download the file**, step by step, with the names of the buttons in your language.
+- **The history counts by the day**: the home and the loan from the deed, the deposit from the day it was paid (a new field).
+- **A sale asks where its money goes**: onto an account, or out of the net worth.
+- **Put in** on the dashboard is money from outside, so a sale whose money stays in the wallet changes nothing; the cost of what you hold is called *Purchase cost*.
+- **A loan with a rate fixed for a period** and another after it, with a fee of its own for a prepayment and a mark where the rate changes.
+- **`tonka serve` answers on this computer only**; `--network` opens it to the network on purpose.
+
 ## Where your data lives
 
 Your wallet is a `.json` file on your own device. Open it with **Project → Open a project**.
@@ -77,7 +89,7 @@ More in [docs/privacy.md](docs/privacy.md).
 - **Give the app an address of its own**, such as `wallet.example.com` and not `example.com/wallet`. Browser storage and file permissions belong to the whole address, so every page of a shared one has them.
 - **Build with `-i -f`**, so that no code or font is fetched from elsewhere. **Data & privacy** lists every server the page has fetched from.
 - **The whole policy is in `app.html`**, and the build carries it into `index.html`. What a page cannot set for itself, such as HTTPS only, is the server's. Most hosting does it already.
-- **Keep your wallet outside the project folder**, for example in your documents. `tonka serve` hands out the folder's files and may be reachable from your network.
+- **Keep your wallet outside the project folder**, for example in your documents. `tonka serve` answers on this computer only (`--network` opens it to your network, and then anyone there can fetch the folder's files).
 - **Upload the built files only**, never the project folder.
 
 The whole of it is in [docs/privacy.md](docs/privacy.md).
