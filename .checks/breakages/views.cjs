@@ -410,7 +410,15 @@ module.exports = [
 
   // ---- tranche 28: the currency beside a price, the cost and the gain of the one table
   ["transactions: the form has no currency beside the price", "scripts/Transactions.jsx", "        {formRow(T(\"field_unit_price\"), price, currency)}", "        {formRow(T(\"field_unit_price\"), price)}", { walk: "transactions" }],
-  ["transactions: the currency chosen is not sent", "scripts/Transactions.jsx", "updatePrice: updatePrice.checked, currency: currency.value }", "updatePrice: updatePrice.checked }", { walk: "transactions" }],
+  ["transactions: the currency chosen is not sent", "scripts/Transactions.jsx", "updatePrice: updatePrice.checked, currency: currency.value, proceeds: to }", "updatePrice: updatePrice.checked, proceeds: to }", { walk: "transactions" }],
+  ["transactions: the row of the money of a sale is shown for a purchase", "scripts/Transactions.jsx", "<stack gap=\"sm\" hidden>", "<stack gap=\"sm\">", { walk: "transactions" }],
+  ["transactions: the row of the money of a sale stays for an adjustment", "scripts/Transactions.jsx", "proceedsRows.hidden = kind !== \"sell\";", "proceedsRows.hidden = kind === \"buy\";", { walk: "transactions" }],
+  ["transactions: the row of the money of a sale is never shown", "scripts/Transactions.jsx", "proceedsRows.hidden = kind !== \"sell\";", "proceedsRows.hidden = true;", { walk: "transactions" }],
+  ["transactions: the first place of the list is out of the net worth", "scripts/Transactions.jsx", "value={accounts[0].id}", "value=\"\"", { walk: "transactions" }],
+  ["transactions: the list has no place out of the net worth", "scripts/Transactions.jsx", ", [\"\", T(\"proceeds_outside\")]])}", "])}", { walk: "transactions" }],
+  ["transactions: the list offers the accounts the project cannot book on", "scripts/Transactions.jsx", "const accounts = data.cash.filter(c => Parts.allows(data, c.role));", "const accounts = data.cash;", { walk: "transactions" }],
+  ["transactions: the row which is hidden is sent with a purchase", "scripts/Transactions.jsx", "const to = proceeds && type.value === \"sell\" ? proceeds.value : null;", "const to = proceeds ? proceeds.value : null;", { walk: "transactions" }],
+  ["transactions: the message says nothing of the money booked", "scripts/Transactions.jsx", "app.commit(account ? `${said}. ${T(\"flash_transaction_proceeds\", { account: account.name, amount: Texts.amount(data, booked, account.currency || \"EUR\") })}` : said);", "app.commit(said);", { walk: "transactions" }],
   ["transactions: the currency does not follow the instrument", "scripts/Transactions.jsx", "      currency.value = byId[id].currency;\n", "", { walk: "transactions" }],
   ["transactions: the currency offers the euro only", "scripts/Transactions.jsx", "{options(Rates.currencies(data).map(c => [c, c]))}</Select>;\n  const instrument", "{options([[\"EUR\", \"EUR\"]])}</Select>;\n  const instrument", { walk: "transactions" }],
   ["transactions: the currency is the euro to begin with", "scripts/Transactions.jsx", "<Select value={first?.currency || app.base}>", "<Select value=\"EUR\">", { walk: "transactions" }],

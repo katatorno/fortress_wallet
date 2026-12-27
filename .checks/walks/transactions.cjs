@@ -3,12 +3,14 @@
 // A transaction priced in the currency it was paid in, in the page: the form of a new transaction (the currency beside the price, the instrument's by
 // default and following the instrument), a purchase of dollar gold for zlotys saved and shown in the table with its currency, what was put in counted at
 // the rate of the day (stored, or today's), the instrument's price brought up in its own currency, the refusal of a currency the wallet has not, the hint
-// of a purchase with no stored rate near its day, and a currency a transaction's price is in which cannot be removed until the transaction goes.
+// of a purchase with no stored rate near its day, and a currency a transaction's price is in which cannot be removed until the transaction goes; the money of a
+// sale (the row which is there for a sale only, its list of the accounts and the last option out of the wealth, a sale booked on an account of the euro and on one of
+// the dollar at the rates of the day, a sale which books nothing, the refusal of a price of 0, a project with no accounts, which has no row).
 
 "use strict";
 
 module.exports = async function walk(h) {
-  const { js, quiet, waitFor, check, see, state, net, bare, wallet, TODAY } = h;
+  const { js, quiet, waitFor, check, see, state, net, bare, wallet, TODAY, mouseClick } = h;
   // On the example: gold and silver are held in dollars, the rates now are the file's. Every text is asked of the page by its key; what a purchase puts in is
   // counted here, from the rates this walk stores and from the file's, apart from the logic.
   state.phase = "transactions";
@@ -215,6 +217,105 @@ module.exports = async function walk(h) {
   const end = await file();
   check("7. then it is removed: said in green, gone from the rates and from the file, which opens", said9.length === 1 && said9[0] === "ok | " + await T("flash_currency_removed", { currency: "CHF" })
     && !Object.hasOwn(end.settings.fx, "CHF") && await js("WalletFile.check(Store.get()).length === 0"), said9);
+
+  // ---------------------------------------------------------------- 8. the money of a sale
+  // The rates stored for DAY are 4 zlotys and 2 dollars to the euro. A sale of 3 units of the world share (in euros) at 20 dollars with a fee of 1 euro is, by my count,
+  // 3 × 20 / 2 − 1 = 29 euros, 58 dollars into an account in dollars; the valuation of the share is its price in the file, 3 times that falls out of the net worth.
+  await set({ [DAY]: { PLN: 4, USD: 2 } });
+  await js(`(() => { Cash.open(Store.get(), { name: 'Dollar', role: 'other', currency: 'USD', amount: 0 }); mountApp(); })()`);
+  await tab(TRANSACTIONS);
+  await js(`window.proceedsRow = () => rowIn(form(), t('field_proceeds'));
+    window.rowShown = (r) => !!r && !r.closest('[hidden]') && r.getClientRects().length > 0;
+    window.kind = (v) => form().querySelector('.toggle [data-value="' + v + '"]');
+    window.worth = () => Valuation.summary(Store.get()).net_worth;
+    window.logRows = () => { const p = panel('cash_log_title'); return p ? [...p.querySelectorAll('tbody tr')].map(r => [...r.children].map(c => c.textContent.trim())) : []; };
+    window.formText = () => form().innerText;
+    true`);
+  const WEBG = start.assets.find(a => a.id === "webg"), CASH = start.cash;
+  const accountLabels = [...CASH.map(c => ({ name: c.name, currency: c.currency })), { name: "Dollar", currency: "USD" }];
+  const shownRow = () => js("rowShown(proceedsRow())");
+  check("8. the row 'Proceeds of the sale' is in the form and hidden while the type is a purchase (the form begins with it)", (await js("!!proceedsRow()")) && !await shownRow());
+  await mouseClick("kind('sell')");
+  check("8. a real click on the type Sale shows it at once, with the sentence which says what the choice does under the list", await shownRow() && (await js("formText()")).includes(await T("proceeds_help")));
+  await mouseClick("kind('adjust')");
+  const adjustHides = !await shownRow();
+  await mouseClick("kind('buy')");
+  check("8. the types Adjustment and Purchase hide it again, each at once", adjustHides && !await shownRow());
+  await mouseClick("kind('sell')");
+  const listed = await js("(() => { const s = proceedsRow().querySelector('select'); return { value: s.value, options: [...s.options].map(o => [o.value, o.textContent.trim()]) }; })()");
+  see("8. the list", listed);
+  check("8. it offers one place for each account, in the order of the table, 'To account: name (currency)', and last 'Out of net worth (e.g. spent)'; the first account is chosen",
+    listed.options.length === accountLabels.length + 1 && listed.value === CASH[0].id
+    && await (async () => { for(const [i, l] of accountLabels.entries()) { if(listed.options[i][1] !== await T("proceeds_to_account", l)) return false; } return listed.options.at(-1)[0] === "" && listed.options.at(-1)[1] === await T("proceeds_outside"); })()
+    && JSON.stringify(listed.options.slice(0, CASH.length).map(o => o[0])) === q(CASH.map(c => c.id)), listed);
+
+  /** A sale typed into the form (the type chosen by a real click) and added by a real click: the day, the quantity, the price in dollars, the fee, and where the money goes (empty: left as the form has it). */
+  async function sell(day, quantity, price, fee, to) {
+    await js("pick('webg')");
+    await mouseClick("kind('sell')");
+    await js(`setVal(ctrls(form(), t('field_date'))[0], ${q(day)})`);
+    await js(`setVal(ctrls(form(), t('field_quantity_tx'))[0], ${q(String(quantity))})`);
+    await js(`(() => { const [amount, select] = priceControls(); setVal(amount, ${q(String(price))}); setVal(select, 'USD'); })()`);
+    await js(`setVal(ctrls(form(), t('field_fee_base'))[0], ${q(String(fee))})`);
+    if(to !== undefined) await js(`setVal(proceedsRow().querySelector('select'), ${q(to)})`);
+    await mouseClick(add);
+    return toasts();
+  }
+  const worth0 = await js("worth()");
+  const said81 = await sell(DAY, 3, 20, 1);
+  const f81 = await file();
+  const moved = f81.cash_log.at(-1), eur = f81.cash.find(c => c.id === CASH[0].id);
+  const worth1 = await js("worth()");
+  see("8. a sale on the first account", { said81, moved });
+  check("8. a sale of 3 units of the share at 20 dollars with a fee of 1 euro, the money on the account chosen by default: said in green (the sale, then 'booked on the account' with 29 euros, my count 3 × 20 / 2 − 1)",
+    said81.length === 1 && said81[0] === "ok | " + await T("flash_transaction", { type: await T("tx_sell"), name: WEBG.name, quantity: "3" }) + ". " + await T("flash_transaction_proceeds", { account: CASH[0].name, amount: await js("Texts.amount(Store.get(), 29, 'EUR')") }), said81);
+  check("8. the account holds 29 euros more, and the file has the sale and one movement of the day of the sale with the note of the sale; no other account moved",
+    eur.amount === CASH[0].amount + 29 && f81.cash_log.length === 1 && moved.amount === 29 && moved.account_id === CASH[0].id && moved.date === DAY && moved.note === await T("note_sale_proceeds", { name: WEBG.name })
+    && f81.transactions.at(-1).type === "sell" && f81.transactions.at(-1).date === DAY && f81.cash.slice(1).every((c, i) => c.amount === (CASH[i + 1] ?? { amount: 0 }).amount), [eur, moved]);
+  check("8. the net worth fell by the three units at the share's price in the file and rose by the 29 euros: 29 − 3 × " + WEBG.price, Math.abs(worth1 - (worth0 - 3 * WEBG.price + 29)) < 1e-6, [worth0, worth1]);
+  const logged = await js("logRows()");
+  check("8. the table of the cash movements shows it: the day, the account, the amount and the note", logged.length === 1 && logged[0][0] === dmy(DAY) && logged[0][1] === CASH[0].name && logged[0][2] === await js("Texts.amount(Store.get(), 29, 'EUR')") && logged[0][3] === moved.note, logged);
+  check("8. after a sale the form is the form of a purchase again: the row is hidden until Sale is chosen", !await shownRow());
+
+  const said82 = await sell(DAY, 3, 20, 1, f81.cash.at(-1).id);
+  const f82 = await file();
+  const dollar8 = f82.cash.find(c => c.currency === "USD");
+  check("8. the same sale into the account in dollars (chosen in the list): 29 euros at 2 dollars to the euro is 58 dollars, said so, and the account holds them",
+    said82.length === 1 && said82[0] === "ok | " + await T("flash_transaction", { type: await T("tx_sell"), name: WEBG.name, quantity: "3" }) + ". " + await T("flash_transaction_proceeds", { account: "Dollar", amount: await js("Texts.amount(Store.get(), 58, 'USD')") })
+    && dollar8.amount === 58 && f82.cash_log.at(-1).amount === 58 && f82.cash_log.at(-1).account_id === dollar8.id && f82.cash_log.length === 2, [said82, dollar8]);
+
+  const worth2 = await js("worth()"), before83 = await file();
+  const said83 = await sell(DAY, 3, 20, 1, "");
+  const f83 = await file();
+  const worth3 = await js("worth()");
+  check("8. a sale out of the net worth, the last place of the list, is said in green with the sale only: no second sentence, no account moved, no movement in the log, the transaction in the file",
+    said83.length === 1 && said83[0] === "ok | " + await T("flash_transaction", { type: await T("tx_sell"), name: WEBG.name, quantity: "3" })
+    && JSON.stringify(f83.cash) === JSON.stringify(before83.cash) && f83.cash_log.length === before83.cash_log.length && f83.transactions.length === before83.transactions.length + 1, said83);
+  check("8. and the net worth falls by the three units at the share's price in the file, nothing coming back", Math.abs(worth2 - worth3 - 3 * WEBG.price) < 1e-6, [worth2, worth3]);
+
+  const before84 = await wallet();
+  const said84 = await sell(DAY, 3, 0, 1);
+  check("8. an account chosen and a price of 0: a warning, in the level of a warning, with the sentence of the refusal; nothing is saved",
+    said84.length === 1 && said84[0] === levels.warn + " | " + await T("warn_proceeds_need_price") && await wallet() === before84, said84);
+
+  // a project which keeps the emergency fund only can book on the account of that part and no other: the list has it and the place out of the net worth, not the others
+  const parts = await js("Store.get().parts.slice()");
+  await js("(() => { Store.get().parts = ['emergency']; mountApp(); })()");
+  await tab(TRANSACTIONS);
+  await mouseClick("kind('sell')");
+  const onlyEmergency = await js("[...proceedsRow().querySelector('select').options].map(o => o.value)");
+  check("8. a project which keeps the emergency fund only offers the accounts it can book on: the emergency fund's, then the place out of the net worth (not the pots of the loan, not the account in dollars)",
+    JSON.stringify(onlyEmergency) === q([CASH[0].id, ""]), onlyEmergency);
+  await js(`(() => { Store.get().parts = ${q(parts)}; mountApp(); })()`);
+  await tab(TRANSACTIONS);
+  // a project which keeps no cash accounts and no emergency fund has no row, and no money of a sale goes anywhere
+  await js("(() => { Store.get().parts = ['loan']; mountApp(); })()");
+  await tab(TRANSACTIONS);
+  await mouseClick("kind('sell')");
+  const noRow = !await js("!!proceedsRow()");
+  await js(`(() => { Store.get().parts = ${q(parts)}; mountApp(); })()`);
+  await tab(TRANSACTIONS);
+  check("8. a project which keeps neither the cash accounts nor the emergency fund has no such row, even for a sale; with its parts back it is there again", noRow && await js("!!proceedsRow()"));
 
   check("nothing of this was sent to either service", net.filter(x => x.phase !== "probe").length === 0, net.filter(x => x.phase !== "probe").map(bare));
 };

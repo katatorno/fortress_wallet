@@ -1,7 +1,7 @@
 // scripts/core/wallet/cash.js
 //
 // Cash accounts: their roles, the roles a project can give, a new account, their movements in cents, each in its account's
-// currency and noted in the cash log (as they come, or checked as the form sends one), the
+// currency and noted in the cash log (as they come, or checked as the form sends one; `bookable`, the account one may be put on), the
 // save of the cash table, which changes a currency only where the log holds nothing and takes out
 // the accounts ticked, and the closing of an account whose balance is 0. An account belongs to the parts its role needs
 // (`Parts.roleNeeds`: the cash accounts, the emergency fund, the loan): a project which does not keep them refuses what puts an
@@ -60,13 +60,23 @@ const Cash = (() => {
     : Number((held + moved).toFixed(10)); // only the noise of the addition goes
 
   /**
+   * The account of an id, when a movement may be put on it: the project keeps the parts its role needs and the account is there. The
+   * refusal is the one `add` makes, so a caller which is to book after other checks asks this first and changes nothing.
+   * @param {string} id
+   * @returns {{id:string, name:string, role:string, currency:string, amount:number}}
+   */
+  function bookable(data, id) {
+    _needAccount(data, id);
+    return _existing(data, id);
+  }
+
+  /**
    * A movement on an account: rounded to cents once, the balance changed by just that
    * and the log told the same. One which in cents is nothing changes and logs nothing.
    * @returns {number} the movement booked
    */
   function add(data, accountId, amount, note = "", on = null) {
-    _needAccount(data, accountId);
-    const acc = _existing(data, accountId);
+    const acc = bookable(data, accountId);
     const date = Rules.date(data, on, "field_date") || Dates.today();
     const moved = Base.round2(Number(amount));
     if(moved === 0) return 0;
@@ -180,5 +190,5 @@ const Cash = (() => {
     _drop(data, _closable(data, id));
   }
 
-  return { ROLES, roles, account, add, countable, record, save, open, close };
+  return { ROLES, roles, account, bookable, add, countable, record, save, open, close };
 })();

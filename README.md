@@ -39,7 +39,7 @@ A spreadsheet stopped being enough once a mortgage joined the portfolio. Fortres
 | **Bonds** | Polish retail treasury bonds worth what the rates you enter give, and bonds of any other kind at the price you type, with cost, gain and the details of each period. |
 | **Cash** | Cash accounts with their roles, currencies and balances, to open and to close. |
 | **Emergency fund** | A target and the monthly expenses, how much the fund holds, how many months it covers, and the accounts it lies in. |
-| **Transactions** | Buy, sell and adjust in any currency of the wallet, and cash deposits and withdrawals. |
+| **Transactions** | Buy, sell and adjust in any currency of the wallet (a sale can put its money on an account), and cash deposits and withdrawals. |
 | **Contribution calculator** | Turns an amount into an emergency fund, a prepayment pot and purchases by target, and records the plan. |
 | **Mortgage & home** | Payments, prepayments with a preview of their effect, charts of balance and interest, and a yearly prepayment simulator. |
 | **Recommendations** | Automatic hints about the emergency fund, drift, old prices and bond maturities, and your own strategy notes. |
