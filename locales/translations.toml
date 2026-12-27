@@ -3556,9 +3556,9 @@ pl = "To nie jest eksport w formacie .xlsx: w pliku nie ma skoroszytu."
 pt = "Este ficheiro não é uma exportação .xlsx: não contém nenhum livro."
 
 [err_xtb_sheets]
-en = "This is not an XTB export: its sheets Open Positions, Closed Positions and Cash Operations, or the day of the report, were not found."
-pl = "To nie jest eksport z XTB: nie znaleziono jego arkuszy Open Positions, Closed Positions i Cash Operations ani dnia raportu."
-pt = "Esta não é uma exportação da XTB: não foram encontradas as suas folhas Open Positions, Closed Positions e Cash Operations, nem o dia do relatório."
+en = "This is not an XTB export: its sheets Open Positions, Closed Positions and Cash Operations, or the day of the report, were not found. How to download the right file is written in the section “How do I download the file from XTB?” of the import panel (the Market tab, or the step of a new project)."
+pl = "To nie jest eksport z XTB: nie znaleziono jego arkuszy Open Positions, Closed Positions i Cash Operations ani dnia raportu. Jak pobrać właściwy plik, opisuje sekcja „Jak pobrać plik z XTB?” w panelu importu (zakładka Giełda albo krok nowego projektu)."
+pt = "Esta não é uma exportação da XTB: não foram encontradas as suas folhas Open Positions, Closed Positions e Cash Operations, nem o dia do relatório. Como descarregar o ficheiro certo está escrito na secção «Como descarregar o ficheiro da XTB?» do painel de importação (o separador Bolsa, ou o passo de um novo projeto)."
 
 [err_xtb_side]
 en = "Only bought positions are understood, found: {sides}."
@@ -3609,6 +3609,56 @@ pt = "Importar uma exportação da XTB"
 en = "Put in the export of your XTB account (an .xlsx file, or the zip it comes in): its transactions, the cash of the account and the prices paid. The file is read on this device and goes nowhere."
 pl = "Wrzuć eksport swojego konta XTB (plik .xlsx albo zip, w którym przychodzi): jego transakcje, gotówkę konta i ceny zakupu. Plik jest czytany na tym urządzeniu i nigdzie nie idzie."
 pt = "Carregue a exportação da sua conta XTB (um ficheiro .xlsx, ou o zip em que vem): as suas transações, o dinheiro da conta e os preços pagos. O ficheiro é lido neste dispositivo e não vai para lado nenhum."
+
+[import_steps_title]
+en = "How do I download the file from XTB?"
+pl = "Jak pobrać plik z XTB?"
+pt = "Como descarregar o ficheiro da XTB?"
+
+[import_step_1]
+en = "In the left menu choose “My Trades” (Moje Transakcje, As minhas transações)."
+pl = "W lewym menu wybierz „Moje Transakcje” (My Trades, As minhas transações)."
+pt = "No menu da esquerda escolha «As minhas transações» (My Trades, Moje Transakcje)."
+
+[import_step_2]
+en = "Open the tab “Account history” (Historia konta, Histórico da conta) and in it the sub-tab “Cash operations” (Operacje gotówkowe, Operações em numerário)."
+pl = "Otwórz zakładkę „Historia konta” (Account history, Histórico da conta), a w niej podzakładkę „Operacje gotówkowe” (Cash operations, Operações em numerário)."
+pt = "Abra o separador «Histórico da conta» (Account history, Historia konta) e nele o subseparador «Operações em numerário» (Cash operations, Operacje gotówkowe)."
+
+[import_step_3]
+en = "Press “Export” (Eksport, Exportar) at the top right."
+pl = "Naciśnij „Eksport” (Export, Exportar) u góry po prawej."
+pt = "Carregue em «Exportar» (Export, Eksport) em cima, à direita."
+
+[import_step_4]
+en = "In the window “History reports” (Historia raportów, Relatórios de histórico) press “New report” (Nowy raport, Novo relatório)."
+pl = "W oknie „Historia raportów” (History reports, Relatórios de histórico) naciśnij „Nowy raport” (New report, Novo relatório)."
+pt = "Na janela «Relatórios de histórico» (History reports, Historia raportów) carregue em «Novo relatório» (New report, Nowy raport)."
+
+[import_step_5]
+en = "Click the date field and choose “All” (Wszystko; the list of the Portuguese XTB says “All” too). This is a must: the whole history from the start of the account is needed, otherwise the quantities will not agree and the import will refuse."
+pl = "Kliknij pole z datą i wybierz „Wszystko” (All; w portugalskiej wersji XTB lista ma po angielsku „All”). To obowiązkowe: potrzebna jest cała historia od początku konta, inaczej ilości się nie zgodzą i import odmówi."
+pt = "Clique no campo da data e escolha «All» (Wszystko, All: na XTB em português a lista está em inglês). É obrigatório: é preciso todo o histórico desde o início da conta, senão as quantidades não batem certo e a importação recusa."
+
+[import_step_6]
+en = "Tick ONE account in EUR: by default only the current one is ticked, and there may be several accounts, in different currencies. The import expects the cash operations in EUR and refuses a file with an account in another currency."
+pl = "Zaznacz JEDNO konto w EUR: domyślnie zaznaczone jest tylko bieżące, a kont może być kilka, w różnych walutach. Import oczekuje operacji gotówkowych w EUR i odmówi pliku z kontem w innej walucie."
+pt = "Assinale UMA conta em EUR: por defeito só a atual está assinalada, e pode haver várias contas, em moedas diferentes. A importação espera as operações em numerário em EUR e recusa um ficheiro com uma conta noutra moeda."
+
+[import_step_7]
+en = "Press “Generate” (Wygeneruj, Gerar); after a moment the report is ready: then press “Download report” (Pobierz raport, Baixar relatório)."
+pl = "Naciśnij „Wygeneruj” (Generate, Gerar); po chwili raport jest gotowy: wtedy naciśnij „Pobierz raport” (Download report, Baixar relatório)."
+pt = "Carregue em «Gerar» (Generate, Wygeneruj); passado um momento o relatório está pronto: então carregue em «Baixar relatório» (Download report, Pobierz raport)."
+
+[import_steps_new]
+en = "The window “History reports” also holds OLD reports: generate a new one, with the whole period, and do not download an old one."
+pl = "W oknie „Historia raportów” leżą też STARE raporty: wygeneruj nowy, z całym okresem, a nie pobieraj starego."
+pt = "A janela «Relatórios de histórico» guarda também relatórios ANTIGOS: gere um novo, com todo o período, e não descarregue um antigo."
+
+[import_steps_zip]
+en = "XTB downloads a ZIP folder: there is no need to unpack or edit it, the app takes it as it is (an .xlsx file, or a zip with one). The file stays on this device."
+pl = "XTB pobiera folder ZIP: nie trzeba go rozpakowywać ani edytować, aplikacja przyjmuje go wprost (plik .xlsx albo zip z jednym takim plikiem). Plik zostaje na tym urządzeniu."
+pt = "A XTB descarrega uma pasta ZIP: não é preciso descompactá-la nem editá-la, a aplicação aceita-a tal como está (um ficheiro .xlsx, ou um zip com um). O ficheiro fica neste dispositivo."
 
 [import_again_help]
 en = "Importing a newer export later replaces this one: what an import brought in is replaced, not added to."
