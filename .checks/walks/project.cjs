@@ -23,7 +23,7 @@ const exportOf = (spec) => xtbSheets({ day: spec.report,
   cash: spec.cash.map(c => ({ type: c.type, ticker: c.ticker, day: c.day, amount: c.amount, id: c.id })) });
 
 module.exports = async function walk(h) {
-  const { lang, core, js, send, sleep, shot, waitFor, quiet, check, see, state, net, errors, bare, wallet } = h;
+  const { lang, core, js, send, sleep, shot, waitFor, quiet, check, see, state, net, errors, bare, wallet, TODAY } = h;
   // The window "Project" and its three ways in; a new project led through its steps as a person would: what is kept,
   // the broker's export dropped into the step of the shares, an instrument, a bond, an account and a currency typed
   // by hand, the budget; back to the first step (the same choice, another one refused, another one taken); a copy
@@ -541,6 +541,18 @@ module.exports = async function walk(h) {
   see("7b. a loan typed in the step", [typed7b, said7b2, loan]);
   check("7b. a loan typed into the step is saved (said in green): the amount, the rate and the term are in the wallet, which opens, and the step stays",
     said7b2.length === 1 && said7b2[0] === "ok | " + await T("flash_params_saved") && JSON.stringify(loan) === "[100000,3.5,240,0]" && await stepIs(6, 7, tLoan), [typed7b, said7b2, loan]);
+  // the fixed period and the rate after it are typed into the step as into the tab: saved, and the line under the fields says the periods and the day the second begins
+  const typed7p = [await js(`fill(${params}, t('field_fixed_months'), ['120'])`), await js(`fill(${params}, t('field_variable_rate'), ['4.5'])`)];
+  const line7p = await js(`[...${params}.querySelectorAll('small')].map(x => x.textContent.trim())`);
+  await press(`button(t('btn_save_params'), ${params}).click()`);
+  const said7p = await toasts();
+  const loan7p = await js("(() => { const m = Store.get().mortgage; return [m.fixed_months, m.variable_rate_pct, m.variable_fee_pct, m.term_months, WalletFile.check(Store.get()).length]; })()");
+  // the first payment is the first day of the month two months on, and the second period begins 120 payments later (counted here, with no Dates)
+  const now7p = new Date(Date.UTC(+TODAY.slice(0, 4), +TODAY.slice(5, 7) - 1 + 2 + 120, 1));
+  const from7p = now7p.toISOString().slice(0, 10);
+  const want7p = await T("loan_periods", { fy: 10, fm: 0, vy: 10, vm: 0, date: await js(`Dates.dayMonthYear(${q(from7p)})`) });
+  check("7b. the fixed period (120) and the rate after it (4.5) typed into the step are saved as in the tab, said in green, and the line under the fields says 10 years fixed and 10 variable from the day of the 121st payment",
+    said7p.length === 1 && said7p[0] === "ok | " + await T("flash_params_saved") && JSON.stringify(loan7p) === "[120,4.5,null,240,0]" && line7p.includes(want7p) && await stepIs(6, 7, tLoan), [typed7p, said7p, loan7p, line7p, want7p]);
   const stepAfter = await loanOrder();
   const tabAfter = await tabOrder();
   check("7b. with a loan entered the step shows the panels of the tab again, and there are more of them (payments, prepayment, events, charts, simulator): the same list in the same order as the tab's",

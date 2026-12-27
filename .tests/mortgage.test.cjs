@@ -597,4 +597,405 @@ const total = (lines) => lines.reduce((s, l) => s + l.base, 0);
   })());
 }
 
+// ---------------------------------------------------------------- a fixed period, then another rate
+{
+  // A loan of 100000 over 120 payments from 2027-03-01 at 3.5% for the first 60, 4.5% after them. The fee of a prepayment is 1% in the
+  // fixed period and 2% after it. Every figure is held to a formula written here, not to the code.
+  const loan = (extra = {}) => ({ amount: 100000, rate_pct: 3.5, term_months: 120, first_payment_date: "2027-03-01", bank_payment: null,
+    prepayment_fee_pct: 1, default_mode: "reduce_term", events: [], fixed_months: 60, variable_rate_pct: 4.5, variable_fee_pct: 2, ...extra });
+  const none = (m) => ({ ...m, fixed_months: null, variable_rate_pct: null, variable_fee_pct: null });
+  const payments = (m, extra = []) => Mortgage.run(m, extra).rows.filter(r => r.kind.startsWith("payment"));
+  const seen = (rows) => JSON.stringify(rows.map(({ rate_pct, ...row }) => row)); // the rows as they were before they had a rate
+  /** The payment which repays `p` in `n` months at `rate` %. */
+  const pmt = (p, rate, n) => { const i = rate / 1200; return p * i / (1 - Math.pow(1 + i, -n)); };
+  /** What is left of `p` after `f` payments of `pay` at `rate` %. */
+  const left = (p, rate, pay, f) => { const i = rate / 1200, g = Math.pow(1 + i, f); return p * g - pay * (g - 1) / i; };
+  /** The loan with `count` payments of its schedule booked. */
+  const booked = (m, count) => {
+    const x = { ...m, events: [...m.events] };
+    for(let i = 0; i < count; i++) x.events.push({ ...Mortgage.nextPaymentEvent(x), id: "p" + i });
+    return x;
+  };
+  const prepaid = (date, amount, mode = "reduce_term") => ({ id: "x" + date, date, type: "prepayment", amount, mode, note: "" });
+  const m = loan();
+
+  ok("a file with none of the three keys, or with all three empty, has the schedule of one rate to the end: 120 payments of 988.86, the last leaving 0",
+    (() => {
+      const bare = { ...m }; delete bare.fixed_months; delete bare.variable_rate_pct; delete bare.variable_fee_pct;
+      const rows = payments(bare);
+      return seen(payments(bare)) === seen(payments(none(m))) && rows.length === 120 && rows[0].payment === 988.86 && rows[119].balance === 0
+        && rows.every(r => r.payment === 988.86 || r.n === 120);
+    })());
+  ok("a fixed period as long as the loan is no fixed period: the rate and the fee after it never come, the schedule is the one with none",
+    seen(payments({ ...m, fixed_months: 120 })) === seen(payments(none(m))) && Mortgage.rateChange({ ...m, fixed_months: 120 }) === null);
+  ok("a rate after the period equal to the first changes nothing: the schedule is the one with one rate, to the grosz",
+    seen(payments({ ...m, variable_rate_pct: 3.5 })) === seen(payments(none(m))));
+  ok("the first 60 payments are those of the loan at one rate, whatever follows",
+    seen(payments(m).slice(0, 60)) === seen(payments(none(m)).slice(0, 60)));
+  ok("the balance after the 60 payments of the fixed period is the closed form P(1+i)^f - A((1+i)^f - 1)/i, to 50 cents of the rounding of each month",
+    near(payments(m)[59].balance, left(100000, 3.5, pmt(100000, 3.5, 120), 60), 0.5), String(payments(m)[59].balance));
+  ok("the payment after the change is the annuity of what is left over the 60 months left at the new rate, not over the whole term",
+    (() => {
+      const rows = payments(m), pay = pmt(rows[59].balance, 4.5, 60);
+      return near(rows[60].payment, pay, 0.01) && near(rows[60].payment, 1013.39, 0.005) && !near(rows[60].payment, pmt(rows[59].balance, 4.5, 120), 1);
+    })());
+  ok("the payments after the change stay what they are to the last, and the interest of the first is the balance at the new rate: 53547.92 at 4.5% is 203.84... of 54357.47",
+    (() => {
+      const rows = payments(m);
+      return near(rows[60].interest, Base.round2(rows[59].balance * 4.5 / 1200), 0.005) && rows.slice(60, 119).every(r => near(r.payment, rows[60].payment, 0.015));
+    })());
+  ok("the loan is repaid to 0 on the day of its term: 120 payments, the last on 2037-02-01, 120 remaining from the start",
+    (() => {
+      const { rows, info } = Mortgage.run(m), last = rows.filter(r => r.kind.startsWith("payment")).at(-1);
+      return last.n === 120 && last.balance === 0 && info.end_date === "2037-02-01" && info.remaining_payments === 120;
+    })());
+  ok("a row has the rate it is paid at: 3.5 for the first 60 payments, 4.5 after them, and a prepayment the rate of the payment which follows it",
+    (() => {
+      const x = booked(m, 59);
+      x.events.push(prepaid("2032-01-15", 1000));
+      const rows = Mortgage.run(x).rows;
+      const pays = rows.filter(r => r.kind.startsWith("payment")), pre = rows.find(r => r.kind === "prepayment");
+      return pays.slice(0, 60).every(r => r.rate_pct === 3.5) && pays.slice(60).every(r => r.rate_pct === 4.5) && pre.rate_pct === 3.5
+        && Mortgage.rateChanges(rows).length === 1 && Mortgage.rateChanges(rows)[0].date === "2032-03-01"
+        && Mortgage.rateChanges(rows)[0].from === 3.5 && Mortgage.rateChanges(rows)[0].to === 4.5;
+    })());
+  ok("a prepayment which is the last before the change is paid at the old rate and its row has the new one: the rate of the payment after it",
+    (() => {
+      const x = booked(m, 60);
+      x.events.push(prepaid("2032-02-15", 1000));
+      const pre = Mortgage.run(x).rows.find(r => r.kind === "prepayment");
+      return pre.rate_pct === 4.5 && pre.fee === 20;
+    })());
+  ok("no change of the rate, no mark of one: the rows of a loan of one rate have one rate and no change in them",
+    Mortgage.rateChanges(Mortgage.run(none(m)).rows).length === 0 && Mortgage.rateChanges(Mortgage.run({ ...m, variable_rate_pct: 3.5 }).rows).length === 0);
+
+  // ---- what the schedule says of the loan
+  ok("the loan says the rate of its next payment, the day its fixed period ends and the payments left of it, and the payment after the change",
+    (() => {
+      const { info } = Mortgage.run(m);
+      return info.rate_pct === 3.5 && info.fixed_until === "2032-02-01" && info.fixed_remaining === 60 && near(info.payment_after, pmt(Mortgage.run(m).rows.filter(r => r.n === 60)[0].balance, 4.5, 60), 0.01);
+    })());
+  ok("ten payments on, 50 are left of the fixed period and the rate is the first still; the payment after the change is the same",
+    (() => {
+      const { info } = Mortgage.run(booked(m, 10));
+      return info.rate_pct === 3.5 && info.fixed_remaining === 50 && info.paid_count === 10 && info.payment_after !== null;
+    })());
+  ok("with the 60 payments of the period paid, the rate is the new one, none are left of it, the payment due is the new one and there is no payment after to tell of",
+    (() => {
+      const x = booked(m, 60), { info } = Mortgage.run(x);
+      return info.rate_pct === 4.5 && info.fixed_remaining === 0 && info.payment_after === null && near(info.payment, 1013.39, 0.005)
+        && Mortgage.state(x).rate_pct === 4.5 && near(Mortgage.state(x).payment, 1013.39, 0.005);
+    })());
+  ok("a loan with no fixed period has none of it: no day, no payments left, no payment after; the rate is the loan's",
+    (() => { const { info } = Mortgage.run(none(m)); return info.fixed_until === null && info.fixed_remaining === null && info.payment_after === null && info.rate_pct === 3.5; })());
+  ok("a fixed period with the same rate after it has its day and its payments, and no payment after: nothing changes",
+    (() => { const { info } = Mortgage.run({ ...m, variable_rate_pct: 3.5 }); return info.fixed_until === "2032-02-01" && info.fixed_remaining === 60 && info.payment_after === null; })());
+  ok("a fixed period with no rate after it is the same: a rate to the end, the fee after it alone changes",
+    (() => { const { info } = Mortgage.run({ ...m, variable_rate_pct: null }); return info.payment_after === null && info.rate_pct === 3.5
+      && seen(payments({ ...m, variable_rate_pct: null })) === seen(payments(none(m))); })());
+  ok("the rate and the fee by the number of the payment: payment 60 at the first rate, 61 at the second; a prepayment after 59 payments the first fee, after 60 the second, with no fee after it the first",
+    Mortgage.rateAt(m, 60) === 3.5 && Mortgage.rateAt(m, 61) === 4.5 && Mortgage.feeAt(m, 59) === 1 && Mortgage.feeAt(m, 60) === 2
+    && Mortgage.feeAt({ ...m, variable_fee_pct: null }, 60) === 1 && Mortgage.rateAt(none(m), 61) === 3.5 && Mortgage.feeAt(none(m), 99) === 1);
+  ok("a period with no length is none, whatever follows: an empty one, which is no 0 (a rate after it does not come at the first payment)",
+    [null, undefined, ""].every(v => Mortgage.rateAt({ ...m, fixed_months: v }, 1) === 3.5 && Mortgage.rateAt({ ...m, fixed_months: v }, 99) === 3.5
+      && Mortgage.feeAt({ ...m, fixed_months: v }, 0) === 1 && Mortgage.feeAt({ ...m, fixed_months: v }, 99) === 1));
+
+  // ---- the fee of a prepayment
+  const fee = (x, date, amount = 10000) => Mortgage.run({ ...x, events: [...x.events, prepaid(date, amount)] }).rows.find(r => r.kind === "prepayment").fee;
+  ok("a prepayment before the change pays the fee of the fixed period: 1% of 10000 after 10 payments, and of 10000 after 59",
+    fee(booked(m, 10), "2028-01-10") === 100 && fee(booked(m, 59), "2032-01-10") === 100);
+  ok("a prepayment after it pays the fee of the period after: 2% of 10000 after 60 payments, and of 10000 after 64",
+    fee(booked(m, 60), "2032-02-10") === 200 && fee(booked(m, 64), "2032-06-10") === 200);
+  ok("with no fee after the fixed period, the one after it is the first fee: 1% either side",
+    fee(booked({ ...m, variable_fee_pct: null }, 64), "2032-06-10") === 100 && fee(booked({ ...m, variable_fee_pct: null }, 10), "2028-01-10") === 100);
+  ok("the fee written with the event wins over the period's, either side: 0.5% of 10000 is 50",
+    [10, 64].every(k => Mortgage.run({ ...booked(m, k), events: [...booked(m, k).events, { ...prepaid(k === 10 ? "2028-01-10" : "2032-06-10", 10000), fee_pct: 0.5 }] })
+      .rows.find(r => r.kind === "prepayment").fee === 50));
+  ok("the fee a prepayment would pay now is that of the period the payments booked are in: 1 after 10, 2 after 60",
+    Mortgage.feeNow(booked(m, 10)) === 1 && Mortgage.feeNow(booked(m, 60)) === 2 && Mortgage.feeNow(none(m)) === 1);
+  ok("the fee of a day is the fee of the payments made by it, the schedule's or the booked: 1% in the fixed period, 2% from the day of its last payment, and which period says so",
+    (() => {
+      const a = Mortgage.feeOn(m, "2028-01-10"), b = Mortgage.feeOn(m, "2032-01-31"), c = Mortgage.feeOn(m, "2032-02-01"), d = Mortgage.feeOn(m, "2027-02-01");
+      return a.pct === 1 && a.period === "fixed" && b.pct === 1 && b.period === "fixed" && c.pct === 2 && c.period === "variable" && d.pct === 1 && d.period === "fixed";
+    })());
+  ok("the fee of a day of a loan with no fixed period is its fee and no period, any day; and the booked payments count where the schedule has not yet come to them",
+    (() => {
+      const early = { ...m, events: Array.from({ length: 61 }, (_, i) => ({ id: "e" + i, date: "2027-01-01", type: "payment", amount: 1 })) };
+      const a = Mortgage.feeOn(none(m), "2040-01-01"), x = Mortgage.feeOn(early, "2027-01-01");
+      return a.pct === 1 && a.period === null && x.pct === 2 && x.period === "variable";
+    })());
+
+  // ---- the two modes, either side of the change
+  const bal = (x, day) => Mortgage.balanceOn(x, day);
+  ok("a prepayment which shortens the term, before the change: the payments of the fixed period stay as they were, the loan ends earlier, and the new payment is worked out for what then is left",
+    (() => {
+      const x = booked(m, 10); x.events.push(prepaid("2028-01-10", 10000));
+      const { rows, info } = Mortgage.run(x), pays = rows.filter(r => r.kind.startsWith("payment")), base = payments(m);
+      const change = pays[60];
+      const months = pays.length - 60;
+      return pays.slice(10, 60).every(r => near(r.payment, 988.86, 0.015)) && pays.length < 120 && info.remaining_payments < 110
+        && change.rate_pct === 4.5 && near(change.payment, pmt(pays[59].balance, 4.5, months), 0.02) && pays.at(-1).balance === 0 && base.length === 120;
+    })());
+  ok("a prepayment which lowers the payment, before the change: the payment is the annuity of the balance over the months to the end of the term at the old rate, and at the change over the months left at the new",
+    (() => {
+      const x = booked(m, 10); x.events.push(prepaid("2028-01-10", 10000, "reduce_payment"));
+      const pays = payments(x), b = bal(x, "2028-01-10");
+      return near(pays[10].payment, pmt(b, 3.5, 110), 0.01) && pays.length === 120 && near(pays[60].payment, pmt(pays[59].balance, 4.5, 60), 0.02);
+    })());
+  ok("a prepayment which shortens the term, after the change: the payment stays what the change gave and the loan ends earlier",
+    (() => {
+      const x = booked(m, 64); x.events.push(prepaid("2032-06-10", 10000));
+      const pays = payments(x), was = payments(booked(m, 64));
+      return near(pays[64].payment, was[64].payment, 0.015) && pays.length < was.length && pays.at(-1).balance === 0 && pays.slice(64).every(r => r.rate_pct === 4.5);
+    })());
+  ok("a prepayment which lowers the payment, after the change: the annuity of the balance at the new rate over the months to the end of the term, 120 less 64",
+    (() => {
+      const x = booked(m, 64); x.events.push(prepaid("2032-06-10", 10000, "reduce_payment"));
+      const pays = payments(x), b = bal(x, "2032-06-10");
+      return near(pays[64].payment, pmt(b, 4.5, 56), 0.01) && pays.length === 120 && pays[64].rate_pct === 4.5;
+    })());
+  ok("a prepayment which lowers the payment after the last payment of the period is worked out at the rate of the payment which follows it, the new one, and the change does not work it out again",
+    (() => {
+      const x = booked(m, 60); x.events.push(prepaid("2032-02-10", 10000, "reduce_payment"));
+      const pays = payments(x), b = bal(x, "2032-02-10");
+      return near(pays[60].payment, pmt(b, 4.5, 60), 0.01) && pays.length === 120;
+    })());
+  ok("a prepayment which shortens the term after the last payment of the period leaves the payment to the change, which works it out for the months left at the old payment",
+    (() => {
+      const x = booked(m, 60); x.events.push(prepaid("2032-02-10", 10000));
+      const pays = payments(x), months = pays.length - 60;
+      return months < 60 && near(pays[60].payment, pmt(bal(x, "2032-02-10"), 4.5, months), 0.02) && pays.at(-1).balance === 0;
+    })());
+  ok("a payment which the bank fixed holds only in the fixed period: 1000 a month for 60, then the payment of the new rate for the months it would still take at 1000",
+    (() => {
+      const pays = payments(loan({ bank_payment: 1000 })), b = pays[59].balance;
+      const months = pays.length - 60;
+      return pays.slice(0, 59).every(r => r.payment === 1000) && pays[60].payment !== 1000 && months < 60 && near(pays[60].payment, pmt(b, 4.5, months), 0.02)
+        && pays.at(-1).balance === 0;
+    })());
+
+  // ---- payments booked, with their interest or without it
+  ok("a payment booked without its interest has that of the rate of its number: at 3.5% up to the 60th, at 4.5% from the 61st; one booked with its parts keeps them, either side",
+    (() => {
+      const x = booked(m, 60);
+      const b60 = Mortgage.run(x).info.balance;
+      const without = { id: "n", date: "2032-03-01", type: "payment", amount: 1013.39 };
+      const given = { id: "g", date: "2032-04-01", type: "payment", amount: 1013.39, interest: 150, principal: 863.39 };
+      const rows = Mortgage.run({ ...x, events: [...x.events, without, given] }).rows;
+      const first = rows.find(r => r.date === "2032-03-01"), second = rows.find(r => r.date === "2032-04-01");
+      const early = Mortgage.run({ ...m, events: [{ id: "e", date: "2027-03-01", type: "payment", amount: 988.86 }] }).rows[0];
+      return first.interest === Base.round2(b60 * (4.5 / 1200)) && second.interest === 150 && second.principal === 863.39 && early.interest === Base.round2(100000 * (3.5 / 1200));
+    })());
+  ok("the next payment to book is split at the rate of its number: the interest at 3.5% before the change, at 4.5% after it, and the payment is the one in force",
+    (() => {
+      const before = Mortgage.nextPaymentEvent(m), x = booked(m, 60), after = Mortgage.nextPaymentEvent(x), st = Mortgage.state(x);
+      return before.interest === Base.round2(100000 * (3.5 / 1200)) && after.interest === Base.round2(st.balance * (4.5 / 1200))
+        && near(after.amount, 1013.39, 0.005) && after.date === "2032-03-01";
+    })());
+  ok("the payments of a booked schedule reach 0 on the last day of the term, with the change of the rate in the middle of it",
+    (() => { const x = booked(m, 119); const last = Mortgage.nextPaymentEvent(x); x.events.push(last); return Mortgage.state(x).balance <= 0.01 && Mortgage.state(x).paid_count === 120; })());
+
+  // ---- what is worth prepaying, and the advice
+  ok("a prepayment pays for itself after the fee in months of interest at the rate of the next payment and its fee: 1 / (3.5/12) before the change, 2 / (4.5/12) after, 1 / (4.5/12) with no fee after",
+    near(Mortgage.prepaymentBreakEvenMonths(m), 12 / 3.5, 1e-9) && near(Mortgage.prepaymentBreakEvenMonths(booked(m, 60)), 24 / 4.5, 1e-9)
+    && near(Mortgage.prepaymentBreakEvenMonths(booked({ ...m, variable_fee_pct: null }, 60)), 12 / 4.5, 1e-9)
+    && near(Mortgage.prepaymentBreakEvenMonths(none(m)), 12 / 3.5, 1e-9) && Mortgage.prepaymentBreakEvenMonths({ ...none(m), rate_pct: 0 }) === null);
+  {
+    const advised = (fixed, paid) => {
+      const d = example();
+      d.settings.language = "en";
+      d.settings.alt_safe_yield_pct = 4;
+      d.mortgage = { ...d.mortgage, ...loan({ fixed_months: fixed, events: [] }) };
+      if(paid) d.mortgage.events = booked(d.mortgage, paid).events;
+      return core.Advice.recommendations(d).find(h => /prepay/i.test(h.title));
+    };
+    const before = advised(60, 0), after = advised(60, 60), plain = advised(null, 0);
+    ok("the advice compares the rate of the next payment with the alternative: 3.5% against 4% says prepaying loses, and after the change 4.5% says it wins",
+      !!before && !!after && before.title.includes("3.50") && after.title.includes("4.50") && before.text !== after.text, JSON.stringify([before?.title, after?.title]));
+    ok("the advice says that the rate changes ahead, from what day and to what, and says nothing of it once it has changed or where it never does",
+      before.text.includes("01.03.2032") && before.text.includes("4.50%") && !after.text.includes("2032") && !plain.text.includes("2032"), before.text);
+  }
+
+  // ---- the prepayments of the simulator
+  ok("a simulated yearly prepayment with no fee of its own pays the fee of its period: 1% while the payments are in the fixed period, 2% after; one with a fee of its own pays that",
+    (() => {
+      const own = Mortgage.report(m, Mortgage.yearlyPrepayments("2028-03-15", 2000, "reduce_term", null)).rows.filter(r => r.kind === "prepayment_plan");
+      const typed = Mortgage.report(m, Mortgage.yearlyPrepayments("2028-03-15", 2000, "reduce_term", 0.5)).rows.filter(r => r.kind === "prepayment_plan");
+      return own.length > 4 && own.every(r => r.fee === (r.date < "2032-03-01" ? 20 : 40) && r.prepayment === 2000) && typed.every(r => r.fee === 10);
+    })());
+  ok("a simulated prepayment on the day of the last payment of the period comes after that payment and pays the second fee, and one a day earlier the first",
+    (() => {
+      const rows = Mortgage.run(m, [prepaid("2032-01-31", 1000), prepaid("2032-02-01", 1000)]).rows.filter(r => r.kind === "prepayment_plan");
+      return rows[0].fee === 10 && rows[1].fee === 20;
+    })());
+
+  // ---- the parameters saved
+  {
+    const house = { purchase_price: 300000, value: 310000, deposit_paid: 500, deed_date: "2026-12-20" };
+    const form = { amount: 100000, rate_pct: 3.5, term_months: 120, first_payment_date: "2027-03-01", bank_payment: 0, prepayment_fee_pct: 1,
+      default_mode: "reduce_term", fixed_months: 60, variable_rate_pct: 4.5, variable_fee_pct: 2 };
+    const saves = (change) => refusal(x => Mortgage.save(x, house, { ...form, ...change }));
+    const d = example();
+    Mortgage.save(d, house, { ...form, fixed_months: "60", variable_rate_pct: "4.5", variable_fee_pct: "2" });
+    ok("the three values are saved, as numbers, whatever they are typed as", d.mortgage.fixed_months === 60 && d.mortgage.variable_rate_pct === 4.5 && d.mortgage.variable_fee_pct === 2 && opens(d));
+    ok("empty ones are saved as none: the period, the rate after it and the fee after it each, as an empty field, a null, or no key at all", [{ fixed_months: "", variable_rate_pct: "" }, { fixed_months: null, variable_rate_pct: null }].every(blank => {
+      const e = example();
+      Mortgage.save(e, house, { ...form, ...blank, variable_fee_pct: "" });
+      const g = example();
+      const bare = { ...form }; delete bare.fixed_months; delete bare.variable_rate_pct; delete bare.variable_fee_pct;
+      Mortgage.save(g, house, bare);
+      return e.mortgage.fixed_months === null && e.mortgage.variable_rate_pct === null && e.mortgage.variable_fee_pct === null
+        && g.mortgage.fixed_months === null && g.mortgage.variable_rate_pct === null && g.mortgage.variable_fee_pct === null;
+    }));
+    ok("a fixed period which is no whole number of payments is refused: 12.5", saves({ fixed_months: 12.5 }) === "err_value_whole");
+    ok("one of 0 or less is refused: 0 and -12", saves({ fixed_months: 0 }) === "err_value_min" && saves({ fixed_months: -12 }) === "err_value_min");
+    ok("one which is no number is refused", saves({ fixed_months: "long" }) === "err_value_number");
+    ok("one longer than the term is refused, by the term it is saved with: 121 of 120, and a shortened term of 36 under a period of 60", saves({ fixed_months: 121 }) === "err_fixed_over_term"
+      && saves({ term_months: 36 }) === "err_fixed_over_term" && saves({ term_months: 60 }) === null && saves({ fixed_months: 120 }) === null);
+    ok("a rate after the period without the period is refused, with a key of its own", saves({ fixed_months: null, variable_rate_pct: 4.5 }) === "err_variable_needs_fixed"
+      && saves({ fixed_months: "", variable_rate_pct: 4.5 }) === "err_variable_needs_fixed");
+    ok("a rate after the period outside 0 to 100 is refused: -1 and 100.5, and 0 and 100 are not", saves({ variable_rate_pct: -1 }) === "err_value_range" && saves({ variable_rate_pct: 100.5 }) === "err_value_range"
+      && saves({ variable_rate_pct: 0 }) === null && saves({ variable_rate_pct: 100 }) === null);
+    ok("a fee after the period outside 0 to 100 is refused: -1 and 101, and 0 is not", saves({ variable_fee_pct: -1 }) === "err_value_range" && saves({ variable_fee_pct: 101 }) === "err_value_range"
+      && saves({ variable_fee_pct: 0 }) === null);
+    ok("a rate or a fee which is no number is refused", saves({ variable_rate_pct: "x" }) === "err_value_number" && saves({ variable_fee_pct: "x" }) === "err_value_number");
+    ok("a refusal changes nothing: the wallet, as a file, is what it was", ["fixed_months", "variable_rate_pct", "variable_fee_pct"].every(k => {
+      const e = example();
+      Mortgage.save(e, house, form);
+      const before = WalletFile.serialize(e);
+      try { Mortgage.save(e, house, { ...form, [k]: 500 }); } catch(x) { return x instanceof Rules.RuleError && WalletFile.serialize(e) === before; }
+      return false;
+    }));
+    ok("the parameters of a loan with a prepayment already booked are saved when they leave it uncut, and a fixed period changes none of the events",
+      (() => { const e = example(); Mortgage.save(e, house, form); Mortgage.bookPrepayment(e, { amount: 1000, date: "2027-04-10", feePct: 1, mode: "reduce_term" }); Mortgage.save(e, house, { ...form, fixed_months: 24 }); return e.mortgage.fixed_months === 24 && e.mortgage.events.length === 1 && opens(e); })());
+  }
+
+  // ---- the line of the periods
+  ok("the periods of a loan: the payments of each and the day the second begins; none for a loan with no fixed period or one which is fixed to the end",
+    (() => {
+      const p = Mortgage.periods(m), q = Mortgage.periods({ ...m, fixed_months: 120 });
+      return p.fixed === 60 && p.variable === 60 && p.from === "2032-03-01" && p.fixed_years === 5 && p.fixed_rest === 0 && p.variable_years === 5 && p.variable_rest === 0
+        && q.variable === 0 && q.from === null && Mortgage.periods(none(m)) === null;
+    })());
+  ok("of 420 payments with 300 fixed: 25 years and 0 months, then 10 years and 0 months from the first payment of the second; of 125, 10 years and 5 months",
+    (() => {
+      const p = Mortgage.periods({ ...m, term_months: 420, fixed_months: 300 }), q = Mortgage.periods({ ...m, term_months: 420, fixed_months: 125 });
+      return p.fixed_years === 25 && p.fixed_rest === 0 && p.variable_years === 10 && p.variable_rest === 0 && p.from === "2052-03-01" && q.fixed_years === 10 && q.fixed_rest === 5 && q.variable_years === 24 && q.variable_rest === 7;
+    })());
+  ok("the change of the rate ahead: the day and the rate while the first payment at it is not the next, none once it is, none where nothing changes",
+    (() => {
+      const a = Mortgage.rateChange(m), b = Mortgage.rateChange(booked(m, 60)), c = Mortgage.rateChange(booked(m, 59));
+      return a.date === "2032-03-01" && a.rate_pct === 4.5 && b === null && c !== null && Mortgage.rateChange(none(m)) === null && Mortgage.rateChange({ ...m, variable_rate_pct: 3.5 }) === null;
+    })());
+  ok("a payment which the bank fixed below the annuity repays what is left over the months of the term left, not over the months it would take: 1121.84 at the change, the last payment on the day of the term",
+    (() => {
+      const rows = payments({ ...m, bank_payment: 900 });
+      return rows[59].payment === 900 && near(rows[60].payment, pmt(rows[59].balance, 4.5, 60), 0.01) && rows.length === 120 && rows[119].balance === 0;
+    })());
+  ok("a remainder of the cents is no month: of 98765.43 over 120 payments the 60 months left at the old payment are 60, so the payment after the change is the annuity over 60 months",
+    (() => {
+      const x = loan({ amount: 98765.43 }), rows = payments(x);
+      return near(rows[60].payment, pmt(rows[59].balance, 4.5, 60), 0.01) && rows.length === 120 && rows[119].balance === 0;
+    })());
+  ok("a prepayment which lowers the payment, booked after the 60th payment, leaves the next payment at the new rate over the 60 months left: 44357.47 at 4.5% over 60 payments",
+    (() => {
+      const x = booked(m, 60); x.events.push(prepaid("2032-02-15", 10000, "reduce_payment"));
+      const info = Mortgage.run(x).info;
+      return near(info.balance, 44357.47, 0.01) && near(info.payment, pmt(info.balance, 4.5, 60), 0.005) && info.rate_pct === 4.5 && near(Mortgage.nextPaymentEvent(x).amount, info.payment, 0.01);
+    })());
+  ok("a prepayment which lowers the payment, booked after the change, leaves the next payment at the new rate over the months of the term left",
+    (() => {
+      const x = booked(m, 70); x.events.push(prepaid("2033-01-15", 10000, "reduce_payment"));
+      const info = Mortgage.run(x).info;
+      return near(info.payment, pmt(info.balance, 4.5, 50), 0.005) && info.remaining_payments === 50;
+    })());
+  ok("a prepayment which lowers the payment, after one which shortened the term before the change, takes the loan to the day of the term, in equal payments: no early end, no lump in the last",
+    (() => {
+      const rows = payments(m, [prepaid("2030-01-15", 20000), prepaid("2032-06-15", 5000, "reduce_payment")]);
+      return rows.length === 120 && rows[119].balance === 0 && near(rows[119].payment, rows[118].payment, 1) && rows.slice(64, 119).every(r => near(r.payment, rows[64].payment, 0.015));
+    })());
+  ok("a remainder of 30 cents is no month at the change: 3000.30 left of a loan on a payment of 500 are 6 months, so the payment after the change is the annuity over 6 months, 508.84, not over 7",
+    (() => {
+      const x = { amount: 12000.3, rate_pct: 0, term_months: 36, first_payment_date: "2027-03-01", bank_payment: 500, prepayment_fee_pct: 0, default_mode: "reduce_term",
+        events: [], fixed_months: 12, variable_rate_pct: 6, variable_fee_pct: null };
+      const rows = payments(x, [prepaid("2027-04-15", 3000)]);
+      return rows[11].balance === 3000.3 && rows[12].payment === 508.84 && rows.length === 18 && rows[17].balance === 0;
+    })());
+
+  // two prepayments between the same two payments: the payment lowered by one holds whatever the other does, in both orders, planned or booked
+  {
+    const big = loan({ amount: 200000, term_months: 120, first_payment_date: "2026-01-01", prepayment_fee_pct: 0, variable_fee_pct: null });
+    const B = (k) => left(200000, 3.5, pmt(200000, 3.5, 120), k);   // what is left after k payments, to the cents of the rounding
+    const i = 4.5 / 1200;
+    /** The schedule with the prepayments made after `k` payments, planned or booked: the payments, and the info. */
+    const made = (k, pres, how) => {
+      const day = (j) => Dates.addDays(Dates.addMonths("2026-01-01", k - 1), 10 + 10 * j);
+      const ev = pres.map(([amount, mode], j) => prepaid(day(j), amount, mode));
+      if(how === "planned") return { ...Mortgage.run(big, ev), pays: payments(big, ev) };
+      const x = booked(big, k); x.events.push(...ev);
+      return { ...Mortgage.run(x), pays: payments(x) };
+    };
+    for(const how of ["planned", "booked"]) {
+      ok(`two prepayments after the 60th payment, the payment lowered (20000) and then the term shortened (10000), ${how}: the payment is that of what was left after the first at 4.5% over 60 months, 1653.91, to the end; the loan ends on the payment which the balance after both needs (113), its last payment is what is left`,
+        (() => {
+          const { pays } = made(60, [[20000, "reduce_payment"], [10000, "reduce_term"]], how);
+          const bal1 = B(60) - 20000, pay = pmt(bal1, 4.5, 60), bal2 = bal1 - 10000;
+          const x = -Math.log(1 - bal2 * i / pay) / Math.log1p(i), whole = Math.ceil(x) - 1;
+          const last = left(bal2, 4.5, pay, whole) * (1 + i);
+          return near(pays[60].payment, 1653.91, 0.02) && near(pays[60].payment, pay, 0.02) && pays.length === 60 + Math.ceil(x) && pays.length === 113
+            && pays.slice(60, -1).every(r => near(r.payment, pay, 0.02)) && near(pays.at(-1).payment, last, 0.5) && pays.at(-1).balance === 0;
+        })());
+      ok(`the same two prepayments the other way round (the term shortened by 10000, then the payment lowered by 20000), ${how}: the payment is worked out for what is left after both, over the 60 months left, 1467.48, and the loan runs to the day of its term`,
+        (() => {
+          const { pays } = made(60, [[10000, "reduce_term"], [20000, "reduce_payment"]], how);
+          const pay = pmt(B(60) - 30000, 4.5, 60);
+          return near(pays[60].payment, 1467.48, 0.02) && near(pays[60].payment, pay, 0.02) && pays.length === 120 && pays.slice(60, -1).every(r => near(r.payment, pay, 0.02))
+            && near(pays.at(-1).payment, pay, 1) && pays.at(-1).balance === 0;
+        })());
+      ok(`two prepayments after the 70th payment (the 4.5% of the second period already), the payment lowered by 20000 and the term shortened by 10000, ${how}: the payment is that of what was left after the first over the 50 months left, to the end`,
+        (() => {
+          const { pays } = made(70, [[20000, "reduce_payment"], [10000, "reduce_term"]], how);
+          const bal0 = left(B(60), 4.5, pmt(B(60), 4.5, 60), 10), bal1 = bal0 - 20000, pay = pmt(bal1, 4.5, 50), bal2 = bal1 - 10000;
+          const x = -Math.log(1 - bal2 * i / pay) / Math.log1p(i);
+          return near(pays[70].payment, pay, 0.04) && pays.length === 70 + Math.ceil(x) && pays.slice(70, -1).every(r => near(r.payment, pay, 0.04)) && pays.at(-1).balance === 0;
+        })());
+    }
+  }
+
+  // after the fixed period nothing of it is left to count, and a rate after it may be lower than the first
+  ok("the payments left of the fixed period are never below 0: 60 and 65 payments booked, and the whole loan paid, leave 0, and the rate of the next payment is the one after the period",
+    [60, 65, 119, 120].every(paid => {
+      const info = Mortgage.run(booked(m, paid)).info;
+      return info.fixed_remaining === 0 && info.rate_pct === 4.5 && info.fixed_until === "2032-02-01";
+    }) && Mortgage.run(booked(m, 59)).info.fixed_remaining === 1 && Mortgage.run(m).info.fixed_remaining === 60);
+  for(const lower of [3, 0]) {
+    const low = loan({ variable_rate_pct: lower });
+    ok(`a rate after the period lower than the first (3.5% then ${lower}%) is a change too: one change, on the day of the 61st payment, from 3.5 to ${lower}, ahead until that payment is the next, none once it has been, and none with the rate the same`,
+      (() => {
+        const changes = Mortgage.rateChanges(Mortgage.run(low).rows), c = Mortgage.rateChange(low);
+        return changes.length === 1 && changes[0].date === "2032-03-01" && changes[0].from === 3.5 && changes[0].to === lower
+          && !!c && c.date === "2032-03-01" && c.rate_pct === lower && Mortgage.rateChange(booked(low, 60)) === null && Mortgage.rateChange(loan({ variable_rate_pct: 3.5 })) === null
+          && Mortgage.rateChanges(Mortgage.run(loan({ variable_rate_pct: 3.5 })).rows).length === 0;
+      })());
+    ok(`the rows after a lower rate (${lower}%) are at it, the payment after the change is the annuity of what is left over the 60 months left at it, and the interest is the balance at it`,
+      (() => {
+        const rows = payments(low), pay = lower === 0 ? rows[59].balance / 60 : pmt(rows[59].balance, lower, 60);
+        return rows.slice(60).every(r => r.rate_pct === lower) && near(rows[60].payment, pay, 0.02) && near(rows[60].interest, Base.round2(rows[59].balance * lower / 1200), 0.005) && rows[119].balance === 0;
+      })());
+  }
+  {
+    const advised = (variable, paid) => {
+      const d = example();
+      d.settings.language = "en";
+      d.settings.alt_safe_yield_pct = 4;
+      d.mortgage = { ...d.mortgage, ...loan({ variable_rate_pct: variable, events: [] }) };
+      if(paid) d.mortgage.events = booked(d.mortgage, paid).events;
+      return core.Advice.recommendations(d).find(h => /prepay/i.test(h.title));
+    };
+    const before = advised(3, 0), after = advised(3, 60);
+    ok("the advice with a lower rate to come says from what day and to what: 3.00% from 01.03.2032, and says nothing of it once it has come, when the rate it compares is 3.00%",
+      !!before && !!after && before.text.includes("01.03.2032") && before.text.includes("3.00%") && !after.text.includes("2032") && after.title.includes("3.00"), JSON.stringify([before?.text, after?.title]));
+  }
+}
+
 done();

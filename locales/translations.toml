@@ -1354,6 +1354,86 @@ en = "Prepayment fee (%)"
 pl = "Prowizja za nadpłatę (%)"
 pt = "Comissão de amortização antecipada (%)"
 
+[field_fixed_months]
+en = "Fixed-rate period (months)"
+pl = "Okres stałej stopy (miesiące)"
+pt = "Período de taxa fixa (meses)"
+
+[field_variable_rate]
+en = "Rate after the fixed period (%)"
+pl = "Stopa po okresie stałym (%)"
+pt = "Taxa após o período fixo (%)"
+
+[field_variable_rate_help]
+en = "An assumption of yours, e.g. Euribor plus the spread of the contract. The app does not fetch Euribor."
+pl = "Założenie: np. Euribor plus spread z umowy. Aplikacja go nie pobiera."
+pt = "Um pressuposto seu, por exemplo a Euribor mais o spread do contrato. A aplicação não obtém a Euribor."
+
+[field_variable_fee]
+en = "Fee after the fixed period (%)"
+pl = "Prowizja po okresie stałym (%)"
+pt = "Comissão após taxa fixa (%)"
+
+[field_variable_fee_help]
+en = "The fee of a prepayment made after the fixed period. Empty: the same as in the fixed period. The fee above is the one of the fixed period."
+pl = "Prowizja za nadpłatę po okresie stałym. Puste: taka sama jak w okresie stałym. Prowizja wyżej jest prowizją okresu stałego."
+pt = "A comissão de amortização antecipada após o período fixo. Vazio: a mesma do período fixo. A comissão acima é a do período fixo."
+
+[loan_periods]
+en = "Fixed: {fy} y {fm} m, variable: {vy} y {vm} m (from {date})"
+pl = "Stałe: {fy} r. {fm} mies., zmienne: {vy} r. {vm} mies. (od {date})"
+pt = "Fixo: {fy} a {fm} m, variável: {vy} a {vm} m (a partir de {date})"
+
+[loan_periods_all_fixed]
+en = "Fixed: {fy} y {fm} m, no variable period"
+pl = "Stałe: {fy} r. {fm} mies., bez okresu zmiennego"
+pt = "Fixo: {fy} a {fm} m, sem período variável"
+
+[loan_rate_now]
+en = "Rate now"
+pl = "Stopa teraz"
+pt = "Taxa atual"
+
+[loan_fixed_remaining]
+en = "Payments to the end of the fixed period"
+pl = "Rat do końca okresu stałego"
+pt = "Prestações até ao fim do período fixo"
+
+[loan_fixed_remaining_help]
+en = "The last one on {date}"
+pl = "Ostatnia: {date}"
+pt = "A última em {date}"
+
+[loan_payment_after]
+en = "Estimated payment after the fixed period"
+pl = "Szacowana rata po okresie stałym"
+pt = "Prestação estimada após o período fixo"
+
+[loan_payment_after_help]
+en = "At {rate} %, for what then is left"
+pl = "Przy {rate} %, od tego, co wtedy zostanie"
+pt = "A {rate} %, sobre o que então restar"
+
+[loan_fee_in_fixed]
+en = "On that day the fee is {pct} %: it falls in the fixed period."
+pl = "W tym dniu obowiązuje prowizja {pct} %: to okres stałej stopy."
+pt = "Nesse dia a comissão é de {pct} %: cai no período de taxa fixa."
+
+[loan_fee_after_fixed]
+en = "On that day the fee is {pct} %: it falls after the fixed period."
+pl = "W tym dniu obowiązuje prowizja {pct} %: to czas po okresie stałym."
+pt = "Nesse dia a comissão é de {pct} %: cai depois do período fixo."
+
+[sim_fee_by_period]
+en = "Each prepayment pays the fee of its period: {fixed} % in the fixed period, {variable} % after it. Type a fee to use it for all."
+pl = "Każda nadpłata płaci prowizję swojego okresu: {fixed} % w okresie stałym, {variable} % po nim. Wpisanie prowizji ustawia ją dla wszystkich."
+pt = "Cada amortização paga a comissão do seu período: {fixed} % no período fixo, {variable} % depois. Escreva uma comissão para a usar em todas."
+
+[loan_rate_change_note]
+en = "The rate changes on {date}: from {from} % to {to} %."
+pl = "Stopa zmienia się {date}: z {from} % na {to} %."
+pt = "A taxa muda em {date}: de {from} % para {to} %."
+
 [field_default_mode]
 en = "Default prepayment mode"
 pl = "Domyślny tryb nadpłaty"
@@ -1599,6 +1679,21 @@ en = "With these parameters the amount of the event of {date} left uncounted wou
 pl = "Przy tych parametrach niepoliczona kwota zdarzenia z {date} byłaby większa niż teraz: zapisuje ono więcej, niż zostałoby do spłaty."
 pt = "Com estes parâmetros, a quantia não contada do movimento de {date} seria maior do que agora: ele regista mais do que ficaria em dívida."
 
+[err_value_whole]
+en = "{field} has to be a whole number."
+pl = "{field} musi być liczbą całkowitą."
+pt = "{field} tem de ser um número inteiro."
+
+[err_fixed_over_term]
+en = "The fixed period ({fixed} months) cannot be longer than the loan's term ({term} months)."
+pl = "Okres stałej stopy ({fixed} mies.) nie może być dłuższy niż okres kredytu ({term} mies.)."
+pt = "O período de taxa fixa ({fixed} meses) não pode ser mais longo do que o prazo do crédito ({term} meses)."
+
+[err_variable_needs_fixed]
+en = "A rate after the fixed period needs the fixed period: enter its length as well."
+pl = "Stopa po okresie stałym wymaga okresu stałego: wpisz też jego długość."
+pt = "Uma taxa após o período fixo precisa do período fixo: indique também a sua duração."
+
 [err_payment_too_low]
 en = "The payment does not cover the interest – check the interest rate and payment."
 pl = "Rata nie pokrywa odsetek – sprawdź oprocentowanie i ratę."
@@ -1742,6 +1837,11 @@ pt = "A alternativa segura rende mais do que amortizar"
 en = "{verdict} (assumed {alt}%). Only prepay with money beyond a full emergency fund."
 pl = "{verdict} (założone {alt}%). Nadpłacaj tylko z pieniędzy ponad pełną poduszkę."
 pt = "{verdict} (pressuposto {alt}%). Só amortize com dinheiro além de um fundo de emergência completo."
+
+[rec_prepay_change]
+en = "From {date} the rate becomes {rate}%: the comparison holds only until then."
+pl = "Od {date} stopa wyniesie {rate}%: porównanie obowiązuje tylko do tego dnia."
+pt = "A partir de {date} a taxa passa a {rate}%: a comparação só vale até lá."
 
 [rec_pot_t]
 en = "Prepayment pot: {pot}"
@@ -2563,6 +2663,16 @@ pt = "esperada uma data AAAA-MM-DD"
 en = "not one of the values the app knows"
 pl = "to nie jest żadna ze znanych aplikacji wartości"
 pt = "não é um dos valores que a aplicação conhece"
+
+[val_fixed]
+en = "a whole number of payments from 1 to the term of the loan expected"
+pl = "oczekiwano całkowitej liczby rat od 1 do okresu kredytu"
+pt = "esperado um número inteiro de prestações de 1 até ao prazo do crédito"
+
+[val_needs_fixed]
+en = "a rate after the fixed period needs the fixed period (mortgage.fixed_months)"
+pl = "stopa po okresie stałym wymaga okresu stałego (mortgage.fixed_months)"
+pt = "uma taxa após o período fixo precisa do período fixo (mortgage.fixed_months)"
 
 [val_period]
 en = "two days YYYY-MM-DD expected, the first no later than the second"

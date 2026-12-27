@@ -448,6 +448,14 @@ const wallet = () => WalletFile.normalize({
   repaid.house.deed_date = "2026-01-07";
   repaid.mortgage.events.push({ id: "p", date: "2026-01-09", type: "payment", amount: 300, interest: 0, principal: 300, note: "" });
   ok("what is repaid of the loan is money put in: 300 more from the day of the payment", same(series(repaid), baseline.map((v, i) => v + (DAYS[i] >= "2026-01-07" ? 1000 : DAYS[i] >= "2026-01-06" ? 500 : 0) + (DAYS[i] >= "2026-01-09" ? 300 : 0))), JSON.stringify(series(repaid)));
+  // a loan of 2000 at 3% for the first payment, 7.2% after it: the interest of the first is 5 (balance 1705), of the second 1705 at 7.2% is 10.23, so 289.77 repaid (1415.23)
+  const changing = homeLoan(make());
+  changing.house.deed_date = "2026-01-07";
+  Object.assign(changing.mortgage, { rate_pct: 3, term_months: 12, first_payment_date: "2026-01-09", fixed_months: 1, variable_rate_pct: 7.2 });
+  changing.mortgage.events.push({ id: "p1", date: "2026-01-09", type: "payment", amount: 300, note: "" }, { id: "p2", date: "2026-01-20", type: "payment", amount: 300, note: "" });
+  ok("what is put in after the deed is the price less the balance of the schedule with its change of rate: on the day after the change 3000 less 1415.23, not less the 1409.26 of one rate",
+    same(series(changing), [1000, 1000, 1500, 2000, 2295, 2584.77]) && !same(series(changing), series({ ...changing, mortgage: { ...changing.mortgage, fixed_months: null, variable_rate_pct: null } })),
+    JSON.stringify(series(changing)));
   const unhomed = homeLoan(make({ parts: ["cash", "emergency"] }));
   ok("a project which keeps no loan has no home in it", same(series(unhomed), baseline));
 

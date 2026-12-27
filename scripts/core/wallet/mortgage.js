@@ -1,6 +1,7 @@
 // scripts/core/wallet/mortgage.js
 //
-// The mortgage: annuity, the schedule with the payments and prepayments booked, its
+// The mortgage: annuity, the schedule with the payments and prepayments booked (at one
+// rate, or at one for a fixed period and another after it: `rateAt`, `feeAt`), its
 // projection to the end, what prepaying is worth, and every change of the loan:
 // booking and deleting payments and prepayments, and the save of the home and the
 // loan's parameters. No booking is cut by the schedule or records a capital part below
@@ -42,9 +43,9 @@ const Mortgage = (() => {
     return annuity(Number(m.amount), Number(m.rate_pct), Number(m.term_months));
   }
 
-  const _row = (date, kind, payment, interest, principal, prepayment, fee, balance, actual, n) => ({
+  const _row = (date, kind, payment, interest, principal, prepayment, fee, balance, actual, n, rate) => ({
     date, kind, n, payment: Base.round2(payment), interest: Base.round2(interest), principal: Base.round2(principal),
-    prepayment: Base.round2(prepayment), fee: Base.round2(fee), balance: Base.round2(balance), actual,
+    prepayment: Base.round2(prepayment), fee: Base.round2(fee), balance: Base.round2(balance), actual, rate_pct: rate,
   });
 
   /** What a prepayment of `amount` costs at a fee of `feePct` %: the fee, and the amount with it. */
@@ -66,6 +67,8 @@ const Mortgage = (() => {
    * @property {number} fee  the fee of a prepayment
    * @property {number} balance  what is left to repay after this line
    * @property {boolean} actual  booked, not projected
+   * @property {number} rate_pct  the annual rate (%) of the payment (of a prepayment: of the payment which follows it), so the row
+   *   where it changes is where the rate does
    */
 
   /**
@@ -78,109 +81,189 @@ const Mortgage = (() => {
    * @property {number} fees_paid  the fees of the prepayments booked
    * @property {number} prepaid  what the prepayments booked repaid
    * @property {string} next_due  the day the next payment falls due
-   * @property {number} rate_pct
+   * @property {number} rate_pct  the annual rate (%) of the next payment
+   * @property {?string} fixed_until  the day of the last payment of the fixed period, null where the loan has none
+   * @property {?number} fixed_remaining  the payments left of the fixed period, null where the loan has none
+   * @property {?number} payment_after  the payment worked out for the rate after the fixed period, null where the rate does not change
+   *   or has changed already (with a projection)
    * @property {?string} end_date  the day of the last payment (with a projection)
    * @property {?number} remaining_payments  the payments left, null when the loan is never repaid
    * @property {number} total_interest  the interest of the whole loan
    * @property {number} future_interest  the interest still to come
    * @property {number} total_fees  the fees of the whole loan
    * @property {number} total_prepaid  what the prepayments repay in all
-   * With no projection (`project` false) only the fields down to `rate_pct`.
+   * With no projection (`project` false) only the fields down to `payment_after`, which is then null.
    */
+
+  /** The fixed period of a loan in payments, null where it has none (an empty field, which is no 0). */
+  const _fixed = (m) => Base.isBlank(m.fixed_months) ? null : Number(m.fixed_months);
+
+  /**
+   * The annual rate (%) the payment number `n` is paid at: the loan's `rate_pct` up to the last payment of the fixed period, the
+   * rate after it (`variable_rate_pct`) from the next one on, where the loan has both.
+   */
+  function rateAt(m, n) {
+    const fixed = _fixed(m);
+    if(fixed === null || Base.isBlank(m.variable_rate_pct) || n <= fixed) return Number(m.rate_pct || 0);
+    return Number(m.variable_rate_pct);
+  }
+
+  /**
+   * The fee (%) of a prepayment made after `k` payments: that of the fixed period (`prepayment_fee_pct`) while `k` is below its
+   * length, then `variable_fee_pct`, which is the same fee where it is empty.
+   */
+  function feeAt(m, k) {
+    const fixed = _fixed(m);
+    if(fixed === null || k < fixed || Base.isBlank(m.variable_fee_pct)) return Number(m.prepayment_fee_pct || 0);
+    return Number(m.variable_fee_pct);
+  }
+
+  /** The number of the first payment at another rate than the one before it; null where the rate never changes. */
+  function _changeAt(m) {
+    const fixed = _fixed(m);
+    if(fixed === null || fixed >= Number(m.term_months || 0)) return null;
+    return rateAt(m, fixed + 1) === rateAt(m, fixed) ? null : fixed + 1;
+  }
+
+  /**
+   * The payments a payment of `pay` at the rate `ratePct` takes to repay `balance`: whole months, a remainder of 50 cents or less
+   * (the rounding of the cents, which the last payment settles) not counting as one; `fallback` where it never repays.
+   */
+  function _monthsLeft(balance, pay, ratePct, fallback) {
+    const i = ratePct / 1200;
+    const x = Math.abs(i) < 1e-12 ? balance / pay : -Math.log(1 - balance * i / pay) / Math.log1p(i);
+    return Number.isFinite(x) && pay > 0 ? Math.max(Math.ceil(x - 0.5 / pay), 1) : fallback;
+  }
+
+  /**
+   * Works the payment out again for the rate of payment number `n`, if it is not the one the payment in force was worked out at:
+   * the annuity of what is left over the months it would take at the old payment and the old rate, which are no more than are
+   * left of the term. The last of those months (`s.end`) settles what is left.
+   */
+  function _reprice(m, s, n) {
+    const rate = rateAt(m, n);
+    if(rate === s.payRate || s.bal <= 0) return;
+    const toTerm = Math.max(s.term - n + 1, 1);
+    const months = Math.min(_monthsLeft(s.bal, s.pay, s.payRate, toTerm), toTerm);
+    s.pay = annuity(s.bal, rate, months);
+    s.payRate = rate;
+    s.end = n - 1 + months;
+  }
+
+  /** What is repaid ahead of the schedule, and its fee; "reduce_payment" works the payment out again at the rate of the next payment. */
+  function _prepay(m, s, amount, feePct, mode, done) {
+    const amt = Math.min(Number(amount), s.bal);
+    const { fee } = prepaymentCost(amt, feePct);
+    s.bal = Base.round2(s.bal - amt);
+    if(mode === "reduce_payment" && s.bal > 0) {
+      s.payRate = rateAt(m, done + 1);
+      s.pay = annuity(s.bal, s.payRate, Math.max(s.term - done, 1));
+      s.end = null;
+    }
+    return [amt, fee];
+  }
+
+  /** The recorded events booked into `s`, in the order of their days, a payment before a prepayment of its day. */
+  function _bookEvents(m, s, onEvent) {
+    const events = [...(m.events || [])].sort((a, b) =>
+      String(a.date).localeCompare(String(b.date)) || (a.type === "payment" ? 0 : 1) - (b.type === "payment" ? 0 : 1));
+    for(const e of events) {
+      const d = Dates.parse(e.date);
+      if(e.type === "payment") {
+        _reprice(m, s, s.k + 1);
+        const rate = rateAt(m, s.k + 1);
+        const interest = Base.isBlank(e.interest) ? Base.round2(s.bal * (rate / 1200)) : Number(e.interest);
+        let principal = Base.isBlank(e.principal) ? Number(e.amount) - interest : Number(e.principal);
+        onEvent?.(e, s.bal, principal);
+        principal = Math.min(principal, s.bal);
+        s.bal = Base.round2(s.bal - principal);
+        s.k += 1;
+        s.interestPaid += interest;
+        s.rows.push(_row(d, "payment", Number(e.amount), interest, principal, 0, 0, s.bal, true, s.k, rate));
+      }
+      else if(e.type === "prepayment") {
+        onEvent?.(e, s.bal, Number(e.amount));
+        const [amt, fee] = _prepay(m, s, e.amount, e.fee_pct ?? feeAt(m, s.k), e.mode || m.default_mode || "reduce_term", s.k);
+        s.feesPaid += fee;
+        s.prepaid += amt;
+        s.rows.push(_row(d, "prepayment", 0, 0, 0, amt, fee, s.bal, true, s.k, rateAt(m, s.k + 1)));
+      }
+    }
+  }
+
+  /**
+   * Projects what is left to the end, booking the hypothetical prepayments of `extra` on their days, into `s`: the rows follow
+   * the ones booked. Gives the interest, the fees and the prepayments of the projection and, at the change of the rate, the
+   * payment then. Throws Rules.RuleError for a payment which does not cover the interest.
+   */
+  function _project(m, s, extra, first) {
+    const sorted = [...extra].sort((a, b) => String(a.date).localeCompare(String(b.date)));
+    const changeAt = _changeAt(m);
+    const booked = s.k;
+    const out = { interest: 0, fees: 0, prepaid: 0, paymentAfter: null, n: s.k };
+    let ei = 0, guard = 0;
+    while(s.bal > 0.005 && guard < s.term + 1200) {
+      guard += 1;
+      out.n += 1;
+      const n = out.n, due = Dates.addMonths(first, n - 1);
+      while(ei < sorted.length && Dates.parse(sorted[ei].date) < due) {
+        const e = sorted[ei++];
+        if(s.bal <= 0.005) break;
+        const [amt, fee] = _prepay(m, s, e.amount, e.fee_pct ?? feeAt(m, n - 1), e.mode || m.default_mode || "reduce_term", n - 1);
+        out.fees += fee;
+        out.prepaid += amt;
+        s.rows.push(_row(Dates.parse(e.date), "prepayment_plan", 0, 0, 0, amt, fee, s.bal, false, n - 1, rateAt(m, n)));
+      }
+      if(s.bal <= 0.005) break;
+      _reprice(m, s, n);
+      if(n === changeAt && n > booked + 1) out.paymentAfter = s.pay; // the payment of the change, where the next payment is not that one
+      const rate = rateAt(m, n);
+      const interest = Base.round2(s.bal * (rate / 1200));
+      let principal = s.pay - interest;
+      if(principal <= 0) throw new Rules.RuleError("err_payment_too_low");
+      if(n >= s.term || n >= (s.end ?? Infinity) || principal > s.bal) principal = s.bal;
+      s.bal = Base.round2(s.bal - principal);
+      out.interest += interest;
+      s.rows.push(_row(due, "payment_plan", interest + principal, interest, principal, 0, 0, s.bal, false, n, rate));
+    }
+    return out;
+  }
 
   /**
    * Books the recorded events (payments and prepayments), then projects to the end.
-   * extraEvents: hypothetical prepayments ({date, amount, mode, fee_pct}) for simulations.
+   * extraEvents: hypothetical prepayments ({date, amount, mode, fee_pct}) for simulations; an empty `fee_pct` is
+   * the fee of the period of the day.
    * onEvent(e, left, given) is told of each recorded event before it is booked: what is
    * left to repay then, and what the event repays, of which no more than that is counted.
    * @returns {{rows: ScheduleRow[], info: ScheduleInfo}} throws Rules.RuleError for a payment
    *   which does not cover the interest, so the loan is never paid off
    */
   function run(m, extraEvents = [], project = true, onEvent = null) {
-    const rate = Number(m.rate_pct || 0);
-    const i = rate / 1200;
-    const term = Number(m.term_months || 0);
-    const first = firstPaymentDate(m);
-    const defaultFee = Number(m.prepayment_fee_pct || 0);
-    const defaultMode = m.default_mode || "reduce_term";
-
-    let bal = Number(m.amount || 0);
-    let pay = initialPayment(m);
-    let k = 0;
-    let interestPaid = 0, feesPaid = 0, prepaid = 0;
-    const rows = [];
-
-    function prepay(amount, feePct, mode, nDone) {
-      const amt = Math.min(Number(amount), bal);
-      const { fee } = prepaymentCost(amt, feePct);
-      bal = Base.round2(bal - amt);
-      if(mode === "reduce_payment" && bal > 0) pay = annuity(bal, rate, Math.max(term - nDone, 1));
-      return [amt, fee];
-    }
-
-    const events = [...(m.events || [])].sort((a, b) =>
-      String(a.date).localeCompare(String(b.date)) || (a.type === "payment" ? 0 : 1) - (b.type === "payment" ? 0 : 1));
-    for(const e of events) {
-      const d = Dates.parse(e.date);
-      if(e.type === "payment") {
-        const interest = Base.isBlank(e.interest) ? Base.round2(bal * i) : Number(e.interest);
-        let principal = Base.isBlank(e.principal) ? Number(e.amount) - interest : Number(e.principal);
-        onEvent?.(e, bal, principal);
-        principal = Math.min(principal, bal);
-        bal = Base.round2(bal - principal);
-        k += 1;
-        interestPaid += interest;
-        rows.push(_row(d, "payment", Number(e.amount), interest, principal, 0, 0, bal, true, k));
-      }
-      else if(e.type === "prepayment") {
-        onEvent?.(e, bal, Number(e.amount));
-        const [amt, fee] = prepay(e.amount, e.fee_pct ?? defaultFee, e.mode || defaultMode, k);
-        feesPaid += fee;
-        prepaid += amt;
-        rows.push(_row(d, "prepayment", 0, 0, 0, amt, fee, bal, true, k));
-      }
-    }
-
+    const s = { bal: Number(m.amount || 0), pay: initialPayment(m), payRate: Number(m.rate_pct || 0), term: Number(m.term_months || 0),
+      k: 0, interestPaid: 0, feesPaid: 0, prepaid: 0, end: null, rows: [] };
+    const first = firstPaymentDate(m), fixed = _fixed(m);
+    _bookEvents(m, s, onEvent);
+    _reprice(m, s, s.k + 1);
     const info = {
-      balance: bal, payment: pay, paid_count: k, interest_paid: interestPaid,
-      fees_paid: feesPaid, prepaid, next_due: Dates.addMonths(first, k), rate_pct: rate,
+      balance: s.bal, payment: s.pay, paid_count: s.k, interest_paid: s.interestPaid, fees_paid: s.feesPaid, prepaid: s.prepaid,
+      next_due: Dates.addMonths(first, s.k), rate_pct: rateAt(m, s.k + 1),
+      fixed_until: fixed === null ? null : Dates.addMonths(first, fixed - 1),
+      fixed_remaining: fixed === null ? null : Math.max(fixed - s.k, 0), payment_after: null,
     };
-    if(!project) return { rows, info };
+    if(!project) return { rows: s.rows, info };
 
-    const extra = [...extraEvents].sort((a, b) => String(a.date).localeCompare(String(b.date)));
-    let ei = 0, n = k, projInterest = 0, projFees = 0, projPrepaid = 0, guard = 0;
-    while(bal > 0.005 && guard < term + 1200) {
-      guard += 1;
-      n += 1;
-      const due = Dates.addMonths(first, n - 1);
-      while(ei < extra.length && Dates.parse(extra[ei].date) < due) {
-        const e = extra[ei++];
-        if(bal <= 0.005) break;
-        const [amt, fee] = prepay(e.amount, e.fee_pct ?? defaultFee, e.mode || defaultMode, n - 1);
-        projFees += fee;
-        projPrepaid += amt;
-        rows.push(_row(Dates.parse(e.date), "prepayment_plan", 0, 0, 0, amt, fee, bal, false, n - 1));
-      }
-      if(bal <= 0.005) break;
-      const interest = Base.round2(bal * i);
-      let principal = pay - interest;
-      if(principal <= 0) throw new Rules.RuleError("err_payment_too_low");
-      if(n >= term || principal > bal) principal = bal;
-      bal = Base.round2(bal - principal);
-      projInterest += interest;
-      rows.push(_row(due, "payment_plan", interest + principal, interest, principal, 0, 0, bal, false, n));
-    }
-
-    const last = [...rows].reverse().find(r => r.kind.startsWith("payment"));
+    const proj = _project(m, s, extraEvents, first);
+    const last = [...s.rows].reverse().find(r => r.kind.startsWith("payment"));
     Object.assign(info, {
+      payment_after: proj.paymentAfter,
       end_date: last ? last.date : null,
-      remaining_payments: bal <= 0.005 ? n - k : null,
-      total_interest: interestPaid + projInterest,
-      future_interest: projInterest,
-      total_fees: feesPaid + projFees,
-      total_prepaid: prepaid + projPrepaid,
+      remaining_payments: s.bal <= 0.005 ? proj.n - s.k : null,
+      total_interest: s.interestPaid + proj.interest,
+      future_interest: proj.interest,
+      total_fees: s.feesPaid + proj.fees,
+      total_prepaid: s.prepaid + proj.prepaid,
     });
-    return { rows, info };
+    return { rows: s.rows, info };
   }
 
   /** Where the loan stands after its events, as the `info` of `run` says (a loan of nothing: a balance of 0). */
@@ -207,18 +290,84 @@ const Mortgage = (() => {
     return { rows, info, baseRows: base.rows };
   }
 
-  /** A prepayment of `amount` on `start` and on each of its anniversaries, `years` of them, to try what that would do. */
+  /**
+   * A prepayment of `amount` on `start` and on each of its anniversaries, `years` of them, to try what that would do. An empty
+   * `feePct` is the fee of the period each of them falls in.
+   */
   function yearlyPrepayments(start, amount, mode, feePct, years = 60) {
     return Array.from({ length: years }, (_, y) => ({
       date: Dates.addMonths(start, 12 * y), amount, mode, fee_pct: feePct,
     }));
   }
 
-  /** How many months of interest at the loan's rate a prepayment's fee equals, so how long the prepayment takes to pay for it; null for a loan with no interest. */
+  /** The fee (%) a prepayment made now, after the payments booked, would pay. */
+  const feeNow = (m) => feeAt(m, state(m).paid_count);
+
+  /**
+   * How many months of interest a prepayment's fee equals, so how long the prepayment takes to pay for it, at the rate of the next
+   * payment and the fee a prepayment made now would pay (`feeNow`); null for a loan with no interest.
+   */
   function prepaymentBreakEvenMonths(m) {
-    const rate = Number(m.rate_pct || 0);
+    const rate = rateAt(m, state(m).paid_count + 1);
     if(rate <= 0) return null;
-    return Number(m.prepayment_fee_pct || 0) / (rate / 12);
+    return feeNow(m) / (rate / 12);
+  }
+
+  /**
+   * Where the rate changes in a schedule: the day of each payment whose rate is not that of the one before, with the two.
+   * @param {ScheduleRow[]} rows
+   * @returns {Array<{date:string, from:number, to:number}>}
+   */
+  function rateChanges(rows) {
+    const pays = rows.filter(r => r.kind.startsWith("payment"));
+    return pays.flatMap((r, i) => i && r.rate_pct !== pays[i - 1].rate_pct ? [{ date: r.date, from: pays[i - 1].rate_pct, to: r.rate_pct }] : []);
+  }
+
+  /** The payments made by a day: the booked ones dated up to it, or the ones the schedule has fallen due, the greater. */
+  function _paymentsBy(m, day) {
+    const booked = (m.events || []).filter(e => e.type === "payment" && Dates.parse(e.date) <= day).length;
+    const first = firstPaymentDate(m), term = Number(m.term_months || 0);
+    let due = 0;
+    while(due < term && Dates.addMonths(first, due) <= day) due += 1;
+    return Math.max(booked, due);
+  }
+
+  /**
+   * The fee (%) of a prepayment made on a day, and the period it belongs to.
+   * @param {object} m  the loan
+   * @param {string} day  "YYYY-MM-DD"
+   * @returns {{pct:number, period:?string}}  `period` is "fixed" or "variable", null for a loan with no fixed period
+   */
+  function feeOn(m, day) {
+    const paid = _paymentsBy(m, day), fixed = _fixed(m);
+    return { pct: feeAt(m, paid), period: fixed === null ? null : paid < fixed ? "fixed" : "variable" };
+  }
+
+  /**
+   * The change of the rate which is ahead: the day of the first payment at the new rate, and that rate. Null where the loan has
+   * no fixed period, its rate does not change, or the first payment at the new rate is the next one or is paid already.
+   * @returns {?{date:string, rate_pct:number}}
+   */
+  function rateChange(m) {
+    const at = _changeAt(m);
+    if(at === null || state(m).paid_count >= at - 1) return null;
+    return { date: Dates.addMonths(firstPaymentDate(m), at - 1), rate_pct: rateAt(m, at) };
+  }
+
+  /**
+   * The fixed period of a loan and what follows it, as the parameters' line says: the payments of each and the day the rate of the
+   * second begins (the first payment at it), null where the loan has no fixed period, or none follows it.
+   *   and each period in years and months too (`fixed_years`, `fixed_rest`, `variable_years`, `variable_rest`)
+   * @returns {?{fixed:number, variable:number, from:?string, fixed_years:number, fixed_rest:number, variable_years:number, variable_rest:number}}
+   */
+  function periods(m) {
+    const fixed = _fixed(m);
+    if(fixed === null) return null;
+    const variable = Math.max(Number(m.term_months || 0) - fixed, 0);
+    return {
+      fixed, variable, from: variable > 0 ? Dates.addMonths(firstPaymentDate(m), fixed) : null,
+      fixed_years: Math.floor(fixed / 12), fixed_rest: fixed % 12, variable_years: Math.floor(variable / 12), variable_rest: variable % 12,
+    };
   }
 
   /**
@@ -271,7 +420,7 @@ const Mortgage = (() => {
   /** Next payment to book, split into interest and principal according to the schedule. */
   function nextPaymentEvent(m) {
     const { info } = run(m, [], false);
-    const interest = Base.round2(info.balance * Number(m.rate_pct) / 1200);
+    const interest = Base.round2(info.balance * info.rate_pct / 1200);
     const amount = Base.round2(Math.min(info.payment, info.balance + interest));
     return {
       id: Base.newId(), date: info.next_due, type: "payment", amount,
@@ -444,11 +593,33 @@ const Mortgage = (() => {
   }
 
   /**
+   * The fixed period, the rate after it and the fee after it, as the form gives them: each empty (null) or checked. The fixed period
+   * is a whole number of payments from 1 to the term, and the rate after it needs it. Throws Rules.RuleError.
+   */
+  function _periodFields(data, loan, term) {
+    const out = { fixed_months: null, variable_rate_pct: null, variable_fee_pct: null };
+    if(!Base.isBlank(loan.fixed_months)) {
+      const fixed = Rules.number(data, loan.fixed_months, "field_fixed_months", 1);
+      if(!Number.isInteger(fixed)) throw new Rules.RuleError("err_value_whole", { field: Texts.tr(data, "field_fixed_months") });
+      if(fixed > term) throw new Rules.RuleError("err_fixed_over_term", { fixed: Texts.num(data, fixed, 0), term: Texts.num(data, term, 0) });
+      out.fixed_months = fixed;
+    }
+    if(!Base.isBlank(loan.variable_rate_pct)) {
+      const rate = Rules.number(data, loan.variable_rate_pct, "field_variable_rate", 0, 100);
+      if(out.fixed_months === null) throw new Rules.RuleError("err_variable_needs_fixed");
+      out.variable_rate_pct = rate;
+    }
+    if(!Base.isBlank(loan.variable_fee_pct)) out.variable_fee_pct = Rules.number(data, loan.variable_fee_pct, "field_variable_fee", 0, 100);
+    return out;
+  }
+
+  /**
    * The home and mortgage parameters. Refused, like a booking, when the schedule they give
    * would cut more off a recorded event than the one in force (see `_worsened`), and when the deed or the paying of the deposit
    * is dated after today (`warn_deed_future`, `warn_deposit_future`: a day which has not come is no day it happened on).
    * @param {{purchase_price, value, deposit_paid, deposit_date, deed_date}} house  `deposit_date` empty: the deposit counts from always
-   * @param {{amount, rate_pct, term_months, first_payment_date, bank_payment, prepayment_fee_pct, default_mode}} loan
+   * @param {{amount, rate_pct, term_months, first_payment_date, bank_payment, prepayment_fee_pct, default_mode, fixed_months,
+   *   variable_rate_pct, variable_fee_pct}} loan  the last three empty: no fixed period (one rate to the end, one fee), see `_periodFields`
    */
   function save(data, house, loan) {
     Parts.need(data, "loan");
@@ -463,14 +634,16 @@ const Mortgage = (() => {
     if(h.deposit_date && h.deposit_date > Dates.today()) throw new Rules.RuleError("warn_deposit_future");
     if(!MODES.includes(loan.default_mode)) throw new Rules.RuleError("err_value_choice", { field: Texts.tr(data, "field_default_mode") });
     const bank = Base.isBlank(loan.bank_payment) ? 0 : Rules.number(data, loan.bank_payment, "field_bank_payment", 0);
+    const term = Math.round(Rules.number(data, loan.term_months, "field_term", 1, 1200));
     const m = {
       amount: Rules.number(data, loan.amount ?? 0, "field_loan_amount", 0),
       rate_pct: Rules.number(data, loan.rate_pct ?? 0, "field_rate", 0, 100),
-      term_months: Math.round(Rules.number(data, loan.term_months, "field_term", 1, 1200)),
+      term_months: term,
       first_payment_date: Rules.date(data, loan.first_payment_date, "field_first_payment"),
       bank_payment: bank || null,
       prepayment_fee_pct: Rules.number(data, loan.prepayment_fee_pct ?? 0, "field_prepayment_fee", 0, 100),
       default_mode: loan.default_mode,
+      ..._periodFields(data, loan, term),
     };
     const worse = _worsened(data.mortgage, { ...data.mortgage, ...m });
     if(worse) throw new Rules.RuleError("err_params_cut_event", { date: _dayOf(worse) });
@@ -479,7 +652,7 @@ const Mortgage = (() => {
   }
 
   return {
-    MODES, annuity, impliedRate, firstPaymentDate, initialPayment, prepaymentCost, run, state,
+    MODES, annuity, impliedRate, firstPaymentDate, initialPayment, prepaymentCost, rateAt, feeAt, feeNow, feeOn, periods, rateChange, rateChanges, run, state,
     report, yearlyPrepayments, prepaymentBreakEvenMonths, yearlyTotals, paymentOn,
     prepaymentEffect, nextPaymentEvent, paidOff, balanceOn, prepaymentPot, bookPayment, bookStatement,
     bookPrepayment, deleteEvents, save,

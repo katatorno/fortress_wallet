@@ -41,7 +41,7 @@ A spreadsheet stopped being enough once a mortgage joined the portfolio. Fortres
 | **Emergency fund** | A target and the monthly expenses, how much the fund holds, how many months it covers, and the accounts it lies in. |
 | **Transactions** | Buy, sell and adjust in any currency of the wallet (a sale can put its money on an account), and cash deposits and withdrawals. |
 | **Contribution calculator** | Turns an amount into an emergency fund, a prepayment pot and purchases by target, and records the plan. |
-| **Mortgage & home** | Payments, prepayments with a preview of their effect, charts of balance and interest, and a yearly prepayment simulator. |
+| **Mortgage & home** | Payments, prepayments with a preview of their effect, a rate fixed for a period and another after it, charts of balance and interest, and a yearly prepayment simulator. |
 | **Recommendations** | Automatic hints about the emergency fund, drift, old prices and bond maturities, and your own strategy notes. |
 | **Settings** | Language, which categories and parts the project keeps and the targets, buckets and the budget. |
 | **Project** | A window to open the example, begin a new project or open one, and to save a copy. |

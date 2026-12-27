@@ -90,7 +90,10 @@ const Advice = (() => {
       text: stale.slice(0, 12).join(", ") + (stale.length > 12 ? "…" : "") }];
   }
 
-  /** The payment against the income, what prepaying gives, a prepayment pot that is full enough. */
+  /**
+   * The payment against the income, what prepaying gives (at the rate of the next payment: a rate which changes ahead is said), a
+   * prepayment pot that is full enough.
+   */
   function _mortgage({ data, summary }) {
     const s = data.settings, m = data.mortgage;
     if(!Number(m.amount)) return [];
@@ -100,11 +103,16 @@ const Advice = (() => {
     out.push(_hint(data, ratio <= 35 ? "ok" : ratio <= 40 ? "info" : "warn", "rec_dsti_t", "rec_dsti_x",
       { ratio: Texts.num(data, ratio), payment: Texts.money(data, st.payment, 2), income: Texts.money(data, Number(s.net_income)) }));
     const be = Mortgage.prepaymentBreakEvenMonths(m);
-    const rate = Number(m.rate_pct), alt = Number(s.alt_safe_yield_pct);
+    const rate = st.rate_pct, alt = Number(s.alt_safe_yield_pct);
     if(be !== null) {
       const verdict = Texts.tr(data, rate > alt ? "rec_prepay_wins" : "rec_prepay_loses");
-      out.push(_hint(data, "info", "rec_prepay_t", "rec_prepay_x",
-        { rate: Texts.num(data, rate, 2), months: Texts.num(data, be, 1), verdict, alt: Texts.num(data, alt, 1) }));
+      const hint = _hint(data, "info", "rec_prepay_t", "rec_prepay_x",
+        { rate: Texts.num(data, rate, 2), months: Texts.num(data, be, 1), verdict, alt: Texts.num(data, alt, 1) });
+      const change = Mortgage.rateChange(m);
+      if(change) {
+        hint.text += " " + Texts.tr(data, "rec_prepay_change", { date: Dates.dayMonthYear(change.date), rate: Texts.num(data, change.rate_pct, 2) });
+      }
+      out.push(hint);
     }
     const pot = summary.cash.prepay || 0;
     if(pot >= Number(s.min_prepayment) && st.balance > 0) {
