@@ -22,6 +22,18 @@ Every view of the app and what it does, in full; the README gives one sentence f
 | **+** (the bottom of the rail, named *Add to the project*) | There while the project lacks something the app knows: a window lists the kinds of assets and the parts not yet in it, each with a line of what it gives and a button *Add*; what is added gets a tab of its own, a kind of assets with a target of 0 % beside targets which are there (100 % where none is) |
 | **Data & privacy** | How the app works in plain words, remembering the wallet file (off by default), what the browser holds now with a button that removes it, what this browser can do (the table of the things a feature of the page needs of it) and whom the page talks to |
 
+## New in 2.1
+
+- **Charts of the history.** The worth of a purchase is a straight jump on its day, not a slope towards it; where the quotes of a day are missing the line is broken and a dashed line estimates those days (what has no quote counted at its cost). The ranges are seven, with 5 years and 3 years between *All* and *1 year*, and the time axis names months.
+- **The dashboard.** No panels of buckets (each bucket is in the tab of its category); at the bottom a panel *I have money to put in*, with an amount, the emergency fund first where the project keeps one, the table and notes of the calculator, a day and *Record the plan*, and a button to the calculator's tab.
+- **The window of a first visit** is a welcome: four short rows of what the app does, and the example as the suggested button.
+- **The XTB import** has a folded section *How do I download the file from XTB?* with seven steps, each button named as the page's language names it.
+- **The history counts by the day** (version 16 of the file): the home is owned from the day of its deed, with the loan the events up to that day leave; the deposit counts from the day it was paid (*When it was paid*); a sale dated back may not exceed what was held.
+- **A sale says where its money goes** (an account, or out of the net worth); the account gets a movement of the day of the sale.
+- **Put in** (version 17) is the money which came from outside, less what went out; moving money inside the wallet changes nothing. The older figure is the *Purchase cost* of the tabs.
+- **A loan with a fixed period** (version 18): a rate fixed for a number of payments and another after it, with a fee of its own for a prepayment made then; the payment is worked out again at the change, and the figures, the chart, the advice and the simulator use the rate and the fee of their time.
+- **`tonka serve`** listens on 127.0.0.1 unless `--network` is given.
+
 Also:
 - 🌐 English / Polish / Portuguese, switchable at any time, remembered in your wallet file,
 - 🌗 light and dark theme, remembered in your wallet file too,
