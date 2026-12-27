@@ -125,8 +125,29 @@ const key = (r) => r?.key ?? r;
         [["WEBN.DE", "webg", "World", false, "equities", "core", "EUR", 0, 3, 12], ["OLD.US", "oldus", "Old Co", true, "equities", "core", "USD", 0, 0, 25]])
       && given.first === "2026-01-04" && given.cash === 70 && given.operations === 2 && given.transactions === 3 && e.transactions.length === 3, JSON.stringify(given));
     ok("every transaction an import makes is in the instrument's own currency: a currency of null", e.transactions.length > 0 && e.transactions.every(t => t.currency === null));
+    // what is money from outside: of the cash operations the deposits only; the shares bought and sold inside the account put nothing in
+    {
+      const op = (id, type, date, amount, ticker = "") => ({ type, ticker, date, amount, id, comment: "" });
+      const y = { date: "2026-03-01", names: { "NKE.US": "Nike", "OLD.DE": "Old" }, closed: [{ id: "7-0", name: "Old", ticker: "OLD.DE", side: "BUY", volume: 5, openPrice: 20,
+        openDate: "2026-01-06", closePrice: 30, closeDate: "2026-02-01", comment: "STC Transfer IN" }],
+      lots: [{ id: "1", ticker: "NKE.US", side: "BUY", volume: 1, openPrice: 500, openDate: "2026-01-05", price: 500 }],
+      cash: [op("1", "Deposit", "2026-01-04", 1000), op("2", "Stock purchase", "2026-01-05", -500, "NKE.US"), op("3", "Dividend", "2026-01-20", 10, "NKE.US"),
+        op("4", "Free funds interest", "2026-01-21", 1), op("5", "Withholding tax", "2026-01-22", -2, "NKE.US"), op("6", "Stocks/ETF sale", "2026-02-01", 150, "OLD.DE"),
+        op("7", "Free funds interest tax", "2026-02-02", -1), op("8", "Some other type", "2026-02-03", 5)] };
+      const e = equities();
+      Xtb.apply(e, y);
+      e.history = ["2026-01-03", "2026-01-04", "2026-01-05", "2026-01-06", "2026-02-01", "2026-02-10"].map(date => ({ date, investments: 0, cash: 0, house_equity: 0, mortgage: 0, net_worth: 0 }));
+      ok("each cash operation of an import is money from outside only where its type is a deposit",
+        same(e.cash_log.map(l => l.own), [true, false, false, false, false, false, false, false]), JSON.stringify(e.cash_log));
+      ok("a deposit of 1000, a purchase of 500 and a dividend of 10 have put in 1000; a lot which came over from another broker, 100 (5 at 20), whatever it was sold for",
+        same(WalletHistory.contributed(e).map(x => x.contributed), [0, 1000, 1000, 1100, 1100, 1100]), JSON.stringify(WalletHistory.contributed(e)));
+      const again = WalletFile.parse(WalletFile.serialize(e));
+      ok("and a wallet written and read again has put in the same", same(WalletHistory.contributed(again), WalletHistory.contributed(e)) && again.cash_log.every(l => typeof l.own === "boolean"));
+      Xtb.apply(e, y);
+      ok("importing again keeps the same: what an earlier import brought in is replaced, with its own", same(WalletHistory.contributed(e).map(x => x.contributed), [0, 1000, 1000, 1100, 1100, 1100]) && e.cash_log.length === 8);
+    }
     const own = wallet();
-    own.cash_log.push({ id: "mine", date: "2025-12-01", account_id: "safe", amount: 7, note: "" }, { id: "mine2", date: "2025-12-02", account_id: "safe", amount: 8, note: "" });
+    own.cash_log.push({ id: "mine", date: "2025-12-01", account_id: "safe", amount: 7, note: "", own: true }, { id: "mine2", date: "2025-12-02", account_id: "safe", amount: 8, note: "", own: true });
     ok("the operations are those of the export, not those of the wallet's log", Xtb.preview(own, x).operations === 2 && Xtb.apply(own, x).operations === 2 && own.cash_log.length === 4);
     ok("what is held before an import is whatever holds the instrument: the opening quantity, the wallet's own transactions and an earlier import",
       (() => {

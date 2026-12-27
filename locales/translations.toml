@@ -519,14 +519,24 @@ pl = "Koszyk o nazwie {bucket} już istnieje."
 pt = "Já existe um grupo chamado {bucket}."
 
 [market_history_title]
-en = "Portfolio: put in vs worth"
-pl = "Portfel: wpłacone vs wartość"
-pt = "Carteira: investido vs valor"
+en = "Portfolio: purchase cost vs worth"
+pl = "Portfel: koszt zakupu vs wartość"
+pt = "Carteira: custo de compra vs valor"
 
-[legend_invested]
-en = "Invested"
+[legend_cost]
+en = "Purchase cost"
+pl = "Koszt zakupu"
+pt = "Custo de compra"
+
+[legend_contributed]
+en = "Put in"
 pl = "Wpłacone"
-pt = "Investido"
+pt = "Entradas"
+
+[contributed_help]
+en = "Money from outside: deposits onto the accounts and purchases, less withdrawals. Moves inside the wallet, such as bonds sold with the money put on an account, change nothing here."
+pl = "Pieniądze z zewnątrz: wpłaty na konta i zakupy, minus wypłaty. Przesunięcia wewnątrz portfela, np. sprzedaż obligacji na konto, nic tu nie zmieniają."
+pt = "Dinheiro vindo de fora: depósitos nas contas e compras, menos levantamentos. As passagens dentro da carteira, como obrigações vendidas com o dinheiro posto numa conta, nada mudam aqui."
 
 [legend_value]
 en = "Value"
@@ -544,9 +554,9 @@ pl = "Zysk / strata"
 pt = "Ganho / perda"
 
 [market_history_help]
-en = "Invested = what you paid for what you hold today; gains from sales are not included."
-pl = "Wpłacone = tyle zapłacono za to, co jest dziś w portfelu; zyski ze sprzedaży nie są tu liczone."
-pt = "Investido = o que pagou pelo que tem hoje; os ganhos das vendas não estão incluídos."
+en = "Purchase cost = what you paid for what you hold today, with fees; gains from sales are not included."
+pl = "Koszt zakupu = tyle zapłacono za to, co jest dziś w portfelu, z opłatami; zyski ze sprzedaży nie są tu liczone."
+pt = "Custo de compra = o que pagou pelo que tem hoje, com as comissões; os ganhos das vendas não estão incluídos."
 
 [gap_quotes]
 en = "From {from} to {to} the wallet has no quotes for some of what was held then, so the line of the worth is broken there. Quotes are downloaded in the price window; the service does not always reach back that far."
@@ -1002,9 +1012,9 @@ pl = "Poza majątek (np. wydane)"
 pt = "Fora do património (p. ex. gasto)"
 
 [proceeds_help]
-en = "The account chosen grows by the amount of the sale minus the fee. “Out of net worth”: the money goes to no account and net worth falls by that amount."
-pl = "Wybrane konto zwiększy się o kwotę sprzedaży minus opłata. „Poza majątek”: pieniądze nie trafiają na żadne konto i majątek maleje o tę kwotę."
-pt = "A conta escolhida aumenta pelo valor da venda menos a comissão. «Fora do património»: o dinheiro não vai para nenhuma conta e o património diminui desse valor."
+en = "The account chosen grows by the amount of the sale minus the fee. “Out of net worth”: the money goes to no account and net worth falls by that amount. A sale after which the money stays in the wallet is recorded here, with the type Sell and the account chosen (not the type Quantity adjustment, nor a quantity changed in a table): then the money put in does not change."
+pl = "Wybrane konto zwiększy się o kwotę sprzedaży minus opłata. „Poza majątek”: pieniądze nie trafiają na żadne konto i majątek maleje o tę kwotę. Sprzedaż, po której pieniądze zostają w portfelu, zapisuje się tutaj, jako typ Sprzedaż z wybranym kontem (nie jako Korekta ilości ani zmiana ilości w tabeli): wtedy „Wpłacone” się nie zmieniają."
+pt = "A conta escolhida aumenta pelo valor da venda menos a comissão. «Fora do património»: o dinheiro não vai para nenhuma conta e o património diminui desse valor. Uma venda depois da qual o dinheiro fica na carteira regista-se aqui, com o tipo Venda e a conta escolhida (não como Ajuste de quantidade, nem mudando uma quantidade numa tabela): assim o dinheiro posto não muda."
 
 [field_fee_base]
 en = "Fee ({currency})"
@@ -3217,9 +3227,9 @@ pl = "Obligacje liczone ze stóp: {count}. Ich cena to to, co dają stopy, więc
 pt = "Obrigações calculadas pelas taxas: {count}. O preço delas é o que as taxas dão, por isso não se indica."
 
 [bond_history_title]
-en = "Put in and worth, {currency}"
-pl = "Wpłacone i wartość, {currency}"
-pt = "Investido e valor, {currency}"
+en = "Purchase cost and worth, {currency}"
+pl = "Koszt zakupu i wartość, {currency}"
+pt = "Custo de compra e valor, {currency}"
 
 [bond_history_empty]
 en = "No history yet: no day of purchase is known for these bonds. Enter the day each was bought, or add a bond."

@@ -30,7 +30,7 @@ const example = () => WalletFile.parse(text);
 const { ok, done, near } = require("./check.cjs");
 
 // ---------------------------------------------------------------- the current format
-const VERSION = 16;
+const VERSION = 17;
 const words = (s) => s.split(" ");
 const SHAPE = {
   file: words("version settings categories parts buckets assets transactions cash cash_log house mortgage history strategy_notes "
@@ -45,7 +45,7 @@ const SHAPE = {
   fx_asked: words("from to currencies"),
   transaction: words("id date asset_id type quantity price currency fee note"),
   cash: words("id name role currency amount"),
-  cash_log: words("id date account_id amount note"),
+  cash_log: words("id date account_id amount note own"),
   house: words("purchase_price value deposit_paid deposit_date deed_date"),
   mortgage: words("amount rate_pct term_months first_payment_date bank_payment prepayment_fee_pct default_mode events"),
   event: words("id date type amount interest principal fee_pct mode note"),
@@ -442,6 +442,47 @@ ok("the example carries no price service key", JSON.parse(text).settings.price_a
       return WalletFile.parse(JSON.stringify(raw)).house.deposit_date === "2026-03-02";
     })());
   }
+  // a file of version 16: every movement of the cash log says whether it is money from outside (`own`); the import of the XTB export's
+  // movements are, but for the deposits, inside the broker's account
+  {
+    const raw16 = JSON.parse(text);
+    raw16.version = 16;
+    const mine = { date: "2026-01-02", account_id: "emergency", amount: 5, note: "gift" };
+    raw16.cash_log = [
+      { id: "m1", ...mine }, { id: "xtb-1", ...mine, note: "Deposit" }, { id: "xtb-2", ...mine, note: "Stock purchase: NKE.US" },
+      { id: "xtb-3", ...mine, note: "Dividend: NKE.US" }, { id: "xtb-4", ...mine, note: "Free funds interest" }, { id: "xtb-5", ...mine, note: "Deposit: x" },
+      { id: "m2", ...mine, note: "Dividend: mine" }, { id: "mine-xtb-6", ...mine, note: "Stock purchase" },
+    ];
+    const opened = WalletFile.parse(JSON.stringify(raw16));
+    const own = Object.fromEntries(opened.cash_log.map(l => [l.id, l.own]));
+    ok("a file of version 16 opens with the movements of the cash log as money from outside, but those an XTB import brought in whose type is no deposit",
+      opened.version === VERSION && JSON.stringify(own) === JSON.stringify({ m1: true, "xtb-1": true, "xtb-2": false, "xtb-3": false, "xtb-4": false, "xtb-5": true, m2: true, "mine-xtb-6": true }), JSON.stringify(own));
+    const { version: v17, cash_log: log17, ...kept17 } = opened;
+    const { version: v16, cash_log: log16, ...same17 } = raw16;
+    ok("and is otherwise what it was: the movements keep every key they had, and the file is worth what it was",
+      v17 === VERSION && v16 === 16 && JSON.stringify(log17.map(({ own, ...l }) => l)) === JSON.stringify(log16) && JSON.stringify(kept17) === JSON.stringify(same17)
+      && Valuation.summary(opened).net_worth === Valuation.summary(example()).net_worth);
+    ok("a file of any older version gets the movements' `own` too, a movement which has it keeps it, and a file with no cash log opens", [1, 9, 15, 16].every(version => {
+      const raw = JSON.parse(JSON.stringify(raw16));
+      raw.version = version;
+      raw.cash_log[0].own = false;
+      const d = WalletFile.parse(JSON.stringify(raw));
+      const bare = JSON.parse(text);
+      bare.version = version;
+      delete bare.cash_log;
+      return d.cash_log.every(l => typeof l.own === "boolean") && d.cash_log[0].own === false && WalletFile.parse(JSON.stringify(bare)).cash_log.length === 0;
+    }));
+    ok("a file of the current version whose movements lack `own` opens with it true: the key is filled in where a file lacks it", (() => {
+      const raw = JSON.parse(JSON.stringify(raw16));
+      raw.version = VERSION;
+      const d = WalletFile.parse(JSON.stringify(raw));
+      return d.cash_log.length === 8 && d.cash_log.every(l => l.own === true);
+    })());
+    ok("the step is its own: a later list of the import's types does not change what a file of version 16 gives", (() => {
+      const d = WalletFile.parse(JSON.stringify(raw16));
+      return d.cash_log.find(l => l.id === "xtb-1").own === true && d.cash_log.find(l => l.id === "xtb-2").own === false;
+    })());
+  }
   ok("a file of version 12 or older goes through both steps: the list of cash and loan, then the emergency fund between them", [1, 6, 11, 12].every(version => {
     const raw = file13(["cash", "loan"], true);
     raw.version = version;
@@ -550,6 +591,7 @@ ok("the example carries no price service key", JSON.parse(text).settings.price_a
     // dates of the pattern, but not of the calendar
     ["a transaction on 30 February", (r) => { r.transactions = [{ id: "t", asset_id: "webg", type: "buy", quantity: 1, date: "2026-02-30" }]; }, "transactions[0].date"],
     ["a cash movement in a 13th month", (r) => { r.cash_log = [{ date: "2026-13-45", account_id: "home", amount: 1 }]; }, "cash_log[0].date"],
+    ["a cash movement whose own is no yes or no", (r) => { r.cash_log = [{ id: "m", date: "2026-01-02", account_id: "home", amount: 1, note: "", own: "yes" }]; }, "cash_log[0].own"],
     ["a deed signed on 31 April", (r) => { r.house.deed_date = "2026-04-31"; }, "house.deed_date"],
     ["a deposit paid on 31 April", (r) => { r.house.deposit_date = "2026-04-31"; }, "house.deposit_date"],
     ["a deposit paid on a day that is text", (r) => { r.house.deposit_date = "last spring"; }, "house.deposit_date"],

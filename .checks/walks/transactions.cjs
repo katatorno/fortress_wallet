@@ -121,14 +121,14 @@ module.exports = async function walk(h) {
   const euros = (usd, pln) => 4 * SILVER.price / usd + 0.19 * GOLD.price / usd + 4000 / pln + 1000 / usd;
   const stored = euros(2, 4);
   await tab(METALS);
-  const shownStored = await js(`metric(${q(await T("legend_invested"))})`);
+  const shownStored = await js(`metric(${q(await T("legend_cost"))})`);
   see("3. what was put in, rates stored", { shownStored, mine: stored });
   check("3. with the rates of the day stored (the zloty at 4, the dollar at 2) what was put in into the metals is the amount my own count gives: 132 and 359.955 for what the wallet held, 1000 for the zlotys, 500 for the dollars",
     Math.abs(stored - 1991.955) < 1e-9 && shownStored === await js(`I18N.money(lang(), ${Math.round(stored)}, 0)`), [shownStored, stored]);
   await set({});
   await tab(TRANSACTIONS); await tab(METALS);
   const today = euros(fx.USD, fx.PLN);
-  const shownToday = await js(`metric(${q(await T("legend_invested"))})`);
+  const shownToday = await js(`metric(${q(await T("legend_cost"))})`);
   check("3. with no rate stored the rates of today are used, the file's: the same purchases are the amount my own count gives with them", shownToday === await js(`I18N.money(lang(), ${Math.round(today)}, 0)`) && shownToday !== shownStored, [shownToday, today]);
 
   // ---------------------------------------------------------------- 4. the hint of a purchase with no rate near its day
@@ -262,6 +262,9 @@ module.exports = async function walk(h) {
     return toasts();
   }
   const worth0 = await js("worth()");
+  // the money put in from outside on the day of the sales (a snapshot of that day alone, on a copy): a sale whose money stays in the wallet changes nothing
+  const PUT = `WalletHistory.contributed({ ...Store.get(), history: [{ date: ${q(DAY)} }] })[0].contributed`;
+  const put0 = await js(PUT);
   const said81 = await sell(DAY, 3, 20, 1);
   const f81 = await file();
   const moved = f81.cash_log.at(-1), eur = f81.cash.find(c => c.id === CASH[0].id);
@@ -273,6 +276,8 @@ module.exports = async function walk(h) {
     eur.amount === CASH[0].amount + 29 && f81.cash_log.length === 1 && moved.amount === 29 && moved.account_id === CASH[0].id && moved.date === DAY && moved.note === await T("note_sale_proceeds", { name: WEBG.name })
     && f81.transactions.at(-1).type === "sell" && f81.transactions.at(-1).date === DAY && f81.cash.slice(1).every((c, i) => c.amount === (CASH[i + 1] ?? { amount: 0 }).amount), [eur, moved]);
   check("8. the net worth fell by the three units at the share's price in the file and rose by the 29 euros: 29 − 3 × " + WEBG.price, Math.abs(worth1 - (worth0 - 3 * WEBG.price + 29)) < 1e-6, [worth0, worth1]);
+  const put1 = await js(PUT);
+  check("8. what was put in from outside is what it was: the sale took 29 euros out of the shares and the account got them back (the dashboard's line does not fall)", Math.abs(put1 - put0) < 0.005, [put0, put1]);
   const logged = await js("logRows()");
   check("8. the table of the cash movements shows it: the day, the account, the amount and the note", logged.length === 1 && logged[0][0] === dmy(DAY) && logged[0][1] === CASH[0].name && logged[0][2] === await js("Texts.amount(Store.get(), 29, 'EUR')") && logged[0][3] === moved.note, logged);
   check("8. after a sale the form is the form of a purchase again: the row is hidden until Sale is chosen", !await shownRow());
@@ -284,6 +289,8 @@ module.exports = async function walk(h) {
     said82.length === 1 && said82[0] === "ok | " + await T("flash_transaction", { type: await T("tx_sell"), name: WEBG.name, quantity: "3" }) + ". " + await T("flash_transaction_proceeds", { account: "Dollar", amount: await js("Texts.amount(Store.get(), 58, 'USD')") })
     && dollar8.amount === 58 && f82.cash_log.at(-1).amount === 58 && f82.cash_log.at(-1).account_id === dollar8.id && f82.cash_log.length === 2, [said82, dollar8]);
 
+  const put2 = await js(PUT);
+  check("8. the same sale into the account in dollars changes what was put in no more: 58 dollars are the 29 euros", Math.abs(put2 - put0) < 0.005, [put0, put2]);
   const worth2 = await js("worth()"), before83 = await file();
   const said83 = await sell(DAY, 3, 20, 1, "");
   const f83 = await file();
@@ -291,6 +298,8 @@ module.exports = async function walk(h) {
   check("8. a sale out of the net worth, the last place of the list, is said in green with the sale only: no second sentence, no account moved, no movement in the log, the transaction in the file",
     said83.length === 1 && said83[0] === "ok | " + await T("flash_transaction", { type: await T("tx_sell"), name: WEBG.name, quantity: "3" })
     && JSON.stringify(f83.cash) === JSON.stringify(before83.cash) && f83.cash_log.length === before83.cash_log.length && f83.transactions.length === before83.transactions.length + 1, said83);
+  const put3 = await js(PUT);
+  check("8. and what was put in falls by the 29 euros the sale took out: the money left the wallet", Math.abs(put2 - put3 - 29) < 0.005, [put2, put3]);
   check("8. and the net worth falls by the three units at the share's price in the file, nothing coming back", Math.abs(worth2 - worth3 - 3 * WEBG.price) < 1e-6, [worth2, worth3]);
 
   const before84 = await wallet();

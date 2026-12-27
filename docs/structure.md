@@ -65,7 +65,7 @@ fortress_wallet/
 │   │   │   ├── valuation.js  #   positions, worth in the base currency, net worth
 │   │   │   ├── plan.js       #   contribution calculator, recording its plan, every line checked
 │   │   │   ├── settings.js   #   the settings view's save, categories taken out and brought in (one alone, with the target it is given), the price service key
-│   │   │   ├── wallet-history.js # snapshots, stored prices (and what each was on a day), the rate of a day, the history, what was put in against what it is worth
+│   │   │   ├── wallet-history.js # snapshots, stored prices (and what each was on a day), the rate of a day, the history, the purchase cost against what it is worth, the money put in from outside
 │   │   │   ├── price-history.js #  what is missing of prices and rates, what to ask, what is taken of answers (a price divided by the units of its quotation) and
 │   │   │   │                 #     remembered as asked, the symbol a ticker comes to
 │   │   │   ├── xtb.js        #   the records of an XTB export, its import into a wallet and the preview of it
@@ -103,8 +103,8 @@ fortress_wallet/
 │   ├── Holdings.jsx          # the one table of the instruments of a category with no view of its own, and its save
 │   ├── Instruments.jsx       # the instrument table and the add form of the equities' and bonds' tabs (the form of the others too, and of the steps; the table lists the buckets of other categories too where a tab says an instrument may move there), and the table of the equities' opening stock
 │   ├── Buckets.jsx           # a category's buckets: their shares and the instruments' targets, and the editors of both
-│   ├── Bonds.jsx             # the panels of the bonds' tab: what they put in and are worth, their table, their periods, the form of a new bond (its types from the logic)
-│   ├── Portfolio.jsx         # what was put into a category's instruments against what they are worth, over time
+│   ├── Bonds.jsx             # the panels of the bonds' tab: what they cost and are worth, their table, their periods, the form of a new bond (its types from the logic)
+│   ├── Portfolio.jsx         # what a category's instruments cost against what they are worth, over time
 │   ├── Import.jsx            # the import of an XTB export: the steps of the download, the field for the file, the preview, the button
 │   ├── Rates.jsx             # the exchange rates panel, at the bottom of every category's tab, with the way to remove a currency, and the form of a new currency
 │   ├── Fund.jsx              # the panels of the emergency fund (where it stands, its target and monthly expenses with a save of their own, its accounts and the form of a new one): of its tab and of its step
@@ -135,7 +135,7 @@ fortress_wallet/
 │   ├── walks/                #   one walk a feature, each run in English, Polish and Portuguese
 │   │   ├── prices.cjs        #     the download of prices and rates, and the category which goes first in the price window
 │   │   ├── tabs.cjs          #     the tabs of the categories and the settings which take a category in or out, and the plus of the rail with what it offers, and a click of the mouse on every box of every tab
-│   │   ├── invested.cjs      #     what was put in against the worth in every category, in steps, and the days with no worth
+│   │   ├── invested.cjs      #     the purchase cost against the worth in every category, in steps, the money put in from outside on the dashboard, and the days with no worth
 │   │   ├── xtb.cjs           #     the XTB import in the page
 │   │   ├── project.cjs       #     a new project: the window, the steps, the save, the theme it keeps, the base currency chosen once (the zloty) and its list inactive after, the parts (the loan left out, the plus and its window, the settings, the import which brings the accounts in)
 │   │   ├── base.cjs          #     the example counted in dollars: the sign of the dollar in the amounts and on the axes of the charts, none of the euro, the settings' line
@@ -152,7 +152,8 @@ fortress_wallet/
 │   │   ├── holdings.cjs      #     the one table, the rate of a day, what was put in, the axes of the charts
 │   │   ├── project.cjs       #     a wallet begun from nothing: the categories, an account, a currency, the store, the prices of the last step, the newest close of an answer
 │   │   ├── base.cjs          #     a wallet in euros and the same amounts in another base currency: what it is worth, what it plans, what it advises, counted a second way
-│   │   ├── invested.cjs      #     what was put in against the worth, the opening stock, the days with no worth
+│   │   ├── invested.cjs      #     the purchase cost against the worth, the opening stock, the days with no worth
+│   │   ├── contributed.cjs   #     the money put in from outside: a count of the moves of money, equal to the net worth where nothing is gained, and unmoved by prices and interest
 │   │   ├── home.cjs          #     the history day by day: the home on each day, the days written, the deed moved, the sale dated back
 │   │   ├── parts.cjs         #     the parts a project keeps: add, remove and keep in random sequences, what a part holds, the numbers which stay, a file of version 12
 │   │   ├── proceeds.cjs      #     the money of a sale booked on an account: the amount at the rates of the day, the movement, the refusals, the net worth
@@ -190,7 +191,7 @@ fortress_wallet/
     ├── format.test.cjs       #   the file's version, keys, migrations and refusals
     ├── series.test.cjs       #   the kinds of series, what is known of a bond, its periods and what a unit is worth on a day, by hand
     ├── bonds.test.cjs        #   the series of a name, cost, gain, the periods, the saves, the types and a new bond, the history day by day
-    ├── history.test.cjs      #   stored prices, the history, what was put in against what it is worth, the charts' ranges
+    ├── history.test.cjs      #   stored prices, the history, the purchase cost against what it is worth, the money put in from outside, the charts' ranges
     ├── xlsx.test.cjs         #   the .xlsx reader: a zip, one in a zip, broken and oversized files
     ├── xtb.test.cjs          #   the XTB export's records, its import, the preview, the refusals
     ├── start.test.cjs        #   a wallet which holds nothing: every set of categories and of parts, the change of the set in place, its refusals, what a wallet holds and what it lacks

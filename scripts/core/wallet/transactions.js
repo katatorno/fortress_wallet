@@ -8,6 +8,15 @@ const Transactions = (() => {
   const TYPES = ["buy", "sell", "adjust"];
   const SIGN = { buy: 1, sell: -1, adjust: 1 };
   const LEAST_HELD = 0.000001; // units: less, in either direction, is none
+  const IMPORTED = "xtb-";            // what the ids of every transaction and cash movement an import of the broker's export brought in begin with
+  const TRANSFERRED = "XTB transfer"; // the note of a lot of such an import which came over from another broker
+
+  /**
+   * Whether a transaction is one the broker's import brought in and which is inside the broker's account: bought and sold with the
+   * money the account holds, so that no money from outside came in with it. A lot which came over from another broker is not: it
+   * came in, at its purchase price. What the history of the money put in leaves out of its sums.
+   */
+  const inside = (t) => String(t.id).startsWith(IMPORTED) && t.note !== TRANSFERRED;
 
   /**
    * What a transaction does to the quantity held: a purchase adds to it, a sale takes
@@ -171,5 +180,5 @@ const Transactions = (() => {
     data.transactions = data.transactions.filter(t => !gone.has(t.id));
   }
 
-  return { TYPES, change, settled, quantities, heldOn, add, record, remove };
+  return { TYPES, IMPORTED, TRANSFERRED, inside, change, settled, quantities, heldOn, add, record, remove };
 })();

@@ -48,14 +48,14 @@ function bondHistoryPanels(app, category) {
           : noCost ? <Empty icon="show_chart" description={T("bond_history_no_cost")} />
           : <stack gap="sm">
             <div class="metrics">
-              <Metric label={T("legend_invested")} value={amount(last.invested)} help={T("market_history_help")} />
+              <Metric label={T("legend_cost")} value={amount(last.invested)} help={T("market_history_help")} />
               <Metric label={T("legend_value")} value={amount(last.value)} />
               <Metric label={T("market_gain")} value={_bondGain(app, sum.gain, sum.cost, sum.currency)} />
             </div>
             {days.length >= 2
               ? <RangeChart app={app} id={`bond-history:${sum.currency}`} money={amount} series={[
                 { name: T("legend_value"), cls: "c1", points: days.map(d => [d.date, d.value]) },
-                { name: T("legend_invested"), cls: "cn", dash: true, steps: true, points: days.map(d => [d.date, d.invested]) },
+                { name: T("legend_cost"), cls: "cn", dash: true, steps: true, points: days.map(d => [d.date, d.invested]) },
               ]} />
               : null}
             {missingQuotesNote(app, category, days)}

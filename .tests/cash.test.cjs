@@ -36,6 +36,8 @@ const sum = (d, bucket) => Buckets.targetSum(d.assets, bucket);
     refusal(d => Cash.save(d, rows(d, { [id]: { amount: 1, name: "Renamed" } }), "fix", "soon")) === "err_date");
   ok("a movement with a date that is none leaves the balance",
     refusal(d => Cash.add(d, id, 5, "", "soon")) === "err_date");
+  ok("every movement made here is money from outside the wallet: a movement, a deposit and a correction of the table's balance have own true",
+    (() => { const e = example(); Cash.add(e, id, 5, "x"); Cash.record(e, { accountId: id, amount: -2 }); Cash.save(e, rows(e, { [id]: { amount: 99 } }), "fix"); return e.cash_log.length === 3 && e.cash_log.every(l => l.own === true); })());
   ok("a movement on an account that is none is refused", refusal(d => Cash.add(d, "nope", 5)) === "err_value_choice");
   ok("a table's balance too large to be counted in cents is refused",
     refusal(d => Cash.save(d, rows(d, { home: { amount: 1e308 } }))) === "err_value_number");
@@ -317,7 +319,7 @@ const sum = (d, bucket) => Buckets.targetSum(d.assets, bucket);
     Cash.record(d, movement);
     const { id, ...entry } = d.cash_log.at(-1);
     ok("a deposit is booked on its account and in the log", !!id && Cash.account(d, "emergency").amount === held + 25.5
-      && JSON.stringify(entry) === JSON.stringify({ date: "2026-11-20", account_id: "emergency", amount: 25.5, note: "gift" })
+      && JSON.stringify(entry) === JSON.stringify({ date: "2026-11-20", account_id: "emergency", amount: 25.5, note: "gift", own: true })
       && opens(d), JSON.stringify(entry));
     Cash.record(d, { accountId: "emergency", amount: "-25.5" });
     ok("a withdrawal, without a date today's", Cash.account(d, "emergency").amount === held

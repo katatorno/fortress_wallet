@@ -12,7 +12,7 @@
 // by hand and on thousands of axes: each exact, no two alike.
 // Run: tonka test fortress_wallet   (or: node .tests/history.test.cjs)
 
-const { ChartMath, Dates, Series, WalletFile, WalletHistory } = require("../tools/wallet.cjs");
+const { Cash, ChartMath, Dates, Series, Transactions, WalletFile, WalletHistory } = require("../tools/wallet.cjs");
 
 const { ok, done } = require("./check.cjs");
 const near = (a, b, tol = 0.01) => Math.abs(a - b) <= tol;
@@ -114,7 +114,10 @@ const wallet = () => WalletFile.normalize({
   ok("what was put in is the cost at the rate of the day it was paid plus the fee, which is in zloty: 20 USD at 4 and a fee of 1 are 81 PLN on the 5th, half of it left after the sale of one of two: 40.5",
     at("2026-01-05").invested === 81 && at("2026-01-05").value === 80 && at("2026-01-09").invested === 40.5 && at("2026-01-09").value === 60 && days.at(-1).invested === 40.5, JSON.stringify(days));
   ok("today at the current price and rates: 99 USD are 396 PLN", days.at(-1).value === 396);
-  ok("put in against worth by day is the invested of the portfolio on each day of the snapshots, in zloty", WalletHistory.invested(d).map(x => x.invested).join() === "81,81,40.5", JSON.stringify(WalletHistory.invested(d)));
+  // by hand: the opening 100 less the 40 moved on the 7th is 60 zloty; 20 USD bought on the 5th and a fee of 1 are 81; the 40 on the 7th; one of the two
+  // sold on the 9th for 30 USD at 2 zloty is 60 out
+  ok("what was put in, day by day, in zloty at the rate of each day: the opening 60 and the purchase 81 on the 5th, the 40 moved on the 7th, the sale's 60 out on the 9th",
+    WalletHistory.contributed(d).map(x => x.contributed).join() === "141,181,121", JSON.stringify(WalletHistory.contributed(d)));
   ok("the rate of a day is the units of a currency for a zloty: 0.25 USD on the 5th, 0.5 on the 8th, 1 for the zloty itself, and 1 / 4.8 euros",
     WalletHistory.rateOn(d, "USD", "2026-01-05") === 0.25 && WalletHistory.rateOn(d, "USD", "2026-01-08") === 0.5 && WalletHistory.rateOn(d, "PLN", "2026-01-08") === 1
     && near(WalletHistory.rateOn(d, "EUR", "2026-01-08"), 1 / 4.8, 1e-12));
@@ -352,22 +355,174 @@ const wallet = () => WalletFile.normalize({
   buy(hist, "a", "2026-01-05", 2, 10);
   buy(hist, "a", "2026-01-07", 2, 20);
   buy(hist, "a", "2026-01-09", 1, 50, "sell");
-  ok("for each day of the history, what was invested on the last day of the portfolio's history no later than it, 0 before it",
-    same(WalletHistory.invested(hist), [["2026-01-02", 0], ["2026-01-05", 20], ["2026-01-06", 20], ["2026-01-07", 60], ["2026-01-09", 45], ["2026-01-20", 45]]
-      .map(([date, invested]) => ({ date, invested }))));
+  ok("for each day of the history, what the moves put in up to it: purchases less sales, 0 before them",
+    same(WalletHistory.contributed(hist), [["2026-01-02", 0], ["2026-01-05", 20], ["2026-01-06", 20], ["2026-01-07", 60], ["2026-01-09", 10], ["2026-01-20", 10]]
+      .map(([date, contributed]) => ({ date, contributed }))));
   const timed = make([{ id: "a", opening_quantity: 0, price: 10 }], { history: [{ date: "2026-01-05", investments: 1, cash: 1, house_equity: 0, mortgage: 0, net_worth: 2 }] });
   buy(timed, "a", "2026-01-05T10:00", 2, 10);
-  ok("a purchase with a time counts on its day", WalletHistory.invested(timed)[0].invested === 20);
+  ok("a purchase with a time counts on its day", WalletHistory.contributed(timed)[0].contributed === 20);
   const mixed = make([{ id: "a", opening_quantity: 0, price: 10 }, { id: "m1", category: "metals", bucket: "m", opening_quantity: 0, price: 50 }],
     { history: ["2026-01-05", "2026-01-06", "2026-01-20"].map(date => ({ date, investments: 1, cash: 1, house_equity: 0, mortgage: 0, net_worth: 2 })) });
   buy(mixed, "a", "2026-01-05", 1, 10);
   buy(mixed, "m1", "2026-01-06", 2, 40);
-  ok("what was invested is that of every instrument, whatever its category: the first one of the wallet does not settle it",
-    same(WalletHistory.invested(mixed).map(x => x.invested), [10, 90, 90]));
+  ok("what was put in is that of every instrument, whatever its category: the first one of the wallet does not settle it",
+    same(WalletHistory.contributed(mixed).map(x => x.contributed), [10, 90, 90]));
   const opened = make([stock()], { history: [{ date: "2026-01-04" }, { date: "2026-01-05" }].map(h => ({ ...h, investments: 1, cash: 1, house_equity: 0, mortgage: 0, net_worth: 2 })) });
-  ok("an opening quantity counts from the day it was bought", same(WalletHistory.invested(opened).map(x => x.invested), [0, 30]));
-  ok("with no history there are no days, and with nothing invested every day has 0", !WalletHistory.invested(make([stock()])).length
-    && WalletHistory.invested(make([], { history: [{ date: "2026-01-05", investments: 0, cash: 0, house_equity: 0, mortgage: 0, net_worth: 0 }] }))[0].invested === 0);
+  ok("an opening quantity counts from the day it was bought", same(WalletHistory.contributed(opened).map(x => x.contributed), [0, 30]));
+  ok("with no history there are no days, and with nothing put in every day has 0", !WalletHistory.contributed(make([stock()])).length
+    && WalletHistory.contributed(make([], { history: [{ date: "2026-01-05", investments: 0, cash: 0, house_equity: 0, mortgage: 0, net_worth: 0 }] }))[0].contributed === 0);
+}
+
+// ---------------------------------------------------------------- the money put in from outside
+{
+  const DAYS = ["2026-01-02", "2026-01-05", "2026-01-06", "2026-01-07", "2026-01-09", "2026-01-20"];
+  /** A wallet of two accounts (1000 and 0 euros, as they stand) and one share of 10 euros, with a snapshot on each of the days; `more` is given to the file. */
+  const make = (more = {}) => WalletFile.normalize({ version: WalletFile.FORMAT, settings: { fx: { USD: 2 } },
+    categories: { equities: { target_pct: 100, buy: true } }, buckets: { e: { category: "equities", target_pct_in_category: 100 } },
+    assets: [{ id: "a", name: "a", category: "equities", bucket: "e", currency: "EUR", price: 10, price_updated: "2026-01-02" }],
+    cash: [{ id: "acc", name: "Acc", amount: 1000 }, { id: "two", name: "Two", amount: 0 }],
+    history: DAYS.map(date => ({ date, investments: 0, cash: 0, house_equity: 0, mortgage: 0, net_worth: 0 })), ...more });
+  const series = (d) => WalletHistory.contributed(d).map(x => x.contributed);
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const move = (d, accountId, amount, date) => Cash.record(d, { accountId, amount, date });
+  const trade = (d, t) => Transactions.record(d, { assetId: "a", type: "buy", quantity: 1, price: 10, ...t });
+  const baseline = series(make());
+  ok("a wallet with nothing but its accounts has put in what they held, on every day", same(baseline, DAYS.map(() => 1000)));
+
+  const dep = make();
+  move(dep, "acc", 300, "2026-01-06");
+  ok("a deposit of X raises it by X, from its day", same(series(dep), baseline.map((v, i) => v + (DAYS[i] >= "2026-01-06" ? 300 : 0))), JSON.stringify(series(dep)));
+  const out = make();
+  move(out, "acc", -200, "2026-01-07");
+  ok("a withdrawal lowers it by what was taken, from its day", same(series(out), baseline.map((v, i) => v - (DAYS[i] >= "2026-01-07" ? 200 : 0))));
+
+  // a share bought on the 5th for 20 with no account in the way is money from outside; sold on the 7th, its money put on an account, nothing moves
+  const sold = make();
+  trade(sold, { quantity: 2, date: "2026-01-05" });
+  const before = series(sold);
+  ok("a purchase with no account named raises it by its cost", same(before, baseline.map((v, i) => v + (DAYS[i] >= "2026-01-05" ? 20 : 0))));
+  trade(sold, { type: "sell", quantity: 2, price: 15, date: "2026-01-07", proceeds: "acc" });
+  const after = series(sold);
+  ok("a sale whose money is put on an account changes nothing, and the money is on the account", same(after, before) && after[3] === after[2] && sold.cash[0].amount === 1030, JSON.stringify(after));
+  const by = make();
+  trade(by, { quantity: 2, date: "2026-01-05" });
+  trade(by, { type: "sell", quantity: 2, price: 15, date: "2026-01-07" });
+  move(by, "acc", 30, "2026-01-07");
+  ok("so does a sale and a deposit of its money by hand: the same days as the sale with an account", same(series(by), after));
+  const gone = make();
+  trade(gone, { quantity: 2, date: "2026-01-05" });
+  trade(gone, { type: "sell", quantity: 2, price: 15, date: "2026-01-07" });
+  ok("a sale whose money goes nowhere takes it out of what was put in: 30 less from the 7th", same(series(gone), before.map((v, i) => v - (DAYS[i] >= "2026-01-07" ? 30 : 0))));
+  const priceless = make();
+  trade(priceless, { quantity: 2, date: "2026-01-05" });
+  WalletHistory.addPrice(priceless, "a", "2026-01-06", null, 12);
+  trade(priceless, { type: "sell", quantity: 1, price: 0, date: "2026-01-07" });
+  ok("a sale with no price counts at the instrument's price of its day: the last stored one, 12", series(priceless)[3] === series(priceless)[2] - 12, JSON.stringify(series(priceless)));
+
+  const paid = make();
+  trade(paid, { quantity: 2, date: "2026-01-05" });
+  move(paid, "acc", -20, "2026-01-05");
+  ok("a purchase paid by a withdrawal from an account changes nothing", same(series(paid), baseline));
+  const between = make();
+  move(between, "acc", -100, "2026-01-06");
+  move(between, "two", 100, "2026-01-06");
+  ok("a transfer between two accounts in one currency changes nothing", same(series(between), baseline));
+  const across = make({ cash: [{ id: "acc", name: "Acc", amount: 1000 }, { id: "usd", name: "Usd", currency: "USD", amount: 0 }] });
+  const crossBase = series(across);
+  move(across, "acc", -100, "2026-01-06");
+  move(across, "usd", 200, "2026-01-06");
+  ok("and one between accounts in two currencies at the same rate: 100 euros are 200 dollars at 2", same(series(across), crossBase));
+
+  // the deposit of a home: 500 euros from the account on the 6th; the deed on the 7th, 3000 less a loan of 2000 is 1000, 500 more from the account
+  const homeLoan = (d) => { Object.assign(d.house, { purchase_price: 3000, value: 3000, deposit_paid: 500, deposit_date: "2026-01-06" }); d.mortgage.amount = 2000; return d; };
+  const home = homeLoan(make());
+  ok("the deposit of the home counts from the day it was paid", same(series(home), baseline.map((v, i) => v + (DAYS[i] >= "2026-01-06" ? 500 : 0))));
+  move(home, "acc", -500, "2026-01-06");
+  ok("a deposit paid from an account changes nothing", same(series(home), baseline));
+  Object.assign(home.house, { deed_date: "2026-01-07" });
+  move(home, "acc", -500, "2026-01-07");
+  ok("a deed which takes a part from an account changes nothing: the price less the loan, 1000, is the 500 of the deposit and the 500 of the account", same(series(home), baseline));
+  home.house.value = 4000;
+  ok("a home which gains in value puts nothing in", same(series(home), baseline));
+  const repaid = homeLoan(make());
+  repaid.house.deed_date = "2026-01-07";
+  repaid.mortgage.events.push({ id: "p", date: "2026-01-09", type: "payment", amount: 300, interest: 0, principal: 300, note: "" });
+  ok("what is repaid of the loan is money put in: 300 more from the day of the payment", same(series(repaid), baseline.map((v, i) => v + (DAYS[i] >= "2026-01-07" ? 1000 : DAYS[i] >= "2026-01-06" ? 500 : 0) + (DAYS[i] >= "2026-01-09" ? 300 : 0))), JSON.stringify(series(repaid)));
+  const unhomed = homeLoan(make({ parts: ["cash", "emergency"] }));
+  ok("a project which keeps no loan has no home in it", same(series(unhomed), baseline));
+
+  const earned = make();
+  earned.cash[0].amount += 50;
+  earned.cash_log.push({ id: "i", date: "2026-01-06", account_id: "acc", amount: 50, note: "interest", own: false });
+  ok("interest which is not money from outside changes nothing", same(series(earned), baseline));
+  earned.cash_log[0].own = true;
+  ok("the same movement as money from outside raises it by 50, from its day", same(series(earned), baseline.map((v, i) => v + (DAYS[i] >= "2026-01-06" ? 50 : 0))));
+
+  // what the instruments do inside the wallet
+  const adjusted = make();
+  trade(adjusted, { quantity: 4, price: 10, date: "2026-01-05" });
+  trade(adjusted, { type: "adjust", quantity: -1, date: "2026-01-07", price: 0 });
+  trade(adjusted, { type: "adjust", quantity: 2, date: "2026-01-09", price: 0 });
+  ok("an adjustment down takes its share of the cost out (a quarter of 40), and one up brings nothing", same(series(adjusted), baseline.map((v, i) => v + (DAYS[i] >= "2026-01-09" ? 30 : DAYS[i] >= "2026-01-07" ? 30 : DAYS[i] >= "2026-01-05" ? 40 : 0))), JSON.stringify(series(adjusted)));
+  const priced = make();
+  WalletHistory.addPrice(priced, "a", "2026-01-05", null, 50);
+  WalletHistory.addPrice(priced, "a", "2026-01-09", null, 80);
+  trade(priced, { quantity: 2, price: 10, date: "2026-01-05" });
+  ok("a rise in the price puts nothing in: the days of other prices are what the purchase was", same(series(priced), baseline.map((v, i) => v + (DAYS[i] >= "2026-01-05" ? 20 : 0))));
+  const fee = make();
+  trade(fee, { quantity: 2, fee: 1, date: "2026-01-05" });
+  trade(fee, { type: "sell", quantity: 1, price: 30, fee: 2, date: "2026-01-07" });
+  ok("a purchase counts with its fee, and a sale less its fee", same(series(fee).slice(1, 4), [1021, 1021, 993]), JSON.stringify(series(fee)));
+  const dollars = make();
+  dollars.assets[0].currency = "USD";
+  dollars.fx_history = { "2026-01-05": { USD: 2 }, "2026-01-07": { USD: 4 } };
+  trade(dollars, { quantity: 1, price: 40, date: "2026-01-05" });
+  trade(dollars, { quantity: 1, price: 40, date: "2026-01-09" });
+  ok("a purchase counts at the rate of its own day: 40 dollars are 20 euros on the 5th and 10 on the 9th", same(series(dollars).slice(1, 6), [1020, 1020, 1020, 1030, 1030]), JSON.stringify(series(dollars)));
+
+  // a transaction in a currency other than its instrument's: the instrument is in dollars, the transaction in zloty; 1 euro is 2 dollars and 4 zloty on the
+  // 5th, 4 dollars and 8 zloty from the 9th, and 5 dollars and 10 zloty today, so that no day's rate can stand for another's
+  const crossed = () => {
+    const d = make({ settings: { fx: { USD: 5, PLN: 10 } }, fx_history: { "2026-01-05": { USD: 2, PLN: 4 }, "2026-01-09": { USD: 4, PLN: 8 } },
+      assets: [{ id: "a", name: "a", category: "equities", bucket: "e", currency: "USD", price: 10, price_updated: "2026-01-02" }] });
+    return d;
+  };
+  const inDollars = (d) => trade(d, { quantity: 2, price: 20, date: "2026-01-05", updatePrice: false }); // 40 dollars at 2 are 20 euros on the 5th
+  const bought = crossed();
+  trade(bought, { quantity: 1, price: 40, currency: "PLN", date: "2026-01-05" });
+  ok("a purchase in zloty of an instrument in dollars is counted at the zloty of its day: 40 zloty at 4 to the euro are 10 euros on the 5th (the dollar's 2 would give 20)",
+    same(series(bought), [1000, 1010, 1010, 1010, 1010, 1010]), JSON.stringify(series(bought)));
+  const soldPriced = crossed();
+  inDollars(soldPriced);
+  trade(soldPriced, { type: "sell", quantity: 1, price: 80, currency: "PLN", date: "2026-01-09" });
+  ok("a sale in zloty of an instrument in dollars is counted at the zloty of its day: 80 zloty at 8 to the euro are 10 euros out on the 9th, of the 20 in (the dollar's 4 would give 20)",
+    same(series(soldPriced), [1000, 1020, 1020, 1020, 1010, 1010]), JSON.stringify(series(soldPriced)));
+  const soldPriceless = crossed();
+  inDollars(soldPriceless);
+  trade(soldPriceless, { type: "sell", quantity: 1, price: 0, currency: "PLN", date: "2026-01-09" });
+  ok("a sale with no price, whatever currency it names, is the instrument's price of the day in the instrument's currency: 10 dollars at 4 to the euro are 2.5 euros out on the 9th (the zloty's 8 would give 1.25)",
+    same(series(soldPriceless), [1000, 1020, 1020, 1020, 1017.5, 1017.5]), JSON.stringify(series(soldPriceless)));
+
+  const opening = make({ assets: [{ id: "a", name: "a", category: "equities", bucket: "e", currency: "EUR", price: 10, opening_quantity: 3, paid: 8, price_updated: "2026-01-02" }] });
+  ok("an opening quantity with no day enters, at the price paid, on the first day of the history", same(series(opening), baseline.map(v => v + 24)));
+  opening.assets[0].bought = "2026-01-06";
+  ok("one with the day it was bought enters on it", same(series(opening), baseline.map((v, i) => v + (DAYS[i] >= "2026-01-06" ? 24 : 0))));
+  const foreign = make({ cash: [{ id: "usd", name: "Usd", currency: "USD", amount: 100 }] });
+  foreign.fx_history = { "2026-01-02": { USD: 4 }, "2026-01-07": { USD: 8 } }; // today's rate is another: 2
+  move(foreign, "usd", 100, "2026-01-06");
+  move(foreign, "usd", 100, "2026-01-09");
+  ok("an account in dollars: the opening balance of 100 at the rate of the first day, each movement at the rate of its own: 25 euros, 25 more, 12.5 more", same(series(foreign), [25, 25, 50, 50, 62.5, 62.5]), JSON.stringify(series(foreign)));
+
+  // what a broker's import keeps inside its account
+  const inner = make();
+  inner.transactions.push({ id: "xtb-1-buy", date: "2026-01-05", asset_id: "a", type: "buy", quantity: 2, price: 10, currency: null, fee: 0, note: "XTB" },
+    { id: "xtb-2-buy", date: "2026-01-06", asset_id: "a", type: "buy", quantity: 1, price: 10, currency: null, fee: 0, note: "XTB transfer" },
+    { id: "xtb-1-sell", date: "2026-01-07", asset_id: "a", type: "sell", quantity: 1, price: 15, currency: null, fee: 0, note: "XTB" });
+  ok("what the import of a broker's export bought and sold inside the account puts in nothing, a lot which came over from another broker its cost", same(series(inner), baseline.map((v, i) => v + (DAYS[i] >= "2026-01-06" ? 10 : 0))), JSON.stringify(series(inner)));
+  const reset = make();
+  reset.transactions.push({ id: "xtb-2-buy", date: "2026-01-06", asset_id: "a", type: "buy", quantity: 1, price: 10, currency: null, fee: 0, note: "XTB" });
+  trade(reset, { date: "2026-01-06" });
+  ok("a purchase of one's own of a lot id which looks like the import's is not the import's: the id is what says so", same(series(reset), baseline.map((v, i) => v + (DAYS[i] >= "2026-01-06" ? 10 : 0))));
 }
 
 // ---------------------------------------------------------------- bonds counted from the rates entered

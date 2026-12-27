@@ -57,7 +57,7 @@ const { example } = helpers(loaded);
     "wallet/valuation.js": ["Dates", "Rates", "Cash", "Series", "Transactions", "Mortgage", "Buckets"],
     // I18N: the language of a wallet that names none
     "wallet/wallet-file.js": ["Base", "Categories", "Dates", "Texts", "Cash", "Mortgage", "Parts", "Rates", "Series", "Transactions", "Valuation", "I18N"],
-    "wallet/wallet-history.js": ["Base", "Dates", "Rates", "Series", "Transactions", "Valuation"],
+    "wallet/wallet-history.js": ["Base", "Dates", "Parts", "Rates", "Series", "Transactions", "Valuation"],
     "wallet/xtb.js": ["Base", "Buckets", "Parts", "Rules", "Texts", "Transactions", "WalletFile", "WalletHistory"],
     "local-file.js": [],
     "online.js": ["Dates", "PriceHistory", "Rates"],

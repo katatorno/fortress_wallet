@@ -358,6 +358,7 @@ const total = (lines) => lines.reduce((s, l) => s + l.base, 0);
       booked === 27.5 && balance(d, "emergency") === 827.5 && d.cash_log.length === 1 && moved.amount === 27.5 && moved.account_id === "emergency" && moved.date === DAY
       && moved.note === "Sale: " + asset(d, "webg").name && made.type === "sell" && made.date === DAY && made.quantity === 2 && made.price === 14 && made.fee === 0.5);
     ok("the other accounts are as they were: the money goes to the account named and to no other", balance(d, "prepay") === 70 && balance(d, "home") === 130);
+    ok("the movement of the money of a sale is money from outside the wallet (own), so that it cancels the sale in what was put in", moved.own === true);
   }
   {
     // 4 units of the bond (in zlotys) at 50 dollars, the fee 2 euros, on a day with 1.25 dollars and 5 zlotys to the euro: 4 × 50 / 1.25 = 160 euros, less 2 = 158

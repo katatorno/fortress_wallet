@@ -23,13 +23,13 @@ function portfolioPanel(app, category) {
       {days.length >= 2
         ? <stack gap="sm">
           <div class="metrics">
-            <Metric label={T("legend_invested")} value={money(last.invested)} help={T("market_history_help")} />
+            <Metric label={T("legend_cost")} value={money(last.invested)} help={T("market_history_help")} />
             <Metric label={T("legend_value")} value={money(last.value)} />
             <Metric label={T("market_gain")} value={`${gain >= 0 ? "+" : ""}${money(gain)}${percent}`} />
           </div>
           <RangeChart app={app} id={`portfolio:${category}`} series={[
             { name: T("legend_value"), cls: "c1", points: days.map(d => [d.date, d.value, d.before]) },
-            { name: T("legend_invested"), cls: "cn", dash: true, steps: true, points: days.map(d => [d.date, d.invested]) },
+            { name: T("legend_cost"), cls: "cn", dash: true, steps: true, points: days.map(d => [d.date, d.invested]) },
             ...(days.some(d => d.estimate !== undefined)
               ? [{ name: T("legend_estimate"), cls: "c1", dash: true, points: days.map(d => [d.date, d.estimate ?? null]) }] : []),
           ]} />

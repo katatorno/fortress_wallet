@@ -101,9 +101,11 @@ module.exports = async function walk(h) {
   see("2. the history's panel", { metrics: h2.metrics, paths: h2.paths, legend: h2.legend, names: h2.names, ranges: h2.ranges, range: h2.range, days: list2.length, from: list2[0]?.date });
   check("2. three numbers of today: 1 000 put in (10 units bought for 100), worth 1 100 at the typed price of 110, gain +100 (+10%), in zlotys",
     q(h2.metrics) === q([await amt(1000), await amt(1100), await gainText(100, 1000)]), h2.metrics);
+  const labels2 = await js("[...panel('bond_history_title', { currency: 'PLN' }).querySelectorAll('.metric')].map(m => m.querySelector('small')?.textContent.trim())");
+  check("2. the three numbers are named the purchase cost, the worth and the gain, not what was put in", labels2.length === 3 && [await T("legend_cost"), await T("legend_value"), await T("market_gain")].every((w, i) => labels2[i].startsWith(w)), labels2);
   check("2. a chart of two lines, the worth drawn through and what was put in dashed, a point for every day from the day the name of the series tells (1 January 2024) to today (the dashed line, in steps, has two for each day but the first)",
     h2.paths.length === 2 && !h2.paths[0].dash && h2.paths[1].dash && list2.length === days("2024-01-01", TODAY) + 1 && list2[0].date === "2024-01-01" && list2[list2.length - 1].date === TODAY && h2.paths[0].points === list2.length && h2.paths[1].points === 2 * list2.length - 1
-    && q(h2.names) === q([await T("legend_value"), await T("legend_invested")]), [h2.paths, list2.length]);
+    && q(h2.names) === q([await T("legend_value"), await T("legend_cost")]), [h2.paths, list2.length]);
   check("2. what was put in is drawn in steps (all level, with no slanting stretch: one purchase, 1000 all along), both lines in one run of points with no single day set apart",
     h2.paths[1].slanted === 0 && h2.paths[1].level === h2.paths[1].points - 1 && h2.paths[1].runs === 1 && h2.paths[0].runs === 1 && h2.paths.every(p => p.lone === 0), h2.paths);
   check("2. with a worth on every day (the bond is counted from its rates) there is no sentence of missing quotes and no button of the prices in the panel", await js("!button(t('btn_prices'), panel('bond_history_title', { currency: 'PLN' }))"));
