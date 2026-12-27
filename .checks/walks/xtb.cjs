@@ -34,7 +34,7 @@ module.exports = async function walk(h) {
     window.lang = () => Texts.lang(Store.get());
     window.shownToasts = () => [...document.querySelectorAll('.alert')].filter(shown).map(a => a.getAttribute('color') + ' | ' + a.querySelector('.alert-msg').textContent);
     // the heading of a folded section without its icon, whose name is text too
-    window.headOf = (d) => [...d.querySelectorAll('summary span')].filter(s => !s.classList.contains('icon')).map(s => s.textContent.trim()).join('');
+    window.headOf = (d) => [...d.querySelectorAll(':scope > summary span')].filter(s => !s.classList.contains('icon')).map(s => s.textContent.trim()).join('');
     window.imp = () => [...document.querySelectorAll('.view details')].find(d => headOf(d) === t('import_title')) || null;
     window.zone = () => imp()?.querySelector('.file-drop') || null;
     window.order = () => [...document.querySelector('.view').querySelectorAll('.panel-title, details')].map(x => x.matches('details') ? headOf(x) : x.textContent.trim());
@@ -105,8 +105,10 @@ module.exports = async function walk(h) {
   const order = await js("order()");
   const [tInstruments, tAdd, tRates] = [await T("instruments_title"), await T("add_instrument_title"), await T("fx_title")];
   see("1. the panels and folded sections of the market's tab", order);
-  check("1. it stands under the instruments and the form of a new one, above the exchange rates, and is folded",
-    order.indexOf(tInstruments) >= 0 && order.indexOf(tAdd) > order.indexOf(tInstruments) && order.indexOf(title) === order.indexOf(tAdd) + 1 && order.indexOf(tRates) === order.indexOf(title) + 1
+  // its own folded section of the steps is the next heading inside it, so the exchange rates are two places after it
+  check("1. it stands under the instruments and the form of a new one, above the exchange rates, and is folded, with the section of the steps of the download as the first heading in it",
+    order.indexOf(tInstruments) >= 0 && order.indexOf(tAdd) > order.indexOf(tInstruments) && order.indexOf(title) === order.indexOf(tAdd) + 1
+    && order.indexOf(await T("import_steps_title")) === order.indexOf(title) + 1 && order.indexOf(tRates) === order.indexOf(title) + 2
     && await js("imp().open === false"), order);
   await unfold();
   const said1 = await js("({ text: imp().textContent, accept: zone().querySelector('input[type=file]').accept, many: zone().querySelector('input[type=file]').multiple, zone: zone().textContent, table: !!tableOf(), buttons: [...imp().querySelectorAll('button')].length })");
@@ -114,6 +116,36 @@ module.exports = async function walk(h) {
     said1.text.includes(await T("import_help")) && said1.text.includes(await T("import_again_help")), said1.text.slice(0, 400));
   check("1. its field takes one .xlsx or .zip file, and says so in the page's language; before a file there is no preview and no button",
     said1.accept === ".xlsx,.zip" && said1.many === false && said1.zone.includes(await T("import_drop_title")) && said1.zone.includes(await T("import_drop_description")) && !said1.table && said1.buttons === 0, said1);
+
+  // the section of the steps of the download: folded, above the field, the seven steps in order and the two notes, with the names of XTB's buttons
+  // as the owner reads them in his three languages (written out here, not read from the texts): the page's own first, in its quotes, the others after it
+  const NAMES = [[["Moje Transakcje", "My Trades", "As minhas transações"]], [["Historia konta", "Account history", "Histórico da conta"], ["Operacje gotówkowe", "Cash operations", "Operações em numerário"]],
+    [["Eksport", "Export", "Exportar"]], [["Historia raportów", "History reports", "Relatórios de histórico"], ["Nowy raport", "New report", "Novo relatório"]],
+    [["Wszystko", "All", "All"]], [], [["Wygeneruj", "Generate", "Gerar"], ["Pobierz raport", "Download report", "Baixar relatório"]]];
+  const QUOTES = { pl: ["„", "”"], en: ["“", "”"], pt: ["«", "»"] };
+  const column = { pl: 0, en: 1, pt: 2 }[lang];
+  const stepsOf = (open) => js(`(() => { const d = [...imp().querySelectorAll('details')].find(x => headOf(x) === t('import_steps_title')); if(!d) return null;
+    if(${open} && !d.open) d.querySelector('summary').click();
+    return { open: d.open, items: [...d.querySelectorAll('ol > li')].map(li => li.textContent.trim()), ordered: !!d.querySelector('ol'), notes: [...d.querySelectorAll('small')].map(x => x.textContent.trim()),
+      above: !!(d.compareDocumentPosition(zone()) & Node.DOCUMENT_POSITION_FOLLOWING), inside: imp().contains(d), buttons: d.querySelectorAll('button').length }; })()`);
+  const folded = await stepsOf(false);
+  check("1. in the panel stands a folded section 'How do I download the file from XTB?', above the field for the file", !!folded && folded.open === false && folded.above && folded.inside && folded.buttons === 0, folded);
+  const steps = await stepsOf(true);
+  await quiet();
+  check("1. unfolded it has seven numbered steps, in the order of the owner's list, and two notes under them (a new report, the zip), each the text of its key",
+    !!steps && steps.ordered && JSON.stringify(steps.items) === JSON.stringify(await Promise.all([1, 2, 3, 4, 5, 6, 7].map(k => T("import_step_" + k))))
+    && JSON.stringify(steps.notes) === JSON.stringify([await T("import_steps_new"), await T("import_steps_zip")]), steps);
+  check("1. every name of an XTB button is there as the owner sees it: in the page's language in its quotes, the names in the other two languages after it, in the order of the steps",
+    !!steps && NAMES.every((names, i) => names.every(n => { const own = QUOTES[lang][0] + n[column] + QUOTES[lang][1]; const at = steps.items[i].indexOf(own);
+      return at >= 0 && n.every((name, c) => c === column || steps.items[i].indexOf(name, at) > at); })), steps?.items);
+  check("1. the steps end at the download: no step brings back to the app, and the two warnings are said (the whole period, the account in EUR, a new report)",
+    !!steps && steps.items.length === 7 && steps.items[4].includes("All") && steps.items[5].includes("EUR") && steps.notes[0].includes(QUOTES[lang][0] + NAMES[3][0][column] + QUOTES[lang][1]), steps);
+  // what the owner called a must, in words written out here: ONE account in EUR (step 6), the whole period (step 5)
+  const PHRASES = { pl: { one: "JEDNO konto w EUR", must: "To obowiązkowe" }, en: { one: "ONE account in EUR", must: "This is a must" }, pt: { one: "UMA conta em EUR", must: "É obrigatório" } }[lang];
+  check("1. the sixth step says to tick ONE account in EUR and the fifth that the whole period is a must, in the words of the page's language",
+    !!steps && steps.items[5].includes(PHRASES.one) && steps.items[4].includes(PHRASES.must), [steps?.items[4], steps?.items[5]]);
+  await js("(() => { const d = [...imp().querySelectorAll('details')].find(x => headOf(x) === t('import_steps_title')); if(d.open) d.querySelector('summary').click(); })()");
+  await quiet();
 
   // ---------------------------------------------------------------- 2. a file chosen: the preview
   await give(fGood);
@@ -234,6 +266,7 @@ module.exports = async function walk(h) {
     ["a file of another kind", files.text, await T("err_import_file", { size })],
     ["a file of 21 MB", files.big, await T("err_import_file", { size })],
   ];
+  check("6. the refusal of a file which is no export of XTB sends to the section of the steps: its text names it, in the page's language, by its title", (await T("err_xtb_sheets")).includes(await T("import_steps_title")));
   for(const [what, file, text] of refusals) {
     await unfold();
     await give(file);

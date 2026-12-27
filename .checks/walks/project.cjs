@@ -123,7 +123,7 @@ module.exports = async function walk(h) {
     window.shownToasts = () => [...document.querySelectorAll('.alert')].filter(shown).filter(a => !a.querySelector('.alert-confirm')).map(a => a.getAttribute('color') + ' | ' + a.querySelector('.alert-msg').textContent);
     window.question = () => { const a = asks()[0]; return a ? a.getAttribute('color') + ' | ' + a.querySelector('.alert-msg').textContent : null; };
     window.answer = (yes) => { const a = asks()[0]; if(!a) return false; a.querySelector(yes ? '.alert-confirm' : '.alert-close').click(); return true; };
-    window.headOf = (d) => [...d.querySelectorAll('summary span')].filter(s => !s.classList.contains('icon')).map(s => s.textContent.trim()).join('');
+    window.headOf = (d) => [...d.querySelectorAll(':scope > summary span')].filter(s => !s.classList.contains('icon')).map(s => s.textContent.trim()).join('');
     window.fold = (key) => [...document.querySelectorAll('.view details')].find(d => headOf(d) === t(key)) || null;
     window.panel = (key) => [...document.querySelectorAll('.view .panel')].find(p => p.querySelector('.panel-title')?.textContent.trim() === t(key)) || null;
     window.order = () => [...document.querySelector('.view').querySelectorAll('.panel-title, details')].map(x => x.matches('details') ? headOf(x) + (x.open ? ' (open)' : ' (folded)') : x.textContent.trim());
@@ -323,7 +323,14 @@ module.exports = async function walk(h) {
   see("5. the step of the shares", s5.order);
   check("5. it asks about an account at XTB, saying that all the export brings goes among the shares and ETFs, with the import panel open, then 'or enter by hand' with the form of a new instrument open; no table of what is held while there is nothing",
     s5.text.includes(await T("new_xtb_question")) && s5.text.includes(await T("new_xtb_help")) && s5.text.includes(await T("new_by_hand")) && s5.text.indexOf(await T("new_xtb_question")) < s5.text.indexOf(await T("new_by_hand"))
-    && JSON.stringify(s5.order) === q([`${await T("import_title")} (open)`, `${await T("add_instrument_title")} (open)`, await T("instruments_title")]) && s5.zone && !s5.stock && JSON.stringify(await js("gridNames(panel('instruments_title'))")) === "[]", s5);
+    && JSON.stringify(s5.order) === q([`${await T("import_title")} (open)`, `${await T("import_steps_title")} (folded)`, `${await T("add_instrument_title")} (open)`, await T("instruments_title")]) && s5.zone && !s5.stock && JSON.stringify(await js("gridNames(panel('instruments_title'))")) === "[]", s5);
+  // the steps of the download are in this step as in the market's tab: folded, above the field, seven steps in the order of the texts and two notes
+  const dl_steps = await js(`(() => { const d = fold('import_steps_title'); if(!d) return null; const was = d.open; if(!was) d.querySelector('summary').click();
+    const r = { was, inside: imp().contains(d), above: !!(d.compareDocumentPosition(zone()) & Node.DOCUMENT_POSITION_FOLLOWING), items: [...d.querySelectorAll('ol > li')].map(li => li.textContent.trim()), notes: [...d.querySelectorAll('small')].map(x => x.textContent.trim()) };
+    d.querySelector('summary').click(); r.after = d.open; return r; })()`);
+  check("5. the import panel of this step has the folded section 'How do I download the file from XTB?' above its field: seven steps in the order of the texts, then the two notes",
+    !!dl_steps && dl_steps.was === false && dl_steps.after === false && dl_steps.inside && dl_steps.above
+    && JSON.stringify(dl_steps.items) === q(await Promise.all([1, 2, 3, 4, 5, 6, 7].map(k => T("import_step_" + k)))) && JSON.stringify(dl_steps.notes) === q([await T("import_steps_new"), await T("import_steps_zip")]), dl_steps);
   await give(fGood);
   const preview = await js("tableOf()");
   const isNew = await T("import_new");
@@ -349,7 +356,7 @@ module.exports = async function walk(h) {
   see("5. the step after the import", s5b);
   // the step lists what the category holds in the tab's own table, so what the import brought is seen
   check("5. the step is drawn again and stays the shares' (2 of 7): the panel open and empty, and under the form the instruments' table lists the four instruments the import brought which are held, the fund of bonds among them",
-    await stepIs(2, 7, EQ) && s5b.st === "new" && !s5b.table && JSON.stringify(s5b.order) === q([`${await T("import_title")} (open)`, `${await T("add_instrument_title")} (open)`, await T("instruments_title")])
+    await stepIs(2, 7, EQ) && s5b.st === "new" && !s5b.table && JSON.stringify(s5b.order) === q([`${await T("import_title")} (open)`, `${await T("import_steps_title")} (folded)`, `${await T("add_instrument_title")} (open)`, await T("instruments_title")])
     && s5b.stock === null && JSON.stringify([...(s5b.held || [])].sort()) === q(["Euro Bond Fund", "New Fund", "Nike Inc", "Prime All Country World"]), s5b);
   // an instrument by hand
   const form = "fold('add_instrument_title')";

@@ -2,7 +2,8 @@
 //
 // locales/translations.toml: every key has every language, placeholders match the
 // English text, every key stands whole in the code, between quotes, and every text the
-// code names as a key is one; the texts of the last step of a new project (the Prices panel, where the project is kept).
+// code names as a key is one; the texts of the last step of a new project (the Prices panel, where the project is kept); the steps
+// of the download from XTB (every button of XTB named as the owner reads it, in the three languages of XTB).
 // Run: tonka test fortress_wallet   (or: node .tests/translations.test.cjs)
 
 const { readFileSync, readdirSync } = require("node:fs");
@@ -196,6 +197,56 @@ ok("number formats", I18N.money("en", 12345.6) === "€12,346" && I18N.money("pl
     ["bond_other_title", "bond_other_help", "new_xtb_help", "import_help", "import_again_help", "import_preview_help"].every(k => !strings[k] || langs.every(l => !old.test(strings[k][l]))) && same("new_xtb_help", []));
   ok("the help of the folded panel says in every language that an ETF of bonds is a share, with the Bucket column to choose in",
     langs.every(l => strings.bond_other_help[l].includes(strings.col_bucket[l]) && /ETF/.test(strings.bond_other_help[l])));
+}
+// the steps of the download from XTB, in the import panel: seven steps of one list and two notes, in every language, without a place to fill; each step
+// names the buttons of XTB it speaks of, in the language of the page between its quotes first and the other two names after it; the refusal of a file
+// which is no export of XTB sends to the section by its title. The names are written out here, from the owner's own XTB (Polish, English, Portuguese).
+{
+  const NAMES = [[["Moje Transakcje", "My Trades", "As minhas transações"]], [["Historia konta", "Account history", "Histórico da conta"], ["Operacje gotówkowe", "Cash operations", "Operações em numerário"]],
+    [["Eksport", "Export", "Exportar"]], [["Historia raportów", "History reports", "Relatórios de histórico"], ["Nowy raport", "New report", "Novo relatório"]],
+    [["Wszystko", "All", "All"]], [], [["Wygeneruj", "Generate", "Gerar"], ["Pobierz raport", "Download report", "Baixar relatório"]]];
+  const QUOTES = { pl: ["„", "”"], en: ["“", "”"], pt: ["«", "»"] };
+  const COLUMN = { pl: 0, en: 1, pt: 2 };
+  /** What the seven steps in language `l` lack: a name of an XTB button in the quotes of the language, or one of the other two names after it. */
+  const lacking = (steps, l) => NAMES.flatMap((names, i) => names.flatMap(n => {
+    const own = QUOTES[l][0] + n[COLUMN[l]] + QUOTES[l][1], at = (steps[i] || "").indexOf(own);
+    if(at < 0) return [`step ${i + 1}: ${own}`];
+    return n.flatMap((name, c) => c === COLUMN[l] || (steps[i] || "").indexOf(name, at) > at ? [] : [`step ${i + 1}: ${name} after ${own}`]);
+  }));
+  const stepKeys = [1, 2, 3, 4, 5, 6, 7].map(k => "import_step_" + k), noteKeys = ["import_steps_new", "import_steps_zip"];
+  ok("the section of the steps of the download has a title, seven steps and two notes in every language, none with a place to fill, and none of its keys is the prefix of another key",
+    ["import_steps_title", ...stepKeys, ...noteKeys].every(k => langs.every(l => !!strings[k]?.[l]) && !I18N.placeholders(strings[k].en).size)
+    && stepKeys.every(k => !Object.keys(strings).some(o => o !== k && (o.startsWith(k) || k.startsWith(o)))));
+  ok("every step names the buttons of XTB it speaks of: in the language of the page between its quotes, the names of the other two languages after it, in the order of the steps",
+    langs.every(l => !lacking(stepKeys.map(k => strings[k][l]), l).length), langs.map(l => lacking(stepKeys.map(k => strings[k][l]), l).join("; ")).join(" | "));
+  ok("the steps end at the download: the last one names the button of the download, and the sixth the account in EUR and the fifth the whole period",
+    langs.every(l => strings.import_step_7[l].includes(NAMES[6][1][COLUMN[l]]) && strings.import_step_6[l].includes("EUR") && strings.import_step_5[l].includes("All")));
+  ok("the first note names the window of the old reports, in the quotes of the language, and the second says the zip needs no unpacking, in every language",
+    langs.every(l => strings.import_steps_new[l].includes(QUOTES[l][0] + NAMES[3][0][COLUMN[l]] + QUOTES[l][1]) && /zip/i.test(strings.import_steps_zip[l])));
+  ok("the refusal of a file which is no export of XTB names the section of the steps by its title, in every language",
+    langs.every(l => strings.err_xtb_sheets[l].includes(strings.import_steps_title[l])));
+  // the two things the owner called a must, said in words written out here (not read from the file): the sixth step asks to tick ONE account in EUR and
+  // the fifth says that the whole period is a must; `unsaid` is what the fifth and the sixth step in language `l` lack of them
+  const PHRASES = { pl: { one: "JEDNO konto w EUR", must: "To obowiązkowe" }, en: { one: "ONE account in EUR", must: "This is a must" }, pt: { one: "UMA conta em EUR", must: "É obrigatório" } };
+  const unsaid = (step5, step6, l) => [...(step6.includes(PHRASES[l].one) ? [] : ["step 6: " + PHRASES[l].one]), ...(step5.includes(PHRASES[l].must) ? [] : ["step 5: " + PHRASES[l].must])];
+  ok("the sixth step says in every language that ONE account in EUR is ticked (not all of them, not another currency), and the fifth that the whole period is a must",
+    langs.every(l => !unsaid(strings.import_step_5[l], strings.import_step_6[l], l).length), langs.map(l => unsaid(strings.import_step_5[l], strings.import_step_6[l], l).join("; ")).join(" | "));
+  // the same searches, shown to find a breach made up for them
+  const real = (l) => stepKeys.map(k => strings[k][l]);
+  const allAccounts = strings.import_step_6.pl.replace("JEDNO konto w EUR", "wszystkie konta w EUR");
+  const otherCurrency = strings.import_step_6.en.replace("ONE account in EUR", "ONE account in USD");
+  const noMust = strings.import_step_5.pl.replace("To obowiązkowe: potrzebna", "Potrzebna");
+  ok("the search for what the fifth and the sixth step must say finds a sixth step for all the accounts, one for another currency (its second sentence still names EUR) and a fifth without its sentence of a must, and lets the real texts be",
+    unsaid(strings.import_step_5.pl, allAccounts, "pl").length === 1 && unsaid(strings.import_step_5.en, otherCurrency, "en").length === 1 && unsaid(noMust, strings.import_step_6.pl, "pl").length === 1
+    && otherCurrency.includes("EUR") && allAccounts !== strings.import_step_6.pl && noMust !== strings.import_step_5.pl && langs.every(l => !unsaid(strings.import_step_5[l], strings.import_step_6[l], l).length));
+  const swapped = real("en"); [swapped[1], swapped[2]] = [swapped[2], swapped[1]];
+  const renamed = real("pl").map((s, i) => i === 2 ? s.replace("Eksport", "Eksportuj") : s);
+  const bare = real("pt").map((s, i) => i === 3 ? s.replace("Novo relatório", "relatório novo") : s);
+  const unquoted = real("en").map((s, i) => i === 0 ? s.replace(/[“”]/g, "") : s);
+  const dropped = real("en").map((s, i) => i === 6 ? s.replace(/ \(Gerar[^)]*\)/, "").replace(/\(Wygeneruj[^)]*\)/, "").replace("Generate", "Make") : s);
+  ok("the search for a name of an XTB button which is missing finds a steps' list which lacks one: a step out of its place, a name changed, a name only in another language, a missing quote",
+    lacking(swapped, "en").length > 0 && lacking(renamed, "pl").length > 0 && lacking(bare, "pt").length > 0 && lacking(unquoted, "en").length > 0 && lacking(dropped, "en").length > 0
+    && !lacking(real("en"), "en").length);
 }
 ok("unknown language falls back to English", I18N.t("xx", "tab_dashboard") === strings.tab_dashboard.en);
 ok("nothing given counts as 0, a value that is no number shows as –", I18N.number("en", undefined) === "0"

@@ -105,7 +105,7 @@ fortress_wallet/
 │   ├── Buckets.jsx           # a category's buckets: their shares and the instruments' targets, and the editors of both
 │   ├── Bonds.jsx             # the panels of the bonds' tab: what they put in and are worth, their table, their periods, the form of a new bond (its types from the logic)
 │   ├── Portfolio.jsx         # what was put into a category's instruments against what they are worth, over time
-│   ├── Import.jsx            # the import of an XTB export: the field for the file, the preview, the button
+│   ├── Import.jsx            # the import of an XTB export: the steps of the download, the field for the file, the preview, the button
 │   ├── Rates.jsx             # the exchange rates panel, at the bottom of every category's tab, with the way to remove a currency, and the form of a new currency
 │   ├── Fund.jsx              # the panels of the emergency fund (where it stands, its target and monthly expenses with a save of their own, its accounts and the form of a new one): of its tab and of its step
 │   ├── Accounts.jsx          # the accounts' table (with the tick which closes one) and the form of a new account, of the accounts of one part: of the cash view, the emergency fund's view and the steps
