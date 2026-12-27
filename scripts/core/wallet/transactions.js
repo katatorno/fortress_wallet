@@ -1,7 +1,8 @@
 // scripts/core/wallet/transactions.js
 //
 // Transactions: their types, the quantities they give, recording one, as it comes or
-// checked as the form sends it (a price in the currency it was paid in), and removing them.
+// checked as the form sends it (a price in the currency it was paid in, and for a sale the account its proceeds are booked on, as a
+// cash movement of the same day), and removing them.
 
 const Transactions = (() => {
   const TYPES = ["buy", "sell", "adjust"];
@@ -90,13 +91,40 @@ const Transactions = (() => {
   }
 
   /**
+   * The cash account a sale's proceeds go to and what it gets, checked, with nothing changed: the account (`Cash.bookable`), a price
+   * above 0 (there is no amount to book without one), a rate for each currency the amount passes through, and an amount which counts.
+   * The amount is in the account's currency, before the cents: the quantity times the price (in `currency`, the instrument's own
+   * where none is given) less the fee (in the base currency), both at the rates of the day of the sale (`Rates.on`, as `_priceIn`
+   * counts a price), so a sale of a day long gone is booked at the rates of that day.
+   * @returns {{account: object, amount: number}}
+   */
+  function _proceedsOn(data, a, accountId, { quantity, price, fee, currency, day }) {
+    const account = Cash.bookable(data, accountId);
+    if(!price) throw new Rules.RuleError("warn_proceeds_need_price");
+    const paid = Base.isBlank(currency) ? a.currency : currency, kept = account.currency || "EUR";
+    for(const c of [paid, kept, Rates.base(data)]) {
+      if(c !== "EUR" && !Object.hasOwn(data.settings.fx, c)) throw new Rules.RuleError("err_fx_missing", { currency: c });
+    }
+    const amount = Rates.on(data, kept, day) * (quantity * price / Rates.on(data, paid, day) - fee);
+    if(!Cash.countable(account.amount, amount)) throw new Rules.RuleError("err_value_number", { field: Texts.tr(data, "field_unit_price") });
+    return { account, amount };
+  }
+
+  /**
    * A new transaction from the form, checked: a known instrument, a quantity that
    * is not 0 (above 0 for a buy or a sale), a price and fee of 0 or more, the currency of the price (empty: the
    * instrument's own; else one of the wallet's, a refusal for another), and no sale of more than the least held at the end of any
    * day from the day of the sale on (the day itself and every later day of a transaction): a sale dated before a later one which
-   * the instrument's stock could not bear is refused with that least in the message.
+   * the instrument's stock could not bear is refused with that least in the message. A sale may name the account its money goes to
+   * (`proceeds`, an id; none, as for every call which does not say, is money which goes nowhere: the sale takes the instrument
+   * out of the wealth and nothing is booked): the account gets, as a movement of the day of the sale (`Cash.add`, noted
+   * `note_sale_proceeds`), the quantity times the price less the fee, in its own currency, at the rates of that day (`_proceedsOn`).
+   * Every check comes before the first write: a refusal leaves neither the transaction nor the movement. A purchase or an
+   * adjustment which names an account is refused, and so is a sale which names one with no price. A removed sale does not take its
+   * movement back (the balance is put right in the table of the accounts, as for any movement).
+   * @returns {number} the amount booked on the account, in its currency; 0 where nothing was booked
    */
-  function record(data, { assetId, type, quantity, price = 0, fee = 0, date = null, note = "", updatePrice = true, currency = null }) {
+  function record(data, { assetId, type, quantity, price = 0, fee = 0, date = null, note = "", updatePrice = true, currency = null, proceeds = null }) {
     const a = data.assets.find(x => x.id === assetId);
     if(!a) throw new Rules.RuleError("warn_add_instrument_first");
     if(!TYPES.includes(type)) throw new Rules.RuleError("err_value_choice", { field: Texts.tr(data, "field_type") });
@@ -109,11 +137,14 @@ const Transactions = (() => {
     if(!Base.isBlank(currency) && !Rates.currencies(data).includes(currency)) {
       throw new Rules.RuleError("err_value_choice", { field: Texts.tr(data, "col_currency") });
     }
+    if(!Base.isBlank(proceeds) && type !== "sell") throw new Rules.RuleError("warn_proceeds_only_sale");
     if(type === "sell") {
       const held = _leastHeldFrom(data, a, day);
       if(q > held + 1e-9) throw new Rules.RuleError("warn_sell_more", { name: a.name, held: Texts.num(data, held, 4) });
     }
+    const booking = Base.isBlank(proceeds) ? null : _proceedsOn(data, a, proceeds, { quantity: q, price: p, fee: f, currency, day });
     add(data, assetId, type, q, p, f, day, note, updatePrice, currency);
+    return booking ? Cash.add(data, booking.account.id, booking.amount, Texts.tr(data, "note_sale_proceeds", { name: a.name }), day) : 0;
   }
 
   /**

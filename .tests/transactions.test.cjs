@@ -1,14 +1,14 @@
 // .tests/transactions.test.cjs
 //
-// Transactions: recording one (Transactions.record), what a transaction does to a quantity, what is left of a
-// quantity below a millionth of a unit, and removing transactions.
+// Transactions: recording one (Transactions.record), the money of a sale booked on an account (proceeds), what a transaction does to a
+// quantity, what is left of a quantity below a millionth of a unit, and removing transactions.
 // Run: tonka test fortress_wallet   (or: node .tests/transactions.test.cjs)
 
 const { loadCore } = require("../tools/wallet.cjs");
 const { ok, done, helpers } = require("./check.cjs");
 
 const core = loadCore();
-const { Dates, Instruments, PriceHistory, Transactions, Valuation } = core;
+const { Cash, Dates, Instruments, PriceHistory, Transactions, Valuation } = core;
 const { example, asset, opens, refusal } = helpers(core);
 
 const sum = (d, bucket) => Buckets.targetSum(d.assets, bucket);
@@ -337,6 +337,105 @@ const total = (lines) => lines.reduce((s, l) => s + l.base, 0);
     Transactions.add(d, "webg", "sell", 6, 1, 0, D(3), "", false);
     return d.transactions.length === 4;
   })());
+}
+
+// ---------------------------------------------------------------- the money of a sale
+// Every amount below is counted here by hand, from the numbers of the test: not from the rates of the module, which the sale reads.
+{
+  const DAY = "2026-11-20";
+  /** The example with stored rates for two past days (units per euro): 1.25 dollars and 5 zlotys on the 20th, 2 and 4 on the 25th; today's are the file's. */
+  const rated = () => { const d = example(); d.fx_history = { "2026-11-20": { USD: 1.25, PLN: 5 }, "2026-11-25": { USD: 2, PLN: 4 } }; return d; };
+  const sale = (d, t = {}) => Transactions.record(d, { assetId: "webg", type: "sell", quantity: 2, price: 14, fee: 0.5, date: DAY, proceeds: "emergency", ...t });
+  const balance = (d, id) => d.cash.find(c => c.id === id).amount;
+  /** The data with the ids which differ at each run made equal: a sale made twice has the same shape, not the same ids. */
+  const shape = (d) => { const e = JSON.parse(JSON.stringify(d)); for(const t of e.transactions) t.id = "t"; for(const l of e.cash_log) l.id = "l"; return JSON.stringify(e); };
+
+  {
+    const d = example();
+    const booked = sale(d);
+    const moved = d.cash_log.at(-1), made = d.transactions.at(-1);
+    ok("a sale which names an account is recorded with one movement on it: the balance rises by quantity times price less the fee (2 × 14 − 0.5 = 27.5), the log holds that one movement, of the day of the sale and noted with the instrument's name, and the amount booked is what the call gives back",
+      booked === 27.5 && balance(d, "emergency") === 827.5 && d.cash_log.length === 1 && moved.amount === 27.5 && moved.account_id === "emergency" && moved.date === DAY
+      && moved.note === "Sale: " + asset(d, "webg").name && made.type === "sell" && made.date === DAY && made.quantity === 2 && made.price === 14 && made.fee === 0.5);
+    ok("the other accounts are as they were: the money goes to the account named and to no other", balance(d, "prepay") === 70 && balance(d, "home") === 130);
+  }
+  {
+    // 4 units of the bond (in zlotys) at 50 dollars, the fee 2 euros, on a day with 1.25 dollars and 5 zlotys to the euro: 4 × 50 / 1.25 = 160 euros, less 2 = 158
+    const sell4 = { assetId: "edo0134", quantity: 4, price: 50, currency: "USD", fee: 2, date: DAY };
+    /** The rated example with two accounts more, one in zlotys holding 100 and one in dollars: a wallet for each sale, as the bond holds 10 only. */
+    const kept = () => { const d = rated(); d.cash.push({ id: "zl", name: "Zloty", role: "other", currency: "PLN", amount: 100 }, { id: "usd", name: "Dollar", role: "other", currency: "USD", amount: 0 }); return d; };
+    const d = kept();
+    ok("the price in dollars of a bond in zlotys, a fee in euros: into an account in euros the amount is 158, at the rates of the day of the sale (the day's, not today's: 4 × 50 / 1.0943 − 2 would be 180.8)",
+      sale(d, sell4) === 158 && balance(d, "emergency") === 958);
+    const zl = kept(), usd = kept();
+    ok("into an account in zlotys it is those 158 euros at 5 zlotys to the euro, 790", sale(zl, { ...sell4, proceeds: "zl" }) === 790 && balance(zl, "zl") === 890);
+    ok("into an account in dollars it is 158 euros at 1.25, 197.5", sale(usd, { ...sell4, proceeds: "usd" }) === 197.5 && balance(usd, "usd") === 197.5);
+    ok("another day of the stored rates (2 dollars and 4 zlotys): 4 × 50 / 2 − 2 = 98 euros",
+      sale(rated(), { ...sell4, date: "2026-11-25" }) === 98);
+    ok("a price without a currency is in the instrument's own, the zloty: 4 units at 200 zlotys, at 5 zlotys to the euro, less 2 euros is 158 again",
+      sale(rated(), { assetId: "edo0134", quantity: 4, price: 200, fee: 2, date: DAY }) === 158);
+    const e = example();
+    e.cash.push({ id: "usd", name: "Dollar", role: "other", currency: "USD", amount: 0 });
+    ok("with no stored rates the rates of today (the file's: 1.0943 dollars to the euro) count: 2 × 14 − 0.5 = 27.5 euros is 30.09 dollars in the cents",
+      sale(e, { proceeds: "usd" }) === 30.09 && balance(e, "usd") === 30.09);
+  }
+  {
+    // a wallet which counts in zlotys: the fee is in zlotys, 10 of them, 2.5 euros at 4 zlotys to the euro; 20 euros less 2.5 is 17.5
+    const d = example();
+    d.settings.base_currency = "PLN";
+    d.fx_history = { [DAY]: { PLN: 4, USD: 2 } };
+    ok("in a wallet which counts in zlotys the fee is in zlotys: a euro share at 20 euros, a fee of 10 zlotys (2.5 euros at 4), booked in euros is 17.5",
+      sale(d, { quantity: 1, price: 20, fee: 10 }) === 17.5 && balance(d, "emergency") === 817.5);
+  }
+  {
+    const d = example(), base = shape(d);
+    const rows = (e) => JSON.stringify([e.cash, e.cash_log]);
+    const same = example();
+    ok("a sale which names no account takes the instrument out and books nothing: none given, null, and an empty text, every one leaves the accounts and the log as they were, gives 0 back, and records the transaction",
+      [undefined, null, ""].every(none => { const e = example(); const r = sale(e, { proceeds: none }); return r === 0 && rows(e) === rows(same) && e.transactions.length === 1 && e.transactions[0].type === "sell"; }));
+    const without = example(), nothing = example();
+    Transactions.record(without, { assetId: "webg", type: "sell", quantity: 2, price: 14, fee: 0.5, date: DAY });
+    Transactions.record(nothing, { assetId: "webg", type: "sell", quantity: 2, price: 14, fee: 0.5, date: DAY, proceeds: null });
+    ok("a call without proceeds gives the data a call with null does, and they are what a sale was before: the instrument's quantity down, the transaction in, nothing else (the shape of the file is the example's with that one transaction)",
+      shape(without) === shape(nothing) && without.cash_log.length === 0 && without.transactions.length === 1 && rows(without) === rows(example()) && base !== shape(without));
+  }
+  {
+    const d = example();
+    ok("an amount which rounds to nothing in cents books nothing: no movement in the log, the transaction recorded, 0 given back", sale(d, { price: 0.001, quantity: 1, fee: 0 }) === 0 && d.cash_log.length === 0 && d.transactions.length === 1);
+    const e = example();
+    ok("a fee above the sale makes the movement a withdrawal, as the arithmetic says: 1 × 1 − 3 = −2 on 800", sale(e, { quantity: 1, price: 1, fee: 3 }) === -2 && balance(e, "emergency") === 798 && e.cash_log.at(-1).amount === -2);
+    const f = example();
+    sale(f);
+    Transactions.remove(f, [f.transactions[0].id]);
+    ok("removing the sale does not take the movement back: the transaction is gone, the balance and the log keep it (as with any movement, the balance is put right in the table of the accounts)",
+      f.transactions.length === 0 && balance(f, "emergency") === 827.5 && f.cash_log.length === 1);
+  }
+  // each refusal leaves the data as it was (`refusal` says "data changed" if it did not), with the key of its own
+  {
+    const bare = () => { const e = example(); e.parts = ["cash"]; return e; };
+    const lacking = () => { const e = example(); e.cash.push({ id: "x", name: "X", role: "other", currency: "XYZ", amount: 0 }); return e; };
+    const huge = () => { const e = example(); asset(e, "webg").opening_quantity = 1e308; return e; };
+    ok("an account which is not there is refused, and nothing is recorded: not the transaction, not a movement", refusal(d => sale(d, { proceeds: "nope" })) === "err_value_choice");
+    const cannot = refusal(d => Cash.add(d, "emergency", 1), bare);
+    ok("an account the project cannot book on (its part is not kept) is refused with the refusal which a movement on it makes, and nothing is recorded", cannot !== null && cannot !== "data changed" && refusal(d => sale(d), bare) === cannot);
+    ok("an account with a price of 0 is refused: there is no amount to book, a fee alone is none", refusal(d => sale(d, { price: 0 })) === "warn_proceeds_need_price" && refusal(d => sale(d, { price: 0, fee: 5 })) === "warn_proceeds_need_price");
+    ok("an account named for a purchase or an adjustment is refused: the money of a sale only", refusal(d => sale(d, { type: "buy" })) === "warn_proceeds_only_sale" && refusal(d => sale(d, { type: "adjust" })) === "warn_proceeds_only_sale");
+    ok("a sale of more than is held, with an account, is refused as ever and leaves no movement", refusal(d => sale(d, { quantity: 1e6 })) === "warn_sell_more");
+    ok("an account in a currency with no rate is refused, naming a missing rate, and nothing is recorded", refusal(d => sale(d, { proceeds: "x" }), lacking) === "err_fx_missing");
+    ok("an amount which is no number (a quantity so large that the sale comes to infinity) is refused, and nothing is recorded", refusal(d => sale(d, { quantity: 1e308, price: 1e5, fee: 0 }), huge) === "err_value_number");
+    ok("an empty name for the account is no account: a purchase with proceeds \"\" goes through as it always did", refusal(d => sale(d, { type: "buy", proceeds: "" })) === null);
+  }
+  // the net worth: a sale at the valuation, in one currency and with no fee, moves nothing when the money goes to an account, and takes just the sale out when it goes nowhere
+  {
+    const priced = () => { const e = example(); asset(e, "webg").price = 13; return e; };
+    const worth = (e) => Valuation.summary(e).net_worth;
+    const start = worth(priced());
+    const to = priced(), outside = priced();
+    sale(to, { price: 13, fee: 0 });
+    sale(outside, { price: 13, fee: 0, proceeds: null });
+    ok("a sale at the valuation, with no fee, in euros: the net worth is what it was when the money goes to an account", Math.abs(worth(to) - start) < 1e-9, [worth(to), start]);
+    ok("and when it goes nowhere it falls by exactly the amount of the sale, 2 × 13 = 26", Math.abs(start - worth(outside) - 26) < 1e-9, [worth(outside), start]);
+  }
 }
 
 done();

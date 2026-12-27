@@ -492,4 +492,15 @@ const sum = (d, bucket) => Buckets.targetSum(d.assets, bucket);
   })());
 }
 
+// ---------------------------------------------------------------- the account a movement may be put on
+{
+  const bare = () => { const e = example(); e.parts = ["cash"]; return e; };
+  const d = example();
+  ok("the account of an id which a movement may be put on is given as the table holds it", Cash.bookable(d, "emergency") === d.cash.find(c => c.id === "emergency"));
+  ok("an account which is not there is refused as a choice outside the accounts, and the data is as it was", refusal(e => Cash.bookable(e, "nope")) === "err_value_choice");
+  const cannot = refusal(e => Cash.add(e, "emergency", 1), bare);
+  ok("an account whose part the project does not keep is refused with the very refusal a movement on it makes, and the data is as it was", cannot !== null && cannot !== "data changed" && refusal(e => Cash.bookable(e, "emergency"), bare) === cannot);
+  ok("it changes nothing where it does not refuse: the balance and the log are the same", (() => { const e = example(), before = JSON.stringify(e); Cash.bookable(e, "home"); return JSON.stringify(e) === before; })());
+}
+
 done();

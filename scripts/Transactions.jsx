@@ -1,9 +1,27 @@
 // scripts/Transactions.jsx
 //
-// Buy / sell / adjust, with the price in the currency it was paid in (the instrument's by default), cash deposits and
+// Buy / sell / adjust, with the price in the currency it was paid in (the instrument's by default) and, for a sale, where the money goes
+// (an account of the project, or nowhere: out of the wealth), cash deposits and
 // withdrawals, and both histories (the form of a cash movement where the project keeps the cash accounts or the emergency fund,
 // `Parts.kept`, the log of them where there is a movement). Deleting a transaction undoes it: quantity = opening quantity +
 // transactions.
+
+/**
+ * Where the money of a sale goes, for the form of a new transaction: the accounts the project can book on (`Parts.allows`: the parts their
+ * role needs are kept, which no role has without the cash accounts or the emergency fund, as for the form of a cash movement), one option for
+ * each, the first chosen, and last "out of the wealth", the one which books nothing. Null where there is no account to book on: the sale
+ * leaves the wealth, as ever.
+ */
+function _proceedsSelect(app) {
+  const { data, T } = app;
+  const accounts = data.cash.filter(c => Parts.allows(data, c.role));
+  if(!accounts.length) return null;
+  return (
+    <Select value={accounts[0].id} class="select-fit">
+      {options([...accounts.map(c => [c.id, T("proceeds_to_account", { name: c.name, currency: c.currency || "EUR" })]), ["", T("proceeds_outside")]])}
+    </Select>
+  );
+}
 
 /** The form of a new transaction. */
 function _transactionForm(app, pos, byId) {
@@ -19,8 +37,16 @@ function _transactionForm(app, pos, byId) {
       {options(pos.map(p => [p.id, `${p.name} (${p.currency})`]))}
     </Select>
   );
+  const proceeds = _proceedsSelect(app);
+  // the row of the money of a sale, there for a sale only
+  const proceedsRows = proceeds && (
+    <stack gap="sm" hidden>
+      {formRow(T("field_proceeds"), proceeds)}
+      {formNote(<small tone="note">{T("proceeds_help")}</small>)}
+    </stack>
+  );
   const type = (
-    <Toggle value="buy">
+    <Toggle value="buy" onChange={(kind) => { if(proceedsRows) proceedsRows.hidden = kind !== "sell"; }}>
       {Transactions.TYPES.map(t => <ToggleBtn value={t} label={Texts.txLabel(data, t)} />)}
     </Toggle>
   );
@@ -39,14 +65,21 @@ function _transactionForm(app, pos, byId) {
         {formRow(T("field_quantity_tx"), qty)}
         {formRow(T("field_unit_price"), price, currency)}
         {formRow(T("field_fee_base"), fee)}
+        {proceedsRows}
         {formRow("", updatePrice)}
         {formRow(T("field_note"), note)}
         <row><Button variant="primary" icon="add" onClick={() => {
           const aid = instrument.value;
           const q = qty.value;
-          if(!app.attempt(() => Transactions.record(data, { assetId: aid, type: type.value, quantity: q, price: price.value,
-            fee: fee.value, date: date.value, note: note.value, updatePrice: updatePrice.checked, currency: currency.value }))) return;
-          app.commit(T("flash_transaction", { type: Texts.txLabel(data, type.value), name: byId[aid].name, quantity: String(q) }));
+          const to = proceeds && type.value === "sell" ? proceeds.value : null; // the account of the sale's money; none: nowhere
+          let booked = 0;
+          if(!app.attempt(() => {
+            booked = Transactions.record(data, { assetId: aid, type: type.value, quantity: q, price: price.value, fee: fee.value, date: date.value,
+              note: note.value, updatePrice: updatePrice.checked, currency: currency.value, proceeds: to });
+          })) return;
+          const said = T("flash_transaction", { type: Texts.txLabel(data, type.value), name: byId[aid].name, quantity: String(q) });
+          const account = booked ? data.cash.find(c => c.id === to) : null;
+          app.commit(account ? `${said}. ${T("flash_transaction_proceeds", { account: account.name, amount: Texts.amount(data, booked, account.currency || "EUR") })}` : said);
         }}>{T("btn_add_transaction")}</Button></row>
       </stack>
     </Panel>

@@ -238,10 +238,16 @@ en = "Accounts saved."
 pl = "Konta zapisane."
 pt = "Contas guardadas."
 
+
 [flash_transaction]
 en = "{type}: {name} × {quantity}"
 pl = "{type}: {name} × {quantity}"
 pt = "{type}: {name} × {quantity}"
+
+[flash_transaction_proceeds]
+en = "Booked on the account “{account}”: {amount}."
+pl = "Na koncie „{account}” zaksięgowano {amount}."
+pt = "Lançado na conta «{account}»: {amount}."
 
 [flash_cash_op]
 en = "Cash: {amount}"
@@ -980,6 +986,26 @@ en = "Quantity (an adjustment can be negative)"
 pl = "Ilość (korekta może być ujemna)"
 pt = "Quantidade (um ajuste pode ser negativo)"
 
+[field_proceeds]
+en = "Proceeds of the sale"
+pl = "Pieniądze ze sprzedaży"
+pt = "Dinheiro da venda"
+
+[proceeds_to_account]
+en = "To account: {name} ({currency})"
+pl = "Na konto: {name} ({currency})"
+pt = "Para a conta: {name} ({currency})"
+
+[proceeds_outside]
+en = "Out of net worth (e.g. spent)"
+pl = "Poza majątek (np. wydane)"
+pt = "Fora do património (p. ex. gasto)"
+
+[proceeds_help]
+en = "The account chosen grows by the amount of the sale minus the fee. “Out of net worth”: the money goes to no account and net worth falls by that amount."
+pl = "Wybrane konto zwiększy się o kwotę sprzedaży minus opłata. „Poza majątek”: pieniądze nie trafiają na żadne konto i majątek maleje o tę kwotę."
+pt = "A conta escolhida aumenta pelo valor da venda menos a comissão. «Fora do património»: o dinheiro não vai para nenhuma conta e o património diminui desse valor."
+
 [field_fee_base]
 en = "Fee ({currency})"
 pl = "Prowizja ({currency})"
@@ -1462,6 +1488,11 @@ pt = "Com este registo, a quantia não contada do movimento de {date} seria maio
 en = "Without the selected events, the amount of the event of {date} left uncounted would be larger than now: it records more than would be left to repay. Delete that event together with them."
 pl = "Bez zaznaczonych zdarzeń niepoliczona kwota zdarzenia z {date} byłaby większa niż teraz: zapisuje ono więcej, niż zostałoby do spłaty. Usuń razem z nimi także to zdarzenie."
 pt = "Sem os movimentos selecionados, a quantia não contada do movimento de {date} seria maior do que agora: ele regista mais do que ficaria em dívida. Elimine esse movimento juntamente com eles."
+
+[note_sale_proceeds]
+en = "Sale: {name}"
+pl = "Sprzedaż: {name}"
+pt = "Venda: {name}"
 
 [note_prepayment_with_fee]
 en = "mortgage prepayment + fee"
@@ -2596,6 +2627,16 @@ pt = "A escritura não pode ter data futura: indique o dia em que foi assinada, 
 en = "The deposit cannot be dated in the future: enter the day it was paid, or leave the date empty."
 pl = "Zadatku nie można datować w przyszłości: wpisz dzień wpłaty albo zostaw datę pustą."
 pt = "O sinal não pode ter data futura: indique o dia do pagamento, ou deixe a data vazia."
+
+[warn_proceeds_need_price]
+en = "To book the money on an account, give the price of the sale (above 0)."
+pl = "Żeby zaksięgować pieniądze na koncie, podaj cenę sprzedaży (większą od 0)."
+pt = "Para lançar o dinheiro numa conta, indique o preço de venda (superior a 0)."
+
+[warn_proceeds_only_sale]
+en = "Money goes to an account from a sale only."
+pl = "Pieniądze na konto idą tylko ze sprzedaży."
+pt = "O dinheiro só vai para uma conta a partir de uma venda."
 
 [warn_sell_more]
 en = "{name}: only {held} held on that day or later, so no more can be sold."

@@ -51,7 +51,7 @@ fortress_wallet/
 │   │   │   │                 #     an account's role needs, what a part holds, adding one, taking one out only while it holds nothing, the refusal of an entry into one the project does not keep
 │   │   │   ├── rates.js      #   exchange rates and their save, the rate of a day (the cross rate of the base currency), the currencies, the base currency and an amount into it and back
 │   │   │   ├── cash.js       #   cash accounts, their movements in cents and their table
-│   │   │   ├── transactions.js #  buy, sell, adjust, remove; quantities
+│   │   │   ├── transactions.js #  buy, sell (and where its money goes), adjust, remove; quantities
 │   │   │   ├── buckets.js    #   a category's buckets, their percentages and saves
 │   │   │   ├── series.js     #   the retail treasury series: the eight kinds, what a bond's name tells, its periods and what a unit is
 │   │   │   │                 #     worth on any day, counted from the rates entered for them
@@ -93,7 +93,7 @@ fortress_wallet/
 │   ├── Cash.jsx              # the view of the cash accounts (a tab only where the project keeps them)
 │   ├── Emergency.jsx         # the view of the emergency fund (a tab only where the project keeps it), put together of the panels of Fund.jsx
 │   ├── NewProject.jsx        # the view of a new project: its steps (one for each part the project keeps), put together of the panels the tabs use
-│   ├── Transactions.jsx      # the view of buying, selling and cash movements
+│   ├── Transactions.jsx      # the view of buying, selling (and where the money of a sale goes) and cash movements
 │   ├── Calculator.jsx        # the view of the contribution calculator
 │   ├── Mortgage.jsx          # the view of the home and the mortgage (a tab only where the project keeps them): the panels of Loan.jsx one under another
 │   ├── Loan.jsx              # the panels of the home and the mortgage, shared by that view and by the step of a new project
@@ -145,7 +145,7 @@ fortress_wallet/
 │   │   ├── categories.cjs    #     a wallet with more in it: the axes of the charts, the poorer bonds' tab (and what the details of a bond lack), the one table in all its cases, the steps of a new project
 │   │   ├── removals.cjs      #     an account closed and a currency removed, with the refusals
 │   │   ├── browser.cjs       #     a browser which lacks a thing: the message in place of the app, the panels drawn without an extra, the table of Data & privacy
-│   │   ├── transactions.cjs  #     a transaction in another currency: the form, the table, what was put in, the hint, the currency held
+│   │   ├── transactions.cjs  #     a transaction in another currency: the form, the table, what was put in, the hint, the currency held, the money of a sale
 │   │   └── refusals.cjs      #     the colour of a refusal at every place which saves
 │   ├── probes/               #   random wallets from a seeded generator held to a second count written apart from the logic
 │   │   ├── series.cjs        #     the retail bonds: the kinds, the price of a day, the table, the history
@@ -155,6 +155,7 @@ fortress_wallet/
 │   │   ├── invested.cjs      #     what was put in against the worth, the opening stock, the days with no worth
 │   │   ├── home.cjs          #     the history day by day: the home on each day, the days written, the deed moved, the sale dated back
 │   │   ├── parts.cjs         #     the parts a project keeps: add, remove and keep in random sequences, what a part holds, the numbers which stay, a file of version 12
+│   │   ├── proceeds.cjs      #     the money of a sale booked on an account: the amount at the rates of the day, the movement, the refusals, the net worth
 │   │   └── settings.cjs      #     the settings which take a category in or out
 │   └── breakages/            #   faults made on purpose, `[what is broken, file, from, to, options]`
 │       ├── places.cjs        #     the shape of an entry and the reading of its places, shared by the tool and by `checks.test.cjs`
