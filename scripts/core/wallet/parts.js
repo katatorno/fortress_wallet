@@ -172,6 +172,9 @@ const Parts = (() => {
     Base.setDefault(m, "first_payment_date", null);
     Base.setDefault(m, "bank_payment", null);
     Base.setDefault(m, "prepayment_fee_pct", 1);
+    Base.setDefault(m, "fixed_months", null);
+    Base.setDefault(m, "variable_rate_pct", null);
+    Base.setDefault(m, "variable_fee_pct", null);
     Base.setDefault(m, "default_mode", "reduce_term");
     Base.setDefault(m, "events", []);
   }

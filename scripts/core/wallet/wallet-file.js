@@ -17,7 +17,7 @@ const WalletFile = (() => {
    * Whenever the format changes: raise it, add the step to MIGRATIONS and update
    * .tests/format.test.cjs. A file without a version is version 1.
    */
-  const FORMAT = 17;
+  const FORMAT = 18;
 
   /** MIGRATIONS[n] turns a file of version n into version n + 1. */
   const MIGRATIONS = {
@@ -121,6 +121,13 @@ const WalletFile = (() => {
         const imported = String(l.id ?? "").startsWith("xtb-");
         Base.setDefault(l, "own", !imported || String(l.note ?? "").split(":")[0] === "Deposit");
       }
+    },
+    // 18: the fixed period of the loan (`mortgage.fixed_months`), the rate after it (`variable_rate_pct`) and the fee of a prepayment
+    // after it (`variable_fee_pct`): none for every loan a file had, which has one rate and one fee to the end, as it did. A file
+    // with no loan leaves them to `Parts.complete`
+    17(data) {
+      if(!data.mortgage || typeof data.mortgage !== "object") return;
+      for(const k of ["fixed_months", "variable_rate_pct", "variable_fee_pct"]) Base.setDefault(data.mortgage, k, null);
     },
   };
 
@@ -271,6 +278,10 @@ const WalletFile = (() => {
       maybe: (kind) => (w, v) => Base.isBlank(v) || kind(w, v),
       /** A map's keys: none reserved. */
       keys: (w, v) => Object.keys(v).every(k => !Base.isReserved(k) || bad(`${w}.${k}`, "val_name")),
+      // the fixed period of the loan: a whole number of payments from 1 to its term
+      fixed: (term) => (w, v) => (Number.isInteger(v) && v >= 1 && v <= term) || bad(w, "val_fixed"),
+      // a value which needs another one, given
+      needs: (other) => (w) => !Base.isBlank(other) || bad(w, "val_needs_fixed"),
     };
     return c;
   }
@@ -421,6 +432,10 @@ const WalletFile = (() => {
     c.maybe(c.date)("mortgage.first_payment_date", m.first_payment_date);
     c.maybe(c.number)("mortgage.bank_payment", m.bank_payment);
     c.maybe(c.choice(Mortgage.MODES))("mortgage.default_mode", m.default_mode);
+    c.maybe(c.fixed(Number(m.term_months)))("mortgage.fixed_months", m.fixed_months);
+    c.maybe(c.share)("mortgage.variable_rate_pct", m.variable_rate_pct);
+    if(!Base.isBlank(m.variable_rate_pct)) c.needs(m.fixed_months)("mortgage.variable_rate_pct");
+    c.maybe(c.share)("mortgage.variable_fee_pct", m.variable_fee_pct);
     _each(m.events, "mortgage.events", (w, e) => {
       c.date(`${w}.date`, e.date);
       c.choice(["payment", "prepayment"])(`${w}.type`, e.type);

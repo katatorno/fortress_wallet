@@ -238,13 +238,13 @@ const _StackedBars = ({ xs, series, lang, currency }, W) => {
 /**
  * Lines over time with a crosshair read-out that follows the pointer.
  * @param {{series:Array<{name:string, cls:string, dash?:boolean, steps?:boolean, points:Array<[string, ?number]>}>,
- *   lang:string, currency?:string, marker?:string, height?:number, markers?:boolean, zoom?:boolean, money?:(v:number) => string}} props
+ *   lang:string, currency?:string, marker?:string|string[], height?:number, markers?:boolean, zoom?:boolean, money?:(v:number) => string}} props
  *   points are [isoDate, value] or [isoDate, value, before]: the third item, where it is a number, is what was worth just before that
  *   day's moves, so the line runs to the day at it and goes straight to the value (the read-out, the dots and the legend are those of the
  *   point; the value axis takes it in), and a value of null for a day with none: the line is broken there, it is not drawn across
  *   the gap, and the read-out names no value for it; a series with `steps` holds each value until the next point's day
  *   and then jumps (a sum put in, which arrives on a day), its points, read-out and legend being those of any other;
- *   `marker` an ISO date drawn as a dotted line (today);
+ *   `marker` an ISO date drawn as a dotted line (today), or a list of them (today, the day a rate changes);
  *   `zoom` fits the value axis around the points instead of starting at zero; `money` writes an
  *   amount in the read-out, where it is not in `currency` (the euro unless it says another, the base currency), which the axis is then given without a sign
  */
@@ -364,8 +364,8 @@ const _LineChart = ({ series, lang, currency, marker, height = 260, markers, zoo
         : byMonth
           ? months.map(t => <text x={X(t)} y={h - 8} text-anchor="middle" class="chart-axis">{monthLabel(t)}</text>)
           : years.map(y => <text x={X(Date.UTC(y, 0, 1))} y={h - 8} text-anchor="middle" class="chart-axis">{y}</text>)}
-      {marker && _ts(marker) >= x0 && _ts(marker) <= x1
-        ? <line x1={X(_ts(marker))} x2={X(_ts(marker))} y1={top} y2={h - bottom} class="chart-marker" /> : null}
+      {[].concat(marker || []).filter(day => _ts(day) >= x0 && _ts(day) <= x1)
+        .map(day => <line x1={X(_ts(day))} x2={X(_ts(day))} y1={top} y2={h - bottom} class="chart-marker" />)}
       {series.map(s => <path d={path(s)} class={["chart-line", "s-" + s.cls, s.dash && "chart-dash"]} />)}
       {series.map(s => ChartMath.runs(s.points).filter(run => run.length === 1)
         .map(([p]) => <circle cx={X(_ts(p[0]))} cy={Y(p[1])} r="2.5" class={["chart-dot", "s-" + s.cls]} />))}

@@ -263,6 +263,28 @@ ok("number formats", I18N.money("en", 12345.6) === "€12,346" && I18N.money("pl
   ok("the help of the money of a sale says how to record a sale after which the money stays: with the type of a sale, and not the adjustment of a quantity, in every language",
     langs.every(l => strings.proceeds_help[l].includes(strings.tx_sell[l]) && strings.proceeds_help[l].includes(strings.tx_adjust[l])));
 }
+// the fixed period of the loan and the rate after it: the fields, the line under them, the notes of the fee and the refusals
+{
+  const langs = ["en", "pl", "pt"];
+  const holds = (key, names) => langs.every(l => [...I18N.placeholders(strings[key][l])].sort().join() === names.sort().join());
+  ok("the fields of the fixed period are named in every language, the rate after it says it is an assumption of the owner's and that the app does not fetch it, and the fee says it is the one after the period",
+    langs.every(l => ["field_fixed_months", "field_variable_rate", "field_variable_fee"].every(k => strings[k][l] && !I18N.placeholders(strings[k][l]).size))
+    && /Euribor/.test(strings.field_variable_rate_help.pl) && /nie pobiera/.test(strings.field_variable_rate_help.pl)
+    && /does not fetch/.test(strings.field_variable_rate_help.en) && /Euribor/.test(strings.field_variable_rate_help.pt) && /não obtém/.test(strings.field_variable_rate_help.pt)
+    && strings.field_variable_fee.pl.startsWith("Prowizja") && /after the fixed period/.test(strings.field_variable_fee.en) && /após taxa fixa/.test(strings.field_variable_fee.pt)
+    && /nadpłat/.test(strings.field_variable_fee_help.pl) && /prepayment/.test(strings.field_variable_fee_help.en) && /amortização antecipada/.test(strings.field_variable_fee_help.pt));
+  ok("the line of the periods has the years and the months of each and the day the second begins; the one of a loan fixed to the end has the first only",
+    holds("loan_periods", ["fy", "fm", "vy", "vm", "date"]) && holds("loan_periods_all_fixed", ["fy", "fm"]));
+  ok("the note of the fee of a day says its percent in both periods, in every language, and the note of the simulator both fees",
+    holds("loan_fee_in_fixed", ["pct"]) && holds("loan_fee_after_fixed", ["pct"]) && holds("sim_fee_by_period", ["fixed", "variable"])
+    && langs.every(l => strings.loan_fee_in_fixed[l] !== strings.loan_fee_after_fixed[l]));
+  ok("the notes of the loan's numbers have their places: the day of the end of the period, the rate after it, the change of the rate in the chart, and the advice's",
+    holds("loan_fixed_remaining_help", ["date"]) && holds("loan_payment_after_help", ["rate"]) && holds("loan_rate_change_note", ["date", "from", "to"])
+    && holds("rec_prepay_change", ["date", "rate"]));
+  ok("the refusals of the fixed period are errors with their places: the whole number, the term the period may not pass, and the rate which needs the period; none is a warning",
+    holds("err_value_whole", ["field"]) && holds("err_fixed_over_term", ["fixed", "term"]) && holds("err_variable_needs_fixed", [])
+    && ["err_value_whole", "err_fixed_over_term", "err_variable_needs_fixed", "val_fixed", "val_needs_fixed"].every(k => !/^warn_/.test(k)));
+}
 ok("unknown language falls back to English", I18N.t("xx", "tab_dashboard") === strings.tab_dashboard.en);
 ok("nothing given counts as 0, a value that is no number shows as –", I18N.number("en", undefined) === "0"
   && I18N.money("pl", null).replace(/\s/g, " ") === "0 €" && I18N.money("en", NaN) === "–" && I18N.number("pl", "abc", 2) === "–"

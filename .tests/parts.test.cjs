@@ -347,7 +347,7 @@ const holding = (name) => { const d = wallet(); THINGS.find(t => t[0] === name)[
   const plain = wallet(["cash", "emergency"]);
   ok("a new wallet which does not keep the loan has the home and the loan at what a new one has: no price, value or deposit, no deed, no amount, a rate of 0, a term of 360 months, no first payment, no payment of the contract, a fee of 1%, the term shortened, no event",
     same(plain.house, { purchase_price: 0, value: 0, deposit_paid: 0, deposit_date: null, deed_date: null })
-    && same(plain.mortgage, { amount: 0, rate_pct: 0, term_months: 360, first_payment_date: null, bank_payment: null, prepayment_fee_pct: 1, default_mode: "reduce_term", events: [] }));
+    && same(plain.mortgage, { amount: 0, rate_pct: 0, term_months: 360, first_payment_date: null, bank_payment: null, prepayment_fee_pct: 1, fixed_months: null, variable_rate_pct: null, variable_fee_pct: null, default_mode: "reduce_term", events: [] }));
   const d = wallet();
   d.house.deed_date = "2026-01-01";
   d.mortgage.rate_pct = 4;

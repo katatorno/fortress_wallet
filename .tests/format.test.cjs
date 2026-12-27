@@ -30,7 +30,7 @@ const example = () => WalletFile.parse(text);
 const { ok, done, near } = require("./check.cjs");
 
 // ---------------------------------------------------------------- the current format
-const VERSION = 17;
+const VERSION = 18;
 const words = (s) => s.split(" ");
 const SHAPE = {
   file: words("version settings categories parts buckets assets transactions cash cash_log house mortgage history strategy_notes "
@@ -47,7 +47,7 @@ const SHAPE = {
   cash: words("id name role currency amount"),
   cash_log: words("id date account_id amount note own"),
   house: words("purchase_price value deposit_paid deposit_date deed_date"),
-  mortgage: words("amount rate_pct term_months first_payment_date bank_payment prepayment_fee_pct default_mode events"),
+  mortgage: words("amount rate_pct term_months first_payment_date bank_payment prepayment_fee_pct fixed_months variable_rate_pct variable_fee_pct default_mode events"),
   event: words("id date type amount interest principal fee_pct mode note"),
   snapshot: words("date investments cash house_equity mortgage net_worth cat_equities cat_metals cat_bonds"),
 };
@@ -343,7 +343,12 @@ ok("the example carries no price service key", JSON.parse(text).settings.price_a
     return raw;
   };
   // the day of the deposit is what version 16 gives a home, empty, whatever the file: not a change of what the file said
-  const without = (raw) => { const { version, parts, house, ...rest } = raw; const { deposit_date, ...home } = house; return JSON.stringify({ ...rest, house: home }); };
+  const without = (raw) => {
+    const { version, parts, house, mortgage, ...rest } = raw;
+    const { deposit_date, ...home } = house;
+    const { fixed_months, variable_rate_pct, variable_fee_pct, ...loan } = mortgage; // what versions 16 and 18 give a home and a loan
+    return JSON.stringify({ ...rest, house: home, mortgage: loan });
+  };
   ok("a file of version 13 opens keeping the emergency fund, in the app's order between the parts it had, whatever the list it had: none, cash, loan or both, and is otherwise what it was", lists13.every(list => {
     const raw = file13(list), opened = WalletFile.parse(JSON.stringify(raw));
     return opened.version === VERSION && JSON.stringify(opened.parts) === JSON.stringify(PARTS_OF[list.join()]) && without(opened) === without(raw);
@@ -483,6 +488,45 @@ ok("the example carries no price service key", JSON.parse(text).settings.price_a
       return d.cash_log.find(l => l.id === "xtb-1").own === true && d.cash_log.find(l => l.id === "xtb-2").own === false;
     })());
   }
+  // a file of version 17: the loan has its fixed period, the rate after it and the fee after it, none for a loan a file had
+  {
+    const NEW = ["fixed_months", "variable_rate_pct", "variable_fee_pct"];
+    const raw17 = JSON.parse(text);
+    raw17.version = 17;
+    for(const k of NEW) delete raw17.mortgage[k];
+    const opened = WalletFile.parse(JSON.stringify(raw17));
+    ok("a file of version 17 opens with the fixed period, the rate after it and the fee after it empty: one rate and one fee to the end, as the loan had",
+      opened.version === VERSION && NEW.every(k => opened.mortgage[k] === null), JSON.stringify(opened.mortgage));
+    ok("and is otherwise what it was: every other key of the loan, the schedule it gives to the grosz and the file's worth", (() => {
+      const { fixed_months, variable_rate_pct, variable_fee_pct, ...rest } = opened.mortgage;
+      return JSON.stringify(rest) === JSON.stringify(raw17.mortgage) && JSON.stringify(Mortgage.run(opened.mortgage).rows.map(({ rate_pct, ...r }) => r))
+        === JSON.stringify(Mortgage.run(raw17.mortgage).rows.map(({ rate_pct, ...r }) => r)) && Valuation.summary(opened).net_worth === Valuation.summary(example()).net_worth;
+    })());
+    ok("a file of any older version gets the three too, one which has them keeps them, and one with the loan an empty object opens with them empty", [1, 9, 16, 17].every(version => {
+      const raw = JSON.parse(JSON.stringify(raw17));
+      raw.version = version;
+      raw.mortgage.fixed_months = 60;
+      raw.mortgage.variable_rate_pct = 4.5;
+      const d = WalletFile.parse(JSON.stringify(raw));
+      const bare = JSON.parse(JSON.stringify(raw17));
+      bare.version = version;
+      bare.mortgage = {};
+      const e = WalletFile.parse(JSON.stringify(bare));
+      return d.mortgage.fixed_months === 60 && d.mortgage.variable_rate_pct === 4.5 && d.mortgage.variable_fee_pct === null && NEW.every(k => e.mortgage[k] === null);
+    }));
+    ok("a file of the current version without the three opens with them empty: the keys are filled in where a file lacks them", (() => {
+      const raw = JSON.parse(JSON.stringify(raw17));
+      raw.version = VERSION;
+      const d = WalletFile.parse(JSON.stringify(raw));
+      return NEW.every(k => d.mortgage[k] === null);
+    })());
+    ok("a file with a fixed period, opened and written again, is the same file: the three keys are written", (() => {
+      const raw = JSON.parse(text);
+      Object.assign(raw.mortgage, { fixed_months: 60, variable_rate_pct: 4.5, variable_fee_pct: 2 });
+      const once = WalletFile.serialize(WalletFile.parse(JSON.stringify(raw)));
+      return once === WalletFile.serialize(WalletFile.parse(once)) && JSON.parse(once).mortgage.fixed_months === 60 && JSON.parse(once).mortgage.variable_fee_pct === 2;
+    })());
+  }
   ok("a file of version 12 or older goes through both steps: the list of cash and loan, then the emergency fund between them", [1, 6, 11, 12].every(version => {
     const raw = file13(["cash", "loan"], true);
     raw.version = version;
@@ -593,6 +637,12 @@ ok("the example carries no price service key", JSON.parse(text).settings.price_a
     ["a cash movement in a 13th month", (r) => { r.cash_log = [{ date: "2026-13-45", account_id: "home", amount: 1 }]; }, "cash_log[0].date"],
     ["a cash movement whose own is no yes or no", (r) => { r.cash_log = [{ id: "m", date: "2026-01-02", account_id: "home", amount: 1, note: "", own: "yes" }]; }, "cash_log[0].own"],
     ["a deed signed on 31 April", (r) => { r.house.deed_date = "2026-04-31"; }, "house.deed_date"],
+    ["a fixed period which is no whole number of payments", (r) => { r.mortgage.fixed_months = 12.5; }, "mortgage.fixed_months"],
+    ["a fixed period of 0 payments", (r) => { r.mortgage.fixed_months = 0; }, "mortgage.fixed_months"],
+    ["a fixed period longer than the term", (r) => { r.mortgage.fixed_months = Number(r.mortgage.term_months) + 1; }, "mortgage.fixed_months"],
+    ["a rate after the fixed period over 100", (r) => { r.mortgage.fixed_months = 12; r.mortgage.variable_rate_pct = 101; }, "mortgage.variable_rate_pct"],
+    ["a rate after a fixed period which is not there", (r) => { r.mortgage.fixed_months = null; r.mortgage.variable_rate_pct = 4; }, "mortgage.variable_rate_pct"],
+    ["a fee after the fixed period below 0", (r) => { r.mortgage.variable_fee_pct = -1; }, "mortgage.variable_fee_pct"],
     ["a deposit paid on 31 April", (r) => { r.house.deposit_date = "2026-04-31"; }, "house.deposit_date"],
     ["a deposit paid on a day that is text", (r) => { r.house.deposit_date = "last spring"; }, "house.deposit_date"],
     ["a first payment on day 0", (r) => { r.mortgage.first_payment_date = "2027-03-00"; }, "mortgage.first_payment_date"],

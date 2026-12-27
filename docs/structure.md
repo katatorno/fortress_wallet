@@ -146,6 +146,7 @@ fortress_wallet/
 │   │   ├── removals.cjs      #     an account closed and a currency removed, with the refusals
 │   │   ├── browser.cjs       #     a browser which lacks a thing: the message in place of the app, the panels drawn without an extra, the table of Data & privacy
 │   │   ├── transactions.cjs  #     a transaction in another currency: the form, the table, what was put in, the hint, the currency held, the money of a sale
+│   │   ├── loan.cjs          #     the loan with a fixed period: the line of the periods, the new figures, the refusals, the mark and the note in the chart, the fee which follows the day, the simulator, a narrow screen
 │   │   └── refusals.cjs      #     the colour of a refusal at every place which saves
 │   ├── probes/               #   random wallets from a seeded generator held to a second count written apart from the logic
 │   │   ├── series.cjs        #     the retail bonds: the kinds, the price of a day, the table, the history
@@ -156,6 +157,7 @@ fortress_wallet/
 │   │   ├── contributed.cjs   #     the money put in from outside: a count of the moves of money, equal to the net worth where nothing is gained, and unmoved by prices and interest
 │   │   ├── home.cjs          #     the history day by day: the home on each day, the days written, the deed moved, the sale dated back
 │   │   ├── parts.cjs         #     the parts a project keeps: add, remove and keep in random sequences, what a part holds, the numbers which stay, a file of version 12
+│   │   ├── loan.cjs          #     the loan with a fixed period and another rate after it: the balance and the payment against closed formulas, a booked or planned prepayment either side of the change counted a second way, to the cent
 │   │   ├── proceeds.cjs      #     the money of a sale booked on an account: the amount at the rates of the day, the movement, the refusals, the net worth
 │   │   └── settings.cjs      #     the settings which take a category in or out
 │   └── breakages/            #   faults made on purpose, `[what is broken, file, from, to, options]`

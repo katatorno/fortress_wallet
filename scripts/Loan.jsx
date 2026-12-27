@@ -11,6 +11,15 @@ const _mortgageModes = (data) => Mortgage.MODES.map(x => [x, Texts.modeLabel(dat
 /** The headline numbers of the loan, as `Mortgage.report` gives them. */
 function _mortgageMetrics(app, info) {
   const { T, money } = app;
+  // a loan with a fixed period shows the rate now, the payments left of the period and the payment which follows it
+  const periods = info.fixed_until === null ? [] : [
+    <Metric label={T("loan_rate_now")} value={I18N.percent(app.L, info.rate_pct, 2)} />,
+    <Metric label={T("loan_fixed_remaining")} value={String(info.fixed_remaining)}
+      help={T("loan_fixed_remaining_help", { date: Dates.dayMonthYear(info.fixed_until) })} />,
+    info.payment_after === null ? null
+      : <Metric label={T("loan_payment_after")} value={money(info.payment_after, 2)}
+        help={T("loan_payment_after_help", { rate: I18N.number(app.L, app.data.mortgage.variable_rate_pct, 2) })} />,
+  ];
   return (
     <div class="metrics">
       <Metric label={T("mortgage_balance")} value={money(info.balance)} />
@@ -21,6 +30,7 @@ function _mortgageMetrics(app, info) {
       <Metric label={T("future_interest")} value={money(info.future_interest)} />
       <Metric label={T("prepayment_gain")} value={money(info.net_saved)}
         help={T("prepayment_gain_help", { saved: money(info.interest_saved), fees: money(info.total_fees) })} />
+      {periods}
     </div>
   );
 }
@@ -41,19 +51,32 @@ function _mortgageParams(app) {
     deedDate: <DatePicker format="%Y-%m-%d" value={deed || Dates.today()} />,
     amount: <NumberInput value={Number(m.amount)} min="0" step="500" onChange={() => implied()} />,
     rate: <NumberInput value={Number(m.rate_pct)} min="0" step="0.001" />,
-    term: <NumberInput value={Number(m.term_months)} min="1" step="12" onChange={() => implied()} />,
-    first: <DatePicker format="%Y-%m-%d" value={Mortgage.firstPaymentDate(m)} />,
+    term: <NumberInput value={Number(m.term_months)} min="1" step="12" onChange={() => { implied(); periods(); }} />,
+    first: <DatePicker format="%Y-%m-%d" value={Mortgage.firstPaymentDate(m)} onChange={() => periods()} />,
     bank: <NumberInput value={Number(m.bank_payment || 0)} min="0" step="0.01" onChange={() => implied()} />,
     fee: <NumberInput value={Number(m.prepayment_fee_pct)} min="0" step="0.01" />,
+    fixed: <NumberInput value={m.fixed_months ?? undefined} min="1" step="12" onChange={() => periods()} />,
+    variableRate: <NumberInput value={m.variable_rate_pct ?? undefined} min="0" step="0.001" />,
+    variableFee: <NumberInput value={m.variable_fee_pct ?? undefined} min="0" step="0.01" />,
     mode: <Select value={m.default_mode || "reduce_term"}>{options(_mortgageModes(data))}</Select>,
   };
   const impliedNote = <small tone="note"></small>;
+  const periodsNote = <small tone="note"></small>;
+  /** The line under the fixed period: how long each period is and from when the rate after it holds, from the fields as typed. */
+  function periods() {
+    const term = p.term.value;
+    const per = term ? Mortgage.periods({ ...m, term_months: term, fixed_months: p.fixed.value, first_payment_date: p.first.value || null }) : null;
+    periodsNote.textContent = per && per.fixed <= term ? T(per.from ? "loan_periods" : "loan_periods_all_fixed", {
+      fy: per.fixed_years, fm: per.fixed_rest, vy: per.variable_years, vm: per.variable_rest, date: per.from ? Dates.dayMonthYear(per.from) : "",
+    }) : "";
+  }
   function implied() {
     const pay = p.bank.value, amt = p.amount.value, term = p.term.value;
     impliedNote.textContent = pay && amt && term
       ? T("implied_rate", { payment: money(pay, 2), rate: I18N.number(app.L, Mortgage.impliedRate(amt, pay, term), 2) }) : "";
   }
   implied();
+  periods();
   return (
     <Expander title={T("mortgage_params_title")} icon="tune" open={!owned}>
       <stack gap="sm">
@@ -72,6 +95,12 @@ function _mortgageParams(app) {
         {formRow(T("field_bank_payment"), p.bank)}
         {formNote(impliedNote)}
         {formRow(T("field_prepayment_fee"), p.fee)}
+        {formRow(T("field_fixed_months"), p.fixed)}
+        {formRow(T("field_variable_rate"), p.variableRate)}
+        {formNote(<small tone="note">{T("field_variable_rate_help")}</small>)}
+        {formRow(T("field_variable_fee"), p.variableFee)}
+        {formNote(<small tone="note">{T("field_variable_fee_help")}</small>)}
+        {formNote(periodsNote)}
         {formRow(T("field_default_mode"), p.mode)}
         <row><Button variant="primary" icon="save" onClick={() => {
           const saved = app.attempt(() => Mortgage.save(data, {
@@ -81,6 +110,7 @@ function _mortgageParams(app) {
             amount: p.amount.value, rate_pct: p.rate.value, term_months: p.term.value,
             first_payment_date: p.first.value || null, bank_payment: p.bank.value,
             prepayment_fee_pct: p.fee.value, default_mode: p.mode.value,
+            fixed_months: p.fixed.value, variable_rate_pct: p.variableRate.value, variable_fee_pct: p.variableFee.value,
           }));
           if(saved) app.commit(T("flash_params_saved"));
         }}>{T("btn_save_params")}</Button></row>
@@ -133,10 +163,11 @@ function _mortgagePrepayment(app, change) {
   const m = data.mortgage;
   const modeOptions = _mortgageModes(data);
   const pot = Mortgage.prepaymentPot(data); // in the base currency, whatever the account's currency
+  let typed = false; // the fee follows the day chosen until one is typed
   const pp = {
     amount: <NumberInput value={1000} min="0" step="100" onChange={() => preview()} />,
-    date: <DatePicker format="%Y-%m-%d" value={Dates.today()} onChange={() => preview()} />,
-    fee: <NumberInput value={Number(m.prepayment_fee_pct)} min="0" step="0.01" onChange={() => preview()} />,
+    date: <DatePicker format="%Y-%m-%d" value={Dates.today()} onChange={() => { refit(); preview(); }} />,
+    fee: <NumberInput value={Mortgage.feeOn(m, Dates.today()).pct} min="0" step="0.01" onChange={() => { typed = true; preview(); }} />,
     mode: <Toggle value={m.default_mode || "reduce_term"} onChange={() => preview()}>
       {modeOptions.map(([v, label]) => <ToggleBtn value={v} label={label} />)}
     </Toggle>,
@@ -144,6 +175,13 @@ function _mortgagePrepayment(app, change) {
       checked={!!pot && pot.base >= 1000} disabled={!pot} />,
   };
   const effect = <span></span>;
+  const feeNote = <small tone="note"></small>;
+  /** The fee of the day chosen goes into the field until one is typed, and the note says which period the day falls in. */
+  function refit() {
+    const fee = Mortgage.feeOn(m, pp.date.value || Dates.today());
+    if(!typed) pp.fee.value = fee.pct;
+    feeNote.textContent = fee.period ? T(fee.period === "fixed" ? "loan_fee_in_fixed" : "loan_fee_after_fixed", { pct: I18N.number(app.L, fee.pct, 2) }) : "";
+  }
   /** The fields of the prepayment form, as `Mortgage` takes them. */
   const prepayment = () => ({ amount: pp.amount.value, date: pp.date.value, feePct: pp.fee.value, mode: pp.mode.value });
   /** What the prepayment typed would change, or why it would be refused. */
@@ -161,6 +199,7 @@ function _mortgagePrepayment(app, change) {
       : T("effect_payment", { new: money(gain.payment, 2), old: money(gain.old_payment, 2) });
     effect.replaceChildren(...UI.markup(T("prepayment_effect", { effect: what, saved: money(gain.saved), fee: money(gain.fee, 2), net: money(gain.net) })));
   }
+  refit();
   preview();
   return (
     <Panel title={T("prepayment_title")} icon="trending_down">
@@ -168,6 +207,7 @@ function _mortgagePrepayment(app, change) {
         {formRow(T("field_prepayment_amount"), pp.amount)}
         {formRow(T("field_date"), pp.date)}
         {formRow(T("field_fee_pct"), pp.fee)}
+        {formNote(feeNote)}
         {formRow(T("field_mode"), pp.mode)}
         {formNote(effect)}
         {formRow("", pp.fromPot)}
@@ -216,13 +256,18 @@ function _mortgageCharts(app, report) {
   const { T } = app;
   const pays = report.rows.filter(r => r.kind.startsWith("payment"));
   const years = Mortgage.yearlyTotals(report.rows);
+  const changes = Mortgage.rateChanges(report.rows); // where the rate changes: a dotted line and a note
   return (
     <row gap="md" align="stretch">
       <Panel title={T("chart_balance")} icon="show_chart" flex="1">
-        <LineChart lang={app.L} currency={app.base} marker={Dates.today()} series={[
-          { name: T("legend_no_prepayments"), cls: "cn", dash: true, points: report.baseRows.map(r => [r.date, r.balance]) },
-          { name: T("legend_your_mortgage"), cls: "c1", points: pays.map(r => [r.date, r.balance]) },
-        ]} />
+        <stack gap="sm">
+          <LineChart lang={app.L} currency={app.base} marker={[Dates.today(), ...changes.map(c => c.date)]} series={[
+            { name: T("legend_no_prepayments"), cls: "cn", dash: true, points: report.baseRows.map(r => [r.date, r.balance]) },
+            { name: T("legend_your_mortgage"), cls: "c1", points: pays.map(r => [r.date, r.balance]) },
+          ]} />
+          {changes.map(c => <small tone="note">{T("loan_rate_change_note", {
+            date: Dates.dayMonthYear(c.date), from: I18N.number(app.L, c.from, 2), to: I18N.number(app.L, c.to, 2) })}</small>)}
+        </stack>
       </Panel>
       <Panel title={T("chart_yearly")} icon="bar_chart" flex="1">
         <StackedBars lang={app.L} currency={app.base} xs={years.map(y => y.year)} series={[
@@ -239,22 +284,31 @@ function _mortgageSimulator(app, report) {
   const { data, T, money } = app;
   const m = data.mortgage;
   const info = report.info;
+  const start = Dates.addMonths(Mortgage.firstPaymentDate(m), 11);
+  let typed = false; // until a fee is typed, each prepayment pays the fee of its own period
   const sim = {
     amount: <NumberInput value={3000} min="0" step="500" onChange={() => simulate()} />,
-    start: <DatePicker format="%Y-%m-%d" value={Dates.addMonths(Mortgage.firstPaymentDate(m), 11)} onChange={() => simulate()} />,
-    fee: <NumberInput value={Number(m.prepayment_fee_pct)} min="0" step="0.01" onChange={() => simulate()} />,
+    start: <DatePicker format="%Y-%m-%d" value={start} onChange={() => { refit(); simulate(); }} />,
+    fee: <NumberInput value={Mortgage.feeOn(m, start).pct} min="0" step="0.01" onChange={() => { typed = true; refit(); simulate(); }} />,
   };
+  const feeNote = <small tone="note"></small>;
+  /** The fee of the first prepayment goes into the field until one is typed; with a fixed period the note says each pays its own. */
+  function refit() {
+    if(!typed) sim.fee.value = Mortgage.feeOn(m, sim.start.value || Dates.today()).pct;
+    feeNote.textContent = Mortgage.periods(m) && !typed ? T("sim_fee_by_period", {
+      fixed: I18N.number(app.L, m.prepayment_fee_pct, 2), variable: I18N.number(app.L, m.variable_fee_pct ?? m.prepayment_fee_pct, 2) }) : "";
+  }
   const simOut = <stack gap="sm"></stack>;
   function simulate() {
     const amt = sim.amount.value || 0;
-    const start = sim.start.value || Dates.today();
+    const first = sim.start.value || Dates.today();
     if(amt <= 0) { simOut.replaceChildren(); return; }
     const rows = [[T("sim_no_prepayments"), Dates.monthYear(info.baseline_end), money(Mortgage.initialPayment(m), 2),
       money(0), money(info.baseline_interest), money(0), money(0), money(0)]];
     const curves = [];
     for(const [mode, cls] of [["reduce_term", "c1"], ["reduce_payment", "c2"]]) {
-      const r = Mortgage.report(m, Mortgage.yearlyPrepayments(start, amt, mode, sim.fee.value || 0));
-      rows.push([Texts.modeLabel(data, mode), Dates.monthYear(r.info.end_date), money(Mortgage.paymentOn(r.rows, Dates.addMonths(start, 48)), 2),
+      const r = Mortgage.report(m, Mortgage.yearlyPrepayments(first, amt, mode, typed ? sim.fee.value || 0 : null));
+      rows.push([Texts.modeLabel(data, mode), Dates.monthYear(r.info.end_date), money(Mortgage.paymentOn(r.rows, Dates.addMonths(first, 48)), 2),
         money(r.info.total_prepaid), money(r.info.total_interest), money(r.info.interest_saved), money(r.info.total_fees), money(r.info.net_saved)]);
       curves.push({ name: Texts.modeLabel(data, mode), cls, points: r.rows.filter(x => x.kind.startsWith("payment")).map(x => [x.date, x.balance]) });
     }
@@ -267,9 +321,10 @@ function _mortgageSimulator(app, report) {
         { name: T("legend_no_prepayments"), cls: "cn", dash: true, points: report.baseRows.map(r => [r.date, r.balance]) },
         ...curves,
       ]} />,
-      be ? <small tone="note">{T("sim_caption", { fee: I18N.number(app.L, m.prepayment_fee_pct, 2), months: I18N.number(app.L, be, 1) })}</small> : null,
+      be ? <small tone="note">{T("sim_caption", { fee: I18N.number(app.L, Mortgage.feeNow(m), 2), months: I18N.number(app.L, be, 1) })}</small> : null,
     );
   }
+  refit();
   simulate();
   return (
     <Panel title={T("sim_title")} icon="science">
@@ -277,6 +332,7 @@ function _mortgageSimulator(app, report) {
         {formRow(T("sim_amount"), sim.amount)}
         {formRow(T("sim_first"), sim.start)}
         {formRow(T("field_fee_pct"), sim.fee)}
+        {formNote(feeNote)}
         {simOut}
       </stack>
     </Panel>
