@@ -1,7 +1,7 @@
 // scripts/core/wallet/wallet-history.js
 //
 // The wallet's history: net-worth snapshots, stored prices, the history rebuilt from
-// them, and what was put in against what it is worth.
+// them, what the instruments held cost against what they are worth, and the money put into the wallet from outside.
 
 const WalletHistory = (() => {
   /** The numbers of one day's snapshot, as the wallet `data` stands, the bonds counted from their rates at the prices of that day. */
@@ -142,8 +142,12 @@ const WalletHistory = (() => {
     return Object.fromEntries(Object.entries(held).map(([id, h]) => [id, { cost: h.quantity ? h.cost : 0, known: !!h.quantity }]));
   }
 
-  /** The replay behind `portfolio` and `costs`: the days, and what each instrument held at the end of the last. */
-  function _replay(data, category, to) {
+  /**
+   * The replay behind `portfolio`, `costs` and `contributed`: the days, what each instrument held at the end of the last, and `put`, for each
+   * day, what the moves of the instruments had put in from outside by the end of it (`_flow`). With a `from` day the history begins on it
+   * at the latest, so that an opening quantity with no day of its own enters on it, as it is in the worth from the first snapshot on.
+   */
+  function _replay(data, category, to, from = null) {
     const assets = category === null ? data.assets : data.assets.filter(a => a.category === category);
     const byId = Object.fromEntries(assets.map(a => [a.id, a]));
     const moves = data.transactions.filter(t => Object.hasOwn(byId, t.asset_id) && t.date <= to)
@@ -152,10 +156,10 @@ const WalletHistory = (() => {
     const bought = Object.fromEntries(assets.filter(a => Number(a.opening_quantity || 0) > 0 && Dates.isDate(a.bought))
       .map(a => [a.id, Dates.parse(a.bought)]));
     // with no day to begin on, or one after `to`, no day is left below: an opening quantity bought after `to` is not in the history
-    const start = [moves[0]?.date, ...Object.values(bought)].filter(Boolean).sort()[0];
+    const start = [moves[0]?.date, ...Object.values(bought), from].filter(Boolean).sort()[0];
     const known = Object.fromEntries(assets.map(a => [a.id, Object.keys(data.prices[a.id] || {}).sort()]));
     const stored = closes(data);
-    const dates = [...new Set([...Object.values(known).flat(), ...moves.map(t => t.date), ...Object.values(bought), to])]
+    const dates = [...new Set([...Object.values(known).flat(), ...moves.map(t => t.date), ...Object.values(bought), ...(from ? [from] : []), to])]
       .filter(d => d >= start && d <= to).sort();
 
     // whether the worth of an instrument on a day is not known: it has stored prices, none of them from that day or before,
@@ -177,7 +181,8 @@ const WalletHistory = (() => {
     const entering = assets.filter(a => Number(a.opening_quantity || 0) !== 0).map(a => ({
       a, day: Object.hasOwn(bought, a.id) ? (first[a.id] < bought[a.id] ? first[a.id] : bought[a.id]) : start, entered: false,
     }));
-    let next = 0;
+    let next = 0, put = 0;
+    const puts = [];
     const days = dates.map((date, i) => {
       // what the portfolio was worth just before the moves of this day (a transaction, an opening quantity entering), at the
       // prices and rates of the day: the first day has nothing before it, and a day with no move has no such figure
@@ -191,11 +196,14 @@ const WalletHistory = (() => {
         h.quantity = quantity;
         // a price paid is in the currency it was paid in, at the rate of the day; a price known on the day is the instrument's
         h.cost = quantity * paid / rate(priced ? (e.a.paid_currency ?? e.a.currency) : e.a.currency, e.day);
+        put += h.cost;
       }
       for(; next < moves.length && moves[next].date <= date; next++) {
         const t = moves[next], a = byId[t.asset_id], h = held[t.asset_id];
         const q = Transactions.change(t);
-        if(q < 0) h.cost -= h.cost * (h.quantity > 0 ? Math.min(-q / h.quantity, 1) : 1);
+        const share = q < 0 ? h.cost * (h.quantity > 0 ? Math.min(-q / h.quantity, 1) : 1) : 0;
+        put += _flow(t, a, share, price, rate);
+        if(q < 0) h.cost -= share;
         else if(t.type === "buy") h.cost += q * Number(t.price || 0) / rate(t.currency ?? a.currency, t.date) + Number(t.fee || 0);
         h.quantity = Transactions.settled(h.quantity + q);
         if(h.quantity === 0) h.cost = 0;
@@ -212,9 +220,27 @@ const WalletHistory = (() => {
       const day = { date, invested: Base.round2(invested), value: unknown ? null : Base.round2(value) };
       if(before !== undefined) day.before = before;
       if(unknown) day.estimate = Base.round2(estimate);
+      puts.push(put);
       return day;
     });
-    return { days, held };
+    return { days, held, put: puts };
+  }
+
+  /**
+   * What a transaction put into the wallet from outside, in the base currency (below 0: took out), at the rate of its own day: a purchase
+   * its quantity at its price and its fee; a sale the quantity at its price (the instrument's price of the day where it has none) less its
+   * fee, as money which left; a downward adjustment `share`, the cost it takes out, an upward one nothing. What a broker's import keeps
+   * inside the account (`Transactions.inside`) puts in nothing: the account's cash operations say what came in.
+   */
+  function _flow(t, a, share, price, rate) {
+    if(Transactions.inside(t)) return 0;
+    const quantity = Number(t.quantity || 0), fee = Number(t.fee || 0);
+    if(t.type === "buy") return quantity * Number(t.price || 0) / rate(t.currency ?? a.currency, t.date) + fee;
+    if(t.type === "sell") {
+      const each = t.price ? Number(t.price) / rate(t.currency ?? a.currency, t.date) : price(a, t.date) / rate(a.currency, t.date);
+      return fee - quantity * each;
+    }
+    return -share;
   }
 
   /**
@@ -231,22 +257,43 @@ const WalletHistory = (() => {
     return Base.round2(value);
   }
 
+  /** The money the home has taken from outside on a day: the deposit from the day it was paid, then, once the deed is signed, the price less the loan left. */
+  function _homePut(data, day) {
+    if(!Parts.kept(data, "loan")) return 0;
+    const house = Valuation.houseState(data, day), h = data.house;
+    return house.status === "owned" ? Number(h.purchase_price || h.value || 0) - house.mortgage : house.asset;
+  }
+
   /**
-   * How much of their own money was in the investments on each day of the history: for each day of a snapshot, the
-   * `invested` of the last day of `portfolio(data, null)` which is no later than it, 0 before that history begins.
-   * @returns {Array<{date:string, invested:number}>}
+   * The money from outside the wallet on each day of a snapshot, in the base currency, each amount at the rate of its own day: what the
+   * moves of the instruments put in (`_flow`: purchases, less sales; an opening quantity at the price paid, on the day it entered), the
+   * movements of the cash log which are money from outside (`own`, in the currency of their account), the opening balances of the
+   * accounts (the balance less its movements, from the first day, at its rate), and the home (`_homePut`). A move between the places of the wallet
+   * (a sale whose money is put on an account, a purchase paid from one, a transfer between accounts) is in two of these with signs
+   * which cancel, so it changes nothing; what the wallet earns (a price, interest, a dividend noted `own: false`) is in none, so
+   * what the wallet is worth less this is what it gained.
+   * @returns {Array<{date:string, contributed:number}>} one for each snapshot of the history
    */
-  function invested(data) {
-    const days = portfolio(data, null);
+  function contributed(data) {
+    if(!data.history.length) return [];
+    const first = data.history[0].date.slice(0, 10), rate = Rates.rater(data), today = Dates.today();
+    const { days, put } = _replay(data, null, today, first);
+    const currency = Object.fromEntries(data.cash.map(c => [c.id, c.currency || "EUR"]));
+    let opening = 0;
+    for(const c of data.cash) {
+      opening += (Number(c.amount) - data.cash_log.filter(l => l.account_id === c.id).reduce((x, l) => x + Number(l.amount), 0)) / rate(currency[c.id], first, today);
+    }
+    const moved = data.cash_log.filter(l => l.own !== false && Object.hasOwn(currency, l.account_id))
+      .map(l => ({ day: l.date.slice(0, 10), amount: Number(l.amount) / rate(currency[l.account_id], l.date, today) }))
+      .sort((a, b) => a.day.localeCompare(b.day));
+    let m = 0, cash = opening, d = 0, invested = 0;
     return data.history.map(h => {
-      let lo = 0, hi = days.length; // the first day after the snapshot's, the days being in order
-      while(lo < hi) {
-        const mid = (lo + hi) >> 1;
-        if(days[mid].date.slice(0, 10) <= h.date.slice(0, 10)) lo = mid + 1; else hi = mid;
-      }
-      return { date: h.date, invested: lo ? days[lo - 1].invested : 0 };
+      const day = h.date.slice(0, 10);
+      for(; m < moved.length && moved[m].day <= day; m++) cash += moved[m].amount;
+      for(; d < days.length && days[d].date.slice(0, 10) <= day; d++) invested = put[d];
+      return { date: h.date, contributed: Base.round2(invested + cash + _homePut(data, day)) };
     });
   }
 
-  return { upsertSnapshot, addPrice, closes, rateOn, rebuild, portfolio, costs, invested };
+  return { upsertSnapshot, addPrice, closes, rateOn, rebuild, portfolio, costs, contributed };
 })();

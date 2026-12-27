@@ -248,6 +248,21 @@ ok("number formats", I18N.money("en", 12345.6) === "€12,346" && I18N.money("pl
     lacking(swapped, "en").length > 0 && lacking(renamed, "pl").length > 0 && lacking(bare, "pt").length > 0 && lacking(unquoted, "en").length > 0 && lacking(dropped, "en").length > 0
     && !lacking(real("en"), "en").length);
 }
+// the two lines of the worth against what was put in: the dashboard's is money from outside, the tabs' the purchase cost; the words are written out here
+{
+  const langs = ["en", "pl", "pt"];
+  const NAMED = { legend_cost: { en: "Purchase cost", pl: "Koszt zakupu", pt: "Custo de compra" }, legend_contributed: { en: "Put in", pl: "Wpłacone", pt: "Entradas" } };
+  ok("the tabs call the cost of what is held the purchase cost, and the dashboard calls the money from outside what was put in, in every language",
+    Object.entries(NAMED).every(([k, by]) => langs.every(l => strings[k]?.[l] === by[l])));
+  ok("no text of the cost of purchase calls it what was put in, or invested: not the legend, the title of the chart, nor its help",
+    langs.every(l => ["legend_cost", "market_history_title", "bond_history_title", "market_history_help"].every(k => !/wpłacon|put in|invested|investido/i.test(strings[k][l]))
+      && strings.market_history_help[l].includes(NAMED.legend_cost[l])));
+  ok("the explanation under the chart of the dashboard says that money from outside is what counts and that a move inside the wallet changes nothing, in the words of the owner's sentence in Polish",
+    strings.contributed_help.pl === "Pieniądze z zewnątrz: wpłaty na konta i zakupy, minus wypłaty. Przesunięcia wewnątrz portfela, np. sprzedaż obligacji na konto, nic tu nie zmieniają."
+    && langs.every(l => !I18N.placeholders(strings.contributed_help[l]).size));
+  ok("the help of the money of a sale says how to record a sale after which the money stays: with the type of a sale, and not the adjustment of a quantity, in every language",
+    langs.every(l => strings.proceeds_help[l].includes(strings.tx_sell[l]) && strings.proceeds_help[l].includes(strings.tx_adjust[l])));
+}
 ok("unknown language falls back to English", I18N.t("xx", "tab_dashboard") === strings.tab_dashboard.en);
 ok("nothing given counts as 0, a value that is no number shows as –", I18N.number("en", undefined) === "0"
   && I18N.money("pl", null).replace(/\s/g, " ") === "0 €" && I18N.money("en", NaN) === "–" && I18N.number("pl", "abc", 2) === "–"

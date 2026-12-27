@@ -3,15 +3,17 @@
 // The import of an XTB account export: the records its sheets hold (`Xlsx` reads the file), and what putting them
 // into a wallet does: a transaction per lot bought and sold, the account's cash with its log, the prices paid as
 // price points and the broker's current prices. Every instrument it adds goes among the equities, the ETF of a bond fund too;
-// one the wallet has already stays where it lies. Importing again replaces what an earlier import brought in. A
-// refusal is a `Rules.RuleError`, checked before anything of the wallet is changed.
+// one the wallet has already stays where it lies. Of the account's cash operations only the deposits are money from outside
+// (`own`): a purchase, a sale, a dividend, interest and a tax are inside the account and put nothing into the wallet. Importing
+// again replaces what an earlier import brought in. A refusal is a `Rules.RuleError`, checked before anything of the wallet is changed.
 
 const Xtb = (() => {
   /** The note of a transaction an import brought in; `PriceHistory` takes the prices paid in them for the broker's. */
   const NOTE = "XTB";
-  const TRANSFER = "XTB transfer"; // the note of a lot which came over from another broker
   const ACCOUNT = "xtb";           // the cash account of the broker
-  const PREFIX = "xtb-";           // what the ids of everything an import brings in begin with
+  // The types of the broker's cash operations which are money from outside: those of an export the owner's file showed that put money in or
+  // take it out. A withdrawal's type is not among them, as no file has shown its name; a type not listed is a movement inside the account.
+  const OUTSIDE = ["Deposit"];
 
   // XTB ticker → the instrument it is in the wallet, and its symbol at the price service
   const KNOWN = {
@@ -126,9 +128,9 @@ const Xtb = (() => {
     const work = {
       ...data,
       assets: data.assets.map(a => ({ ...a })),
-      transactions: data.transactions.filter(t => !t.id.startsWith(PREFIX)),
+      transactions: data.transactions.filter(t => !t.id.startsWith(Transactions.IMPORTED)),
       cash: data.cash.map(c => ({ ...c })),
-      cash_log: data.cash_log.filter(l => !l.id.startsWith(PREFIX)),
+      cash_log: data.cash_log.filter(l => !l.id.startsWith(Transactions.IMPORTED)),
       prices: Object.fromEntries(Object.entries(data.prices).map(([id, days]) => [id, { ...days }])),
     };
     // shares brought over from another broker carry their old cost, a gift its token price:
@@ -163,13 +165,13 @@ const Xtb = (() => {
       Object.assign(asset, { ticker, opening_quantity: 0, price_symbol: asset.price_symbol || known?.symbol || "" });
 
       const trade = (lotId, type, date, quantity, price, note) =>
-        work.transactions.push({ id: `${PREFIX}${lotId}-${type}`, date, asset_id: id, type, quantity, price, currency: null, fee: 0, note });
+        work.transactions.push({ id: `${Transactions.IMPORTED}${lotId}-${type}`, date, asset_id: id, type, quantity, price, currency: null, fee: 0, note });
       for(const l of held) {
         trade(l.id, "buy", l.openDate, l.volume, l.openPrice, NOTE);
         if(marketPrice(l, l.openPrice)) WalletHistory.addPrice(work, id, l.openDate, null, l.openPrice, true);
       }
       for(const l of gone) {
-        trade(l.id, "buy", l.openDate, l.volume, l.openPrice, /Transfer/i.test(l.comment) ? TRANSFER : NOTE);
+        trade(l.id, "buy", l.openDate, l.volume, l.openPrice, /Transfer/i.test(l.comment) ? Transactions.TRANSFERRED : NOTE);
         trade(l.id, "sell", l.closeDate, l.volume, l.closePrice, NOTE);
         if(marketPrice(l, l.openPrice)) WalletHistory.addPrice(work, id, l.openDate, null, l.openPrice, true);
         WalletHistory.addPrice(work, id, l.closeDate, null, l.closePrice, true);
@@ -203,8 +205,8 @@ const Xtb = (() => {
       work.cash.push(account);
     }
     for(const c of x.cash) {
-      work.cash_log.push({ id: `${PREFIX}${c.id}`, date: c.date, account_id: ACCOUNT, amount: c.amount,
-        note: c.ticker ? `${c.type}: ${c.ticker}` : c.type });
+      work.cash_log.push({ id: `${Transactions.IMPORTED}${c.id}`, date: c.date, account_id: ACCOUNT, amount: c.amount,
+        note: c.ticker ? `${c.type}: ${c.ticker}` : c.type, own: OUTSIDE.includes(c.type) });
     }
     work.cash_log.sort((a, b) => a.date.localeCompare(b.date));
     account.amount = Base.round2(x.cash.reduce((s, c) => s + c.amount, 0));

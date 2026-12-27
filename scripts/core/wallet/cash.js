@@ -72,7 +72,10 @@ const Cash = (() => {
 
   /**
    * A movement on an account: rounded to cents once, the balance changed by just that
-   * and the log told the same. One which in cents is nothing changes and logs nothing.
+   * and the log told the same. One which in cents is nothing changes and logs nothing. A movement made here is money from outside the
+   * wallet (`own: true` in the log: a deposit, a withdrawal, the money of a sale which stays on the account, a correction of the
+   * balance); only the import of a broker's export notes one which is not (`own: false`, what the account earns), and what was put
+   * in (`WalletHistory.contributed`) is counted from the first.
    * @returns {number} the movement booked
    */
   function add(data, accountId, amount, note = "", on = null) {
@@ -81,7 +84,7 @@ const Cash = (() => {
     const moved = Base.round2(Number(amount));
     if(moved === 0) return 0;
     acc.amount = _after(Number(acc.amount), moved);
-    data.cash_log.push({ id: Base.newId(), date, account_id: accountId, amount: moved, note });
+    data.cash_log.push({ id: Base.newId(), date, account_id: accountId, amount: moved, note, own: true });
     return moved;
   }
 

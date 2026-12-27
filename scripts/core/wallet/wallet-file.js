@@ -17,7 +17,7 @@ const WalletFile = (() => {
    * Whenever the format changes: raise it, add the step to MIGRATIONS and update
    * .tests/format.test.cjs. A file without a version is version 1.
    */
-  const FORMAT = 16;
+  const FORMAT = 17;
 
   /** MIGRATIONS[n] turns a file of version n into version n + 1. */
   const MIGRATIONS = {
@@ -111,6 +111,17 @@ const WalletFile = (() => {
     15(data) {
       if(data.house && typeof data.house === "object") Base.setDefault(data.house, "deposit_date", null);
     },
+    // 17: whether a movement of the cash log is money from outside the wallet (`own`): true for every movement a file had, but those
+    // an import of the XTB export brought in (ids `xtb-`), which are money from outside only where their type, the note's text before
+    // its colon, is a deposit. The prefix and the types are this step's own, not the import's: a later change of its list does not
+    // change what an old file gives.
+    16(data) {
+      for(const l of Array.isArray(data.cash_log) ? data.cash_log : []) {
+        if(!l || typeof l !== "object") continue;
+        const imported = String(l.id ?? "").startsWith("xtb-");
+        Base.setDefault(l, "own", !imported || String(l.note ?? "").split(":")[0] === "Deposit");
+      }
+    },
   };
 
   /** The version a wallet is of, without one 1; throws for one the app does not know. */
@@ -190,6 +201,7 @@ const WalletFile = (() => {
     Base.setDefault(data, "strategy_notes", "");
     for(const a of data.assets) _completeAsset(a);
     for(const t of data.transactions) Base.setDefault(t, "currency", null); // the currency of `price`: one of the wallet's, or null for the instrument's own
+    for(const l of data.cash_log) Base.setDefault(l, "own", true); // whether the movement is money from outside the wallet (false: what a broker's account earns)
     for(const c of data.cash) {
       Base.setDefault(c, "role", "other");
       Base.setDefault(c, "currency", "EUR");
@@ -378,6 +390,7 @@ const WalletFile = (() => {
       c.date(`${w}.date`, l.date);
       c.label(`${w}.account_id`, l.account_id ?? "");
       c.number(`${w}.amount`, l.amount);
+      c.choice([true, false])(`${w}.own`, l.own);
     });
   }
 

@@ -182,35 +182,39 @@ module.exports = async function walk(h) {
     const svg = [...p.querySelectorAll('svg')].find(s => s.querySelector('path.chart-line')); if(!svg) return { svg: false };
     return { svg: true, lines: [...svg.querySelectorAll('path.chart-line')].map(x => x.getAttribute('class')), text: svg.textContent, legend: legendOf(p) }; })()`);
   see("5. the chart of the zlotys", chart);
-  const [lValue, lInvested] = [await T("legend_value"), await T("legend_invested")];
+  const [lValue, lInvested, lContributed] = [await T("legend_value"), await T("legend_cost"), await T("legend_contributed")];
   check("5. the panel of the zlotys has a chart of two lines, and its axis writes no euro",
     !!chart && chart.svg && chart.lines.length === 2 && chart.lines.some(c => c.includes("s-c1")) && chart.lines.some(c => c.includes("s-cn") && c.includes("chart-dash"))
     && !chart.text.includes("€") && chart.legend.some(l => l.startsWith(lValue)) && chart.legend.some(l => l.startsWith(lInvested)), chart);
 
   // ---------------------------------------------------------------- 6. the dashboard
   await tab("t('tab_dashboard')"); // the dashboard
+  const tContributed = await T("contributed_help");
   const dash = await js(`(() => { const p = panelOf(t('chart_history')); if(!p) return null;
+    const notes = [...p.querySelectorAll('small')].map(x => x.textContent.trim());
     const stroke = (cls) => { const el = p.querySelector('path.chart-line.' + cls); return el ? getComputedStyle(el).stroke : null; };
-    return { legend: legendOf(p), lines: [...p.querySelectorAll('svg path.chart-line')].map(x => x.getAttribute('class')), c5: stroke('s-c5'), c4: stroke('s-c4'), c3: stroke('s-c3'), cn: stroke('s-cn'),
+    return { notes, legend: legendOf(p), lines: [...p.querySelectorAll('svg path.chart-line')].map(x => x.getAttribute('class')), c5: stroke('s-c5'), c4: stroke('s-c4'), c3: stroke('s-c3'), cn: stroke('s-cn'),
       dash: (() => { const el = p.querySelector('path.chart-line.s-cn'); return el ? getComputedStyle(el).strokeDasharray : null; })() }; })()`);
   see("6. the dashboard's history", dash);
+  check("6. under the chart there is the sentence which says what the dashed line counts: money from outside, and that a move inside the wallet changes nothing; the line is named what was put in, the market's purchase cost",
+    !!dash && dash.notes.includes(tContributed) && lContributed !== lInvested && dash.legend.some(l => l.startsWith(lContributed)) && !dash.legend.some(l => l.startsWith(lInvested)), dash);
   const [lMetals, lBonds] = [await js("cat('metals')"), await js("cat('bonds')")];
   check("6. the history of the net worth has a line of the bonds in a colour of its own, the line of the metals, and a dashed grey one of what was put in",
-    !!dash && dash.legend.some(l => l.startsWith(lBonds) && l.includes("s-c5")) && dash.legend.some(l => l.startsWith(lMetals) && l.includes("s-c4")) && dash.legend.some(l => l.startsWith(lInvested) && l.includes("s-cn") && l.includes("chart-dash"))
+    !!dash && dash.legend.some(l => l.startsWith(lBonds) && l.includes("s-c5")) && dash.legend.some(l => l.startsWith(lMetals) && l.includes("s-c4")) && dash.legend.some(l => l.startsWith(lContributed) && l.includes("s-cn") && l.includes("chart-dash"))
     && !!dash.c5 && dash.c5 !== "none" && dash.c5 !== dash.c4 && dash.c5 !== dash.c3 && dash.c5 !== dash.cn && !!dash.dash && dash.dash !== "none", dash);
   const lines6 = await js("linesOf(panelOf(t('chart_history')))");
   see("6. the lines of the dashboard's chart", lines6);
   check("6. what was put in is drawn in steps there too: the dashed line has only level stretches and straight rises, one for each of the four days it grows on; the lines of the others slant",
     lines6.filter(l => l.dash).length === 1 && lines6.filter(l => l.dash).every(l => l.slanted === 0 && l.rise === 4 && l.runs === 1) && lines6.filter(l => !l.dash).every(l => l.slanted >= 1), lines6);
-  const inv = await js("WalletHistory.invested(Store.get())");
+  const inv = await js("WalletHistory.contributed(Store.get())");
   see("6. what was put in on the days of the history", inv);
   // my own count of the steps: on the first day everything held to begin with which has no day of its own; then the gold at
   // the price paid, the purchase of gold typed above, the bond bought in 2024 with its fee, the shares bought in 2025 with theirs
   const steps = [1500 / 1.18, 1870 / 1.06, 5 * 100 / 4.5 + 2, 2 * 12.5 + 1];
-  const got = inv.slice(1, 5).map((d, k) => d.invested - inv[k].invested);
+  const got = inv.slice(1, 5).map((d, k) => d.contributed - inv[k].contributed);
   see("6. the steps of what was put in, and my count of them", [got.map(x => Math.round(x * 100) / 100), steps.map(x => Math.round(x * 100) / 100)]);
   check("6. what was put in grows on each day of the history by what was bought since the day before it, at the price paid and the rate of its day",
-    inv.length === 6 && inv[0].date === "2019-06-03" && inv[0].invested > 0 && steps.every((s, k) => near(got[k], s)) && near(inv[5].invested, inv[4].invested), [inv, steps]);
+    inv.length === 6 && inv[0].date === "2019-06-03" && inv[0].contributed > 0 && steps.every((s, k) => near(got[k], s)) && near(inv[5].contributed, inv[4].contributed), [inv, steps]);
 
   // the colour of each category: the bars of the allocation and the tiles of the composition on the dashboard agree, and no two categories share one
   const looks = await js(`(() => { const cls = (el) => [...el.classList].find(c => /^c[0-9n]$/.test(c)) || null;
@@ -271,7 +275,7 @@ module.exports = async function walk(h) {
   const hover7b = await js("hoverAt(" + p7 + ", " + at("2025-06-02") + ")");
   see("7. the pointer on 1 January 2026 and on 2 June 2025", [hover7, hover7b]);
   check("7. on a day with no worth the read-out has the figure of what was put in and the estimate, no worth, and the dots of the two dashed lines; on a day with a worth both of the worth and of what was put in",
-    !!hover7.tip && hover7.tip.length === 2 && hover7.tip[0].startsWith(await T("legend_invested")) && hover7.tip[1].startsWith(tEstimate) && hover7.dots.join() === "s-cn,s-c1"
+    !!hover7.tip && hover7.tip.length === 2 && hover7.tip[0].startsWith(await T("legend_cost")) && hover7.tip[1].startsWith(tEstimate) && hover7.dots.join() === "s-cn,s-c1"
     && !!hover7b.tip && hover7b.tip.length === 2 && hover7b.dots.length === 2, [hover7, hover7b]);
   // a year: the axis is fitted around the values, which the days with no worth are none of (it does not reach down to 0)
   await js(p7 + ".querySelector('.toggle [data-value=year]').click()"); await quiet();
@@ -354,6 +358,72 @@ module.exports = async function walk(h) {
       shown.range === r && shown.lines === 2 && shown.axis.length >= 2 && shown.axis.at(-1).startsWith("4"), shown);
   }
   await js(p8 + ".querySelector('.toggle [data-value=all]').click()"); await quiet();
+
+  // ---------------------------------------------------------------- 9. the dashboard's line of the money put in: its values, a line below 0, a line of 0
+  // Small wallets of the walk's own, opened one after the other; what was put in is counted here from their plain numbers: the opening balance of the account
+  // (its balance less its movements), the deposit of the home (500), what was bought and sold, and the movements which are money from outside
+  const small = (more) => {
+    const w = JSON.parse(JSON.stringify(start));
+    w.assets = w.assets.filter(a => a.id === "webg").map(a => ({ ...a, opening_quantity: 0, price: 10, currency: "EUR", price_updated: "2026-03-01" }));
+    Object.assign(w, { prices: {}, fx_history: {}, transactions: [], cash: [{ id: "emergency", name: "Savings", role: "emergency", currency: "EUR", amount: 800 }], cash_log: [], history: [] });
+    Object.assign(w.house, { deposit_paid: 500, deposit_date: null, deed_date: null });
+    return Object.assign(w, more);
+  };
+  const days9 = (list) => list.map(d => snap(d, 1000, 0, 0, 800));
+  const put9 = async (w) => {
+    await js("(async () => { LocalFile.open = async () => ({ text: " + q(JSON.stringify(w)) + ", name: 'put-in.json' }); const ok = await Store.openLocal(); mountApp(); return ok; })()");
+    await quiet(); await clear();
+    await tab("t('tab_dashboard')");
+    return js("(() => { const p = panelOf(t('chart_history')); return p ? { legend: legendOf(p), notes: [...p.querySelectorAll('small')].map(x => x.textContent.trim()), dash: !!p.querySelector('svg.chart path.chart-line.s-cn'), chart: !!p.querySelector('svg.chart') } : null; })()");
+  };
+  const readAt = async (first, last, day) => js("hoverAt(panelOf(t('chart_history')), " + (ms(day) - ms(first)) / (ms(last) - ms(first)) + ")");
+  const money9 = (v) => js("I18N.money(lang(), " + v + ", 0)"); // as the chart writes it, in whole euros
+  const tipOf = (hover) => (hover.tip || []).find(x => x.startsWith(lContributed)) || null;
+
+  // (i) the value on each day: 3 bought for 30 on 2 March, 200 paid in on 10 April, the interest of 5 on 1 May which is no money from outside, 50 taken out on 1 June,
+  // one sold for 12 (no account) on 15 June; the balance of the account is 800 as it stands, so it began with 800 - (200 + 5 - 50) = 645; the home's deposit is 500
+  const D9 = ["2026-03-02", "2026-04-10", "2026-05-01", "2026-06-01", "2026-06-15"];
+  const opening9 = 800 - (200 + 5 - 50);
+  const want9 = [opening9 + 500 + 30, opening9 + 500 + 30 + 200, opening9 + 500 + 30 + 200, opening9 + 500 + 30 + 200 - 50, opening9 + 500 + 30 + 200 - 50 - 12];
+  const a9 = small({ history: days9(D9),
+    transactions: [{ id: "t1", date: "2026-03-02", asset_id: "webg", type: "buy", quantity: 3, price: 10, currency: null, fee: 0, note: "" },
+      { id: "t2", date: "2026-06-15", asset_id: "webg", type: "sell", quantity: 1, price: 12, currency: null, fee: 0, note: "" }],
+    cash_log: [{ id: "c1", date: "2026-04-10", account_id: "emergency", amount: 200, note: "paid in", own: true },
+      { id: "c2", date: "2026-05-01", account_id: "emergency", amount: 5, note: "Free funds interest", own: false },
+      { id: "c3", date: "2026-06-01", account_id: "emergency", amount: -50, note: "taken out", own: true }] });
+  const shown9 = await put9(a9);
+  see("9. the dashboard of the wallet of the money put in", shown9);
+  const reads9 = [];
+  for(const day of D9) reads9.push(tipOf(await readAt(D9[0], D9.at(-1), day)));
+  see("9. what the read-out gives for the line on each of its days", [reads9, want9]);
+  check("9. the dashed line is there, named what was put in, and under the chart is the sentence which says what it counts",
+    !!shown9 && shown9.dash && shown9.legend.some(l => l.startsWith(lContributed)) && shown9.notes.includes(tContributed), shown9);
+  const texts9 = await Promise.all(want9.map(money9));
+  check("9. its value on each of the five days is my count: 1175 on 2 March (the opening 645, the home's 500, the 30 bought), 1375 after the 200, the same after the interest, 1325 after the 50 taken out, 1313 after the sale of 12 whose money went nowhere",
+    reads9.every((r, i) => r !== null && r.includes(texts9[i])), [reads9, texts9]);
+  check("9. a day is not given the value of the day before it: the read-out of 10 April is not that of 2 March", reads9[1] !== null && reads9[0] !== null && !reads9[1].includes(texts9[0]));
+
+  // (ii) below 0: nothing is put in but 100 and then 50 are taken out of an account which began empty (its balance is -150, the home keeps no deposit): the line is below 0 on every day
+  const D9b = ["2026-03-02", "2026-04-10", "2026-05-01"];
+  const b9 = small({ history: days9(D9b), assets: [], cash: [{ id: "emergency", name: "Savings", role: "emergency", currency: "EUR", amount: -150 }],
+    cash_log: [{ id: "c1", date: "2026-03-02", account_id: "emergency", amount: -100, note: "taken out", own: true }, { id: "c2", date: "2026-04-10", account_id: "emergency", amount: -50, note: "taken out", own: true }] });
+  b9.house.deposit_paid = 0;
+  const shownB = await put9(b9);
+  const readsB = [];
+  for(const day of D9b) readsB.push(tipOf(await readAt(D9b[0], D9b.at(-1), day)));
+  const textsB = await Promise.all([-100, -150, -150].map(money9));
+  see("9. the wallet whose money put in is below 0 on every day", [shownB, readsB, textsB]);
+  check("9. a line below 0 is drawn: it is in the legend and on the chart, with the sentence under it, and the read-out gives -100, -150, -150 on its three days, with the minus",
+    !!shownB && shownB.dash && shownB.legend.some(l => l.startsWith(lContributed)) && shownB.notes.includes(tContributed) && readsB.every((r, i) => r !== null && r.includes(textsB[i])) && textsB.every(x => /[-−]/.test(x)), [shownB, readsB, textsB]);
+
+  // (iii) 0 on every day: an account with its balance and no movement, no instrument, no deposit of the home: no line in the legend and no sentence, the chart has its other lines
+  const c9 = small({ history: days9(D9b), assets: [] });
+  c9.house.deposit_paid = 0;
+  c9.cash = [{ id: "emergency", name: "Savings", role: "emergency", currency: "EUR", amount: 0 }];
+  const shownC = await put9(c9);
+  see("9. the wallet which has put in nothing on any day", shownC);
+  check("9. with nothing put in on any day there is no dashed line, no name of it in the legend and no sentence under the chart, and the chart is there with its other lines",
+    !!shownC && shownC.chart && !shownC.dash && !shownC.legend.some(l => l.startsWith(lContributed)) && !shownC.notes.includes(tContributed) && shownC.legend.length >= 2, shownC);
 
   check("nothing of this was sent to either service", net.filter(x => x.phase !== "probe").length === 0, net.filter(x => x.phase !== "probe").map(bare));
   check("no error was logged", !errors.length, errors.slice(0, 5));

@@ -346,7 +346,7 @@ const { example } = helpers(core);
       found.push(...differ(WalletHistory.portfolio(a, category, TO), WalletHistory.portfolio(b, category, TO), `portfolio ${category}`, true));
       found.push(...differ(WalletHistory.costs(a, category, TO), WalletHistory.costs(b, category, TO), `costs ${category}`));
     }
-    found.push(...differ(WalletHistory.invested(a), WalletHistory.invested(b), "invested", true));
+    found.push(...differ(WalletHistory.contributed(a), WalletHistory.contributed(b), "contributed", true));
     const ha = Holdings.rows(a, "metals", TO), hb = Holdings.rows(b, "metals", TO);
     if(ha.length !== hb.length) found.push("holdings: other rows");
     for(const [i, r] of ha.entries()) {

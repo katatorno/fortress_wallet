@@ -81,7 +81,7 @@ function freshSection() {
     const copy = Start.fresh(lang, given);
     WalletHistory.upsertSnapshot(copy);
     const surface = { summary: Valuation.summary(d), allocation: Valuation.allocation(d), positions: Valuation.positions(d), hints: Advice.recommendations(d),
-      plan: Plan.contribution(d, 500, true), gaps: PriceHistory.gaps(d), portfolio: WalletHistory.portfolio(d, null), invested: WalletHistory.invested(d),
+      plan: Plan.contribution(d, 500, true), gaps: PriceHistory.gaps(d), portfolio: WalletHistory.portfolio(d, null), contributed: WalletHistory.contributed(copy),
       snapshot: copy.history, bonds: cats.includes("bonds") ? [Bonds.rows(d), Bonds.totals(d), Bonds.history(d, "PLN")] : null,
       holdings: cats.map(c => Holdings.rows(d, c)),
       buy: cats.includes("equities") ? Plan.purchases(d, "equities", 500) : null, opening: cats.map(c => Instruments.opening(d, c)) };

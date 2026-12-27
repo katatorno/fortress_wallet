@@ -87,20 +87,21 @@ const DashboardView = (app) => {
   // a day whose value could not be worked out (null) is left out of the lines
   const line = (key) => data.history.filter(h => h[key] != null).map(h => [h.date, h[key]]);
   const hist = data.history;
-  const invested = WalletHistory.invested(data); // what of one's own was in the investments, day by day
+  const contributed = WalletHistory.contributed(data); // the money put into the wallet from outside, day by day
   const history = (
     <Panel title={T("chart_history")} icon="show_chart">
       {hist.length >= 2
         ? <RangeChart app={app} id="worth" series={[
           { name: T("net_worth"), cls: "c1", points: line("net_worth") },
           { name: T("investments"), cls: "c2", points: line("investments") },
-          ...(invested.some(d => d.invested > 0)
-            ? [{ name: T("legend_invested"), cls: "cn", dash: true, steps: true, points: invested.map(d => [d.date, d.invested]) }] : []),
+          ...(contributed.some(d => d.contributed !== 0)
+            ? [{ name: T("legend_contributed"), cls: "cn", dash: true, steps: true, points: contributed.map(d => [d.date, d.contributed]) }] : []),
           ...(Parts.kept(data, "cash") || Parts.kept(data, "emergency") ? [{ name: T("cash"), cls: "c3", points: line("cash") }] : []),
           ...Object.entries(CATEGORY_LOOKS).filter(([c, look]) => look.line && hist.some(h => h[`cat_${c}`]))
             .map(([c, look]) => ({ name: Texts.categoryLabel(data, c), cls: look.line, points: line(`cat_${c}`) })),
         ]} />
         : <Empty icon="show_chart" description={T("history_empty")} />}
+      {hist.length >= 2 && contributed.some(d => d.contributed !== 0) ? <small tone="note">{T("contributed_help")}</small> : null}
     </Panel>
   );
 

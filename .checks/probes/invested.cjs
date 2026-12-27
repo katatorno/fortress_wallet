@@ -3,8 +3,7 @@
 // Random wallets held to a count of their own written from scratch (each instrument replayed for each day, another shape
 // than the code's): what was put in against the worth by the day (`WalletHistory.portfolio`, for each category, for one the
 // wallet lacks and for all, with a price paid in another currency than the instrument's; and on a day of a move the worth of
-// what was held at the end of the day before, at that day's prices and rates, and on a day of no worth the estimate with what has no quote at its cost), what was put in on the days of
-// the snapshots (`WalletHistory.invested`), the first day of a download (`PriceHistory.startDay`), the opening stock
+// what was held at the end of the day before, at that day's prices and rates, and on a day of no worth the estimate with what has no quote at its cost), the first day of a download (`PriceHistory.startDay`), the opening stock
 // (`Instruments.opening`) and its save (`Instruments.saveOpening`: every refusal with its key and changing nothing, every
 // save opening and reading back the same).
 // usage: node .checks/probes/invested.cjs [--runs N] [--seed S] [--app <tree>]
@@ -206,9 +205,9 @@ function myOpening(d, category, withTarget) {
 
 const refusal = (core, fn) => { try { fn(); return null; } catch(e) { if(!(e instanceof core.Rules.RuleError)) throw e; return e; } };
 
-const off = { portfolio: [], all: [], invested: [], start: [], opening: [], save: [], kept: [], sound: [], named: [], crash: [] };
+const off = { portfolio: [], all: [], start: [], opening: [], save: [], kept: [], sound: [], named: [], crash: [] };
 const seen = {};
-let wallets = 0, refusedFiles = 0, histories = 0, days = 0, blindDays = 0, nullHistories = 0, investedDays = 0, startCompared = 0, paidElsewhere = 0;
+let wallets = 0, refusedFiles = 0, histories = 0, days = 0, blindDays = 0, nullHistories = 0, startCompared = 0, paidElsewhere = 0;
 let openingRows = 0, openingLetter = 0, openingOther = 0, saves = 0, saved = 0, refusals = 0, timedWallets = 0;
 
 for(let i = 0; i < RUNS; i++) {
@@ -251,19 +250,8 @@ for(let i = 0; i < RUNS; i++) {
         if(counted.some(a => Number(a.opening_quantity) > 0 && !blank(a.bought) && day10(a.bought) > TODAY)) bump(seen, "history: a day bought after the last day");
       }
     }
-    // ---- invested: for each day of a snapshot, the invested of the last day of the whole portfolio no later
     NEW.WalletHistory.rebuild(d, "2019-01-01", TODAY);
     for(const extra of ["2018-03-03", "2022-06-30", TODAY].filter(() => rnd() < 0.5)) NEW.WalletHistory.upsertSnapshot(d, extra);
-    const whole = myPortfolio(d, null, TODAY);
-    const inv = NEW.WalletHistory.invested(d);
-    if(inv.length !== d.history.length) off.invested.push(`run ${i}: ${inv.length} days for ${d.history.length} snapshots`);
-    else d.history.forEach((h, k) => {
-      const before = whole.filter(x => day10(x.date) <= day10(h.date));
-      const want = before.length ? before[before.length - 1].invested : 0;
-      if(inv[k].date !== h.date || !near(inv[k].invested, want, 0.011)) off.invested.push(`run ${i}: invested on ${h.date}: ${JSON.stringify(inv[k])} against my ${want}`);
-      investedDays++;
-      bump(seen, before.length ? "invested: a day inside the history" : "invested: a day before the history, or none");
-    });
     // ---- the first day of a download
     const sd = NEW.PriceHistory.startDay(d, TODAY), mineSd = myStartDay(d, TODAY);
     if(sd !== mineSd) off.start.push(`run ${i}: startDay ${sd} against my ${mineSd}`);
@@ -346,13 +334,11 @@ console.log(`${RUNS} wallets made, ${wallets} open (${refusedFiles} refused by t
 list(seen);
 const min = Math.max(1, Math.floor(RUNS / 100));
 const lackHistory = thin(seen, ["history: with transactions", "history: from a day bought alone", "history: a transaction before the day bought", "history: an opening quantity with a price paid", "history: a price paid in another currency", "history: a day bought after the last day", "history: a day with no worth", "history: a day with an estimate", "history: a move with a worth before it", "history: a move with no worth before it", "history: a move with nothing held before it"], min);
-const lackInvested = thin(seen, ["invested: a day inside the history", "invested: a day before the history, or none"], min);
 const lackStart = thin(seen, ["start: a year back", "start: the first transaction", "start: a day bought"], min);
 const lackSave = thin(seen, ["save: saved", "save: refused, err_value_number", "save: refused, err_value_min", "save: refused, err_date", "save: refused, err_day_future", "save: refused, err_value_choice"], min);
 const too = (lack) => (lack.length ? "; TOO FEW: " + lack.join(", ") : "");
 say(!off.crash.length, "nothing threw" + show(off.crash));
 say(!off.portfolio.length && !off.all.length && days > 0 && !lackHistory.length, `WalletHistory.portfolio is my count, before and estimate too, for each category and for all instruments (${histories} histories, ${nullHistories} of them empty, ${days} days, ${blindDays} of them with no worth; ${paidElsewhere} wallets with a price paid in another currency${too(lackHistory)})` + show([...off.portfolio, ...off.all]));
-say(!off.invested.length && investedDays > 0 && !lackInvested.length, `WalletHistory.invested is my count (${investedDays} days of snapshots${too(lackInvested)})` + show(off.invested));
 say(!off.start.length && startCompared > 0 && !lackStart.length, `PriceHistory.startDay is my count (${startCompared} wallets${too(lackStart)})` + show(off.start));
 say(!off.opening.length && openingRows > 0, `Instruments.opening is my count (${openingLetter + openingOther} lists, ${openingRows} rows; ${openingOther} lists differ from the prompt's words only by an instrument sold to nothing which still has a target)` + show(off.opening));
 say(!off.save.length && saves > 0 && !lackSave.length, `Instruments.saveOpening refuses what I refuse, with my key, and saves my wallet (${saves} saves: ${saved} saved, ${refusals} refused${too(lackSave)})` + show(off.save));
