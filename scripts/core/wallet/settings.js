@@ -139,13 +139,17 @@ const Settings = (() => {
 
   /**
    * Saves the key of the price service, trimmed: an empty text removes it, any other is
-   * 8 to 128 letters, digits, dots, dashes and underscores. Throws Rules.RuleError and
-   * leaves the data as it was.
+   * 8 to 128 letters, digits, dots, dashes and underscores. A key other than the one saved
+   * (a removal too) clears what every instrument remembers as asked about (`price_asked`):
+   * another key may reach days the first did not (a free key gives the last year only), which
+   * are asked about again. The same key changes nothing. Throws Rules.RuleError and leaves the
+   * data as it was.
    * @param {string} text  as typed
    */
   function saveKey(data, text) {
     const key = typeof text === "string" ? text.trim() : null;
     if(key === null || (key && !KEY.test(key))) throw new Rules.RuleError("err_price_key");
+    if(key !== data.settings.price_api_key) for(const a of data.assets) a.price_asked = {};
     data.settings.price_api_key = key;
   }
 

@@ -6,7 +6,7 @@
 
 const WalletFile = (() => {
   const CATEGORY_RENAME = { akcje: "equities", kruszce: "metals", obligacje: "bonds" };
-  const ASKED_KINDS = ["weekly", "daily", "metal"]; // the price questions an instrument remembers asking
+  const ASKED_KINDS = ["days"]; // the price questions an instrument remembers asking: its daily series
   const ASKED_RATES = ["from", "to", "currencies"]; // what is remembered of the rates asked
   const MAX_QUOTE_UNITS = 1e6; // a quotation covers more than this many units of an instrument: a mistake, not a unit
 
@@ -17,7 +17,7 @@ const WalletFile = (() => {
    * Whenever the format changes: raise it, add the step to MIGRATIONS and update
    * .tests/format.test.cjs. A file without a version is version 1.
    */
-  const FORMAT = 18;
+  const FORMAT = 19;
 
   /** MIGRATIONS[n] turns a file of version n into version n + 1. */
   const MIGRATIONS = {
@@ -129,6 +129,32 @@ const WalletFile = (() => {
       if(!data.mortgage || typeof data.mortgage !== "object") return;
       for(const k of ["fixed_months", "variable_rate_pct", "variable_fee_pct"]) Base.setDefault(data.mortgage, k, null);
     },
+    // 19: the prices come from EODHD, which knows an instrument by `CODE.EXCHANGE`: a symbol of the old service without an ending is
+    // of the United States (`.US`), `.DEX` is `.XETRA`, `.LIS` is `.LS`, `.FRK` is `.F`, a metal of the list has the symbol of its
+    // metal, and any other symbol is emptied, as a wrong one is a question refused. What was asked about (`price_asked`, whose kinds
+    // are one now) and the key of the old service are emptied: the key is another company's and goes nowhere else. The prices, rates,
+    // history and prices of the instruments are not touched. The tables are this step's own, not `PriceHistory`'s and not
+    // `Categories`': a later change of those does not change what an old file gives.
+    18(data) {
+      const endings = { DEX: "XETRA", LIS: "LS", FRK: "F" };
+      const metals = { XAU: "XAUUSD.FOREX", XAG: "XAGUSD.FOREX" };
+      const shape = /^[A-Z0-9-]{1,15}\.[A-Z0-9]{1,10}$/;
+      for(const a of data.assets || []) {
+        if(!a || typeof a !== "object") continue;
+        a.price_asked = {};
+        if(typeof a.price_symbol !== "string") continue; // a wrong kind is refused by the check, as it was
+        if((a.category === "metals" || a.category === "kruszce") && Object.hasOwn(metals, a.ticker)) {
+          a.price_symbol = metals[a.ticker];
+          continue;
+        }
+        const text = a.price_symbol.trim().toUpperCase();
+        const dot = text.lastIndexOf(".");
+        const ending = dot < 0 ? "US" : Object.hasOwn(endings, text.slice(dot + 1)) ? endings[text.slice(dot + 1)] : null;
+        const symbol = ending === null ? "" : `${dot < 0 ? text : text.slice(0, dot)}.${ending}`;
+        a.price_symbol = shape.test(symbol) ? symbol : "";
+      }
+      if(data.settings && typeof data.settings === "object") data.settings.price_api_key = "";
+    },
   };
 
   /** The version a wallet is of, without one 1; throws for one the app does not know. */
@@ -150,7 +176,7 @@ const WalletFile = (() => {
     Base.setDefault(a, "id", Base.newId());
     Base.setDefault(a, "ticker", "");
     Base.setDefault(a, "price_symbol", "");
-    Base.setDefault(a, "price_asked", {});   // kind of price question → [first, last] day asked about
+    Base.setDefault(a, "price_asked", {});   // kind of price question (`days`) → [first, last] day asked about
     Base.setDefault(a, "bought", null);      // the day the opening quantity was bought
     Base.setDefault(a, "paid", null);        // the price of one unit of it, in the currency below
     Base.setDefault(a, "paid_currency", null); // the currency of `paid`: one of the wallet's, or null for the instrument's own

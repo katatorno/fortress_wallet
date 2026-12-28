@@ -5,7 +5,7 @@
 "use strict";
 
 module.exports = async function walk(h) {
-  const { lang, core, js, send, sleep, shot, waitFor, quiet, check, see, seen, state, net, others, errors, loadFailed, inPhase, bare, KEY, clear, wallet, ms, add, TODAY, TOMORROW, weekdayOf, isWeekday, L, SESSIONS, LEVEL, bar, weeklyBody, dailyBody, metalBody, ratesBody, bodyFor, rowsOf, FUNCTIONS, nameOf } = h;
+  const { lang, core, js, send, sleep, shot, waitFor, quiet, check, see, seen, state, net, others, errors, loadFailed, inPhase, bare, KEY, clear, wallet, ms, add, TODAY, TOMORROW, weekdayOf, isWeekday, L, SESSIONS, LEVEL, bar, eodBody, ratesBody, rowsOf, symbolOf, nameOf } = h;
   // ================================================================ tranche 25, stage II: the one table of a category (the metals' tab)
   // The tab as it opens, the table's columns and rows, what was paid typed as an amount in another currency and what
   // the page then says of it in euros, an untouched save, the refusals, the currency back to the instrument's own, an

@@ -17,6 +17,9 @@ data/*
 # the work of whoever builds the project: plans, prompts, reports, notes, screenshots and the copies a check is tried on; private, never published
 /work/
 
+# what wrangler keeps beside the go-between when it deploys or runs it: its own state, never published
+/proxy/.wrangler/
+
 # tests
 .tests/.run/
 

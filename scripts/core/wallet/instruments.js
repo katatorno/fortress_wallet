@@ -50,12 +50,12 @@ const Instruments = (() => {
   }
 
   /**
-   * A row's price symbol as it is saved: trimmed, empty or a symbol
+   * A row's price symbol as it is saved: trimmed, in capitals, empty or a symbol
    * (`PriceHistory.isSymbol`). A text the instrument holds already, sent back as it is,
    * stays whatever it is: the file's own value refuses no save. `row` names the row.
    */
   function _symbol(value, held, row) {
-    const text = value === null ? "" : typeof value === "string" ? value.trim() : null;
+    const text = value === null ? "" : typeof value === "string" ? value.trim().toUpperCase() : null;
     if(text !== null && (!text || PriceHistory.isSymbol(text))) return text;
     if(value === held) return held;
     throw new Rules.RuleError("err_price_symbol", { name: row });

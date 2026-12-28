@@ -9,6 +9,7 @@ const path = require("node:path");
 
 module.exports = async function walk(h) {
   const { lang, core, js, quiet, check, see } = h;
+  const sessions = h.SESSIONS, lastSession = h.L; // the weekdays the stand-in service has rows for, the last of them
   const q = JSON.stringify;
   /** The example wallet with more in it: a second bucket of the metals and of the bonds, bonds of every kind of trouble, a metal held by transactions, rates stored for 2021. */
   function own(language) {
@@ -425,7 +426,9 @@ module.exports = async function walk(h) {
       await js("Alert.clear()");
       // a made-up answer of the service, in dollars for an ounce: the wallet takes it as the price of a gram, in one place
       const gid = await js("Store.get().assets.find(x => x.name === 'Gold in grams').id");
-      await js(`(() => { const today = Dates.today(), tomorrow = Dates.addDays(today, 1); PriceHistory.takePrices(Store.get(), { asset_id: ${q(gid)}, kind: 'metal', symbol: 'GOLD', since: Dates.addDays(today, -5) }, [[today, null, '2345.678'], [tomorrow, null, '3000.127']]); })()`);
+      // the answer of two sessions (weekdays, whatever the day of the walk), for the question the logic asks of a metal
+      // the price was typed some days ago, so that the newest close is later than its day
+      await js(`(() => { Store.get().assets.find(x => x.id === ${q(gid)}).price_updated = ${q(sessions.at(-10))}; PriceHistory.takePrices(Store.get(), { asset_id: ${q(gid)}, kind: 'days', metal: true, symbol: 'XAUUSD.FOREX', since: ${q(sessions.at(-5))}, until: ${q(lastSession)} }, [[${q(sessions.at(-2))}, null, '2345.678'], [${q(lastSession)}, null, '3000.127']]); })()`);
       await tab("bonds"); await tab("metals");
       const gram = await js(`(() => { const a = Store.get().assets.find(x => x.id === ${q(gid)}), p = Valuation.positions(Store.get()).find(x => x.id === a.id); return { price: a.price, value: p.value_base, stored: Object.values(Store.get().prices[a.id]).map(x => x[1]), rate: Store.get().settings.fx.USD }; })()`);
       const gramRow = await js(`cells(${q(INST)}).find(r => r[0] === 'Gold in grams')`);
@@ -470,9 +473,9 @@ module.exports = async function walk(h) {
         && !s0.labels.some(x => x === T("col_unit") || x === T("col_price_symbol")), JSON.stringify(s0));
       check("under the ticker stands its example, and no line of the symbol while nothing is typed", s0.text.includes(T("field_ticker_example")) && !s0.text.includes(none) && !s0.text.includes(liveOf("")), s0.text);
       const typed = {};
-      for(const [ticker, said] of [["NYSE:NKE", liveOf("NKE")], ["nke.us", liveOf("NKE")], ["NKE", liveOf("NKE")], ["WEBN.DE", liveOf("WEBN.DEX")], ["GALP.PT", liveOf("GALP.LIS")], ["SWX:WEBG", none], ["VOD.L", none], ["", ""]]) {
+      for(const [ticker, said] of [["NYSE:NKE", liveOf("NKE.US")], ["nke.us", liveOf("NKE.US")], ["NKE", liveOf("NKE.US")], ["WEBN.DE", liveOf("WEBN.XETRA")], ["GALP.PT", liveOf("GALP.LS")], ["SWX:WEBG", none], ["VOD.L", none], ["", ""]]) {
         typed[ticker] = await typeTicker(ticker);
-        const others = [none, liveOf("NKE"), liveOf("WEBN.DEX"), liveOf("GALP.LIS")].filter(x => x !== said);
+        const others = [none, liveOf("NKE.US"), liveOf("WEBN.XETRA"), liveOf("GALP.LS")].filter(x => x !== said);
         check(`the ticker ${q(ticker)} says at once ${said ? q(said) : "nothing"}`, (!said || typed[ticker].includes(said)) && others.every(x => !typed[ticker].includes(x)), typed[ticker]);
       }
       await js(`fill(${FORM}, ['Nike Two', 'NYSE:NKE', null, 'USD', '2', '100'])`);
@@ -480,9 +483,9 @@ module.exports = async function walk(h) {
       await js(`exp(${q(T("add_instrument_title"))}).open = true`);
       await js(`fill(${FORM}, ['Swiss One', 'SWX:WEBG', null, 'EUR', '1', '50'])`);
       await js(`press('btn_add', ${FORM})`); await quiet();
-      check("a share added with the ticker NYSE:NKE has the symbol NKE and the unit pcs, and one added with SWX:WEBG has no symbol: both are in the table with them",
-        await js(`(() => { const x = Store.get().assets.find(a => a.name === 'Nike Two'), y = Store.get().assets.find(a => a.name === 'Swiss One'); return !!x && !!y && x.ticker === 'NYSE:NKE' && x.price_symbol === 'NKE' && x.unit === 'pcs' && x.category === 'equities' && y.ticker === 'SWX:WEBG' && y.price_symbol === '' && y.unit === 'pcs'; })()`)
-        && await js(`(() => { const hs = heads(${q(INST)}), rs = cells(${q(INST)}), s = hs.indexOf(${q(T("col_price_symbol"))}), t = hs.indexOf(${q(T("col_ticker"))}); const a = rs.find(r => r[0] === 'Nike Two'), b = rs.find(r => r[0] === 'Swiss One'); return !!a && !!b && a[t] === 'NYSE:NKE' && a[s] === 'NKE' && b[t] === 'SWX:WEBG' && b[s] === ''; })()`));
+      check("a share added with the ticker NYSE:NKE has the symbol NKE.US and the unit pcs, and one added with SWX:WEBG has no symbol: both are in the table with them",
+        await js(`(() => { const x = Store.get().assets.find(a => a.name === 'Nike Two'), y = Store.get().assets.find(a => a.name === 'Swiss One'); return !!x && !!y && x.ticker === 'NYSE:NKE' && x.price_symbol === 'NKE.US' && x.unit === 'pcs' && x.category === 'equities' && y.ticker === 'SWX:WEBG' && y.price_symbol === '' && y.unit === 'pcs'; })()`)
+        && await js(`(() => { const hs = heads(${q(INST)}), rs = cells(${q(INST)}), s = hs.indexOf(${q(T("col_price_symbol"))}), t = hs.indexOf(${q(T("col_ticker"))}); const a = rs.find(r => r[0] === 'Nike Two'), b = rs.find(r => r[0] === 'Swiss One'); return !!a && !!b && a[t] === 'NYSE:NKE' && a[s] === 'NKE.US' && b[t] === 'SWX:WEBG' && b[s] === ''; })()`));
       const mh = await js(`heads(${q(INST)})`);
       check("the table of the shares has no column of the unit and keeps the ticker and the price symbol, with the sentence of the symbol below it",
         !mh.includes(T("col_unit")) && mh.includes(T("col_ticker")) && mh.includes(T("col_price_symbol")) && (await js("view().textContent")).includes(T("price_symbol_help")) && !(await js("view().textContent")).includes(T("metal_unit_help")), mh.join("|"));

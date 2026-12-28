@@ -308,7 +308,7 @@ const { example } = helpers(core);
     shares.forEach((a, i) => { a.target_in_bucket = shares.length === 1 ? 100 : i === 0 ? one.share || 50 : 100 - (one.share || 50); });
     Instruments.save(d, shares.map(a => ({ ...a, delete: false, alert_price: one.kept.find(m => m.id === a.id).alert === null ? null : one.kept.find(m => m.id === a.id).alert / per })));
     for(const m of one.kept) {
-      PriceHistory.takePrices(d, { asset_id: m.id, kind: "metal", symbol: core.Categories.metal(m.ticker).service, since: FIRST }, m.rows);
+      PriceHistory.takePrices(d, { asset_id: m.id, kind: "days", metal: true, symbol: core.Categories.metal(m.ticker).service, since: FIRST }, m.rows);
     }
     WalletHistory.rebuild(d, FIRST, TO);
     return d;

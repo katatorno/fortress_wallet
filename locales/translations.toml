@@ -194,9 +194,9 @@ pl = "{currency}: wpisz kurs większy od 0."
 pt = "{currency}: indique uma taxa de câmbio acima de 0."
 
 [err_price_symbol]
-en = "{name}: a price symbol is 1 to 20 letters, digits, dots and dashes, or empty."
-pl = "{name}: symbol ceny to od 1 do 20 liter, cyfr, kropek i myślników albo puste pole."
-pt = "{name}: um símbolo de preço tem 1 a 20 letras, algarismos, pontos e hífenes, ou fica vazio."
+en = "{name}: a price symbol is CODE.EXCHANGE in capitals, as NKE.US or PKN.WAR, or empty."
+pl = "{name}: symbol ceny to KOD.GIEŁDA wielkimi literami, jak NKE.US albo PKN.WAR, albo puste pole."
+pt = "{name}: um símbolo de preço é CÓDIGO.BOLSA em maiúsculas, como NKE.US ou PKN.WAR, ou fica vazio."
 
 [flash_instruments_saved]
 en = "Instruments saved."
@@ -564,9 +564,9 @@ pl = "Koszt zakupu = tyle zapłacono za to, co jest dziś w portfelu, z opłatam
 pt = "Custo de compra = o que pagou pelo que tem hoje, com as comissões; os ganhos das vendas não estão incluídos."
 
 [gap_quotes]
-en = "From {from} to {to} the wallet has no quotes for some of what was held then, so the line of the worth is broken there. Quotes are downloaded in the price window; the service does not always reach back that far."
-pl = "Od {from} do {to} portfel nie ma notowań części tego, co wtedy było w nim, więc linia wartości jest tam przerwana. Notowania pobiera się w oknie cen; serwis nie zawsze sięga tak daleko wstecz."
-pt = "De {from} a {to} a carteira não tem cotações de parte do que então detinha, por isso a linha do valor fica interrompida. As cotações descarregam-se na janela de preços; o serviço nem sempre chega tão atrás."
+en = "From {from} to {to} the wallet has no quotes for some of what was held then, so the line of the worth is broken there. Quotes are downloaded in the price window; a free key gives the last year only."
+pl = "Od {from} do {to} portfel nie ma notowań części tego, co wtedy było w nim, więc linia wartości jest tam przerwana. Notowania pobiera się w oknie cen; darmowy klucz daje tylko ostatni rok."
+pt = "De {from} a {to} a carteira não tem cotações de parte do que então detinha, por isso a linha do valor fica interrompida. As cotações descarregam-se na janela de preços; uma chave gratuita dá apenas o último ano."
 
 [market_history_empty]
 en = "The chart appears once there are two days with a transaction or with the purchase of an opening stock."
@@ -693,9 +693,9 @@ pl = "„Próg sprzedaży” – aplikacja przypomni, gdy cena go osiągnie (np.
 pt = "O “Alerta de venda” avisa quando o preço o atingir (p. ex. metais preciosos)."
 
 [price_symbol_help]
-en = "The price symbol is the name the price service knows an instrument by: it comes from the ticker when you add an instrument, and its prices are downloaded under it (gold and silver are asked by their ticker, XAU or XAG). Replacing or clearing a symbol deletes the instrument's stored prices."
-pl = "Symbol notowań to nazwa, pod którą serwis cen zna instrument: przy dodawaniu bierze się z tickera, a ceny pobiera się pod nim (o złoto i srebro pyta się po tickerze, XAU lub XAG). Zmiana albo wyczyszczenie symbolu usuwa zapisane ceny instrumentu."
-pt = "O símbolo de preço é o nome pelo qual o serviço de preços conhece um instrumento: vem do ticker quando se adiciona o instrumento, e os preços são descarregados com ele (o ouro e a prata são pedidos pelo ticker, XAU ou XAG). Mudar ou limpar o símbolo apaga os preços guardados do instrumento."
+en = "The price symbol is the name EODHD knows an instrument by, CODE.EXCHANGE (NKE.US, PKN.WAR, WEBN.XETRA): it comes from the ticker when you add an instrument, and its prices are downloaded under it (gold and silver are asked by their ticker, XAU or XAG). Replacing or clearing a symbol deletes the instrument's stored prices."
+pl = "Symbol notowań to nazwa, pod którą EODHD zna instrument, KOD.GIEŁDA (NKE.US, PKN.WAR, WEBN.XETRA): przy dodawaniu bierze się z tickera, a ceny pobiera się pod nim (o złoto i srebro pyta się po tickerze, XAU lub XAG). Zmiana albo wyczyszczenie symbolu usuwa zapisane ceny instrumentu."
+pt = "O símbolo de preço é o nome pelo qual a EODHD conhece um instrumento, CÓDIGO.BOLSA (NKE.US, PKN.WAR, WEBN.XETRA): vem do ticker quando se adiciona o instrumento, e os preços são descarregados com ele (o ouro e a prata são pedidos pelo ticker, XAU ou XAG). Mudar ou limpar o símbolo apaga os preços guardados do instrumento."
 
 [metal_unit_help]
 en = "Gold and silver are held in troy ounces or in grams, chosen when you add them; the price in this table is the price of that unit. Editing the unit text here only changes the label: to hold the same metal in the other unit, add it again."
@@ -2493,9 +2493,9 @@ pl = "Dopiero po potwierdzeniu pobrania w oknie notowań"
 pt = "Só depois de confirmar uma descarga na janela das cotações"
 
 [privacy_net_prices]
-en = "Receives your key and the symbols of instruments you hold, sees the address of this page too, and returns their prices."
-pl = "Dostaje Twój klucz i symbole trzymanych instrumentów, widzi też adres tej strony; odsyła ceny."
-pt = "Recebe a sua chave e os símbolos dos instrumentos que detém, vê também o endereço desta página, e devolve os preços."
+en = "Receives your key (in a header) and the symbols of instruments you hold with the first day, sees the address of this page too, passes them to EODHD ({eodhd}) and returns their prices. It keeps nothing. EODHD sees the key, the symbols and the day, and the go-between's address, not yours."
+pl = "Dostaje Twój klucz (w nagłówku) i symbole trzymanych instrumentów z pierwszym dniem, widzi też adres tej strony, przekazuje je do EODHD ({eodhd}) i odsyła ceny. Niczego nie zapisuje. EODHD widzi klucz, symbole i dzień oraz adres pośrednika, nie Twój."
+pt = "Recebe a sua chave (num cabeçalho) e os símbolos dos instrumentos que detém com o primeiro dia, vê também o endereço desta página, passa-os à EODHD ({eodhd}) e devolve os preços. Não guarda nada. A EODHD vê a chave, os símbolos e o dia, e o endereço do intermediário, não o seu."
 
 [privacy_net_note]
 en = "Each connection shows the other side your IP address and browser. The app sends amounts and transactions nowhere."
@@ -2518,9 +2518,9 @@ pl = "Jeśli zezwolisz na dostęp przy każdej wizycie, strona czyta i zmienia p
 pt = "Se permitir o acesso em todas as visitas, a página lê e altera o ficheiro sem perguntar. Basta então abrir a página."
 
 [privacy_beware_policy]
-en = "The page forbids itself, through a rule the browser enforces (CSP), to request data from anywhere but this server, the exchange rate service ({rates}) and the price service ({prices}). That makes leaking harder; it does not stop someone who has taken over the server."
-pl = "Strona sama sobie zabrania (reguła CSP, pilnowana przez przeglądarkę) wysyłać zapytania o dane gdzie indziej niż do tego serwera, serwisu kursów ({rates}) i serwisu cen ({prices}). To utrudnia wyciek, ale nie zatrzyma kogoś, kto przejął serwer."
-pt = "A página proíbe-se, por uma regra que o navegador aplica (CSP), de pedir dados a outro lado que não este servidor, o serviço de taxas de câmbio ({rates}) e o serviço de preços ({prices}). Isso dificulta uma fuga; não trava quem tiver tomado o servidor."
+en = "The page forbids itself, through a rule the browser enforces (CSP), to request data from anywhere but this server, the exchange rate service ({rates}) and the go-between for the prices ({prices}). That makes leaking harder; it does not stop someone who has taken over the server."
+pl = "Strona sama sobie zabrania (reguła CSP, pilnowana przez przeglądarkę) wysyłać zapytania o dane gdzie indziej niż do tego serwera, serwisu kursów ({rates}) i pośrednika od cen ({prices}). To utrudnia wyciek, ale nie zatrzyma kogoś, kto przejął serwer."
+pt = "A página proíbe-se, por uma regra que o navegador aplica (CSP), de pedir dados a outro lado que não este servidor, o serviço de taxas de câmbio ({rates}) e o intermediário dos preços ({prices}). Isso dificulta uma fuga; não trava quem tiver tomado o servidor."
 
 [privacy_net_when_open]
 en = "On opening the page"
@@ -2818,24 +2818,24 @@ pl = "Klucz serwisu cen"
 pt = "Chave do serviço de preços"
 
 [prices_key_why]
-en = "Prices of shares, ETFs and metals come from Alpha Vantage, which answers only a question carrying a key. A free key will do: it allows {perDay} questions a day."
-pl = "Ceny akcji, ETF-ów i metali pochodzą z serwisu Alpha Vantage, który odpowiada tylko na pytanie z kluczem. Wystarczy darmowy: pozwala na {perDay} pytań dziennie."
-pt = "Os preços de ações, ETF e metais vêm da Alpha Vantage, que só responde a perguntas com uma chave. Basta uma chave gratuita: permite {perDay} perguntas por dia."
+en = "Prices of shares, ETFs and metals come from EODHD, which answers only a question carrying a key. A free key will do: {perDay} questions a day, and the last year of quotes."
+pl = "Ceny akcji, ETF-ów i metali pochodzą z serwisu EODHD, który odpowiada tylko na pytanie z kluczem. Wystarczy darmowy: {perDay} pytań dziennie i notowania z ostatniego roku."
+pt = "Os preços de ações, ETF e metais vêm da EODHD, que só responde a perguntas com uma chave. Basta uma chave gratuita: {perDay} perguntas por dia e as cotações do último ano."
 
 [prices_key_get]
-en = "Get a free key at {host}."
-pl = "Darmowy klucz dostaniesz na {host}."
-pt = "Obtenha uma chave gratuita em {host}."
-
-[prices_key_email]
-en = "The service asks for an e-mail address."
-pl = "Serwis prosi o adres e-mail."
-pt = "O serviço pede um endereço de e-mail."
+en = "Get a free key at {host}: no card needed."
+pl = "Darmowy klucz dostaniesz na {host}: karta nie jest potrzebna."
+pt = "Obtenha uma chave gratuita em {host}: não é preciso cartão."
 
 [prices_key_where]
-en = "The key is saved in your wallet file only, and sent only to {host}, with each question about prices."
-pl = "Klucz zostanie zapisany tylko w pliku portfela i będzie wysyłany tylko do {host}, z każdym pytaniem o ceny."
-pt = "A chave é guardada apenas no ficheiro da carteira, e enviada apenas para {host}, em cada pergunta sobre preços."
+en = "The key is saved in your wallet file only. It goes with each question about prices, in a header, to the go-between {via}, which passes it to EODHD and keeps nothing."
+pl = "Klucz zostanie zapisany tylko w pliku portfela. Idzie z każdym pytaniem o ceny, w nagłówku, do pośrednika {via}, który przekazuje go do EODHD i niczego nie zapisuje."
+pt = "A chave é guardada apenas no ficheiro da carteira. Segue com cada pergunta sobre preços, num cabeçalho, para o intermediário {via}, que a passa à EODHD e não guarda nada."
+
+[prices_off]
+en = "The price download is off: this page has no go-between for the prices at an address it may send the key to (https, or http on this computer only). Exchange rates still work."
+pl = "Pobieranie cen jest wyłączone: ta strona nie ma pośrednika od cen pod adresem, na który wolno wysłać klucz (https, a http tylko na tym komputerze). Kursy walut działają."
+pt = "A descarga de preços está desligada: esta página não tem intermediário para os preços num endereço para onde possa enviar a chave (https, ou http apenas neste computador). As taxas de câmbio continuam a funcionar."
 
 [prices_key_field]
 en = "Your key"
@@ -2878,14 +2878,14 @@ pl = "Co zostanie wysłane i dokąd"
 pt = "O que vai ser enviado, e para onde"
 
 [prices_sent_prices]
-en = "To the price service Alpha Vantage ({host}): your key and these symbols, one with each question: {symbols}."
-pl = "Do serwisu cen Alpha Vantage ({host}): Twój klucz i te symbole, po jednym na pytanie: {symbols}."
-pt = "Para o serviço de preços Alpha Vantage ({host}): a sua chave e estes símbolos, um em cada pergunta: {symbols}."
+en = "To EODHD ({host}), through the go-between {via}: your key, these symbols, one with each question: {symbols}, and the first day, {date}."
+pl = "Do EODHD ({host}), przez pośrednika {via}: Twój klucz, te symbole, po jednym na pytanie: {symbols}, i pierwszy dzień, {date}."
+pt = "Para a EODHD ({host}), através do intermediário {via}: a sua chave, estes símbolos, um em cada pergunta: {symbols}, e o primeiro dia, {date}."
 
 [prices_sent_no_prices]
-en = "To the price service Alpha Vantage ({host}): nothing."
-pl = "Do serwisu cen Alpha Vantage ({host}): nic."
-pt = "Para o serviço de preços Alpha Vantage ({host}): nada."
+en = "To EODHD ({host}): nothing."
+pl = "Do EODHD ({host}): nic."
+pt = "Para a EODHD ({host}): nada."
 
 [prices_sent_rates]
 en = "To the exchange rate service ({host}, rates of the European Central Bank): the currency codes {codes} and the first day, {date}."
@@ -2898,9 +2898,9 @@ pl = "Do serwisu kursów ({host}): nic."
 pt = "Para o serviço de taxas de câmbio ({host}): nada."
 
 [prices_sent_seen]
-en = "A service asked also sees your IP address, your browser and the address of this page."
-pl = "Zapytany serwis widzi też Twój adres IP, przeglądarkę i adres tej strony."
-pt = "Um serviço a que se pergunta vê também o seu endereço IP, o navegador e o endereço desta página."
+en = "A service asked also sees your IP address, your browser and the address of this page. The go-between sees the key in passing and keeps nothing."
+pl = "Zapytany serwis widzi też Twój adres IP, przeglądarkę i adres tej strony. Pośrednik widzi klucz w przelocie i niczego nie zapisuje."
+pt = "Um serviço a que se pergunta vê também o seu endereço IP, o navegador e o endereço desta página. O intermediário vê a chave de passagem e não guarda nada."
 
 [prices_sent_nothing]
 en = "There is nothing to ask, so nothing will be sent."
@@ -2917,25 +2917,15 @@ en = "What the wallet lacks"
 pl = "Czego brakuje w portfelu"
 pt = "O que falta na carteira"
 
-[prices_col_missing]
-en = "Missing"
-pl = "Brakuje"
-pt = "Em falta"
+[prices_col_days]
+en = "Days missing"
+pl = "Brakujące dni"
+pt = "Dias em falta"
 
-[prices_col_questions]
-en = "Questions"
-pl = "Pytania"
-pt = "Perguntas"
-
-[prices_missing_daily]
-en = "daily entries: {count}, from {date}"
-pl = "wpisy dzienne: {count}, od {date}"
-pt = "registos diários: {count}, desde {date}"
-
-[prices_missing_older]
-en = "weekly closes: {count}, from {date}"
-pl = "zamknięcia tygodni: {count}, od {date}"
-pt = "fechos semanais: {count}, desde {date}"
+[prices_col_since]
+en = "Since"
+pl = "Od kiedy"
+pt = "Desde"
 
 [prices_not_asked]
 en = "Not asked about"
@@ -2948,9 +2938,9 @@ pl = "brak symbolu notowań"
 pt = "sem símbolo de preço"
 
 [prices_skip_symbol]
-en = "the text in its price symbol is not one: a symbol is 1 to 20 letters, digits, dots and dashes"
-pl = "tekst w polu symbolu nie jest symbolem: symbol to od 1 do 20 liter, cyfr, kropek i myślników"
-pt = "o texto no campo não é um símbolo: um símbolo tem 1 a 20 letras, algarismos, pontos e hífenes"
+en = "the text in its price symbol is not one: a symbol is CODE.EXCHANGE, as NKE.US, PKN.WAR or WEBN.XETRA"
+pl = "tekst w polu symbolu nie jest symbolem: symbol to KOD.GIEŁDA, jak NKE.US, PKN.WAR albo WEBN.XETRA"
+pt = "o texto no campo não é um símbolo: um símbolo é CÓDIGO.BOLSA, como NKE.US, PKN.WAR ou WEBN.XETRA"
 
 [prices_skip_complete]
 en = "nothing is missing"
@@ -2973,19 +2963,19 @@ pl = "Kursy walut: bez pytań, bo portfel nie ma kodu waluty poza euro."
 pt = "Taxas de câmbio: sem perguntas, pois a carteira não tem códigos de moeda além do euro."
 
 [prices_totals]
-en = "Missing entries: {entries}. Questions to the price service: {requests} (a free key allows {perDay} a day). Time: about {seconds} s."
-pl = "Brakujące wpisy: {entries}. Pytania do serwisu cen: {requests} (darmowy klucz pozwala na {perDay} dziennie). Czas: około {seconds} s."
-pt = "Registos em falta: {entries}. Perguntas ao serviço de preços: {requests} (uma chave gratuita permite {perDay} por dia). Duração: cerca de {seconds} s."
+en = "Questions to the price service: {requests}. A free key allows {perDay} a day."
+pl = "Pytania do serwisu cen: {requests}. Darmowy klucz pozwala na {perDay} dziennie."
+pt = "Perguntas ao serviço de preços: {requests}. Uma chave gratuita permite {perDay} por dia."
 
 [prices_first]
 en = "Asked first: the prices of {category}."
 pl = "Najpierw pytamy o notowania: {category}."
 pt = "Perguntadas primeiro: as cotações de {category}."
 
-[prices_again]
-en = "A question the service refuses is asked once more at the end, so more questions may go out."
-pl = "Pytanie, któremu serwis odmówi, idzie na końcu jeszcze raz, więc pytań może wyjść więcej."
-pt = "Uma pergunta que o serviço recuse é feita mais uma vez no fim, por isso podem sair mais perguntas."
+[prices_old_days]
+en = "A free key gives the last year of quotes: days older than that are asked about once, and are not asked again."
+pl = "Darmowy klucz daje notowania z ostatniego roku: dni starsze są pytane raz i nie wracają."
+pt = "Uma chave gratuita dá as cotações do último ano: os dias mais antigos são perguntados uma vez e não voltam."
 
 [prices_effect]
 en = "The history of the wallet's value is then recalculated from the first day for which anything comes."
@@ -3032,20 +3022,10 @@ en = "Result"
 pl = "Wynik"
 pt = "Resultado"
 
-[prices_series_weekly]
-en = "weekly history"
-pl = "historia tygodniowa"
-pt = "histórico semanal"
-
 [prices_series_daily]
-en = "daily series"
-pl = "seria dzienna"
-pt = "série diária"
-
-[prices_series_metal]
-en = "metal prices"
-pl = "ceny metalu"
-pt = "preços do metal"
+en = "daily prices from {date}"
+pl = "ceny dzienne od {date}"
+pt = "preços diários desde {date}"
 
 [prices_series_rates]
 en = "from {date}"
@@ -3063,19 +3043,14 @@ pl = "w kolejce"
 pt = "em fila"
 
 [prices_state_waiting]
-en = "waiting, {seconds} s"
-pl = "czeka, jeszcze {seconds} s"
-pt = "em espera, {seconds} s"
+en = "waiting, {seconds} s (too many questions a minute)"
+pl = "czeka, jeszcze {seconds} s (za dużo pytań na minutę)"
+pt = "em espera, {seconds} s (perguntas a mais por minuto)"
 
 [prices_state_asking]
 en = "being asked"
 pl = "pytane"
 pt = "a ser perguntada"
-
-[prices_state_waiting_again]
-en = "waiting, {seconds} s (asked again)"
-pl = "czeka, jeszcze {seconds} s (pytane ponownie)"
-pt = "em espera, {seconds} s (vai ser perguntada de novo)"
 
 [prices_state_asking_again]
 en = "being asked again"
@@ -3096,6 +3071,46 @@ pt = "recusada: {message}"
 en = "not asked: the daily limit is reached"
 pl = "niezadane: limit dzienny wyczerpany"
 pt = "não perguntada: limite diário atingido"
+
+[prices_reason_wrong_key]
+en = "not asked: the key was refused"
+pl = "niezadane: klucz odrzucony"
+pt = "não perguntada: a chave foi recusada"
+
+[prices_refused_key]
+en = "refused: the key is wrong. Check it with EODHD and save it again."
+pl = "odmowa: klucz jest zły. Sprawdź go w EODHD i zapisz jeszcze raz."
+pt = "recusada: a chave está errada. Confirme-a na EODHD e guarde-a de novo."
+
+[prices_refused_limit]
+en = "refused: the limit for today is reached. Ask for the rest tomorrow."
+pl = "odmowa: limit na dziś wyczerpany. O resztę zapytaj jutro."
+pt = "recusada: o limite de hoje foi atingido. Peça o resto amanhã."
+
+[prices_refused_symbol]
+en = "refused: EODHD does not know this symbol. Correct it in the table of instruments (NKE.US, PKN.WAR, WEBN.XETRA)."
+pl = "odmowa: EODHD nie zna tego symbolu. Popraw go w tabeli instrumentów (NKE.US, PKN.WAR, WEBN.XETRA)."
+pt = "recusada: a EODHD não conhece este símbolo. Corrija-o na tabela de instrumentos (NKE.US, PKN.WAR, WEBN.XETRA)."
+
+[prices_refused_plan]
+en = "refused: the plan of your key does not cover this one. Use another key, or enter the prices by hand."
+pl = "odmowa: plan Twojego klucza tego nie obejmuje. Użyj innego klucza albo wpisz ceny ręcznie."
+pt = "recusada: o plano da sua chave não cobre este. Use outra chave, ou indique os preços à mão."
+
+[prices_refused_service]
+en = "refused: the service did not answer. Try again in a while."
+pl = "odmowa: serwis nie odpowiedział. Spróbuj za jakiś czas."
+pt = "recusada: o serviço não respondeu. Tente de novo daqui a pouco."
+
+[prices_refused_origin]
+en = "refused: the go-between does not know the address of this page. It has to be in its list."
+pl = "odmowa: pośrednik nie zna adresu tej strony. Musi być na jego liście."
+pt = "recusada: o intermediário não conhece o endereço desta página. Tem de estar na sua lista."
+
+[prices_refused_pace]
+en = "refused: too many questions in a minute. Try again in a while."
+pl = "odmowa: za dużo pytań na minutę. Spróbuj za jakiś czas."
+pt = "recusada: perguntas a mais por minuto. Tente de novo daqui a pouco."
 
 [prices_reason_unsent]
 en = "not sent: it holds what may not be sent"
@@ -3148,9 +3163,14 @@ pl = "W trakcie pobierania otwarto inny portfel: nic nie zostało zapisane w ża
 pt = "Durante a descarga foi aberta outra carteira: nada foi gravado em nenhuma delas."
 
 [prices_limit]
-en = "The daily limit of the price service is reached: what came is kept, ask for the rest tomorrow."
-pl = "Limit dzienny serwisu cen został wyczerpany: to, co przyszło, zostało, o resztę zapytaj jutro."
-pt = "O limite diário do serviço de preços foi atingido: o que chegou fica, peça o resto amanhã."
+en = "The limit of the price service for today is reached: what came is kept, ask for the rest tomorrow."
+pl = "Limit serwisu cen na dziś został wyczerpany: to, co przyszło, zostało, o resztę zapytaj jutro."
+pt = "O limite do serviço de preços para hoje foi atingido: o que chegou fica, peça o resto amanhã."
+
+[prices_wrong_key]
+en = "The key was refused, so no further question was asked: what came is kept. Save the right key and ask again."
+pl = "Klucz został odrzucony, więc o nic więcej nie zapytano: to, co przyszło, zostało. Zapisz właściwy klucz i zapytaj jeszcze raz."
+pt = "A chave foi recusada, por isso não se perguntou mais nada: o que chegou fica. Guarde a chave certa e pergunte de novo."
 
 [prices_stopped]
 en = "Stopped: no further question was sent, and what had come is kept."
@@ -3167,15 +3187,15 @@ en = "Questions sent to the price service: {count}."
 pl = "Pytania wysłane do serwisu cen: {count}."
 pt = "Perguntas enviadas ao serviço de preços: {count}."
 
-[prices_came_weeks]
-en = "Weeks: {count}, newest {date}."
-pl = "Tygodnie: {count}, najnowszy {date}."
-pt = "Semanas: {count}, mais recente {date}."
-
 [prices_came_days]
-en = "Days: {count}, newest {date}."
-pl = "Dni: {count}, najnowszy {date}."
-pt = "Dias: {count}, mais recente {date}."
+en = "Days: {count}, from {first} to {date}."
+pl = "Dni: {count}, od {first} do {date}."
+pt = "Dias: {count}, de {first} a {date}."
+
+[prices_came_none]
+en = "No day came."
+pl = "Nie przyszedł żaden dzień."
+pt = "Não chegou nenhum dia."
 
 [prices_came_gap]
 en = "Typical gap to the prices paid: {gap}."
@@ -3191,11 +3211,6 @@ pt = "Linhas inválidas ignoradas: {count}."
 en = "Not used: the series differs from the prices paid by {gap}, so it is another instrument's."
 pl = "Seria odrzucona: różni się od cen zapłaconych o {gap}, więc należy do innego instrumentu."
 pt = "Não usada: a série difere dos preços pagos em {gap}, por isso é de outro instrumento."
-
-[prices_came_withheld]
-en = "Not used: another series of this instrument ({series}) differs from the prices paid by {gap}."
-pl = "Nieprzyjęta: inna seria tego instrumentu ({series}) różni się od cen zapłaconych o {gap}."
-pt = "Não usada: outra série deste instrumento ({series}) difere dos preços pagos em {gap}."
 
 [prices_came_gone]
 en = "Not used: the instrument is no longer in the wallet."

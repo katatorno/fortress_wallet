@@ -32,7 +32,7 @@ const targets = (d, bucket, given) => Object.fromEntries(
     const { id, ...rest } = d.assets.at(-1);
     ok("an instrument is added complete, in its bucket's category, at 0%", !!id && !redone.length
       && JSON.stringify(rest) === JSON.stringify({ name: "Platinum", ticker: "XPT", category: "metals", bucket: "metals",
-        currency: "USD", opening_quantity: 2, price: 31.5, unit: "oz", price_updated: "2026-11-27", price_symbol: "XPT",
+        currency: "USD", opening_quantity: 2, price: 31.5, unit: "oz", price_updated: "2026-11-27", price_symbol: "XPT.US",
         quote_units: 1, price_asked: {}, bought: null, paid: null, paid_currency: null, bond_kind: null, bond_rates: [], target_in_bucket: 0, alert_price: null }), JSON.stringify(rest));
     ok("the wallet with it opens", opens(d), WalletFile.check(d).join("; "));
   }
@@ -75,14 +75,14 @@ const targets = (d, bucket, given) => Object.fromEntries(
   const gems = () => { const d = example(); d.categories.gems = { target_pct: 0, buy: false }; d.buckets.gems = { category: "gems", target_pct_in_category: 100 }; return d; };
   /** The instrument which `add` puts last into a wallet (the example, else `start`), with the wallet. */
   const added = (change, bucket = "fortress", start = example) => { const d = start(); Instruments.add(d, { ...base, bucket, ...change }, "2026-11-27"); return { d, a: d.assets.at(-1) }; };
-  const symbols = [["NYSE:NKE", "NKE"], ["NKE", "NKE"], ["nke.us", "NKE"], ["WEBN.DE", "WEBN.DEX"], ["GALP.PT", "GALP.LIS"], ["SWX:WEBG", ""], ["", ""], ["BRK.B", ""], [12, ""], [undefined, ""]];
-  ok("an instrument added with no symbol given has the one its ticker gives: the ticker, NKE of NYSE:NKE, WEBN.DEX of WEBN.DE, none for a market or a ticker which is not sure",
+  const symbols = [["NYSE:NKE", "NKE.US"], ["NKE", "NKE.US"], ["nke.us", "NKE.US"], ["WEBN.DE", "WEBN.XETRA"], ["GALP.PT", "GALP.LS"], ["WSE:PKN", "PKN.WAR"], ["PKN.PL", "PKN.WAR"], ["SWX:WEBG", ""], ["", ""], ["BRK.B", ""], [12, ""], [undefined, ""]];
+  ok("an instrument added with no symbol given has the one its ticker gives: the ticker with the exchange, NKE.US of NYSE:NKE, WEBN.XETRA of WEBN.DE, none for a market or a ticker which is not sure",
     symbols.every(([ticker, symbol]) => { const { a } = added({ ticker }); return a.price_symbol === symbol && a.ticker === String(ticker ?? "") && opens(added({ ticker }).d); }));
   ok("a symbol given wins over the ticker: the one given, the empty one and none (null) too",
-    added({ price_symbol: "ABC.DEX" }).a.price_symbol === "ABC.DEX" && added({ price_symbol: "" }).a.price_symbol === "" && added({ price_symbol: null }).a.price_symbol === ""
-    && added({ ticker: "SWX:WEBG", price_symbol: "WEBN.DEX" }).a.price_symbol === "WEBN.DEX" && added({ price_symbol: " abc " }).a.price_symbol === "abc");
+    added({ price_symbol: "ABC.XETRA" }).a.price_symbol === "ABC.XETRA" && added({ price_symbol: "" }).a.price_symbol === "" && added({ price_symbol: null }).a.price_symbol === ""
+    && added({ ticker: "SWX:WEBG", price_symbol: "WEBN.XETRA" }).a.price_symbol === "WEBN.XETRA" && added({ price_symbol: " abc.us " }).a.price_symbol === "ABC.US");
   ok("a symbol given which the price service may not be sent is refused, naming the instrument, and the wallet is as it was",
-    ["A B", "ĄB", "A".repeat(21), "A/B", 12].every(price_symbol => { const key = refusal(d => Instruments.add(d, { ...base, bucket: "fortress", price_symbol }, "2026-11-27")); return key === "err_price_symbol"; })
+    ["A B", "ĄB", "A".repeat(21), "A/B", 12, "NKE", "NKE.", ".US", "NKE.US.X", "A".repeat(16) + ".US", "NKE.USXXXXXXXXX"].every(price_symbol => { const key = refusal(d => Instruments.add(d, { ...base, bucket: "fortress", price_symbol }, "2026-11-27")); return key === "err_price_symbol"; })
     && (() => { try { Instruments.add(example(), { ...base, bucket: "fortress", price_symbol: "A B" }); } catch(e) { return e.vars.name === "New"; } return false; })());
   ok("the shares and the bonds have the unit pcs whatever unit is given, the metals the one given and a category the app does not know too",
     ["", "kg", undefined, "oz"].every(unit => added({ unit }, "fortress").a.unit === "pcs" && added({ unit }, "bonds").a.unit === "pcs")
@@ -134,11 +134,11 @@ const targets = (d, bucket, given) => Object.fromEntries(
     // the save of the table does not follow the ticker: changing a ticker leaves the symbol as it was, the unit stays as the row has it
     const d = example();
     const rows = d.assets.map(a => ({ ...a, delete: false }));
-    const nke = rows.find(r => r.id === "nke"); nke.ticker = "NYSE:NKE2"; nke.price_symbol = "NKE";
+    const nke = rows.find(r => r.id === "nke"); nke.ticker = "NYSE:NKE2"; nke.price_symbol = "NKE.US";
     const gpc = rows.find(r => r.id === "gpc"); gpc.ticker = "AMEX:GPC";
     Instruments.save(d, rows, "2026-11-27");
     ok("the save of the table gives a changed ticker no symbol of its own: the symbol of a row is the one it holds, and the unit is the row's",
-      asset(d, "nke").price_symbol === "NKE" && asset(d, "gpc").price_symbol === "" && asset(d, "gpc").ticker === "AMEX:GPC"
+      asset(d, "nke").price_symbol === "NKE.US" && asset(d, "gpc").price_symbol === "" && asset(d, "gpc").ticker === "AMEX:GPC"
       && d.assets.every(a => a.unit === example().assets.find(x => x.id === a.id).unit) && opens(d));
   }
 }
@@ -187,12 +187,12 @@ const targets = (d, bucket, given) => Object.fromEntries(
     return d;
   };
   {
-    const d = symbolled("OLD")();
-    asset(d, "emxc").price_symbol = "EMXC.DEX";
-    Instruments.save(d, rows(d, { webg: { price_symbol: "  WEBG.DEX " }, emxc: { price_symbol: "  " },
-      nke: { price_symbol: "brk-b" }, galp: { price_symbol: null } }));
-    ok("a price symbol is saved trimmed, an empty one clears it", asset(d, "webg").price_symbol === "WEBG.DEX"
-      && asset(d, "emxc").price_symbol === "" && asset(d, "nke").price_symbol === "brk-b" && asset(d, "galp").price_symbol === ""
+    const d = symbolled("OLD.US")();
+    asset(d, "emxc").price_symbol = "EMXC.XETRA";
+    Instruments.save(d, rows(d, { webg: { price_symbol: "  WEBG.XETRA " }, emxc: { price_symbol: "  " },
+      nke: { price_symbol: "brk-b.us" }, galp: { price_symbol: null } }));
+    ok("a price symbol is saved trimmed and in capitals, an empty one clears it", asset(d, "webg").price_symbol === "WEBG.XETRA"
+      && asset(d, "emxc").price_symbol === "" && asset(d, "nke").price_symbol === "BRK-B.US" && asset(d, "galp").price_symbol === ""
       && opens(d));
   }
   ok("a text that is no symbol refuses the table", ["SWX:WEBG", "A B", "A".repeat(21), "A&apikey=x", "ĄB", 12, {}]
@@ -233,9 +233,9 @@ const targets = (d, bucket, given) => Object.fromEntries(
   const untouched = (d, ...ids) => kept(d, ...ids) && ids.every(id => asset(d, id).price_updated === WAS);
   const namesOf = (d, ...ids) => ids.map(id => asset(d, id).name).join("|");
   {
-    const d = priced({ webg: "OLD", emxc: "SWX:EMXC", nke: "NKE" })();
+    const d = priced({ webg: "OLD.US", emxc: "SWX:EMXC", nke: "NKE.US" })();
     const { price } = asset(d, "webg");
-    const done = Instruments.save(d, rows(d, { webg: { price_symbol: "NEW" }, emxc: { price_symbol: "EMXC.DEX" },
+    const done = Instruments.save(d, rows(d, { webg: { price_symbol: "NEW.US" }, emxc: { price_symbol: "EMXC.XETRA" },
       nke: { price: 40 } }), "2026-11-28");
     ok("another symbol in a symbol's place removes the instrument's stored prices, whose are named", !d.prices.webg
       && kept(d, "emxc", "nke") && done.cleared.join("|") === namesOf(d, "webg") && opens(d),
@@ -243,44 +243,44 @@ const targets = (d, bucket, given) => Object.fromEntries(
     ok("its price stays, and the day of that goes with the prices", asset(d, "webg").price === price
       && asset(d, "webg").price_updated === null, JSON.stringify(asset(d, "webg")));
     ok("under a text which was no symbol nothing was asked: a symbol in its place removes nothing", untouched(d, "emxc")
-      && asset(d, "emxc").price_symbol === "EMXC.DEX", JSON.stringify(asset(d, "emxc")));
+      && asset(d, "emxc").price_symbol === "EMXC.XETRA", JSON.stringify(asset(d, "emxc")));
     ok("another price alone removes nothing, and gets the day of the save", asset(d, "nke").price_updated === "2026-11-28");
   }
   {
-    const d = priced({ webg: "OLD" })();
-    const done = Instruments.save(d, rows(d, { webg: { price_symbol: "NEW", price: 40 } }), "2026-11-28");
+    const d = priced({ webg: "OLD.US" })();
+    const done = Instruments.save(d, rows(d, { webg: { price_symbol: "NEW.US", price: 40 } }), "2026-11-28");
     ok("a price changed in the save which changes the symbol keeps the day of that save", !d.prices.webg
       && asset(d, "webg").price === 40 && asset(d, "webg").price_updated === "2026-11-28" && done.cleared.length === 1 && opens(d),
       JSON.stringify(asset(d, "webg")));
   }
   {
-    const d = priced({ webg: "WEBG.DEX", emxc: "EMXC" })();
+    const d = priced({ webg: "WEBG.XETRA", emxc: "EMXC.XETRA" })();
     const prices = [asset(d, "webg").price, asset(d, "emxc").price];
     const done = Instruments.save(d, rows(d, { webg: { price_symbol: "" }, emxc: { price_symbol: null } }));
     ok("a symbol cleared removes the prices and their day, as nothing may go on from them", !d.prices.webg && !d.prices.emxc
       && done.cleared.join("|") === namesOf(d, "webg", "emxc") && asset(d, "webg").price_updated === null
       && asset(d, "webg").price === prices[0] && asset(d, "emxc").price === prices[1] && opens(d), JSON.stringify(done));
-    const later = Instruments.save(d, rows(d, { webg: { price_symbol: "OTHER" } }));
+    const later = Instruments.save(d, rows(d, { webg: { price_symbol: "OTHER.US" } }));
     ok("another one entered by a later save finds nothing to go on from", !later.cleared.length && !d.prices.webg);
   }
   {
-    const d = priced({ webg: " SAME ", emxc: "EMXC", nke: "", galp: "GALP", cnya: "CNYA" })();
+    const d = priced({ webg: " SAME.US ", emxc: "EMXC.XETRA", nke: "", galp: "GALP.LS", cnya: "CNYA.XETRA" })();
     d.prices.vwcg = { "2026-11-26": [null, 10], "2026-11-27": [null, 11] }; // points, as an import brings
     const unsent = rows(d, { galp: { price_symbol: undefined } });
     const done = Instruments.save(d, unsent.map(r => ({ ...r,
-      ...({ webg: { price_symbol: "SAME" }, emxc: { price_symbol: "  EMXC " }, nke: { price_symbol: "NKE" },
-        vwcg: { price_symbol: "VWCG.DEX" } }[r.id] || {}) })));
+      ...({ webg: { price_symbol: "SAME.US" }, emxc: { price_symbol: "  EMXC.XETRA " }, nke: { price_symbol: "NKE.US" },
+        vwcg: { price_symbol: "VWCG.XETRA" } }[r.id] || {}) })));
     ok("a trimmed symbol, a first one and a row without one remove nothing",
-      untouched(d, "webg", "emxc", "nke", "galp", "cnya", "vwcg") && !done.cleared.length && asset(d, "webg").price_symbol === "SAME"
-      && asset(d, "nke").price_symbol === "NKE" && asset(d, "vwcg").price_symbol === "VWCG.DEX" && opens(d), JSON.stringify(done));
+      untouched(d, "webg", "emxc", "nke", "galp", "cnya", "vwcg") && !done.cleared.length && asset(d, "webg").price_symbol === "SAME.US"
+      && asset(d, "nke").price_symbol === "NKE.US" && asset(d, "vwcg").price_symbol === "VWCG.XETRA" && opens(d), JSON.stringify(done));
   }
   {
-    const d = priced({ gold: "GOLD", silver: "SILVER" })();
+    const d = priced({ gold: "XAUUSD.FOREX", silver: "XAGUSD.FOREX" })();
     d.prices.webg = {};
-    asset(d, "webg").price_symbol = "OLD";
-    const done = Instruments.save(d, rows(d, { gold: { price_symbol: "XYZ" }, webg: { price_symbol: "NEW" },
-      silver: { price_symbol: "SLV", bucket: "sandbox" } }));
-    ok("a metal is asked by its ticker, so its symbol removes nothing", untouched(d, "gold") && asset(d, "gold").price_symbol === "XYZ");
+    asset(d, "webg").price_symbol = "OLD.US";
+    const done = Instruments.save(d, rows(d, { gold: { price_symbol: "XYZ.US" }, webg: { price_symbol: "NEW.US" },
+      silver: { price_symbol: "SLV.US", bucket: "sandbox" } }));
+    ok("a metal is asked by its ticker, so its symbol removes nothing", untouched(d, "gold") && asset(d, "gold").price_symbol === "XYZ.US");
     ok("one which leaves the metals with the new symbol is asked by that: its prices go", !d.prices.silver
       && done.cleared.join() === namesOf(d, "silver") && asset(d, "silver").price_updated === null, JSON.stringify(done));
     ok("an instrument without stored prices is not named, and keeps the day of its price",
@@ -288,20 +288,20 @@ const targets = (d, bucket, given) => Object.fromEntries(
   }
   {
     // the symbol a download gives a metal is the name it was asked about by
-    const d = priced({ silver: "SILVER", gold: "" })();
+    const d = priced({ silver: "XAGUSD.FOREX", gold: "" })();
     const done = Instruments.save(d, rows(d, { silver: { bucket: "sandbox" }, gold: { bucket: "sandbox" } }));
     ok("a metal which stops being one loses its prices, with the metal's name for its symbol too, or with none",
       !d.prices.silver && !d.prices.gold && done.cleared.length === 2 && asset(d, "silver").price_updated === null
-      && asset(d, "silver").price_symbol === "SILVER" && opens(d), JSON.stringify(done));
+      && asset(d, "silver").price_symbol === "XAGUSD.FOREX" && opens(d), JSON.stringify(done));
   }
   {
-    const d = priced({ gold: "GOLD", silver: "SILVER" })();
+    const d = priced({ gold: "XAUUSD.FOREX", silver: "XAGUSD.FOREX" })();
     const done = Instruments.save(d, rows(d, { gold: { ticker: "XAG" }, silver: { ticker: "XPT" } }));
     ok("so does one given another metal's ticker, or a ticker of none", !d.prices.gold && !d.prices.silver
       && done.cleared.join("|") === namesOf(d, "silver", "gold") && opens(d), JSON.stringify(done));
   }
   {
-    const d = priced({ nke: "NKE", emxc: "", galp: "ELI:GALP", cnya: "GOLD" })();
+    const d = priced({ nke: "NKE.US", emxc: "", galp: "ELI:GALP", cnya: "XAUUSD.FOREX" })();
     const gold = { bucket: "metals", ticker: "XAU" };
     const done = Instruments.save(d, rows(d, { nke: gold, emxc: gold, galp: gold, cnya: gold }));
     ok("an instrument asked by a symbol which becomes a metal loses its prices, a symbol named as the metal too",
@@ -310,18 +310,18 @@ const targets = (d, bucket, given) => Object.fromEntries(
     ok("one asked about as nothing before loses nothing", untouched(d, "emxc", "galp"));
   }
   {
-    const d = priced({ gold: "GOLD" })();
+    const d = priced({ gold: "XAUUSD.FOREX" })();
     const done = Instruments.save(d, rows(d, { gold: { name: "Bar", ticker: "XAU", price_symbol: "" } }));
     ok("a metal which stays the same one loses nothing, whatever else its row says", untouched(d, "gold") && !done.cleared.length);
   }
-  for(const [what, change] of [["another symbol", { webg: { price_symbol: "NEW" } }], ["a cleared one", { webg: { price_symbol: "" } }],
+  for(const [what, change] of [["another symbol", { webg: { price_symbol: "NEW.US" } }], ["a cleared one", { webg: { price_symbol: "" } }],
     ["a metal moved out", { gold: { bucket: "sandbox" } }]]) {
     ok(`a refused table removes no price: ${what}`, refusal(d => Instruments.save(d, rows(d, { ...change, nke: { price: -1 } })),
-      priced({ webg: "OLD", gold: "GOLD" })) === "err_value_min");
+      priced({ webg: "OLD.US", gold: "XAUUSD.FOREX" })) === "err_value_min");
   }
 
   // what is remembered as asked about goes with the series, with stored prices or without
-  const MEMORY = { weekly: ["2025-01-06", "2026-11-27"], daily: ["2026-07-10", "2026-11-27"] };
+  const MEMORY = { days: ["2025-01-06", "2026-11-27"] };
   /** The example with the symbols given and something remembered of each of those instruments, and no price. */
   const asked = (symbols) => () => {
     const d = example();
@@ -334,8 +334,8 @@ const targets = (d, bucket, given) => Object.fromEntries(
   const remembers = (d, ...ids) => ids.every(id => JSON.stringify(asset(d, id).price_asked) === JSON.stringify(MEMORY));
   const forgot = (d, ...ids) => ids.every(id => JSON.stringify(asset(d, id).price_asked) === "{}");
   {
-    const d = asked({ webg: "OLD", emxc: "EMXC", gold: "", silver: "", nke: "NKE", cnya: "CNYA" })();
-    const done = Instruments.save(d, rows(d, { webg: { price_symbol: "NEW" }, emxc: { price_symbol: "" }, gold: { ticker: "XAG" },
+    const d = asked({ webg: "OLD.US", emxc: "EMXC.XETRA", gold: "", silver: "", nke: "NKE.US", cnya: "CNYA.XETRA" })();
+    const done = Instruments.save(d, rows(d, { webg: { price_symbol: "NEW.US" }, emxc: { price_symbol: "" }, gold: { ticker: "XAG" },
       silver: { bucket: "sandbox" }, nke: { bucket: "metals", ticker: "XAU" } }));
     ok("an instrument which leaves its series forgets what was asked about it: another symbol or none, another metal, out of "
       + "the metals or into them", forgot(d, "webg", "emxc", "gold", "silver", "nke") && opens(d),
@@ -343,22 +343,22 @@ const targets = (d, bucket, given) => Object.fromEntries(
     ok("with no stored price to remove none is named, and the day of its price stays", !done.cleared.length
       && ["webg", "emxc", "gold", "silver", "nke"].every(id => asset(d, id).price_updated === "2026-11-25"), JSON.stringify(done));
     ok("another instrument of the same table keeps its own", remembers(d, "cnya"), JSON.stringify(asset(d, "cnya").price_asked));
-    const removed = priced({ webg: "OLD" })();
+    const removed = priced({ webg: "OLD.US" })();
     asset(removed, "webg").price_asked = structuredClone(MEMORY);
-    Instruments.save(removed, rows(removed, { webg: { price_symbol: "NEW" } }));
+    Instruments.save(removed, rows(removed, { webg: { price_symbol: "NEW.US" } }));
     ok("so it is when stored prices go too", forgot(removed, "webg") && !removed.prices.webg && opens(removed));
   }
   {
-    const d = asked({ webg: " SAME ", emxc: "SWX:EMXC", nke: "", gold: "X", galp: "GALP", cnya: "CNYA" })();
-    Instruments.save(d, rows(d, { webg: { price_symbol: "SAME" }, emxc: { price_symbol: "EMXC.DEX" }, nke: { price_symbol: "NKE" },
-      gold: { name: "Bar", price_symbol: "Y" }, galp: { price: 40, name: "Renamed" }, cnya: { price_symbol: undefined } }));
+    const d = asked({ webg: " SAME.US ", emxc: "SWX:EMXC", nke: "", gold: "X", galp: "GALP.LS", cnya: "CNYA.XETRA" })();
+    Instruments.save(d, rows(d, { webg: { price_symbol: "SAME.US" }, emxc: { price_symbol: "EMXC.XETRA" }, nke: { price_symbol: "NKE.US" },
+      gold: { name: "Bar", price_symbol: "Y.US" }, galp: { price: 40, name: "Renamed" }, cnya: { price_symbol: undefined } }));
     ok("one which stays in its series, or had none, keeps it", remembers(d, "webg", "emxc", "nke", "gold", "galp", "cnya")
       && opens(d), JSON.stringify(d.assets.map(a => a.price_asked)));
   }
-  for(const [what, change] of [["another symbol", { webg: { price_symbol: "NEW" } }], ["a cleared one", { webg: { price_symbol: "" } }],
+  for(const [what, change] of [["another symbol", { webg: { price_symbol: "NEW.US" } }], ["a cleared one", { webg: { price_symbol: "" } }],
     ["a metal moved out", { gold: { bucket: "sandbox" } }]]) {
     ok(`and forgets nothing: ${what}`, refusal(d => Instruments.save(d, rows(d, { ...change, nke: { price: -1 } })),
-      asked({ webg: "OLD", gold: "GOLD" })) === "err_value_min");
+      asked({ webg: "OLD.US", gold: "XAUUSD.FOREX" })) === "err_value_min");
   }
 }
 

@@ -1,8 +1,8 @@
 // .checks/world.cjs
 //
-// The world the walks live in: today and the sessions before it, and the made-up answers of the two services (prices
-// and rates) which the harness stands in for. Every day is counted from today, so a walk does not depend on the day it
-// runs; the numbers are made up and the same on every run.
+// The world the walks live in: today and the sessions before it, and the made-up answers of the two services (the
+// go-between for the prices and the rates) which the harness stands in for. Every day is counted from today, so a
+// walk does not depend on the day it runs; the numbers are made up and the same on every run.
 
 /**
  * Days and the stand-in services' answers, counted from the app's own `today`.
@@ -19,17 +19,26 @@ function world(core) {
   while(!isWeekday(L)) L = add(L, -1);
   const SESSIONS = [];
   for(let d = add(TODAY, -800); d <= L; d = add(d, 1)) if(isWeekday(d)) SESSIONS.push(d);
-  const LEVEL = { NKE: 35.75, "NKE.DEX": 30.1, GPC: 121.27, "GALP.LIS": 21.53, GOLD: 3789, SILVER: 66 };
+  // what a free key reaches: the last year of quotes (an earlier day is no refusal, the rows just start later)
+  const REACH = add(TODAY, -365);
+  const LEVEL = { "NKE.US": 35.75, "GPC.US": 121.27, "GALP.LS": 21.53, "WEBN.XETRA": 41.2, "PKN.WAR": 62.4, "XAUUSD.FOREX": 3789, "XAGUSD.FOREX": 66 };
   const bar = (level, day) => {
     const c = level * (1 + 0.02 * Math.sin(ms(day) / 864e5 / 9));
-    return { "1. open": (c * 0.995).toFixed(4), "2. high": (c * 1.01).toFixed(4), "3. low": (c * 0.98).toFixed(4), "4. close": c.toFixed(4), "5. volume": "1000" };
+    return { date: day, open: Number((c * 0.995).toFixed(4)), close: Number(c.toFixed(4)) };
   };
-  const weeklyBody = (symbol) => ({ "Meta Data": { "2. Symbol": symbol },
-    "Weekly Time Series": Object.fromEntries([TODAY, ...SESSIONS.filter(d => weekdayOf(d) === 5).reverse()].map(d => [d, bar(LEVEL[symbol] || 50, d)])) });
-  const dailyBody = (symbol) => ({ "Meta Data": { "2. Symbol": symbol },
-    "Time Series (Daily)": Object.fromEntries([TOMORROW, TODAY, ...SESSIONS.slice(-100).reverse()].map(d => [d, bar(LEVEL[symbol] || 50, d)])) });
-  const metalBody = (name) => ({ nominal: name,
-    data: [TOMORROW, TODAY, ...SESSIONS.slice(-400).reverse()].map(d => ({ date: d, price: (Number(bar(LEVEL[name], d)["4. close"])).toFixed(3) })) });
+  // the last Saturday before the last session: a day with a row which is no session
+  let SATURDAY = L;
+  while(weekdayOf(SATURDAY) !== 6) SATURDAY = add(SATURDAY, -1);
+  /**
+   * What the go-between answers to `GET /eod/<symbol>?from=<day>`, the rows by day: one of every session from the day asked (or from
+   * where a free key reaches) to the last one, and three which must not be taken, at 999: that Saturday, the day of today (a session
+   * which has not closed, or no session) and tomorrow's.
+   */
+  const eodBody = (symbol, from) => {
+    const first = from > REACH ? from : REACH;
+    const days = [...SESSIONS.filter(d => d >= first), ...[SATURDAY, TODAY, TOMORROW].filter(d => d >= first)].sort();
+    return days.map(d => bar(SESSIONS.includes(d) ? LEVEL[symbol] || 50 : 999, d));
+  };
   const ratesBody = (codes, since) => {
     const days = SESSIONS.filter(d => d >= since);
     return { amount: 1.0, base: "EUR", start_date: days[0] || since, end_date: days.at(-1) || since,
@@ -45,19 +54,18 @@ function world(core) {
       }
       return ratesBody(u.searchParams.get("symbols").split(","), u.pathname.split("/")[2].replace("..", ""));
     }
-    const fn = u.searchParams.get("function"), symbol = u.searchParams.get("symbol");
-    return fn === "TIME_SERIES_WEEKLY" ? weeklyBody(symbol) : fn === "TIME_SERIES_DAILY" ? dailyBody(symbol) : metalBody(symbol);
+    return eodBody(u.pathname.split("/")[2], u.searchParams.get("from"));
   };
-  /** The rows `[day, opening, close]` of a body of a kind of question: what the logic takes (`PriceHistory.takeAll`). */
-  const rowsOf = (kind, body) => kind === "metal" ? body.data.map(r => [r.date, null, r.price])
-    : Object.entries(body[kind === "weekly" ? "Weekly Time Series" : "Time Series (Daily)"]).map(([day, v]) => [day, kind === "daily" ? v["1. open"] : null, v["4. close"]]);
-  const FUNCTIONS = { weekly: "TIME_SERIES_WEEKLY", daily: "TIME_SERIES_DAILY", metal: "GOLD_SILVER_HISTORY" };
-  /** A request in a few words: the rates of a path, or the function and the symbol of a price question. */
+  /** The rows `[day, opening, close]` the logic takes (`PriceHistory.takeAll`) of what the go-between answers for a symbol from a day. */
+  const rowsOf = (symbol, from) => eodBody(symbol, from).map(r => [r.date, r.open, r.close]);
+  /** A request in a few words: the rates of a path, or the symbol of a price question. */
   const nameOf = (x) => {
     const u = new URL(x.url);
-    return u.hostname === "api.frankfurter.dev" ? `rates ${u.pathname}` : `${u.searchParams.get("function")} ${u.searchParams.get("symbol")}`;
+    return u.hostname === "api.frankfurter.dev" ? `rates ${u.pathname}` : `eod ${u.pathname.split("/")[2]}`;
   };
-  return { ms, add, TODAY, TOMORROW, weekdayOf, isWeekday, L, SESSIONS, LEVEL, bar, weeklyBody, dailyBody, metalBody, ratesBody, bodyFor, rowsOf, FUNCTIONS, nameOf };
+  /** The symbol a request asks of the go-between, or "rates" for a request to the rate service. */
+  const symbolOf = (x) => { const u = new URL(x.url); return u.hostname === "api.frankfurter.dev" ? "rates" : u.pathname.split("/")[2]; };
+  return { ms, add, TODAY, TOMORROW, weekdayOf, isWeekday, L, SESSIONS, REACH, LEVEL, bar, eodBody, ratesBody, bodyFor, rowsOf, nameOf, symbolOf };
 }
 
 module.exports = { world };

@@ -180,7 +180,7 @@ const targets = (d, bucket, given) => Object.fromEntries(
     x.categories = Object.fromEntries(set.map(c => [c, { target_pct: 100 / set.length, buy: true }]));
     x.buckets = Object.fromEntries(Object.entries(x.buckets).filter(([, b]) => set.includes(b.category)));
     x.assets = x.assets.filter(a => set.includes(a.category))
-      .map(a => ({ ...a, price_symbol: a.category === "metals" ? "" : a.id.toUpperCase() }));
+      .map(a => ({ ...a, price_symbol: a.category === "metals" ? "" : a.id.toUpperCase() + ".US" }));
     return x;
   };
   const broken = sets.flatMap(set => {
@@ -226,6 +226,28 @@ const targets = (d, bucket, given) => Object.fromEntries(
     "ąbcdefgh", "abcd\nefgh", "••••WXYZ"].every(text => why(text) === "err_price_key"));
   ok("what is no text is refused, and removes nothing", [null, undefined, 12345678, ["abcdefgh"]]
     .every(text => why(text) === "err_price_key"));
+  {
+    // what was asked of the service was asked with a key: another key (the removal too) asks it all again, the same one nothing
+    const remembered = () => { const e = keyed(); e.assets.forEach(a => { a.price_asked = { days: ["2025-01-06", "2026-02-13"] }; }); return e; };
+    const asked = (e) => e.assets.map(a => JSON.stringify(a.price_asked));
+    const e = remembered();
+    Settings.saveKey(e, "KEPT-KEY.001");
+    ok("the key saved again as it is leaves what was asked about", asked(e).every(text => text === '{"days":["2025-01-06","2026-02-13"]}')
+      && e.assets.length > 3 && JSON.stringify(e) === JSON.stringify(remembered()));
+    Settings.saveKey(e, "  KEPT-KEY.001\n");
+    ok("and so does the same one with spaces round it", asked(e).every(text => text.includes("2026-02-13")));
+    Settings.saveKey(e, "ANOTHER-KEY.002");
+    ok("another key makes every instrument forget what was asked about, so the next download asks it all again",
+      asked(e).every(text => text === "{}") && e.settings.price_api_key === "ANOTHER-KEY.002" && opens(e), asked(e).join());
+    const f = remembered();
+    Settings.saveKey(f, "");
+    ok("so does the removal of the key", asked(f).every(text => text === "{}") && f.settings.price_api_key === "" && opens(f));
+    const g = remembered();
+    const refusedBefore = JSON.stringify(g);
+    let thrown = null;
+    try { Settings.saveKey(g, "short"); } catch(error) { thrown = error.key; }
+    ok("a key refused leaves what was asked about", thrown === "err_price_key" && JSON.stringify(g) === refusedBefore);
+  }
   const shown = (key) => Settings.shownKey({ settings: { price_api_key: key } });
   ok("a key is shown covered but for its last four characters", shown("SECRET0123456789WXYZ") === "••••WXYZ"
     && shown("12345678") === "••••5678" && shown("a".repeat(124) + "WXYZ") === "••••WXYZ");

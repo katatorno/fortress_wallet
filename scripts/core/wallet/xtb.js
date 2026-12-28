@@ -17,15 +17,15 @@ const Xtb = (() => {
 
   // XTB ticker → the instrument it is in the wallet, and its symbol at the price service
   const KNOWN = {
-    "WEBN.DE": { id: "webg", symbol: "WEBN.DEX" },
-    "ZPRS.DE": { id: "wosc", symbol: "ZPRS.DEX" },
-    "EMXC.DE": { id: "emxc", symbol: "EMXC.DEX" },
-    "VWCG.DE": { id: "vwcg", symbol: "VWCG.DEX" },
-    "CNYA.DE": { id: "cnya", symbol: "36BZ.DEX" },
-    "2B77.DE": { id: "aging", symbol: "2B77.DEX" },
-    "NKE.US": { id: "nke", symbol: "NKE" },
-    "GPC.US": { id: "gpc", symbol: "GPC" },
-    "GALP.PT": { id: "galp", symbol: "GALP.LIS" },
+    "WEBN.DE": { id: "webg", symbol: "WEBN.XETRA" },
+    "ZPRS.DE": { id: "wosc", symbol: "ZPRS.XETRA" },
+    "EMXC.DE": { id: "emxc", symbol: "EMXC.XETRA" },
+    "VWCG.DE": { id: "vwcg", symbol: "VWCG.XETRA" },
+    "CNYA.DE": { id: "cnya", symbol: "36BZ.XETRA" },
+    "2B77.DE": { id: "aging", symbol: "2B77.XETRA" },
+    "NKE.US": { id: "nke", symbol: "NKE.US" },
+    "GPC.US": { id: "gpc", symbol: "GPC.US" },
+    "GALP.PT": { id: "galp", symbol: "GALP.LS" },
   };
   // the currency of a market, by the ticker's ending; a market not named here is refused rather than
   // guessed (London, for one, quotes in pence)

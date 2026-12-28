@@ -66,10 +66,11 @@ const written = ["el.innerHTML = x", "el.innerHTML += x", "el[\"innerHTML\"] = x
 ok("and the search for it finds each way of writing it", written.every(line => AS_HTML.test(line)),
   written.filter(line => !AS_HTML.test(line)).join(" | "));
 
-// every address the sources name: the exchange rate service, the price service (the
-// page where its key is had too, a link followed only on a click), and two that are
+// every address the sources name: the exchange rate service, the price service (only the
+// page where its key is had, a link followed only on a click: the prices are asked of the
+// go-between, whose address is `price_proxy` of app.ini, not of a script), and two that are
 // no request: a namespace, and the footer's link, followed only on a click
-const SERVICES = ["https://api.frankfurter.dev", "https://www.alphavantage.co"];
+const SERVICES = ["https://api.frankfurter.dev", "https://eodhd.com"];
 const ALLOWED = [...SERVICES, "http://www.w3.org", "https://tonkajsx.com"];
 const SERVED = ["https://unpkg.com", "https://lib.tonkajsx.com", "https://font.tonkajsx.com"]; // named by the policy
 const FONTS = ["https://font.tonkajsx.com"];
@@ -97,9 +98,16 @@ const rule = Object.fromEntries(policy.split(";").map(p => p.trim().split(/\s+/)
 const hosts = (name) => (rule[name] || []).filter(v => !v.startsWith("'") && !/^(data|blob):$/.test(v));
 ok("the page has a content security policy", !!policy);
 ok("nothing is allowed unless named", rule["default-src"]?.join(" ") === "'none'" && !/\*|unsafe-eval/.test(policy), policy);
-ok("data may be requested from this server, the rate service and the price service only",
-  rule["connect-src"]?.join(" ") === "'self' https://api.frankfurter.dev https://www.alphavantage.co",
-  rule["connect-src"]?.join(" "));
+ok("data may be requested from this server, the rate service and the go-between for the prices only, whose address the build fills in",
+  rule["connect-src"]?.join(" ") === "'self' https://api.frankfurter.dev {{price_proxy}}", rule["connect-src"]?.join(" "));
+// the go-between's address: app.ini holds it, and what may hold the key is an address of https, or the computer's own
+const ini = Object.fromEntries(readFileSync(path.join(APP, "app.ini"), "utf8").split("\n")
+  .map(line => line.match(/^\s*([a-z_]+)\s*=\s*(.*?)\s*$/)).filter(Boolean).map(m => [m[1], m[2]]));
+ok("the address of the go-between is in app.ini, an https address with a host and no path, or the computer's own",
+  /^https:\/\/[a-z0-9-]+(\.[a-z0-9-]+)+(:\d{1,5})?$/i.test(ini.price_proxy) || /^http:\/\/(localhost|127\.0\.0\.1)(:\d{1,5})?$/.test(ini.price_proxy),
+  ini.price_proxy);
+ok("and no script, text or style of the page names it: it is the build which carries it into the page",
+  ![...scripts, ...styles, path.join(APP, "locales", "translations.toml")].some(f => readFileSync(f, "utf8").includes(ini.price_proxy)));
 ok("scripts come from this page and the named servers only",
   hosts("script-src").every(h => SERVED.includes(h)) && !(rule["script-src"] || []).some(v => /^(data|blob|http):/.test(v)),
   rule["script-src"]?.join(" "));

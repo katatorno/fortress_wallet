@@ -297,7 +297,7 @@ function places(value, at = []) {
     live.mortgage.events.push(w.Mortgage.nextPaymentEvent(live.mortgage));
     w.WalletHistory.addPrice(live, asset.id, "2026-01-02", null, 10);
     live.fx_history["2026-01-02"] = { USD: 1.1 };
-    asset.price_asked = { daily: ["2026-01-02", "2026-01-02"] };
+    asset.price_asked = { days: ["2026-01-02", "2026-01-02"] };
     asset.bond_kind = "EDO";
     asset.bond_rates = [7];
     live.fx_asked = { from: "2026-01-02", to: "2026-01-02", currencies: ["USD"] };
