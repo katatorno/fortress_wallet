@@ -79,3 +79,41 @@ The `quote_units` of an instrument is fixed when it is added, by `Instruments.ad
 - **Then** the window says what came of each question, or why nothing did, and which were asked twice: for those it is what came the second time, an answer or another refusal. It says how many questions went to the price service, those asked again among them, names the daily limit when it is reached, and counts what is still missing.
 
 Stopping a download needs `AbortSignal.any`: Chrome and Edge 116, Firefox 124, Safari 17.4 or newer, and a time limit on a question needs `AbortSignal.timeout`: Chrome and Edge 103, Firefox 100, Safari 16. In a browser which lacks `AbortSignal.any` the price window says so at once and its **Download** button is off. In one which lacks `AbortSignal.timeout` the **ECB rates** button is off as well, with a sentence which says why (see [browsers.md](browsers.md)).
+
+## The go-between for the prices
+
+[EODHD](https://eodhd.com) gives the closes of shares of many exchanges, the Warsaw one among them, to one key of your own (free for a few questions a day), but it does not let a browser read its answers: it sends no CORS header, so a page cannot ask it itself. Between the page and EODHD stands a small Cloudflare Worker, `proxy/prices.mjs`, which you put on your own Cloudflare account. It takes two questions and passes them on, and nothing else. **In this version the app does not use it yet**: the page and `fetch-prices` still ask Alpha Vantage, as above. It is here to be deployed and tried first, and is no part of the page: nothing in `scripts/` names it.
+
+### What it takes
+
+Only these, all by `GET`, and `OPTIONS` for the two paths (the browser's question before a request with a header of its own):
+
+| Question | What it must be | What comes back |
+|---|---|---|
+| `/eod/<SYMBOL>?from=YYYY-MM-DD` | the symbol as `CODE.EXCHANGE` in capitals (a code of up to 15 capitals, digits and dashes, an exchange of up to 10 capitals and digits); `from` a day of the calendar, and required | the days since it: `[{date, open, close}]`, the plain close (not the adjusted one), nothing more |
+| `/search/<text>` | after decoding and trimming 1 to 40 characters: letters of any alphabet, digits, spaces, dots, dashes and `&`, with at least one letter or digit, no `..` and nothing which would leave its place in the address (a slash, a question mark, a number sign, a percent sign) | `[{code, exchange, name, type, currency, close, day}]`, up to 15 rows, none filtered: what to take is the app's to choose |
+
+Another path, a parameter it does not know, or one twice, is a 404; another method a 405; a symbol, a day or a text which is not allowed a 400. Nothing then goes out to EODHD. The key comes in the header `X-Price-Key` (8 to 128 letters, digits, dots, underscores and dashes), never in the address: a missing or ill-formed one is a 401, again with nothing sent on. To EODHD the key goes as `api_token` only, which is how EODHD takes it; the question is put together of its address as a constant and the parts checked, no redirect of the answer is followed (the key is in the address), Cloudflare's cache is neither read nor filled (`cache: "no-store"`, which the runtime takes from the compatibility date 2024-11-11 on, so `wrangler.toml` names none earlier), the Worker waits 25 seconds, and nothing of the page's own headers, cookies or address is passed on.
+
+### Whom it answers
+
+The pages of `ORIGINS` in `wrangler.toml`, a list parted by commas, which the Worker compares whole with the header `Origin` of the request (an address which only begins as one of them, or ends with something, is not one of them). The page gets its own address back in `Access-Control-Allow-Origin` (never `*`), `Vary: Origin`, and `Retry-After` shown to it; so does every refusal, or the page could not read the reason. Any other page, or a request with no `Origin` at all, is a 403 with no header of CORS, and EODHD is not asked. An empty or missing list means nobody may ask. This keeps other pages in your browser from using the Worker; it is no wall against a script which writes the header itself, but such a script has no key of yours to spend, only its own, so the worst it can do is use up some of the Worker's requests of the day at Cloudflare (the free plan allows a hundred thousand). To try the Worker by hand write the header yourself: `curl -H "Origin: https://fortress.tomaszmeyer.com" -H "X-Price-Key: <your key>" "https://fortress-prices.tomaszmeyer.com/search/apple"`.
+
+### What it gives back
+
+Always JSON, and never kept (`Cache-Control: no-store`). A refusal is `{"error": "<word>"}` with its status, and the text EODHD refused with is never passed on (it may hold the key or an address): `request` (400, 404, 405), `key` (401), `origin` (403); of EODHD's own, `key` (401), `limit` (402, the day's limit is used up), `plan` (403, the key's plan does not give it), `symbol` (404), `pace` (429, with `Retry-After` when EODHD sent a number of seconds); `service` for anything else (502: EODHD failed, an answer which is no list of rows, a redirect; 504: no answer in time). The key is in no answer and no message.
+
+### What it sees, and what it keeps
+
+For each question it sees what any server sees: the symbol and the day, or the text typed in a search, the key, and the network address of whoever asks; Cloudflare, who run it, see that as well. It keeps none of it: it has no storage (no KV, D1, R2 or cache), no secret (the key is the request's), and its logs are off (`[observability]` in `wrangler.toml`; the code never writes to a console); the suite `proxy` holds all of that to the two files. EODHD sees the key, the symbol or text and the address of Cloudflare's server, not yours.
+
+### How to deploy it
+
+Once, from the folder above the project (where `node_modules/wrangler` is), with a Cloudflare account which holds the domain `tomaszmeyer.com`:
+
+```bash
+node node_modules/wrangler/bin/wrangler.js login
+node node_modules/wrangler/bin/wrangler.js deploy --config fortress_wallet/proxy/wrangler.toml
+```
+
+The first opens the browser to let wrangler in, the second puts the Worker on `fortress-prices.tomaszmeyer.com`: Cloudflare makes the record and the certificate of a custom domain by itself (`workers_dev = false`, so there is no address on `workers.dev` besides). Run the second again after each change of the files in `proxy/`. Whoever sets up a copy of their own changes three things in `proxy/wrangler.toml` and nothing in the code: `name`, the domain in `[[routes]]` (one on their own Cloudflare account) and `ORIGINS` (the address the page is served from, `http://localhost:3000` and `http://127.0.0.1:3000` for the development server). No suite asks EODHD or Cloudflare: the suite `proxy` runs the Worker in Node with a `fetch` which only writes down what it was asked, so what Cloudflare's runtime does with the files (the deploy and the domain) is seen at the first deploy and the first question.
