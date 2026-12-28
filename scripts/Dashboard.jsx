@@ -1,11 +1,11 @@
 // scripts/Dashboard.jsx
 //
-// Net worth at a glance: headline numbers, allocation vs target, what the portfolio is
-// made of, net worth history (with a line for the metals, one for the bonds and a dashed
-// one for what was put in) and, last, the panel "I have money to put in" (what an amount would do, the plan of the calculator, with the way to it).
-// The buckets' panels are in the tabs of their categories, not here. What belongs to a part the project does not keep
-// (`Parts.kept`) is not shown: the emergency fund, the home and the loan, the other cash; the line of the cash stays where the
-// project keeps the cash accounts or the emergency fund, as the sum of both is what it draws.
+// Net worth at a glance, in this order: the headline numbers, the net worth history (with a line for the metals, one for the bonds, one for the
+// home less its loan and a dashed one for what was put in), a row of the allocation against its target and of what the portfolio is made of
+// (with a legend of the colours of its categories) and, last, the panel "I have money to put in" (what an amount would do, the plan of the
+// calculator, with the way to it). The buckets' panels are in the tabs of their categories, not here. What belongs to a part the project does
+// not keep (`Parts.kept`) is not shown: the emergency fund, the home and the loan (with its line in the history), the other cash; the line of
+// the cash stays where the project keeps the cash accounts or the emergency fund, as the sum of both is what it draws.
 
 /** The headline numbers: net worth, the investments, and what the parts the project keeps add (the emergency fund, the home and the loan, the other cash). */
 function _dashboardMetrics(app, summ) {
@@ -88,6 +88,7 @@ const DashboardView = (app) => {
   const line = (key) => data.history.filter(h => h[key] != null).map(h => [h.date, h[key]]);
   const hist = data.history;
   const contributed = WalletHistory.contributed(data); // the money put into the wallet from outside, day by day
+  const home = hist.map(h => [h.date, h.house_equity]).filter(([, v]) => v != null); // the home less its loan, as each day of the history kept it (the deposit before the deed)
   const history = (
     <Panel title={T("chart_history")} icon="show_chart">
       {hist.length >= 2
@@ -97,6 +98,8 @@ const DashboardView = (app) => {
           ...(contributed.some(d => d.contributed !== 0)
             ? [{ name: T("legend_contributed"), cls: "cn", dash: true, steps: true, points: contributed.map(d => [d.date, d.contributed]) }] : []),
           ...(Parts.kept(data, "cash") || Parts.kept(data, "emergency") ? [{ name: T("cash"), cls: "c3", points: line("cash") }] : []),
+          ...(Parts.kept(data, "loan") && hist.some(h => h.house_equity)
+            ? [{ name: T("legend_home"), cls: "c6", points: home }] : []),
           ...Object.entries(CATEGORY_LOOKS).filter(([c, look]) => look.line && hist.some(h => h[`cat_${c}`]))
             .map(([c, look]) => ({ name: Texts.categoryLabel(data, c), cls: look.line, points: line(`cat_${c}`) })),
         ]} />
@@ -108,8 +111,8 @@ const DashboardView = (app) => {
   return (
     <stack gap="md">
       {metrics}
-      <row gap="md" align="stretch">{allocation}{composition}</row>
       {history}
+      <row gap="md" align="stretch">{allocation}{composition}</row>
       {_investPanel(app)}
     </stack>
   );

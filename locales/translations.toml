@@ -533,6 +533,11 @@ en = "Put in"
 pl = "Wpłacone"
 pt = "Entradas"
 
+[legend_home]
+en = "Home (less the loan)"
+pl = "Dom (po odjęciu kredytu)"
+pt = "Casa (menos o crédito)"
+
 [contributed_help]
 en = "Money from outside: deposits onto the accounts and purchases, less withdrawals. Moves inside the wallet, such as bonds sold with the money put on an account, change nothing here."
 pl = "Pieniądze z zewnątrz: wpłaty na konta i zakupy, minus wypłaty. Przesunięcia wewnątrz portfela, np. sprzedaż obligacji na konto, nic tu nie zmieniają."
@@ -4087,9 +4092,9 @@ pl = "Zaznacz, co masz: każdy rodzaj majątku i każda część (konta gotówko
 pt = "Assinale o que tem: cada tipo de ativo e cada parte (as contas de dinheiro, o fundo de emergência, a casa com o crédito) ganha um separador próprio. O que deixar de fora pode juntar mais tarde com o + no fundo da barra da esquerda. Pode voltar a este passo e mudar a escolha: o que introduziu fica, mas aquilo que já tenha algo não pode ser retirado."
 
 [welcome_lead]
-en = "Everything you own, in one place. And only yours."
-pl = "Cały Twój majątek w jednym miejscu. I tylko u Ciebie."
-pt = "Todo o seu património num só lugar. E só seu."
+en = "Everything you own, in one place. With full privacy."
+pl = "Cały Twój majątek w jednym miejscu. Z pełną prywatnością."
+pt = "Todo o seu património num só lugar. Com total privacidade."
 
 [welcome_assets]
 en = "📈 Shares and ETFs, 🥇 gold and silver, 🏦 bonds, 💶 cash, 🏠 your home and its loan: one number, one chart."
@@ -4097,9 +4102,9 @@ pl = "📈 Akcje i ETF-y, 🥇 złoto i srebro, 🏦 obligacje, 💶 gotówka, �
 pt = "📈 Ações e ETF, 🥇 ouro e prata, 🏦 obrigações, 💶 dinheiro, 🏠 a casa e o crédito: um número, um gráfico."
 
 [welcome_plan]
-en = "🎯 Say how much you have to invest and see what to buy. Without selling anything."
-pl = "🎯 Wpisujesz, ile masz do wpłacenia, a aplikacja podpowiada, co dokupić. Nic nie każe sprzedawać."
-pt = "🎯 Diga quanto tem para investir e veja o que comprar. Sem vender nada."
+en = "🎯 Helps you build an investment plan and suggests what to buy to keep your proportions."
+pl = "🎯 Pomaga ułożyć plan inwestycyjny i podpowiada, co dokupić, żeby utrzymać proporcje."
+pt = "🎯 Ajuda a criar um plano de investimento e sugere o que comprar para manter as proporções."
 
 [welcome_private]
 en = "🔒 No account, no cloud: your wallet is a file on your device."

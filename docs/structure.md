@@ -140,7 +140,7 @@ fortress_wallet/
 │   │   ├── project.cjs       #     a new project: the window, the steps, the save, the theme it keeps, the base currency chosen once (the zloty) and its list inactive after, the parts (the loan left out, the plus and its window, the settings, the import which brings the accounts in)
 │   │   ├── base.cjs          #     the example counted in dollars: the sign of the dollar in the amounts and on the axes of the charts, none of the euro, the settings' line
 │   │   ├── bonds.cjs         #     the bonds' tab: kinds, rates, the form, the chart (steps, days with no worth), a click of the mouse on Show details
-│   │   ├── dashboard.cjs     #     the dashboard's panel of the money to put in, the buckets no longer on it, the record and the way to the calculator
+│   │   ├── dashboard.cjs     #     the order of the dashboard's panels, the line of the home in its history, the legend of the composition, the panel of the money to put in, the buckets no longer on it, the record and the way to the calculator
 │   │   ├── holdings.cjs      #     the one table of a category
 │   │   ├── categories.cjs    #     a wallet with more in it: the axes of the charts, the poorer bonds' tab (and what the details of a bond lack), the one table in all its cases, the steps of a new project
 │   │   ├── removals.cjs      #     an account closed and a currency removed, with the refusals

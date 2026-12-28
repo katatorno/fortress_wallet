@@ -1,8 +1,9 @@
 // .checks/walks/dashboard.cjs
 //
-// The dashboard's last panel, "I have money to put in", and the buckets' panels which are no longer on it: what the panel shows for an amount (the
-// plan of the calculator, the same rows), the box "emergency fund first", the record of the plan, the way to the calculator, a project with no emergency fund and no
-// loan, and every bucket the dashboard used to show found in the tab of its category.
+// The dashboard: the order of its panels (the numbers, the history of the net worth, the allocation beside the composition, the money to put in), the line of the
+// home in the history where the project keeps the loan and not where it does not, the legend of the composition, the last panel, "I have money to put in", and the
+// buckets' panels which are no longer on it: what the panel shows for an amount (the plan of the calculator, the same rows), the box "emergency fund first", the record
+// of the plan, the way to the calculator, a project with no emergency fund and no loan, and every bucket the dashboard used to show found in the tab of its category.
 
 "use strict";
 
@@ -26,6 +27,12 @@ module.exports = async function walk(h) {
     window.cleanLog = (d) => d.cash_log.map(x => [x.date, x.account_id, x.amount].join('|'));
     window.cleanCash = (d) => d.cash.map(a => a.id + ':' + a.amount);
     window.lang = () => Texts.lang(Store.get());
+    window.legendOf = (p) => [...p.querySelectorAll('.chart-legend > *')].map(it => ({ text: it.textContent.trim(), cls: [...it.querySelectorAll('svg *')].map(s => s.getAttribute('class')).join(' ') }));
+    window.hoverAt = (root, fraction) => { const svg = root.querySelector('svg.chart'), vb = svg.viewBox.baseVal, box = svg.getBoundingClientRect();
+      const sx = 56 + fraction * (vb.width - 56 - 12);
+      svg.dispatchEvent(new PointerEvent('pointermove', { clientX: box.left + sx / vb.width * box.width, clientY: box.top + 40, bubbles: true }));
+      const tip = svg.parentElement.querySelector('.chart-tip');
+      return tip.hidden ? null : [...tip.querySelectorAll('inline')].map(x => x.textContent.trim()); };
     true`);
   const T = (key, vars) => js(`t(${q(key)}${vars ? ", " + q(vars) : ""})`);
   const tab = async (label) => { if(!await js(`openTab(${q(label)})`)) throw new Error("no tab " + label); await quiet(); };
@@ -37,9 +44,13 @@ module.exports = async function walk(h) {
   // ---------------------------------------------------------------- 1. the dashboard of the example
   await tab(DASH);
   const titles = await js("titles()");
-  const want = [await T("chart_allocation"), await T("chart_composition"), await T("chart_history"), await T("dash_invest_title")];
+  const want = [await T("chart_history"), await T("chart_allocation"), await T("chart_composition"), await T("dash_invest_title")];
   see("1. the panels of the dashboard", titles);
-  check("1. the dashboard has the allocation, the composition, the history and, last, the panel of the money to put in: no panel of a bucket", JSON.stringify(titles) === JSON.stringify(want), titles);
+  check("1. the dashboard has the history, the allocation, the composition and, last, the panel of the money to put in: no panel of a bucket", JSON.stringify(titles) === JSON.stringify(want), titles);
+  const place = await js(`(() => { const m = document.querySelector('.view .metrics'), h = panelOf(t('chart_history')), a = panelOf(t('chart_allocation')), c = panelOf(t('chart_composition')), i = invest();
+    const after = (x, y) => !!(x.compareDocumentPosition(y) & Node.DOCUMENT_POSITION_FOLLOWING), top = (x) => x.getBoundingClientRect().top, bottom = (x) => x.getBoundingClientRect().bottom;
+    return { metrics: !!m, metricsFirst: after(m, h), historyAbove: bottom(h) <= top(a) + 1 && bottom(h) <= top(c) + 1, investLast: after(a, i) && after(c, i) && after(h, i) }; })()`);
+  check("1. the numbers come first, then the history of the net worth above the row of the allocation and the composition, then the money to put in", place.metrics && place.metricsFirst && place.historyAbove && place.investLast, place);
   await shot("dashboard-invest-" + (await js("lang()")) + ".png");
 
   // every bucket the dashboard showed (one of a category which is bought, with a target above 0 and a worth above 0: counted here from the file) is in a tab of its category
@@ -55,6 +66,60 @@ module.exports = async function walk(h) {
   const own1 = await js("titles()"), bucketTitles = [];
   for(const b of await js("Object.keys(Store.get().buckets)")) bucketTitles.push(await T("chart_bucket", { bucket: b }), await T("chart_bucket_composition", { bucket: b }));
   check("1. and no panel of a bucket, of either title, is on the dashboard", !own1.some(x => bucketTitles.includes(x)), own1);
+
+  // ---------------------------------------------------------------- 1b. the line of the home in the history, the legend of the composition
+  // The example keeps the loan and has one day of history: four days are put in its place (invented numbers: the home less the loan 0, 20000, 31000.5 and 42222.25, a loan
+  // which is another number each day, so that the line of the loan is not taken for it) and the dashboard drawn again.
+  const [tHome, tHistory] = [await T("legend_home"), await T("chart_history")];
+  const rowsOf1 = (days) => days.map(([date, house, loan], i) => ({ date, investments: 3000 + i * 100, cash: 1000, house_equity: house, mortgage: loan, net_worth: 4000 + i * 100 + house }));
+  const days1 = [["2026-09-01", 0, 0], ["2026-10-01", 20000, 180000], ["2026-11-01", 31000.5, 170000], ["2026-12-01", 42222.25, 160000]];
+  const history0 = await js("JSON.stringify(Store.get().history)");
+  await js(`(() => { Store.get().history = ${q(rowsOf1(days1))}; return true; })()`);
+  await tab(CALC); await tab(DASH);
+  const home = await js(`(() => { const p = panelOf(t('chart_history')), d = Store.get();
+    const probe = document.createElement('i'); document.body.append(probe);
+    const colour = (n) => { probe.style.color = 'var(--' + n + ')'; return getComputedStyle(probe).color; };
+    const colours = Object.fromEntries(['c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'cn'].map(n => [n, colour(n)])); probe.remove();
+    const line = p.querySelector('svg path.chart-line.s-c6');
+    return { kept: Parts.kept(d, 'loan'), legend: legendOf(p), line: !!line, stroke: line ? getComputedStyle(line).stroke : null, colours, tip: hoverAt(p, 1), money: I18N.money(lang(), ${days1.at(-1)[1]}, 0, Rates.base(d)) }; })()`);
+  see("1b. the history of the example with four days of a home", home);
+  const entry = home.legend.find(l => l.text === tHome);
+  check("1b. a project which keeps the loan, whose history has a home, has the line of the home in the legend of the history, named by its text, drawn in the class of its own (c6) and a line of that class in the chart",
+    home.kept === true && !!entry && entry.cls.includes("s-c6") && home.line, home);
+  check("1b. its colour is one of its own: not none, and not that of any of the six other classes",
+    !!home.stroke && home.stroke !== "none" && home.stroke === home.colours.c6 && ["c1", "c2", "c3", "c4", "c5", "cn"].every(n => home.colours[n] !== home.colours.c6), home.colours);
+  check("1b. the last value of the line is the home less the loan of the last day of the history, not its loan: the read-out at the right end of the chart names it",
+    !!home.tip && home.tip.includes(tHome + ": " + home.money) && !home.tip.some(x => x.startsWith(tHome) && !x.endsWith(home.money)), [home.tip, home.money]);
+  // the history of the home, drawn: the first day of 0 is a point of the line, as it was kept
+  const homeDays = await js(`(() => { const p = panelOf(t('chart_history')); const el = p.querySelector('svg path.chart-line.s-c6'); return el ? el.getAttribute('d').split(/[ML]/).filter(Boolean).length : 0; })()`);
+  check("1b. the line has a point for each of the four days", homeDays === 4, homeDays);
+  await shot("dashboard-home-" + (await js("lang()")) + ".png");
+  // the same project, the days of its history all with no home (0): there is nothing to draw, so no line and no entry of it in the legend
+  await js(`(() => { Store.get().history = ${q(rowsOf1(days1.map(([date]) => [date, 0, 0])))}; return true; })()`);
+  await tab(CALC); await tab(DASH);
+  const zero = await js(`(() => { const p = panelOf(t('chart_history')); return { kept: Parts.kept(Store.get(), 'loan'), legend: legendOf(p), line: !!p.querySelector('svg path.chart-line.s-c6') }; })()`);
+  check("1b. where the project keeps the loan but no day of the history has a home, the line of it is not drawn and the legend has no entry of it, while it has the other lines",
+    zero.kept === true && zero.legend.length >= 3 && !zero.line && !zero.legend.some(l => l.text === tHome), zero);
+
+  // the legend of the composition: an entry for each category worth more than 0, in the order and the colour of its tiles, with its share; one worth nothing has none
+  await js("(() => { const d = Store.get(); d.categories.empty_cat = { target_pct: 0, buy: false }; return true; })()");
+  await tab(CALC); await tab(DASH);
+  const values = await js("Valuation.categoryValues(Store.get())");
+  const comp = await js(`(() => { const p = panelOf(t('chart_composition')), d = Store.get();
+    return { legend: legendOf(p), tiles: [...p.querySelectorAll('svg.chart-treemap rect.chart-tile')].map(r => r.getAttribute('class').split(' ')[0]),
+      labels: Object.fromEntries(Object.keys(d.categories).map(c => [c, Texts.categoryLabel(d, c)])), classes: Object.fromEntries(Object.keys(d.categories).map(c => [c, catCls(c)])),
+      percents: Object.fromEntries(Object.keys(d.categories).map(c => [c, null])), under: (() => { const l = p.querySelector('.chart-legend'), s = p.querySelector('svg.chart-treemap'); return !!l && !!s && !!(s.compareDocumentPosition(l) & Node.DOCUMENT_POSITION_FOLLOWING); })() }; })()`);
+  const live = Object.entries(values).filter(([, v]) => v > 0), liveTotal = live.reduce((s, [, v]) => s + v, 0);
+  const wantLegend = [];
+  for(const [c, v] of live) wantLegend.push({ text: comp.labels[c] + " " + await js(`I18N.percent(lang(), ${v / liveTotal * 100})`), cls: comp.classes[c] });
+  see("1b. the legend of the composition", [comp.legend, wantLegend, values]);
+  check("1b. the legend of the composition has an entry for each category worth more than 0, no more (one with no value has none, though the wallet has it), in the order of the categories, each with its name and its share of the whole, counted here from the sums of the categories",
+    Object.keys(values).includes("empty_cat") && values.empty_cat === 0 && live.length >= 2 && comp.legend.length === live.length && comp.legend.every((l, i) => l.text === wantLegend[i].text), [comp.legend, wantLegend]);
+  check("1b. each entry is drawn in the class of its category, the one of its tiles in the chart, and the legend stands under the chart",
+    comp.legend.every((l, i) => l.cls.split(' ').includes(wantLegend[i].cls)) && JSON.stringify([...new Set(comp.tiles)]) === JSON.stringify(wantLegend.map(l => l.cls)) && comp.under, [comp.legend, comp.tiles, wantLegend, comp.under]);
+  await shot("dashboard-composition-" + (await js("lang()")) + ".png");
+  await js("(() => { const d = Store.get(); delete d.categories.empty_cat; d.history = JSON.parse(" + q(history0) + "); return true; })()");
+  await tab(CALC); await tab(DASH);
 
   // ---------------------------------------------------------------- 2. the plan for 500
   await tab(DASH);
@@ -143,6 +208,17 @@ module.exports = async function walk(h) {
   await toasts();
   check("6. its record, the plan having no purchase to make, adds no transaction and moves no money", await js("JSON.stringify([Store.get().transactions, Store.get().cash])") === before6);
   await clear();
+  // the same four days of a home in a project which keeps no loan: the line of the home is not drawn, the legend has what the project keeps; the composition has no category
+  // worth anything, so it has no chart and no legend
+  await js(`(() => { Store.get().history = ${q(rowsOf1(days1))}; return true; })()`);
+  const away6 = (await js("rail()")).find(l => l !== DASH);
+  await tab(away6); await tab(DASH);
+  const none6 = await js(`(() => { const p = panelOf(t('chart_history')), c = panelOf(t('chart_composition')); return { kept: Parts.kept(Store.get(), 'loan'), legend: legendOf(p), line: !!p.querySelector('svg path.chart-line.s-c6'),
+    lines: [...p.querySelectorAll('svg path.chart-line')].length, composition: { empty: !!c.querySelector('.empty'), legend: !!c.querySelector('.chart-legend'), svg: !!c.querySelector('svg.chart') } }; })()`);
+  see("6. the history and the composition of a project with no loan", none6);
+  check("6. a project which keeps no loan has no line of the home in its history, though the days of the history hold a home: the legend has the net worth, the investments and the cash and no home",
+    none6.kept === false && !none6.line && !none6.legend.some(l => l.text === tHome) && none6.legend.length >= 3 && none6.lines === none6.legend.length, none6);
+  check("6. and its composition, with no category worth anything, shows the placeholder: no chart and no legend", none6.composition.empty && !none6.composition.legend && !none6.composition.svg, none6.composition);
 
   check("nothing of this was sent to either service", net.filter(x => x.phase !== "probe").length === 0, net.filter(x => x.phase !== "probe").map(bare));
   check("no error was logged", !errors.length, errors.slice(0, 5));
