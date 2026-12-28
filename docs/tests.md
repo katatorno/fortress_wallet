@@ -16,7 +16,9 @@ tonka test fortress_wallet          # or one suite: node .tests/<name>.test.cjs
 | `mortgage` | the loan: its schedule, payments and prepayments booked and deleted, the saves of its parameters, what the view shows |
 | `advice` | the hints in every language, each rule one by one, and their order against `advice.golden.json` |
 | `cash` | cash accounts: the save of the table, a new account, closing one, a movement, every balance moving by what its log says, the roles a project can give |
-| `transactions` | a transaction recorded, the money of a sale booked on an account, what it does to a quantity, what is left below a millionth of a unit, removal |
+| `transactions` | a transaction recorded, the money of a sale booked on an account and the account a purchase is paid from, what it does to a quantity, what is left below a millionth, removal |
+| `listings` | the table of exchanges against one written by hand, a symbol as the broker's ticker and back, the table's agreement with the symbols, the import's markets and the texts |
+| `purchases` | a purchase in one step: a paper held or new (a metal by its unit), a currency to add, the price or the amount, the account, what was put in, each refusal leaving the wallet as it was |
 | `holdings` | the one table of a category's instruments: its rows, what each cost and gained, its save, and the amount and the currency of a purchase |
 | `instruments` | adding an instrument (its symbol, a unit only where there is one, its quotation), the save of their table, its category from its bucket (and what it moved), the opening stock |
 | `buckets` | percentages inside a bucket (100% or all 0%), bucket shares (100%), moves and deletions keeping that, the bucket table of the settings, one save of the buckets for both views |
@@ -29,13 +31,13 @@ tonka test fortress_wallet          # or one suite: node .tests/<name>.test.cjs
 | `bonds` | cost, gain and rows of the bonds, the save of their table and rates, the types of bond, a new bond (Polish or of a general type) in whole units, and their history day by day |
 | `history` | stored prices, the history, the purchase cost against the worth, the money put in from outside, the worth before a day's moves, the rate of a day, the charts' ranges and axes |
 | `xlsx` | the .xlsx reader on a small export made up here: a zip, broken, cut and oversized files, all of which end in a refusal of the reader |
-| `xtb` | the records of an XTB export, its import, the preview of it, every refusal, the bucket of a new instrument (the equities', a bond ETF too), and the symbols of its tickers |
+| `xtb` | the records of an XTB export, its import (a paper found by id, ticker or symbol, in any order of rows), its preview, every refusal, the bucket of a new instrument, the symbols and tickers |
 | `start` | a wallet which holds nothing, for every set of known categories and of parts, the change of the set in place, its refusals, what a wallet holds, what its prices say, what it lacks |
 | `parts` | the parts a project keeps: the list, the roles and the parts each needs, the roles of a part's tab, what a part holds, adding and removing, the entries refused, the plus, the XTB import |
 | `store` | saving the open wallet: autosave, a file changed elsewhere, downloads, a refused change undone, and a project made in the page |
 | `online` | the exchange rates: what is sent, what is taken, a wallet replaced meanwhile; the go-between's address: https, or the computer's own, the same in `app.ini`, `app.html` and `config.js` |
 | `proxy` | the go-between for the prices with EODHD stood in for: what it takes, whom it answers, the key, what it asks, what it gives back, and that its two files keep nothing |
-| `prices` | the download with the services stood in for: the key in a header, the refusals and the wait, which close is a price, the quotation units, a ticker's symbol, `fetch-prices` |
+| `prices` | the download with the services stood in for: key, refusals, wait, which close is a price; a search (and a key in it), the close of a day, a purchase to an import; `fetch-prices` |
 | `gaps` | what a wallet lacks as of a day, the questions which would bring it, the category which goes first, and what a run leaves remembered |
 | `download` | the page's download with the services stood in for: what is sent, a stop, the limit, the key, a refusal, the wait, a question asked again, what it remembers |
 | `links` | which links in the notes keep their address |
@@ -58,6 +60,7 @@ Where the tests of a module are:
 | `Plan` | `plan` |
 | `Mortgage` | `mortgage` |
 | `Advice` | `advice` |
+| `Listings`, `Purchases` | the suite of the same name |
 | `Cash`, `Transactions`, `Instruments`, `Buckets`, `Settings`, `Rates`, `Dates`, `Rules`, `Series`, `Holdings` | the suite of the same name |
 | `Categories`, and the module rules of all | `core` |
 | `Bonds` | `bonds` (and `advice` through its hint of a maturity) |

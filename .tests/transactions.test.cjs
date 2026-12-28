@@ -1,7 +1,7 @@
 // .tests/transactions.test.cjs
 //
 // Transactions: recording one (Transactions.record), the money of a sale booked on an account (proceeds), what a transaction does to a
-// quantity, what is left of a quantity below a millionth of a unit, and removing transactions.
+// the money of a purchase taken from an account (source), what a transaction does to a quantity, what is left of a quantity below a millionth of a unit, and removing transactions.
 // Run: tonka test fortress_wallet   (or: node .tests/transactions.test.cjs)
 
 const { loadCore } = require("../tools/wallet.cjs");
@@ -436,6 +436,92 @@ const total = (lines) => lines.reduce((s, l) => s + l.base, 0);
     sale(outside, { price: 13, fee: 0, proceeds: null });
     ok("a sale at the valuation, with no fee, in euros: the net worth is what it was when the money goes to an account", Math.abs(worth(to) - start) < 1e-9, [worth(to), start]);
     ok("and when it goes nowhere it falls by exactly the amount of the sale, 2 × 13 = 26", Math.abs(start - worth(outside) - 26) < 1e-9, [worth(outside), start]);
+  }
+}
+
+// ---------------------------------------------------------------- the money of a purchase
+// Every amount below is counted here by hand, from the numbers of the test: not from the rates of the module, which the purchase reads.
+{
+  const DAY = "2026-11-20";
+  /** The example with stored rates for two past days (units per euro): 1.25 dollars and 5 zlotys on the 20th, 2 and 4 on the 25th; today's are the file's. */
+  const rated = () => { const d = example(); d.fx_history = { "2026-11-20": { USD: 1.25, PLN: 5 }, "2026-11-25": { USD: 2, PLN: 4 } }; return d; };
+  const buy = (d, t = {}) => Transactions.record(d, { assetId: "webg", type: "buy", quantity: 2, price: 14, fee: 0.5, date: DAY, source: "emergency", ...t });
+  const balance = (d, id) => d.cash.find(c => c.id === id).amount;
+  /** The rated example with a zloty account holding 1000 and a dollar one holding 300. */
+  const kept = () => { const d = rated(); d.cash.push({ id: "zl", name: "Zloty", role: "other", currency: "PLN", amount: 1000 }, { id: "usd", name: "Dollar", role: "other", currency: "USD", amount: 300 }); return d; };
+  /** The data with the ids which differ at each run made equal. */
+  const shape = (d) => { const e = JSON.parse(JSON.stringify(d)); for(const t of e.transactions) t.id = "t"; for(const l of e.cash_log) l.id = "l"; return JSON.stringify(e); };
+
+  {
+    const d = example();
+    const booked = buy(d);
+    const moved = d.cash_log.at(-1), made = d.transactions.at(-1);
+    ok("a purchase which names an account is recorded with one movement on it: the balance falls by quantity times price plus the fee (2 × 14 + 0.5 = 28.5), the log holds that one movement, of the day of the purchase and noted with the instrument's name, and the amount booked, below 0, is what the call gives back",
+      booked === -28.5 && balance(d, "emergency") === 771.5 && d.cash_log.length === 1 && moved.amount === -28.5 && moved.account_id === "emergency" && moved.date === DAY
+      && moved.note === "Purchase: " + asset(d, "webg").name && made.type === "buy" && made.date === DAY && made.quantity === 2 && made.price === 14 && made.fee === 0.5);
+    ok("the other accounts are as they were: the money comes from the account named and from no other", balance(d, "prepay") === 70 && balance(d, "home") === 130);
+    ok("the movement of the money of a purchase is money from outside the wallet (own), so that it cancels the purchase in what was put in", moved.own === true);
+  }
+  {
+    // 4 units at 50 dollars, the fee 2 euros, on a day with 1.25 dollars and 5 zlotys to the euro: 4 × 50 / 1.25 = 160 euros, plus 2 = 162
+    const dollars = { quantity: 4, price: 50, currency: "USD", fee: 2 };
+    const d = kept();
+    ok("a price in dollars, a fee in euros: out of an account in euros the amount is 162, at the rates of the day of the purchase (the day's, not today's: 4 × 50 / 1.0943 + 2 would be 184.8)",
+      buy(d, dollars) === -162 && balance(d, "emergency") === 638);
+    const zl = kept(), usd = kept();
+    ok("out of an account in zlotys it is those 162 euros at 5 zlotys to the euro, 810", buy(zl, { ...dollars, source: "zl" }) === -810 && balance(zl, "zl") === 190);
+    ok("out of an account in dollars it is 162 euros at 1.25, 202.5", buy(usd, { ...dollars, source: "usd" }) === -202.5 && balance(usd, "usd") === 97.5);
+    const later = kept();
+    ok("on another day it is that day's rates: on the 25th, with 2 dollars and 4 zlotys to the euro, 4 × 50 / 2 + 2 = 102 euros, 408 zlotys", buy(later, { ...dollars, source: "zl", date: "2026-11-25" }) === -408 && balance(later, "zl") === 592);
+    const same = kept();
+    ok("a price in the instrument's own currency is counted as one: 2 × 14 + 0.5 = 28.5 euros whether the currency is named or not", buy(same, { currency: "EUR" }) === -28.5 && buy(kept()) === -28.5);
+  }
+  {
+    // 3 units at 10 dollars on the day with 1.25 dollars to the euro: 24 euros, the fee 0.333, 24.333 euros, 30.41625 dollars: one rounding gives 30.42, two (24.33 euros first) 30.41
+    const d = kept();
+    ok("the amount is rounded once, to cents, in the account's own currency: 24.333 euros are 30.42 dollars, not 24.33 euros at 1.25 (30.41)", buy(d, { quantity: 3, price: 10, currency: "USD", fee: 0.333, source: "usd" }) === -30.42 && balance(d, "usd") === 269.58);
+  }
+  {
+    const full = example(), over = example();
+    ok("a purchase which takes the balance to 0 exactly is paid (2 × 399.75 + 0.5 = 800)", buy(full, { price: 399.75 }) === -800 && balance(full, "emergency") === 0);
+    ok("one cent more is refused, saying what the account holds and what is needed, and nothing is recorded",
+      refusal(d => buy(d, { price: 399.75, fee: 0.51 })) === "err_source_short");
+    try { buy(over, { price: 399.75, fee: 0.51 }); } catch(e) {
+      ok("the refusal names the account and gives both amounts, in its currency", e.key === "err_source_short" && e.vars.name === "Emergency fund" && /800/.test(e.vars.balance) && /800\.01/.test(e.vars.needed.replace(",", ".")), JSON.stringify(e.vars));
+    }
+    const owing = example();
+    owing.cash.find(c => c.id === "emergency").amount = -5;
+    ok("an account which is below 0 already pays nothing: the purchase would leave it lower", refusal(d => buy(d), () => owing) === "err_source_short");
+    ok("but a purchase which comes to less than half a cent moves nothing, so it does not leave the account lower and is not refused (0.004 is no cent)", (() => { const e = JSON.parse(JSON.stringify(owing)); const r = buy(e, { quantity: 1, price: 0.004, fee: 0 }); return r === 0 && balance(e, "emergency") === -5; })());
+  }
+  {
+    const lacking = () => { const d = example(); d.cash.push({ id: "x", name: "Franc", role: "other", currency: "CHF", amount: 500 }); return d; };
+    ok("an account which is not there is refused, and nothing is recorded: not the transaction, not a movement", refusal(d => buy(d, { source: "nope" })) === "err_value_choice");
+    ok("an account whose part the project does not keep is refused as it is for a sale", refusal(d => buy(d), () => { const d = example(); d.parts = ["cash"]; return d; }) === "err_part_off");
+    ok("an account with a price of 0 is refused: there is no amount to take, a fee alone is none", refusal(d => buy(d, { price: 0 })) === "warn_source_need_price" && refusal(d => buy(d, { price: 0, fee: 5 })) === "warn_source_need_price");
+    ok("an account named for a sale or an adjustment is refused: the money of a purchase only", refusal(d => buy(d, { type: "sell" })) === "warn_source_only_purchase" && refusal(d => buy(d, { type: "adjust" })) === "warn_source_only_purchase");
+    ok("an account in a currency with no rate is refused, naming the missing rate, and nothing is recorded", refusal(d => buy(d, { source: "x" }), lacking) === "err_fx_missing");
+    ok("a price in a currency the wallet does not hold is refused as a purchase refuses it with no account, and nothing is recorded", refusal(d => buy(d, { currency: "CHF" })) === "err_value_choice");
+    ok("an empty name for the account is no account: a purchase with source \"\" or null goes through as it always did", refusal(d => buy(d, { source: "" })) === null && refusal(d => buy(d, { source: null })) === null);
+    ok("a sale which names a source and its proceeds is refused for the source, and a purchase which names a source and proceeds for the proceeds: each account is for its own kind", refusal(d => buy(d, { type: "sell", proceeds: "emergency" })) === "warn_source_only_purchase" && refusal(d => buy(d, { proceeds: "emergency" })) === "warn_proceeds_only_sale");
+  }
+  {
+    const nothing = example(), none = example();
+    const rows = (d) => d.cash_log.length;
+    Transactions.record(nothing, { assetId: "webg", type: "buy", quantity: 2, price: 14, fee: 0.5, date: DAY });
+    buy(none, { source: null });
+    ok("a purchase with no account is what it was before: the transaction in, no movement, the balances as they were, and null is the same as saying nothing", rows(none) === 0 && shape(none) === shape(nothing) && balance(none, "emergency") === 800);
+  }
+  // the net worth: a purchase at the valuation, in one currency and with no fee, moves nothing when the money comes from an account, and adds just the purchase when it comes from nowhere
+  {
+    const priced = () => { const e = example(); asset(e, "webg").price = 13; return e; };
+    const worth = (e) => Valuation.summary(e).net_worth;
+    const start = worth(priced());
+    const from = priced(), outside = priced();
+    buy(from, { price: 13, fee: 0 });
+    buy(outside, { price: 13, fee: 0, source: null });
+    ok("a purchase at the valuation, with no fee, in euros: the net worth is what it was when the money comes from an account", Math.abs(worth(from) - start) < 1e-9, [worth(from), start]);
+    ok("and when it comes from nowhere it rises by exactly the amount of the purchase, 2 × 13 = 26", Math.abs(worth(outside) - start - 26) < 1e-9, [worth(outside), start]);
   }
 }
 

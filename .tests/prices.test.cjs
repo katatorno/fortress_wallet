@@ -837,6 +837,215 @@ const take = (s, d) => ({ question, rows, rates }) => {
       && [0, -1, 9.99e-7, 1000000.01, "abc", "", null, true, Infinity, NaN, [2]].every(v => !Rates.isQuote(v)));
   }
 
+  // -------------------------------------------------------------- a search for a paper, and the close of a day
+  {
+    const ROW = (code, exchange, name, type, currency, close, day) => ({ code, exchange, name, type, currency, close, day });
+    // the answer to "orlen" as the go-between gives it: made up after the shape of what EODHD said, in EODHD's order
+    const ORLEN = [
+      ROW("PKN", "WAR", "Orlen SA", "Common Stock", "PLN", 85.5, "2026-12-24"),
+      ROW("SAUBER-USD", "CC", "Orlen Sauber token", "Currency", "USD", 0.3, "2026-12-27"),
+      ROW("PKY1", "F", "ORLEN S.A.", "Common Stock", "EUR", 19.9, "2026-12-24"),
+      ROW("PKN", "PR", "Orlen SA", "Common Stock", "CZK", 480, "2026-12-24"),
+      ROW("0FMN", "LSE", "Orlen SA", "Common Stock", "PLN", 85, "2026-12-24"),
+      ROW("PSKOF", "US", "Orlen SA", "Common Stock", "USD", null, null),
+      ROW("PKY", "F", "ORLEN S.A. UNSP.ADRS", "Common Stock", "EUR", 9.5, "2026-12-24"),
+      ROW("ORLNY", "US", "Orlen SA ADR", "Common Stock", "USD", 11, "2026-12-24"),
+    ];
+    const found = async (answer, text = "orlen", options = {}) => {
+      const s = service({ [text.trim()]: answer });
+      return { s, got: await s.Online.search(text, { key: KEY, ...options }) };
+    };
+    const { s, got } = await found(ORLEN);
+    ok("a search asks the go-between once, for the text, with the key in a header and no other: past the cache, no redirect, a signal to give it up", s.sent.length === 1 && s.sent[0].url === `${PROXY}/search/orlen`
+      && Object.keys(s.sent[0].opts).sort().join() === "cache,headers,redirect,signal" && s.sent[0].opts.cache === "no-store" && s.sent[0].opts.redirect === "error"
+      && same(s.sent[0].opts.headers, { "X-Price-Key": KEY }) && !s.sent[0].url.includes(KEY), JSON.stringify(s.sent.map(r => r.url)));
+    ok("of the eight rows it keeps what the app can hold, in EODHD's order: Warsaw, Frankfurt's two, the American share and its receipt; not the token (a currency)",
+      got.rows?.map(r => r.symbol).join() === "PKN.WAR,PKY1.F,PSKOF.US,PKY.F,ORLNY.US", JSON.stringify(got.rows?.map(r => r.symbol)));
+    ok("it counts the shares of an exchange the table lacks (Prague, London) which it left out, and no other: not the token", got.skipped === 2, String(got.skipped));
+    ok("a row is the symbol, the ticker the broker writes (PKN.PL), the name, the exchange, the currency, whether it is a fund or a receipt, and the last close with its day",
+      same(got.rows[0], { symbol: "PKN.WAR", ticker: "PKN.PL", name: "Orlen SA", exchange: "WAR", currency: "PLN", etf: false, receipt: false, close: 85.5, day: "2026-12-24" }), JSON.stringify(got.rows[0]));
+    ok("a close with no price or no day is none, both of it: the pair is told or not at all", got.rows[2].close === null && got.rows[2].day === null && got.rows[2].symbol === "PSKOF.US");
+    ok("the tickers are those of the broker's: Warsaw's PL, Frankfurt's own where it has none, the American as it is", got.rows.map(r => r.ticker).join() === "PKN.PL,PKY1.F,PSKOF.US,PKY.F,ORLNY.US", got.rows.map(r => r.ticker).join());
+    ok("a name which says it is a receipt (ADR, ADRS, GDR, ADS as a whole word) is marked, and the others are not", got.rows.map(r => r.receipt).join() === "false,false,false,true,true");
+    const odd = [ROW("WEBN", "XETRA", "iShares MSCI World", "ETF", "EUR", 100, "2026-12-24"), ROW("RADRX", "US", "Radrx Systems", "Common Stock", "USD", 5, "2026-12-24"),
+      ROW("BADR", "US", "Quadrs GDRS ADRsomething", "Preferred Stock", "USD", 5, "2026-12-24"), ROW("GDR", "US", "Plain GDR", "Common Stock", "USD", 5, "2026-12-24"),
+      ROW("LOW", "US", "Ads Holdings adr", "Common Stock", "USD", 5, "2026-12-24")];
+    const o = (await found(odd)).got;
+    ok("a fund is marked, and its ticker is the broker's for Xetra (WEBN.DE); a receipt is a whole word only, in capitals (Radrx, ADRsomething, GDRS, Ads and a small-case adr are not)",
+      o.rows[0].etf === true && o.rows[0].ticker === "WEBN.DE" && o.rows.map(r => r.receipt).join() === "false,false,false,true,false", JSON.stringify(o.rows));
+    const dropped = [ROW("A", "WAR", "Wrong currency", "Common Stock", "EUR", 1, "2026-12-24"), ROW("B", "US", "A bond", "Bond", "USD", 1, "2026-12-24"), ROW("C", "US", "A fund", "Fund", "USD", 1, "2026-12-24"),
+      ROW("bad code!", "US", "Bad code", "Common Stock", "USD", 1, "2026-12-24"), ROW("D", "US", "", "Common Stock", "USD", 1, "2026-12-24"), ROW("E", "US", "   ", "Common Stock", "USD", 1, "2026-12-24"),
+      ROW("F", "US", null, "Common Stock", "USD", 1, "2026-12-24"), ROW("G", "US", "No currency", "Common Stock", null, 1, "2026-12-24"), ROW(null, "US", "No code", "Common Stock", "USD", 1, "2026-12-24"), ROW(7, "US", "A number for a code", "Common Stock", "USD", 1, "2026-12-24"), ROW("THIRTEENCHARSXXX", "US", "Long code", "Common Stock", "USD", 1, "2026-12-24"), ROW("I", "US", "Fine", "Common Stock", "USD", 1, "2026-12-24"), null, 7, "x"];
+    const dr = (await found(dropped)).got;
+    ok("it leaves out a row of another currency than its exchange's, of another type (a bond, a fund), with a code which is no code, with no name, with no currency, with a code which is a number, and what is no row; none of them counted as an exchange the app does not know",
+      dr.rows.map(r => r.symbol).join() === "I.US" && dr.skipped === 0, JSON.stringify(dr));
+    const dup = (await found([ROW("PKN", "WAR", "First", "Common Stock", "PLN", 1, "2026-12-24"), ROW("PKN", "WAR", "Second", "Preferred Stock", "PLN", 2, "2026-12-24"), ROW("PKN", "US", "Other exchange", "Common Stock", "USD", 3, "2026-12-24")])).got;
+    ok("a symbol is told once, the first row's; the same code on another exchange is another symbol", dup.rows.map(r => r.name).join() === "First,Other exchange", JSON.stringify(dup));
+    const odder = (await found([ROW("A", "US", "  Or\u0000d\u202eina\u200bry\t  name  ", "Common Stock", "USD", 1, "2026-12-24"), ROW("B", "US", "ó".repeat(100), "Common Stock", "USD", 1, "2026-12-24"),
+      ROW("C", "US", "😀".repeat(100), "Common Stock", "USD", 1, "2026-12-24")])).got;
+    ok("a name is cleaned of control and invisible characters, its spaces made one, and cut to 80 characters, of the letters, not of the bytes", odder.rows[0].name === "Or d ina ry name"
+      && [...odder.rows[1].name].length === 80 && [...odder.rows[2].name].length === 80 && odder.rows[2].name.endsWith("😀"), JSON.stringify(odder.rows.map(r => r.name)));
+    const prices = (await found([ROW("A", "US", "Zero", "Common Stock", "USD", 0, "2026-12-24"), ROW("B", "US", "Negative", "Common Stock", "USD", -1, "2026-12-24"), ROW("C", "US", "Text", "Common Stock", "USD", "5", "2026-12-24"),
+      ROW("D", "US", "Huge", "Common Stock", "USD", 1e13, "2026-12-24"), ROW("E", "US", "No day", "Common Stock", "USD", 5, null), ROW("F", "US", "Bad day", "Common Stock", "USD", 5, "2026-02-30"),
+      ROW("G", "US", "Short day", "Common Stock", "USD", 5, "2026-2-3"), ROW("H", "US", "Fine", "Common Stock", "USD", 5.25, "2026-12-24")])).got;
+    ok("a close which is no price (0, below 0, a text, above 1e12) or a day which is none of the calendar's is told as none, both of the pair; the row stays", prices.rows.length === 8
+      && prices.rows.slice(0, 7).every(r => r.close === null && r.day === null) && prices.rows[7].close === 5.25 && prices.rows[7].day === "2026-12-24", JSON.stringify(prices.rows.map(r => [r.close, r.day])));
+    ok("the text is trimmed and written as part of the address: S&P 500 is S%26P%20500, and the key is in no address", await (async () => {
+      const x = service({ "S&P 500": [] }); await x.Online.search("  S&P 500 ", { key: KEY });
+      return x.sent.length === 1 && x.sent[0].url === `${PROXY}/search/S%26P%20500` && !x.sent[0].url.includes(KEY);
+    })());
+    ok("a search with no row in the answer has none, and none skipped", same((await found([])).got, { rows: [], skipped: 0 }));
+    const twice = service({ orlen: ORLEN });
+    await twice.Online.search("orlen", { key: KEY }); await twice.Online.search("orlen", { key: KEY });
+    ok("a search is asked every time: nothing of it is kept", twice.sent.length === 2);
+    const bad = ["", " ", "   ", "a".repeat(41), "a/b", "a?b", "..", "a..b", "-", "&", "a@b", "a\nb", "a%b", "<b>", 5, null, undefined, {}, ["a"]];
+    const never = service({});
+    const results = [];
+    for(const t of bad) results.push(await never.Online.search(t, { key: KEY }));
+    ok("a text which is none (empty, over 40 characters, with a slash, a question mark, two dots, no letter or digit, no text) is refused as `text`, and nothing is asked", never.sent.length === 0
+      && results.every(r => same(r, { refused: "text" })), JSON.stringify(results));
+    // a key pasted into the field of the search would go into the address (/search/<the key>): it is refused as a text, with nothing asked
+    const pasted = service({}), LONG = "5ba84ea974ab42.45160048";
+    const held = [];
+    for(const [t, k] of [[KEY, KEY], [KEY.toLowerCase(), KEY], ["  " + KEY + "  ", KEY], ["orlen " + KEY, KEY], [KEY + " orlen", KEY], ["Orlen" + KEY.toUpperCase() + "x", KEY], [LONG.toUpperCase(), LONG], [LONG, LONG.toUpperCase()], ["orlen " + LONG, " " + LONG + " "]]) held.push(await pasted.Online.search(t, { key: k }));
+    ok("a text which holds the key, in any case, with other words round it or alone, is refused as `text` and nothing is asked: the key is never in an address", pasted.sent.length === 0 && held.length === 9 && held.every(r => same(r, { refused: "text" })), JSON.stringify(held));
+    const part = service({ test7key: [], orlen: [] });
+    await part.Online.search("test7key", { key: KEY }); await part.Online.search("orlen", { key: KEY });
+    ok("a text which holds only a part of the key, or none of it, is asked as any text is", part.sent.length === 2 && part.sent[0].url === `${PROXY}/search/test7key`);
+    ok("a key of nothing but spaces holds no text: it does not make every text a refused one", !same(await service({ orlen: [] }).Online.search("orlen", { key: "   " }), { refused: "text" }));
+    const none = service({}, ""), keyless = service({});
+    ok("without a go-between nothing is asked (`unsent`), and without a key neither (`key`): in this order after the text", same(await none.Online.search("orlen", { key: KEY }), { refused: "unsent" }) && none.sent.length === 0
+      && same(await keyless.Online.search("orlen", { key: "" }), { refused: "key" }) && same(await keyless.Online.search("orlen", {}), { refused: "key" }) && keyless.sent.length === 0);
+    const words = [];
+    for(const [status, word] of [[401, "key"], [402, "limit"], [404, "symbol"], [403, "plan"], [502, "service"], [403, "origin"]]) {
+      const w = service({ orlen: refusal(status, word) });
+      const r = await w.Online.search("orlen", { key: KEY });
+      if(!same(r, { refused: word }) || w.sent.length !== 1) words.push(`${word}: ${JSON.stringify(r)}`);
+    }
+    ok("the go-between's words of refusal (key, limit, symbol, plan, service, origin) come back as they are, each after one question", !words.length, words.join("; "));
+    const other = await found(refusal(500, "who knows"));
+    ok("a refusal in a word the page does not know is the service's failing", same(other.got, { refused: "service" }));
+    const notList = [{}, "x", 5, null, { rows: [] }];
+    const lists = [];
+    for(const b of notList) lists.push((await found(response(200, JSON.stringify(b)))).got);
+    ok("an answer which is no list is the service's failing", lists.every(r => same(r, { refused: "service" })), JSON.stringify(lists));
+    const slowly = (n) => (url, opts, count) => count <= n ? refusal(429, "pace", { "Retry-After": "7" })() : { ok: true, status: 200, headers: { get: () => null }, json: async () => ORLEN };
+    const waits = [], paced = service({ orlen: slowly(1) });
+    const p = await paced.Online.search("orlen", { key: KEY, pause: async (ms) => waits.push(ms), onWait: (ms) => waits.push("told " + ms) });
+    ok("a refusal for asking too fast is waited out once, as the run of prices does, and the search asked once more; the one who asks is told of the wait", p.rows?.length === 5 && paced.sent.length === 2 && same(waits, ["told 7000", 7000]), JSON.stringify([waits, p]));
+    const slow2 = service({ orlen: slowly(2) });
+    ok("a second refusal for asking too fast is the answer: `pace`", same(await slow2.Online.search("orlen", { key: KEY, pause: async () => {} }), { refused: "pace" }) && slow2.sent.length === 2);
+    const keyed = 'se"cr et&1', echo = [keyed, encodeURIComponent(keyed), JSON.stringify(keyed).slice(1, -1)].join(" ");
+    const leaky = service({ orlen: [ROW("K", "US", `Name ${echo}`, "Common Stock", "USD", 1, "2026-12-24"), ROW("L", "US", "Other", "Common Stock", "USD", 1, "2026-12-24")] });
+    const lk = await leaky.Online.search("orlen", { key: keyed });
+    ok("the key is in no name which comes back: the places it stands in are blanked out, the row stays", lk.rows.length === 2 && !JSON.stringify(lk).includes(keyed) && !JSON.stringify(lk).includes(encodeURIComponent(keyed)) && lk.rows[0].name.includes("***"), JSON.stringify(lk));
+    const thrown = service({ orlen: () => { throw new Error(`cannot reach ${PROXY} with ${keyed} ${"x".repeat(300)}`); } });
+    const f = await thrown.Online.search("orlen", { key: keyed });
+    ok("a failure of the network is `failed`, with its message short and the key out of it, and nothing is thrown", f.refused === "failed" && typeof f.message === "string" && !f.message.includes(keyed), JSON.stringify(f));
+    const stop = new AbortController();
+    stop.abort();
+    const stopped = service({ orlen: ORLEN });
+    ok("a search given up at a stop asks nothing and says `stopped`", same(await stopped.Online.search("orlen", { key: KEY, signal: stop.signal }), { refused: "stopped" }) && stopped.sent.length === 0);
+    const holding = new AbortController(), hung = service({ orlen: () => new Promise(() => {}) });
+    const waiting = hung.Online.search("orlen", { key: KEY, signal: holding.signal });
+    await new Promise(r => setImmediate(r));
+    holding.abort();
+    ok("one under way is given up when the stop comes, and said so", same(await waiting, { refused: "stopped" }));
+  }
+  {
+    const DAYS = eod([["2026-11-17", 83, 84], ["2026-11-16", 82, 83], ["2026-11-13", 81, 82], ["2026-11-12", 80, 81], ["2026-11-10", 79, 80]]);
+    const on = async (day, answer = DAYS, options = {}, symbol = "PKN.WAR") => {
+      const s = service({ [symbol]: answer });
+      return { s, got: await s.Online.closeOn(symbol, day, { key: KEY, ...options }) };
+    };
+    const { s, got } = await on("2026-11-16");
+    ok("the close of a day is asked once, from ten days before it, with the key in a header, and is the close of that day: 83 (the session after it closed at 84, the one before at 82)",
+      s.sent.length === 1 && s.sent[0].url === `${PROXY}/eod/PKN.WAR?from=2026-11-06` && same(s.sent[0].opts.headers, { "X-Price-Key": KEY }) && same(got, { close: 83, day: "2026-11-16" }), JSON.stringify([s.sent.map(r => r.url), got]));
+    ok("a day with no session (a Saturday) has the close of the session before it, and says which day it is from", same((await on("2026-11-14")).got, { close: 82, day: "2026-11-13" }));
+    ok("so does a day of a long weekend with the rows out of order: the last session before it, whatever the order of the rows", same((await on("2026-11-15", [...DAYS].reverse())).got, { close: 82, day: "2026-11-13" })
+      && same((await on("2026-11-15", [DAYS[2], DAYS[0], DAYS[4], DAYS[1], DAYS[3]])).got, { close: 82, day: "2026-11-13" }));
+    ok("a day which has no close yet (today, before the session is closed) is the last one known", same((await on("2026-11-18")).got, { close: 84, day: "2026-11-17" }));
+    ok("rows of days after it are left out, and a row with a close which is no price is no row: the one before it is taken", same((await on("2026-11-16", eod([["2026-11-16", 82, 0], ["2026-11-13", 81, 82], ["2026-11-17", 83, 84]]))).got, { close: 82, day: "2026-11-13" })
+      && same((await on("2026-11-16", eod([["2026-11-16", 82, "x"], ["2026-11-13", 81, -2], ["2026-11-12", 80, null], ["2026-11-10", 79, 80]]))).got, { close: 80, day: "2026-11-10" }));
+    ok("a row with a day which is none is no row, one with a time of day in it too", same((await on("2026-11-16", eod([["2026-11-31", 1, 99], ["soon", 1, 98], [null, 1, 97], ["2026-11-14T10:00:00", 1, 96], ["2026-11-13", 81, 82]]))).got, { close: 82, day: "2026-11-13" }));
+    ok("a close as a text of a number is a price, the opening is not read", same((await on("2026-11-16", eod([["2026-11-16", "x", "83.5"]]))).got, { close: 83.5, day: "2026-11-16" }));
+    const early = await on("2026-11-05");
+    ok("where nothing is up to that day it is refused as `none`, with the first day the service has a close from: a free key reaches back a year only", same(early.got, { refused: "none", first: "2026-11-10" }), JSON.stringify(early.got));
+    ok("and with no rows at all there is no such day", same((await on("2026-11-16", [])).got, { refused: "none", first: null }));
+    const gold = await on("2026-01-13", GOOD["XAUUSD.FOREX"], { metal: true, units: 31.1034768 }, "XAUUSD.FOREX");
+    ok("the close of a metal held in grams is the ounce's in cents first, then divided by the units of the quotation: 3000.127 is 3000.13, over 31.1034768, kept to the millionth", gold.got.day === "2026-01-13" && gold.got.close === Math.round(3000.13 / 31.1034768 * 1e6) / 1e6, JSON.stringify(gold.got));
+    const share = await on("2026-01-13", GOOD["TWO.US"], { units: 1 }, "TWO.US");
+    ok("a share's close is not divided, whatever else it is given", same(share.got, { close: 21, day: "2026-01-13" }));
+    ok("a close which would be a price only above 1e12 or at 0 after the division is none: a row of such a close is no row", same((await on("2026-11-16", eod([["2026-11-16", 1, 1e13], ["2026-11-13", 1, 5]]))).got, { close: 5, day: "2026-11-13" }));
+    const never = service({});
+    const bads = [];
+    for(const [symbol, day] of [["x", "2026-11-16"], ["PKN WAR", "2026-11-16"], ["PKN.WAR&x=1", "2026-11-16"], ["", "2026-11-16"], [null, "2026-11-16"], ["PKN.WAR", "2026-13-01"], ["PKN.WAR", "soon"], ["PKN.WAR", ""], ["PKN.WAR", null], ["PKN.WAR", "2026-2-3"]]) {
+      bads.push(await never.Online.closeOn(symbol, day, { key: KEY }));
+    }
+    ok("a symbol or a day which may not be sent is refused as `unsent`, and nothing is asked", never.sent.length === 0 && bads.every(r => same(r, { refused: "unsent" })), JSON.stringify(bads));
+    const LONG = "5ba84ea974ab42.45160048", shaped = service({});
+    ok("a symbol which is the key, in any case, is refused as `unsent` though it has the shape of a symbol, and nothing is asked: the key is never in an address",
+      same(await shaped.Online.closeOn(LONG.toUpperCase(), "2026-11-16", { key: LONG }), { refused: "unsent" }) && same(await shaped.Online.closeOn(LONG, "2026-11-16", { key: LONG.toUpperCase() }), { refused: "unsent" }) && shaped.sent.length === 0);
+    const none = service({}, ""), keyless = service({});
+    ok("with no go-between it is `unsent`, with no key `key`, and nothing is asked", same(await none.Online.closeOn("PKN.WAR", "2026-11-16", { key: KEY }), { refused: "unsent" })
+      && same(await keyless.Online.closeOn("PKN.WAR", "2026-11-16", { key: "" }), { refused: "key" }) && !none.sent.length && !keyless.sent.length);
+    const words = [];
+    for(const [status, word] of [[401, "key"], [402, "limit"], [404, "symbol"], [403, "plan"], [502, "service"], [403, "origin"]]) {
+      const w = await on("2026-11-16", refusal(status, word));
+      if(!same(w.got, { refused: word }) || w.s.sent.length !== 1) words.push(`${word}: ${JSON.stringify(w.got)}`);
+    }
+    ok("the go-between's words come back as they are, each after one question", !words.length, words.join("; "));
+    ok("an answer which is no list is the service's failing", same((await on("2026-11-16", response(200, JSON.stringify({ rows: [] })))).got, { refused: "service" }));
+    const slowly = (url, opts, count) => count <= 1 ? refusal(429, "pace", { "Retry-After": "3" })() : { ok: true, status: 200, headers: { get: () => null }, json: async () => DAYS };
+    const waits = [], paced = service({ "PKN.WAR": slowly });
+    const p = await paced.Online.closeOn("PKN.WAR", "2026-11-16", { key: KEY, pause: async (ms) => waits.push(ms) });
+    ok("a refusal for asking too fast is waited out once and asked again", same(p, { close: 83, day: "2026-11-16" }) && same(waits, [3000]) && paced.sent.length === 2);
+    const keyed = 'se"cr et&1';
+    const thrown = service({ "PKN.WAR": () => { throw new Error(`cannot reach ${PROXY} with ${keyed} ${"x".repeat(300)}`); } });
+    const f = await thrown.Online.closeOn("PKN.WAR", "2026-11-16", { key: keyed });
+    ok("a failure of the network is `failed`, the message short and without the key", f.refused === "failed" && !f.message.includes(keyed) && f.message.length <= 160, JSON.stringify(f));
+    const stop = new AbortController();
+    stop.abort();
+    const stopped = service({ "PKN.WAR": DAYS });
+    ok("one given up at a stop is `stopped` and asks nothing", same(await stopped.Online.closeOn("PKN.WAR", "2026-11-16", { key: KEY, signal: stop.signal }), { refused: "stopped" }) && stopped.sent.length === 0);
+    const again = service({ "PKN.WAR": DAYS });
+    await again.Online.closeOn("PKN.WAR", "2026-11-16", { key: KEY }); await again.Online.closeOn("PKN.WAR", "2026-11-16", { key: KEY });
+    ok("a close is asked every time: nothing of it is kept", again.sent.length === 2);
+  }
+
+  // -------------------------------------------------------------- the whole way: a search, the close of the day, the purchase, the import
+  // The broker's export is made up here; nothing is the owner's. Orlen of Warsaw: found by "orlen", bought on 1 December in zlotys from the home account in euros, imported as the broker writes it.
+  {
+    const SEARCH = [{ code: "PKN", exchange: "WAR", name: "Orlen SA", type: "Common Stock", currency: "PLN", close: 85.5, day: "2026-12-24" }];
+    const s = service({ orlen: SEARCH, "PKN.WAR": eod([["2026-11-30", 74, 74.5], ["2026-12-01", 74, 75], ["2026-12-02", 75, 76]]) });
+    const { Online, Purchases, Xtb, Transactions, WalletFile } = s;
+    const d = WalletFile.parse(fs.readFileSync(path.join(APP, "data", "wallet.example.json"), "utf8"));
+    d.fx_history = { "2026-12-01": { PLN: 4.5 } };
+    const found = (await Online.search("orlen", { key: KEY })).rows[0];
+    const price = await Online.closeOn(found.symbol, "2026-12-01", { key: KEY });
+    ok("the search finds Orlen, with the ticker of the broker's, and the close of the day asked for is that day's: 75 zlotys", found.symbol === "PKN.WAR" && found.ticker === "PKN.PL" && same(price, { close: 75, day: "2026-12-01" }), JSON.stringify([found, price]));
+    const bought = Purchases.record(d, { paper: { name: found.name, ticker: found.ticker, symbol: found.symbol, currency: found.currency, bucket: "fortress" },
+      date: "2026-12-01", quantity: 3, price: price.close, currency: "PLN", from: "home" }, "2026-12-28");
+    ok("three units at 75 zlotys on a day with 4.5 zlotys to the euro are 50 euros out of the home account: 130 less 50 is 80", bought.added && bought.booked === -50 && d.cash.find(c => c.id === "home").amount === 80);
+    ok("the new instrument has the symbol and the ticker the search gave and the currency of its exchange, and the wallet opens", (() => {
+      const a = d.assets.find(x => x.id === bought.assetId);
+      return a.price_symbol === "PKN.WAR" && a.ticker === "PKN.PL" && a.currency === "PLN" && !WalletFile.check(d).length;
+    })());
+    const x = { date: "2026-12-20", names: { "PKN.PL": "Orlen SA" }, closed: [], cash: [], lots: [{ id: "7", ticker: "PKN.PL", side: "BUY", volume: 3, openPrice: 75, openDate: "2026-12-01", price: 80 }] };
+    let refusedWith = null;
+    try { Xtb.apply(d, x); } catch(e) { refusedWith = e.key; }
+    ok("the broker's export of the same lot, imported over the purchase made by hand, is refused for the quantity it would count twice, as it is for any instrument, and nothing changes", refusedWith === "err_xtb_quantity" && d.assets.filter(a => a.price_symbol === "PKN.WAR").length === 1);
+    Transactions.remove(d, [d.transactions.at(-1).id]);
+    const imported = Xtb.apply(d, x);
+    ok("with the purchase of the same lot taken out, the import is of the one instrument: the paper which the search made, whose ticker is the broker's, none is added",
+      d.assets.filter(a => a.price_symbol === "PKN.WAR").length === 1 && d.assets.filter(a => a.ticker === "PKN.PL").length === 1 && d.assets.filter(a => /orlen/i.test(a.name)).length === 1
+      && d.transactions.filter(t => t.asset_id === bought.assetId).length === 1, JSON.stringify(imported).slice(0, 200));
+    const other = WalletFile.parse(fs.readFileSync(path.join(APP, "data", "wallet.example.json"), "utf8"));
+    other.assets.push(WalletFile.instrument({ id: "mine", name: "Orlen by hand", category: "equities", bucket: "fortress", currency: "PLN", price_symbol: "PKN.WAR", ticker: "WSE:PKN" }));
+    Xtb.apply(other, x);
+    ok("an instrument made by hand with the symbol, whatever ticker it was typed with, is that one too", other.assets.filter(a => a.price_symbol === "PKN.WAR").length === 1 && other.assets.find(a => a.id === "mine").ticker === "PKN.PL");
+  }
+
   // -------------------------------------------------------------- the tool
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fortress-prices-"));
   try {

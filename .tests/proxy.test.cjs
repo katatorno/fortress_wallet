@@ -11,7 +11,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
-const { APP } = require("../tools/wallet.cjs");
+const { APP, loadCore } = require("../tools/wallet.cjs");
 const { ok, done } = require("./check.cjs");
 
 const read = (file) => fs.readFileSync(path.join(APP, file), "utf8").replace(/\r\n/g, "\n");
@@ -225,6 +225,23 @@ const sentTo = (r) => r.calls.length === 1 ? r.calls[0].url : null;
     const stays = [];
     for(const [target] of good) { const r = await ask(target); const u = new URL(sentTo(r)); if(u.pathname.split("/").length !== 4) stays.push(target); }
     ok("what is sent on of a text is one part of the path, whatever the text", !stays.length, stays.join());
+    // the page's own rule for the text of a search (`Online.search`) is the Worker's: a text one sends is a text the other takes, and the part of the path they send on is the same
+    const page = [];
+    const fetched = async (url) => { page.push(String(url)); return { ok: true, status: 200, headers: { get: () => null }, json: async () => [] }; };
+    const { Online } = (() => { const l = loadCore(["online.js"], { Config: { priceProxy: "https://prices.example" }, fetch: fetched, AbortSignal }); return { Online: l.run("Online") }; })();
+    const decoded = (target) => { try { return decodeURIComponent(target.slice("/search/".length).split("?")[0]); } catch { return null; } };
+    const texts = [...new Set([...good, ...refusals].map(([target]) => decoded(target)).filter(t => t !== null).concat([" apple ", "\u017babka", "e\u0301", "a".repeat(40), "a".repeat(41), "A&B", "a\u00a0b", "..", "a..b",
+      "x.y", "", " ", "-", "\u30c8\u30e8\u30bf", "\u0e01\u0e32", "\u0663\u0662", "a\u200bb", "1", "\u00b2", "\u2160", "a\u0301".repeat(30), "\u0301", "a b", "a\tb"]))];
+    const differ = [];
+    for(const t of texts) {
+      page.length = 0;
+      await Online.search(t, { key: KEY });
+      const w = await ask("/search/" + encodeURIComponent(t));
+      const sends = page.length === 1, takes = w.status === 200 && w.calls.length === 1;
+      if(sends !== takes) differ.push(JSON.stringify(t) + (sends ? ": the page sends it, the Worker refuses" : ": the page keeps it back, the Worker takes it"));
+      else if(sends && new URL(page[0]).pathname.split("/")[2] !== new URL(sentTo(w)).pathname.split("/")[3]) differ.push(JSON.stringify(t) + ": not the same part of the path");
+    }
+    ok("the page sends a text of a search exactly when the Worker takes it, and the part of the path they send on is the same, for every text of the search checks above and more (" + texts.length + ")", !differ.length && texts.length > 40, differ.join(" | "));
   }
   {
     const other = ["/", "/eod", "/eod/", "/search", "/search/", "/EOD/AAPL.US", "/api/eod/AAPL.US", "//eod/AAPL.US", "/eod//AAPL.US", "/eod/AAPL.US/", "/eod/AAPL.US/extra", "/favicon.ico",

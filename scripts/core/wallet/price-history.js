@@ -8,20 +8,6 @@
 // (see scripts/core/online.js).
 
 const PriceHistory = (() => {
-  // Every exchange the app asks prices of, by the code the price service gives it (the end of a symbol, `NKE.US`): the endings a
-  // broker writes after a ticker (`WEBN.DE`) and the markets written before one (`ETR:WEBN`). The one table which says how a ticker
-  // becomes a symbol. London is not in it: it quotes in pence, which the app cannot tell from pounds.
-  const EXCHANGES = Object.freeze([
-    { code: "US", endings: ["US"], markets: ["NYSE", "NASDAQ", "NYSEARCA", "AMEX", "BATS"] },
-    { code: "WAR", endings: ["PL"], markets: ["WSE", "GPW"] },
-    { code: "XETRA", endings: ["DE"], markets: ["ETR", "XETRA"] },
-    { code: "LS", endings: ["PT"], markets: ["ELI"] },
-    { code: "PA", endings: ["FR"], markets: ["EPA"] },
-    { code: "AS", endings: ["NL"], markets: ["AMS"] },
-    { code: "MC", endings: ["ES"], markets: [] },
-    { code: "BR", endings: ["BE"], markets: [] },
-    { code: "SW", endings: ["CH"], markets: [] },
-  ]);
   const SYMBOL = /^[A-Z0-9-]{1,15}\.[A-Z0-9]{1,10}$/; // CODE.EXCHANGE, in capitals: what the go-between takes (proxy/prices.mjs)
   const MAX_GAP_PCT = 8;  // a series further from the prices paid is another instrument's
   const MIN_TRADES = 3;   // fewer prove nothing: shares brought over from a broker carry an old cost
@@ -41,7 +27,7 @@ const PriceHistory = (() => {
    * the import's table lists (`Xtb.symbolOf`) has the symbol of the table; otherwise `NKE`, a ticker with no market and no dot,
    * is of the United States (`NKE.US`), a market written before it gives its exchange (`NYSE:NKE` is `NKE.US`, `WSE:PKN` is
    * `PKN.WAR`, `ETR:WEBN` is `WEBN.XETRA`), a broker's ending is turned into the exchange's (`WEBN.DE` is `WEBN.XETRA`, `GALP.PT`
-   * is `GALP.LS`) and an exchange's own code stays (`PKN.WAR`), all of them by the table `EXCHANGES`. Anything else gives an empty
+   * is `GALP.LS`) and an exchange's own code stays (`PKN.WAR`), all of them by the table of `Listings`. Anything else gives an empty
    * text: another market (`SWX:WEBG`), another ending, more than one colon, a text with a space or a sign a symbol lacks, something
    * which is no text. The result is empty or passes `isSymbol`.
    * @param {*} ticker
@@ -58,10 +44,10 @@ const PriceHistory = (() => {
     const code = parts[parts.length - 1];
     const dot = code.lastIndexOf(".");
     const [base, exchange] = (() => {
-      if(parts.length === 2) return [code, EXCHANGES.find(e => e.markets.includes(parts[0].toUpperCase()))];
-      if(!code.includes(".")) return [code, EXCHANGES[0]];
+      if(parts.length === 2) return [code, Listings.byMarket(parts[0].toUpperCase())];
+      if(!code.includes(".")) return [code, Listings.byCode("US")];
       const ending = code.slice(dot + 1).toUpperCase();
-      return [code.slice(0, dot), EXCHANGES.find(e => e.code === ending || e.endings.includes(ending))];
+      return [code.slice(0, dot), Listings.byCode(ending) ?? Listings.byBroker(ending)];
     })();
     const symbol = `${base}.${exchange?.code}`.toUpperCase();
     return exchange && plain(base) && isSymbol(symbol) ? symbol : "";
@@ -81,6 +67,8 @@ const PriceHistory = (() => {
 
   const _isMap = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
   const _isPrice = (v) => Number.isFinite(v) && v > 0 && v <= MAX_PRICE;
+  /** Whether a value is a price: a number above 0 and at most 1e12 (a larger one is none). What `Online` takes of a search's and of a close's. */
+  const isPrice = _isPrice;
   /** The wallet's currencies which have a code. */
   const _codes = (data) => Object.keys(data.settings.fx).filter(Rates.isCode);
 
@@ -99,7 +87,6 @@ const PriceHistory = (() => {
     const asked = series(p);
     return asked ? { ...asset, ...asked } : { ...asset, skip: p.price_symbol ? "symbol" : "none" };
   });
-
 
   /**
    * The entries of `held` (each with `asset.asset_id` and `from`, the first day it lacks, null with none) in the order they are
@@ -314,21 +301,30 @@ const PriceHistory = (() => {
   const _millionth = (x) => Math.round((x + Math.sign(x) * 1e-12) * 1e6) / 1e6;
 
   /**
+   * A price of an answer as it is kept: a metal's first in cents, then divided by the `units` of the instrument's quotation
+   * (`quote_units`: 31.1034768 for gold held in grams, where the service gives the price of an ounce) and rounded to the millionth;
+   * with 1 it is not divided. This is the one place which knows the quotation is of other units than the instrument's: a row
+   * of an answer and a close asked for one day (`Online.closeOn`) both come through it. NaN for what is no number, not a check of
+   * the price: `_isPrice` is that.
+   * @param {*} v  as the service gives it
+   * @param {boolean} metal
+   * @param {number} [units]
+   * @returns {number}
+   */
+  function keptPrice(v, metal, units = 1) {
+    if(!Base.isNumeric(v)) return NaN;
+    const kept = metal ? Base.round2(Number(v)) : Number(v);
+    return units === 1 ? kept : _millionth(kept / units);
+  }
+
+  /**
    * A row as it is kept, `[day, opening or null, close]`; null for one with a value which
    * cannot be, a day after `latest` among them. An opening which is no price (empty, 0, a
-   * text, too large) is none: the row stays without it. A metal's price is first kept in cents. Then every price is divided by
-   * the `units` of the instrument's quotation (`quote_units`: 31.1034768 for gold held in grams, where the
-   * service gives the price of an ounce) and rounded to the millionth; with 1 it is not touched. This is the one place which
-   * knows the quotation is of other units than the instrument's.
+   * text, too large) is none: the row stays without it. Every price goes through `keptPrice`.
    */
   function _row([day, open, close], metal, latest, units = 1) {
-    const price = (v) => {
-      if(!Base.isNumeric(v)) return NaN;
-      const kept = metal ? Base.round2(Number(v)) : Number(v);
-      return units === 1 ? kept : _millionth(kept / units);
-    };
-    const opening = price(open);
-    const closing = price(close);
+    const opening = keptPrice(open, metal, units);
+    const closing = keptPrice(close, metal, units);
     return Dates.isDay(day) && day <= latest && _isPrice(closing) ? [day, _isPrice(opening) ? opening : null, closing] : null;
   }
 
@@ -555,5 +551,5 @@ const PriceHistory = (() => {
     return { results, changed: JSON.stringify(data) !== before };
   }
 
-  return { isSymbol, symbolFor, series, startDay, questions, gaps, takePrices, takeRates, takeAll, finish };
+  return { isSymbol, symbolFor, isPrice, keptPrice, series, startDay, questions, gaps, takePrices, takeRates, takeAll, finish };
 })();

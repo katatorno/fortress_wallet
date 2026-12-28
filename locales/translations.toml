@@ -1589,6 +1589,11 @@ en = "Sale: {name}"
 pl = "Sprzedaż: {name}"
 pt = "Venda: {name}"
 
+[note_purchase_paid]
+en = "Purchase: {name}"
+pl = "Zakup: {name}"
+pt = "Compra: {name}"
+
 [note_prepayment_with_fee]
 en = "mortgage prepayment + fee"
 pl = "nadpłata kredytu + prowizja"
@@ -2762,6 +2767,101 @@ pt = "Para lançar o dinheiro numa conta, indique o preço de venda (superior a 
 en = "Money goes to an account from a sale only."
 pl = "Pieniądze na konto idą tylko ze sprzedaży."
 pt = "O dinheiro só vai para uma conta a partir de uma venda."
+
+[warn_source_need_price]
+en = "To take the money from an account, give the price of the purchase (above 0)."
+pl = "Żeby pobrać pieniądze z konta, podaj cenę zakupu (większą od 0)."
+pt = "Para retirar o dinheiro de uma conta, indique o preço de compra (superior a 0)."
+
+[warn_source_only_purchase]
+en = "Money is taken from an account for a purchase only."
+pl = "Pieniądze z konta schodzą tylko przy zakupie."
+pt = "O dinheiro só sai de uma conta numa compra."
+
+[err_source_short]
+en = "{name} holds {balance}, and the purchase needs {needed}."
+pl = "Na koncie {name} jest {balance}, a zakup wymaga {needed}."
+pt = "A conta {name} tem {balance} e a compra precisa de {needed}."
+
+[warn_purchase_price_or_amount]
+en = "Give the price of one unit or the amount paid, one of the two."
+pl = "Podaj cenę jednej sztuki albo zapłaconą kwotę, jedno z dwóch."
+pt = "Indique o preço de uma unidade ou o montante pago, um dos dois."
+
+[warn_purchase_above_zero]
+en = "The price and the amount paid must be above 0."
+pl = "Cena i zapłacona kwota muszą być większe od 0."
+pt = "O preço e o montante pago têm de ser superiores a 0."
+
+[err_purchase_rate_needed]
+en = "The wallet has no exchange rate for {currency}: give one with the purchase."
+pl = "Portfel nie ma kursu dla waluty {currency}: podaj go przy zakupie."
+pt = "A carteira não tem taxa de câmbio para {currency}: indique uma na compra."
+
+[listing_us]
+en = "USA"
+pl = "USA"
+pt = "EUA"
+
+[listing_war]
+en = "Warsaw"
+pl = "Warszawa"
+pt = "Varsóvia"
+
+[listing_xetra]
+en = "Xetra (Germany)"
+pl = "Xetra (Niemcy)"
+pt = "Xetra (Alemanha)"
+
+[listing_f]
+en = "Frankfurt (Germany)"
+pl = "Frankfurt (Niemcy)"
+pt = "Frankfurt (Alemanha)"
+
+[listing_ls]
+en = "Lisbon"
+pl = "Lizbona"
+pt = "Lisboa"
+
+[listing_pa]
+en = "Paris"
+pl = "Paryż"
+pt = "Paris"
+
+[listing_as]
+en = "Amsterdam"
+pl = "Amsterdam"
+pt = "Amesterdão"
+
+[listing_mc]
+en = "Madrid"
+pl = "Madryt"
+pt = "Madrid"
+
+[listing_br]
+en = "Brussels"
+pl = "Bruksela"
+pt = "Bruxelas"
+
+[listing_sw]
+en = "Switzerland"
+pl = "Szwajcaria"
+pt = "Suíça"
+
+[listing_vi]
+en = "Vienna"
+pl = "Wiedeń"
+pt = "Viena"
+
+[listing_he]
+en = "Helsinki"
+pl = "Helsinki"
+pt = "Helsínquia"
+
+[listing_ir]
+en = "Dublin (Ireland)"
+pl = "Dublin (Irlandia)"
+pt = "Dublin (Irlanda)"
 
 [warn_sell_more]
 en = "{name}: only {held} held on that day or later, so no more can be sold."
