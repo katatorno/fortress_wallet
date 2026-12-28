@@ -1,0 +1,22 @@
+# proxy/wrangler.toml
+#
+# The Worker of the price go-between (prices.mjs): its name, the one domain it answers on, and `ORIGINS`, the pages it
+# answers (the page of the app and the two addresses of its development server). No secret, no storage and no log: the
+# price key travels in each request and is kept nowhere. It is deployed from the folder above the project, as
+# docs/prices.md says; whoever sets up a copy of their own changes `name`, the domain and `ORIGINS`. The compatibility date
+# is not before 2024-11-11, from which `fetch` takes the option `cache: "no-store"` which the Worker asks EODHD with.
+
+name = "fortress-prices"
+main = "prices.mjs"
+compatibility_date = "2026-09-01"
+workers_dev = false
+
+[[routes]]
+pattern = "fortress-prices.tomaszmeyer.com"
+custom_domain = true
+
+[observability]
+enabled = false
+
+[vars]
+ORIGINS = "https://fortress.tomaszmeyer.com,http://localhost:3000,http://127.0.0.1:3000"

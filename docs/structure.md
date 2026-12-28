@@ -125,6 +125,9 @@ fortress_wallet/
 │   ├── import-xtb.cjs        #   the XTB import from the command line: the file, the arguments, what is printed
 │   ├── fetch-prices.cjs      #   price history and exchange rates
 │   └── checks.cjs            #   the slow checks from the command line: the arguments, what is printed, the exit code (see tests.md)
+├── proxy/                    # the go-between for the prices, a Cloudflare Worker the owner deploys: no part of the page (see prices.md)
+│   ├── prices.mjs            #   the Worker: the two questions it takes, the pages it answers, what it asks of EODHD and what it gives back
+│   └── wrangler.toml         #   its name, its custom domain and `ORIGINS`; no secret, no storage, no log
 ├── .checks/                  # the slow checks beside `tonka test` (see tests.md): walks of the page, random probes, deliberate breakages
 │   ├── .cache/               #   Babel and `jsx.js`, which the page takes from the network in development mode (`--fetch-libs` fetches them; git ignores it)
 │   ├── harness.cjs           #   what a walk stands on: the page served on 127.0.0.1, a headless Edge or Chrome over the DevTools protocol, both services stood in for
@@ -200,6 +203,7 @@ fortress_wallet/
     ├── parts.test.cjs        #   the parts a project keeps: the list, what a part holds, adding, removing, keeping, the entries which refuse a part not kept, a category by the plus, the XTB import bringing cash in
     ├── store.test.cjs        #   saving the open wallet
     ├── online.test.cjs       #   the exchange rates, asked of the service
+    ├── proxy.test.cjs        #   the go-between for the prices, run in Node with EODHD stood in for: what it takes, whom it answers, the key, what it asks, what it gives, its two files
     ├── prices.test.cjs       #   the download of prices and rates, the services stood in for
     ├── gaps.test.cjs         #   what the wallet lacks, and what a run leaves remembered
     ├── download.test.cjs     #   the page's download
