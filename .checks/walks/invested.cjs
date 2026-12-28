@@ -38,7 +38,7 @@ module.exports = async function walk(h) {
       const flat = (a, b) => Math.abs(a - b) < 0.06;
       let level = 0, rise = 0, slanted = 0;
       for(const run of runs) run.forEach((p, k) => { if(!k) return; const o = run[k - 1]; if(flat(p[1], o[1])) level++; else if(flat(p[0], o[0])) rise++; else slanted++; });
-      return { dash: el.classList.contains('chart-dash'), runs: runs.length, lone: runs.filter(r => r.length === 1).length, points: runs.flat().length, level, rise, slanted };
+      return { cls: el.getAttribute('class'), dash: el.classList.contains('chart-dash'), runs: runs.length, lone: runs.filter(r => r.length === 1).length, points: runs.flat().length, level, rise, slanted };
     });
     window.hoverAt = (root, fraction) => { const svg = root.querySelector('svg.chart'), vb = svg.viewBox.baseVal, box = svg.getBoundingClientRect();
       const sx = 56 + fraction * (vb.width - 56 - 12);
@@ -204,8 +204,11 @@ module.exports = async function walk(h) {
     && !!dash.c5 && dash.c5 !== "none" && dash.c5 !== dash.c4 && dash.c5 !== dash.c3 && dash.c5 !== dash.cn && !!dash.dash && dash.dash !== "none", dash);
   const lines6 = await js("linesOf(panelOf(t('chart_history')))");
   see("6. the lines of the dashboard's chart", lines6);
-  check("6. what was put in is drawn in steps there too: the dashed line has only level stretches and straight rises, one for each of the four days it grows on; the lines of the others slant",
-    lines6.filter(l => l.dash).length === 1 && lines6.filter(l => l.dash).every(l => l.slanted === 0 && l.rise === 4 && l.runs === 1) && lines6.filter(l => !l.dash).every(l => l.slanted >= 1), lines6);
+  // the line of the home (class c6) is the home less the loan of each day kept: the example's is the same on every day, so it is level, and it is never drawn in steps
+  const isHome = (l) => l.cls.includes("s-c6");
+  check("6. what was put in is drawn in steps there too: the dashed line has only level stretches and straight rises, one for each of the four days it grows on; the lines of the others slant, the line of the home (which is level here, the home being the same on every day) having no rise",
+    lines6.filter(l => l.dash).length === 1 && lines6.filter(l => l.dash).every(l => l.slanted === 0 && l.rise === 4 && l.runs === 1) && lines6.filter(l => !l.dash && !isHome(l)).every(l => l.slanted >= 1)
+    && lines6.filter(isHome).length === 1 && lines6.filter(isHome).every(l => l.rise === 0 && l.runs === 1), lines6);
   const inv = await js("WalletHistory.contributed(Store.get())");
   see("6. what was put in on the days of the history", inv);
   // my own count of the steps: on the first day everything held to begin with which has no day of its own; then the gold at

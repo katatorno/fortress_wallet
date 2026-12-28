@@ -2,7 +2,7 @@
 //
 // Small charts, no library: horizontal bars with targets (HTML), and in SVG grouped
 // and stacked bars, lines with a hover read-out, and a treemap. Colours come from CSS
-// classes (`c1` `c2` `c3` `c4` `cn`, the same for a series and for a category), so
+// classes (`c1` `c2` `c3` `c4` `c5` `c6` `cn`, the same for a series and for a category), so
 // light and dark themes both work. Every SVG mark has a native tooltip (<title>); line
 // charts also follow the pointer.
 
@@ -417,7 +417,8 @@ const RangeChart = ({ app, id, series, money }) => {
 
 /**
  * Treemap, slice and dice: a column per group (category) as wide as its value,
- * its items stacked inside it as tall as theirs.
+ * its items stacked inside it as tall as theirs, and under it a legend of the groups drawn (a swatch in the colour of the group, its
+ * label and its share of the whole), the group whose items are worth nothing having none and an empty chart no legend.
  * @param {{groups:Array<{label:string, cls:string, items:Array<{label:string, value:number}>}>, lang:string, currency?:string}} props
  */
 const Treemap = (props) => _responsiveChart((W) => _Treemap(props, W));
@@ -429,7 +430,7 @@ const _Treemap = ({ groups, lang, currency }, W) => {
   const total = live.reduce((a, g) => a + g.value, 0);
   if(!total) return <Empty icon="grid_view" />;
   let gx = 0;
-  return (
+  const svg = (
     <svg viewBox={`0 0 ${W} ${H}`} class="chart chart-treemap" role="img">
       {live.map(g => {
         const gw = g.value / total * W;
@@ -458,5 +459,11 @@ const _Treemap = ({ groups, lang, currency }, W) => {
         );
       })}
     </svg>
+  );
+  return (
+    <stack gap="sm">
+      {svg}
+      <_ChartLegend items={live.map(g => ({ name: `${g.label} ${I18N.percent(lang, g.value / total * 100)}`, cls: g.cls }))} />
+    </stack>
   );
 };
