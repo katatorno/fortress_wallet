@@ -474,8 +474,8 @@ const key = (r) => r?.key ?? r;
   // the symbols at the price service of the tickers the import knows, worked out by hand: what the import gives a new
   // instrument, what `Xtb.symbolOf` says and what the form's symbol of a ticker typed in a broker's way comes to
   {
-    const TABLE = { "WEBN.DE": "WEBN.DEX", "ZPRS.DE": "ZPRS.DEX", "EMXC.DE": "EMXC.DEX", "VWCG.DE": "VWCG.DEX", "CNYA.DE": "36BZ.DEX", "2B77.DE": "2B77.DEX",
-      "NKE.US": "NKE", "GPC.US": "GPC", "GALP.PT": "GALP.LIS" };
+    const TABLE = { "WEBN.DE": "WEBN.XETRA", "ZPRS.DE": "ZPRS.XETRA", "EMXC.DE": "EMXC.XETRA", "VWCG.DE": "VWCG.XETRA", "CNYA.DE": "36BZ.XETRA", "2B77.DE": "2B77.XETRA",
+      "NKE.US": "NKE.US", "GPC.US": "GPC.US", "GALP.PT": "GALP.LS" };
     const imported = Object.fromEntries(Object.keys(TABLE).map(t => { const d = equities(); Xtb.apply(d, bought(t)); return [t, d.assets.find(a => a.ticker === t)?.price_symbol]; }));
     ok("the import gives each ticker of its table the symbol at the price service which the table has",
       same(imported, TABLE), JSON.stringify(imported));

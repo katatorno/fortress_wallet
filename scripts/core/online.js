@@ -6,8 +6,12 @@
 // so the browser can ask it directly) gives today's rates when you click, and those of
 // a period: it is sent the three-letter codes of the wallet's currencies, for a period
 // also its first day, and nothing else of the wallet; a name that is not such a code is
-// not sent. Alpha Vantage gives the history of prices: it is sent a symbol, what is
-// asked about it and your key. Every request to either goes past the browser's cache
+// not sent. EODHD gives the history of prices, but sends no CORS header, so the page asks
+// its go-between (proxy/prices.mjs, at the address `price_proxy` of app.ini gives, through
+// `Config`), which asks EODHD: it is sent a symbol and a first day, and your key in a header
+// (never in an address). A go-between whose address is not https (http only for the
+// computer's own, localhost and 127.0.0.1) is none: the key would travel in the clear, and
+// the price download is off. Every request to any of them goes past the browser's cache
 // (`cache: "no-store"`): neither the request nor its answer is kept there, and nothing
 // kept there answers it. A run over many questions is `download` for
 // tools/fetch-prices.cjs and `fetchPrices` for the page, whose price window shows what
@@ -16,25 +20,35 @@
 
 const Online = (() => {
   const FX_URL = "https://api.frankfurter.dev/v1";
-  const PRICE_URL = "https://www.alphavantage.co/query";
-  const KEY_URL = "https://www.alphavantage.co/support/#api-key"; // the page where a key is had
-  const FREE_PER_DAY = 25; // price questions a day the service answers for a free key
+  const PRICE_HOST = "eodhd.com";
+  const KEY_URL = "https://eodhd.com/register"; // the page where a key is had: free, no card
+  const FREE_PER_DAY = 20; // price questions a day the service answers for a free key
+  const FREE_MONTHS = 12;  // how far back a free key reaches
+  const PACE_SECONDS = 60; // how long a refusal for asking too fast is waited out when it says nothing of it,
+  const PACE_MAX_SECONDS = 120; // and at most this long when it does
   const TIMEOUT_MS = 30000;
-  // an option of every request: a price question's address holds the key, and no answer is to be an old one
+  // the go-between's address: a host with https, or the computer's own (localhost, 127.0.0.1) with either; what is not one is no address
+  const ADDRESS = /^(https:\/\/[A-Za-z0-9.-]+|https?:\/\/(localhost|127\.0\.0\.1))(:\d{1,5})?$/;
+  // an option of every request: no answer is to be an old one
   const PAST_CACHE = { cache: "no-store" };
+  // what the go-between says of a refusal, in a word; a refusal in any other word, or in none, is the service's failing
+  const WORDS = ["key", "limit", "symbol", "plan", "service", "origin", "pace"];
   const _host = (url) => url.split("/")[2];
   /** Whom the price window and "Data & privacy" name: each service's host, and what a key takes. */
   const services = {
-    prices: { host: _host(PRICE_URL), keyPage: KEY_URL, perDay: FREE_PER_DAY },
+    prices: { host: PRICE_HOST, keyPage: KEY_URL, perDay: FREE_PER_DAY, months: FREE_MONTHS },
     rates: { host: _host(FX_URL) },
   };
-  const LIMIT = /rate limit|requests per day/i;
-  // a price question: what the service calls it, and the part of its answer with the rows
-  const PRICES = {
-    weekly: ["TIME_SERIES_WEEKLY", "Weekly Time Series"],
-    daily: ["TIME_SERIES_DAILY", "Time Series (Daily)"],
-    metal: ["GOLD_SILVER_HISTORY", "data"],
-  };
+
+  /**
+   * The go-between for the prices, as `Config` holds its address: the address and its host, both empty where it is none (an address
+   * the key may not be sent to, or none at all); then the price download is off.
+   * @returns {{address:string, host:string}}
+   */
+  function proxy() {
+    const address = typeof Config.priceProxy === "string" && ADDRESS.test(Config.priceProxy) ? Config.priceProxy : "";
+    return { address, host: address && _host(address) };
+  }
   const STOPPED = { stopped: true }; // what comes of a question given up, or not sent, at a stop
 
   /**
@@ -87,13 +101,13 @@ const Online = (() => {
     catch(e) { throw new Error(_hide(e?.message ?? e, key).slice(0, 160)); }
   }
 
-  /** The rows of a price answer, `[day, opening or null, close]` as they come; null when it holds none. */
-  function _rows(kind, body, key) {
-    const part = body?.[PRICES[kind][1]];
-    if(!part || typeof part !== "object" || Array.isArray(part) !== (kind === "metal")) return null;
-    const rows = kind === "metal" ? part.map(r => [r?.date, null, r?.price])
-      : Object.entries(part).map(([day, v]) => [day, kind === "daily" ? v?.["1. open"] : null, v?.["4. close"]]);
-    return _clean(rows, key);
+  /**
+   * The rows of a price answer, `[day, opening or null, close]` as they come: the `date`, the `open` and the `close` of each row
+   * of the list the go-between gives, and nothing else of it (an adjusted close is not the price of the day); null when it is no list.
+   */
+  function _rows(body, key) {
+    if(!Array.isArray(body)) return null;
+    return _clean(body.map(r => [r?.date, r?.open, r?.close]), key);
   }
 
   /** What `work` gives, or STOPPED as soon as `stop` aborts: what comes of the work after that is dropped. */
@@ -113,69 +127,96 @@ const Online = (() => {
     return { ...PAST_CACHE, signal: stop ? AbortSignal.any([late, stop]) : late };
   }
 
-  /** Whether a price question may be sent: its symbol is one (`PriceHistory.isSymbol`). */
-  const _sendable = (question) => PriceHistory.isSymbol(question.symbol);
+  /** Whether a price question may be sent: there is a go-between, its symbol is one (`PriceHistory.isSymbol`) and it has a day to ask from. */
+  const _sendable = (question) => proxy().address !== "" && PriceHistory.isSymbol(question.symbol) && Dates.isDay(question.since);
 
   /** The codes a rates question sends; none without a code, or without a day to ask from. */
   const _sent = ({ currencies, since }) => Dates.isDay(since) ? currencies.filter(Rates.isCode) : [];
 
   /**
    * What a run over a list would send, and to whom: of its price questions the symbols,
-   * each once and in their order, one sent with each question beside the key; of its
-   * rates question the currency codes and the first day. What a run would not send is
-   * not here, and a service which would be asked nothing is null.
+   * each once and in their order, and the first day asked from, to EODHD through the go-between, with
+   * the key beside them; of its rates question the currency codes and the first day. What a run would not
+   * send is not here, and a service which would be asked nothing is null.
    * @param {object[]} list  of `PriceHistory.gaps` or `questions`
-   * @returns {{prices: ?{host:string, symbols:string[]}, rates: ?{host:string, currencies:string[], since:string}}}
+   * @returns {{prices: ?{host:string, via:string, symbols:string[], since:string},
+   *   rates: ?{host:string, currencies:string[], since:string}}}
    */
   function outline(list) {
     const asked = list.filter(q => !q.skip);
-    const symbols = [...new Set(asked.filter(q => q.kind !== "rates" && _sendable(q)).map(q => q.symbol))];
+    const prices = asked.filter(q => q.kind !== "rates" && _sendable(q));
     const rates = asked.find(q => q.kind === "rates" && _sent(q).length);
     return {
-      prices: symbols.length ? { host: services.prices.host, symbols } : null,
+      prices: prices.length ? { host: services.prices.host, via: proxy().host,
+        symbols: [...new Set(prices.map(q => q.symbol))], since: prices.map(q => q.since).sort()[0] } : null,
       rates: rates ? { host: services.rates.host, currencies: _sent(rates), since: rates.since } : null,
     };
   }
 
   /**
+   * The seconds a refusal for asking too fast is waited out: what the go-between's `Retry-After` says (a whole number of
+   * seconds), at most two minutes; a minute without a number.
+   */
+  function _pace(header) {
+    const seconds = /^\d{1,6}$/.test(header ?? "") ? Number(header) : PACE_SECONDS;
+    return Math.min(seconds, PACE_MAX_SECONDS);
+  }
+
+  /**
+   * One request of a price question to the go-between: its status, the word it refuses in (a refusal in a word which is not
+   * one of `WORDS` is the service's failing, whatever it says) and the seconds it asks to wait, or the rows. Nothing of what the
+   * go-between says in words goes on.
+   */
+  async function _send(question, { key, stop }) {
+    const url = `${proxy().address}/eod/${question.symbol}?${new URLSearchParams({ from: question.since })}`;
+    const res = await fetch(url, { ..._options(stop), redirect: "error", headers: { "X-Price-Key": key } });
+    const body = await res.json().catch(() => null);
+    if(res.ok) return { status: res.status, body };
+    const said = typeof body?.error === "string" ? body.error : "";
+    return { status: res.status, word: WORDS.includes(said) ? said : "service", wait: _pace(res.headers?.get("Retry-After")) };
+  }
+
+  /**
    * What comes of one price question: answered by what is stored or by the service, or
-   * left unasked. `run.ready` hears of a request before it and its pause. Once
-   * `run.stop` aborts none goes out, and one under way is given up and not counted.
+   * left unasked. `run.ready` hears of a request before it and, with a refusal for asking too
+   * fast, of the wait before the same question is asked once more. Once `run.stop` aborts
+   * none goes out, and one under way is given up and not counted. The limit and the key refused
+   * end the price questions of the run: those after them go unasked (`ended`).
    */
   async function _askPrice(question, run) {
     const { key, cache, pause, stop, ready } = run;
-    const { kind, symbol } = question;
     // the rule of what may be sent holds here too, whoever made the list
     if(!_sendable(question)) return { unsent: true };
-    const params = { function: PRICES[kind][0], symbol, ...(kind === "metal" ? { interval: "daily" } : {}) };
+    const params = { symbol: question.symbol, from: question.since };
     const stored = cache?.get(params);
     if(stored != null) {
-      // one which holds no rows is as good as none: the service is asked
-      const rows = await _guarded(key, () => _rows(kind, JSON.parse(stored), key));
+      // one which holds no list is as good as none: the service is asked
+      const rows = await _guarded(key, () => _rows(JSON.parse(stored), key));
       if(rows) return { rows };
     }
-    if(run.limited) return { limited: true };
-    const wait = run.requests ? PriceHistory.PAUSE_SECONDS * 1000 : 0;
-    await ready?.(question, wait);
-    if(wait && !stop?.aborted) await _unless(stop, pause(wait, stop));
-    if(stop?.aborted) return STOPPED;
-    run.requests++;
-    const answered = await _unless(stop, _guarded(key, async () => {
-      const res = await fetch(`${PRICE_URL}?${new URLSearchParams({ ...params, apikey: key })}`, _options(stop));
-      return [res.status, await res.json()];
-    }));
-    if(answered === STOPPED) { run.requests--; return STOPPED; }
-    const [status, body] = answered;
-    const rows = _rows(kind, body, key);
-    if(!rows) {
-      const said = body?.Information || body?.Note || body?.["Error Message"];
-      const message = _hide(typeof said === "string" ? said : `HTTP ${status}`, key);
-      if(LIMIT.test(message)) run.limited = true;
-      return { refused: message.slice(0, 160) };
+    if(run.ended) return { ended: run.ended };
+    for(let waited = false; ; waited = true) {
+      await ready?.(question, 0);
+      if(stop?.aborted) return STOPPED;
+      run.requests++;
+      const answered = await _unless(stop, _guarded(key, () => _send(question, run)));
+      if(answered === STOPPED) { run.requests--; return STOPPED; }
+      if(answered.word === "pace" && !waited) {
+        await ready?.(question, answered.wait * 1000);
+        await _unless(stop, pause(answered.wait * 1000, stop));
+        if(stop?.aborted) return STOPPED;
+        continue;
+      }
+      if(answered.word) {
+        if(answered.word === "limit" || answered.word === "key") run.ended = answered.word;
+        return { refused: answered.word };
+      }
+      const rows = _rows(answered.body, key);
+      if(!rows) return { refused: "service" };
+      // text by text before it is written, so that no escaping hides the key, then once more as a whole
+      cache?.put(params, _hide(JSON.stringify(_clean(answered.body, key)), key));
+      return { rows };
     }
-    // text by text before it is written, so that no escaping hides the key, then once more as a whole
-    cache?.put(params, _hide(JSON.stringify(_clean(body, key)), key));
-    return { rows };
   }
 
   /** The rates question: every rate from its first day on; `run.ready` and `run.stop` as above. */
@@ -199,14 +240,16 @@ const Online = (() => {
    * Asks the questions of a list one after another (see `PriceHistory.questions`) and
    * tells the caller about each, in the list's order:
    * - `{question, rows}` or `{question, rates}` with an answer;
-   * - `{question, refused}` with what the service said, at most 160 characters of it, or
-   *   its HTTP status; the others go on;
-   * - `{question, limited: true}` for a price question left unasked, as the service has
-   *   said its limit is reached: from then on only stored answers are used;
-   * - `{question, unsent: true}` for one holding what may not be sent;
+   * - `{question, refused}` with what the service said, for a price question a word of the
+   *   go-between (`key`, `limit`, `symbol`, `plan`, `service`, `origin`, `pace`), for the rates its HTTP
+   *   status; the others go on;
+   * - `{question, ended}` for a price question left unasked, as the limit (`"limit"`) or the key (`"key"`)
+   *   was refused: from then on only stored answers are used;
+   * - `{question, unsent: true}` for one holding what may not be sent, or asked with no go-between;
    * - `{question}` alone for an entry with `skip`, which asks nothing.
    *
-   * Between two requests to the price service it pauses. No row, rate, message or answer
+   * There is no pause between two requests; a refusal of the go-between for asking too fast (`pace`) is
+   * waited out (`_pace`) and the question asked once more, once. No row, rate, message or answer
    * to store which comes out of here holds the key. An answer which cannot be had or
    * read ends the run with an Error, and so does an error the caller's `onStep` throws;
    * what was told before stays with the caller.
@@ -215,18 +258,18 @@ const Online = (() => {
    * @param {string} options.key     of the price service
    * @param {(step: object) => any} options.onStep  waited for before the next question
    * @param {{get: (params: object) => ?string, put: (params: object, text: string) => void}} [options.cache]
-   *   answers kept by the question's parameters, the key not among them
+   *   answers kept by the question's parameters (the symbol and the first day), the key not among them
    * @param {(ms: number) => Promise<void>} [options.pause]  how to wait
-   * @returns {Promise<{requests:number, limited:boolean}>} requests sent to the price service
+   * @returns {Promise<{requests:number, ended:?string}>} requests sent to the price service
    */
   async function download(list, { key, onStep, cache = null, pause = (ms) => new Promise(r => setTimeout(r, ms)) }) {
-    const run = { key, cache, pause, requests: 0, limited: false };
+    const run = { key, cache, pause, requests: 0, ended: null };
     for(const question of list) {
       if(question.skip) { await onStep({ question }); continue; }
       const answer = question.kind === "rates" ? await _askRates(question, run) : await _askPrice(question, run);
       await onStep({ question, ...answer });
     }
-    return { requests: run.requests, limited: run.limited };
+    return { requests: run.requests, ended: run.ended };
   }
 
   /** A wait of the page's run, which `stop` ends early, its timer put away. */
@@ -237,37 +280,46 @@ const Online = (() => {
   });
 
   /** An answer as the page's run keeps it: the rows or the rates, or why there are none. */
-  function _kept({ rows, rates, refused, limited, unsent }) {
+  function _kept({ rows, rates, refused, ended, unsent }) {
     if(rows) return { rows };
     if(rates) return { rates };
     if(refused !== undefined) return { reason: "refused", message: refused };
-    return { reason: limited ? "limited" : unsent ? "unsent" : "stopped" };
+    if(ended) return { reason: ended === "limit" ? "limited" : "wrong_key" };
+    return { reason: unsent ? "unsent" : "stopped" };
   }
+
+  /**
+   * Whether a refusal is asked once more at the end of a run: that of the rates, and of a price question the service's failing
+   * (`service`) while the run goes on. The others stand: an unknown symbol and a plan which does not reach it are refused
+   * again, and each question asked uses one of the day's; the limit and the key end the run; a refusal for asking too fast was waited
+   * out and asked once already.
+   */
+  const _again = ({ question, message }, run) =>
+    question.kind === "rates" || (message === "service" && !run.ended);
 
   /**
    * The page's run over a list of `PriceHistory.gaps`: the questions go out as in
    * `download`, with the wallet's key and no stored answers, while the wallet stays as
-   * it is. After the list, each question which was refused is asked once more, in the
-   * list's order and as any question is, but for a price question once the limit is
-   * reached; a stop or a failure ends the asking, this second round too. The answer or
-   * the refusal which comes then takes the first one's place; without either, the first
-   * refusal stays. At the end, once, also after a stop, the limit or a question which
+   * it is. After the list, each question which was refused and may be (`_again`) is asked
+   * once more, in the list's order; a stop or a failure ends the asking, this second round too.
+   * The answer or the refusal which comes then takes the first one's place; without either, the first
+   * refusal stays. At the end, once, also after a stop, the limit, the key refused or a question which
    * failed, all that came goes into `data` (`PriceHistory.takeAll`), but only while it
    * is still the open wallet. Nothing is saved: that is the caller's.
    *
    * `onStep` is waited for, and told of the list's entries in their order, then of those
    * asked once more:
-   * - `{question, wait}` before a request goes out, `wait` the milliseconds of the pause
-   *   before it, 0 for none;
+   * - `{question, wait}` before a request goes out, `wait` the milliseconds to wait before the question
+   *   is asked once more (a refusal for asking too fast), 0 for none;
    * - `{question, outcome, message?}` once for every entry, and once more after each
    *   `wait` of the second round: "answered", or the reason why there is no answer, as
    *   the question stands then.
    * An error `onStep` throws ends the asking as a question which fails does.
    *
-   * The reasons: "skipped" (an entry with `skip`), "refused" (`message`: the service's
-   * words or its HTTP status), "limited", "unsent" (it holds what may not be sent),
-   * "no_key", "stopped" (given up or not asked, as `signal` aborted), "failed"
-   * (`message`: why), "unasked" (after a failure); in the result also "replaced"
+   * The reasons: "skipped" (an entry with `skip`), "refused" (`message`: the go-between's word, a rates
+   * refusal's HTTP status), "limited" and "wrong_key" (not asked, as the limit or the key was refused), "unsent"
+   * (it holds what may not be sent), "no_key", "stopped" (given up or not asked, as `signal`
+   * aborted), "failed" (`message`: why), "unasked" (after a failure); in the result also "replaced"
    * (answered, but another wallet is open).
    * @param {object} data      the open wallet
    * @param {object[]} list    `PriceHistory.gaps(data).list`
@@ -277,14 +329,14 @@ const Online = (() => {
    * @param {AbortSignal} [options.signal]  stops the run
    * @param {(ms: number, signal?: AbortSignal) => Promise<void>} [options.pause]  how to wait
    * @returns {Promise<{answers: Array<{question:object, result?:object, reason?:string, message?:string, again?:true}>,
-   *   requests:number, limited:boolean, stopped:boolean, failed:?string, replaced:boolean, changed:boolean}>}
+   *   requests:number, ended:?string, stopped:boolean, failed:?string, replaced:boolean, changed:boolean}>}
    *   `answers` an entry of the list each, `result` that of `takePrices` or `takeRates`,
    *   `again` when what it holds came of asking once more; `requests` those sent to the
-   *   price service; `changed` whether `data` is another
+   *   price service; `ended` `"limit"` or `"key"` when that was refused; `changed` whether `data` is another
    */
   async function fetchPrices(data, list, { current = () => data, onStep = () => {}, signal, pause = _wait } = {}) {
     const key = data.settings.price_api_key;
-    const run = { key, pause, stop: signal, requests: 0, limited: false,
+    const run = { key, pause, stop: signal, requests: 0, ended: null,
       ready: (question, wait) => onStep({ question, wait }) };
     let failed = null; // the first failure ends the asking
     const fail = (e) => { failed ??= _hide(e?.message ?? e, key).slice(0, 160); };
@@ -308,10 +360,10 @@ const Online = (() => {
       came.push({ question, ...one });
       await tell(came.at(-1));
     }
-    // the second round: what was refused goes out once more, as a refusal may pass in a while
-    for(const [i, { question, reason }] of came.entries()) {
+    // the second round: what was refused and may be goes out once more, as a failing may pass in a while
+    for(const [i, { question, reason, message }] of came.entries()) {
       if(signal?.aborted || failed !== null) break;
-      if(reason !== "refused" || (question.kind !== "rates" && run.limited)) continue;
+      if(reason !== "refused" || !_again({ question, message }, run)) continue;
       try {
         const one = await ask(question);
         // given up at a stop, the question keeps its first refusal
@@ -329,8 +381,8 @@ const Online = (() => {
       const { rows, rates, ...entry } = a;
       return replaced ? { ...entry, reason: "replaced" } : { ...entry, result: results[answered.indexOf(a)] };
     });
-    return { answers, requests: run.requests, limited: run.limited, stopped: !!signal?.aborted, failed, replaced, changed };
+    return { answers, requests: run.requests, ended: run.ended, stopped: !!signal?.aborted, failed, replaced, changed };
   }
 
-  return { services, outline, fetchFx, download, fetchPrices };
+  return { services, proxy, outline, fetchFx, download, fetchPrices };
 })();

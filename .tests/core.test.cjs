@@ -60,7 +60,7 @@ const { example } = helpers(loaded);
     "wallet/wallet-history.js": ["Base", "Dates", "Parts", "Rates", "Series", "Transactions", "Valuation"],
     "wallet/xtb.js": ["Base", "Buckets", "Parts", "Rules", "Texts", "Transactions", "WalletFile", "WalletHistory"],
     "local-file.js": [],
-    "online.js": ["Dates", "PriceHistory", "Rates"],
+    "online.js": ["Config", "Dates", "PriceHistory", "Rates"],
     "remember.js": [],
     "store.js": ["LocalFile", "WalletFile", "WalletHistory"],
   };
@@ -353,9 +353,10 @@ const { example } = helpers(loaded);
    * Whether the map leaves a path out (a path with slashes, from the project's folder): the copies of the kit, what git keeps out (the built
    * page, the scratch of the tests, the libraries the slow checks keep, the copies of the tools, an editor's folder), the state of the tools
    * which work in the folder (`.claude/`, git's folder: nothing of the project lies there), the work folder `work/` (plans, prompts, reports and the
-   * copies a check is tried on, kept out of git) and the private data: of `data/` the folder is not read at all, only the example is looked for.
+   * copies a check is tried on, kept out of git), the state wrangler keeps beside the go-between (`proxy/.wrangler`) and the private data: of
+   * `data/` the folder is not read at all, only the example is looked for.
    */
-  const skipped = (p) => ["scripts/ui", "styles/ui", "styles/face", ".git", ".claude", "node_modules", "work", "data", ".tests/.run", ".checks/.cache", ".vscode", ".idea", ".env"].includes(p)
+  const skipped = (p) => ["scripts/ui", "styles/ui", "styles/face", ".git", ".claude", "node_modules", "work", "proxy/.wrangler", "data", ".tests/.run", ".checks/.cache", ".vscode", ".idea", ".env"].includes(p)
     || /^index\.html(\.gz|\.br)?$/.test(p) || /\.(backup|tmp)-/.test(p) || p.endsWith(".DS_Store");
   /** The files below `dir` as paths with slashes, the entries of a folder given by `entries(dir)` (name and isDirectory), but those `skipped` leaves out. */
   const filesBelow = (entries, dir = "") => entries(dir).flatMap(e => {
@@ -405,6 +406,17 @@ const { example } = helpers(loaded);
     ignoresWork("data/*\n/work/\n") && !ignoresWork("data/*\n!data/wallet.example.json\n") && !ignoresWork("work-notes/\n")
     && copiesLeaveWorkOut('const copied = (rel) => ![".git", "work", "data"].includes(rel);') && !copiesLeaveWorkOut('const copied = (rel) => ![".git", "data"].includes(rel);'));
 
+  // the state wrangler keeps beside the go-between is one name in the same three places
+  const ignoresWrangler = (text) => text.split(/\r?\n/).some(line => line.trim() === "/proxy/.wrangler/");
+  const copiesLeaveWranglerOut = (text) => /const copied = \(rel\) => !\[[^\]]*"proxy\/\.wrangler"[^\]]*\]/.test(text);
+  ok("the state of wrangler is kept out in all three places too: git's ignore file, the map of the tree and the copies the slow checks make of it",
+    ignoresWrangler(readFileSync(path.join(APP, ".gitignore"), "utf8")) && skipped("proxy/.wrangler")
+    && copiesLeaveWranglerOut(readFileSync(path.join(APP, ".checks", "layer.cjs"), "utf8")));
+  ok("the search for the places which keep the state of wrangler out finds an ignore file without it (the folder of the work is not it) and a list of copies without it, and takes the right ones for none; the go-between itself is on the map",
+    ignoresWrangler("/work/\n/proxy/.wrangler/\n") && !ignoresWrangler("/work/\n") && !ignoresWrangler("/proxy/\n") && !ignoresWrangler(".wrangler/\n")
+    && copiesLeaveWranglerOut('const copied = (rel) => !["work", "proxy/.wrangler", "data"].includes(rel);')
+    && !copiesLeaveWranglerOut('const copied = (rel) => !["work", "data"].includes(rel);') && !skipped("proxy") && !skipped("proxy/prices.mjs"));
+
   // ---- what the browser's stores and a wallet's file are called
 
   /** The files of `sources` which hold `name` alone between quotes, as a string of its own. */
@@ -443,8 +455,8 @@ const { example } = helpers(loaded);
   const list = Categories.metalList("metals");
   const held = [{ unit: "oz", name: "unit_troy_ounce", in_ounce: 1 }, { unit: "g", name: "unit_gram", in_ounce: 31.1034768 }];
   ok("the metals the app knows are gold and silver, each with the key of its name, the currency and the unit of the price the service gives (dollars, the troy ounce), the name the service has it by and the units it can be held in, the ounce and the gram, each with its number in a troy ounce; no other category has a list",
-    JSON.stringify(list) === JSON.stringify([{ ticker: "XAU", name: "metal_gold", currency: "USD", unit: "oz", service: "GOLD", units: held },
-      { ticker: "XAG", name: "metal_silver", currency: "USD", unit: "oz", service: "SILVER", units: held }])
+    JSON.stringify(list) === JSON.stringify([{ ticker: "XAU", name: "metal_gold", currency: "USD", unit: "oz", service: "XAUUSD.FOREX", units: held },
+      { ticker: "XAG", name: "metal_silver", currency: "USD", unit: "oz", service: "XAGUSD.FOREX", units: held }])
     && ["equities", "bonds", "gems", "toString", "__proto__", undefined].every(c => Categories.metalList(c).length === 0), JSON.stringify(list));
   list[0].ticker = "XPT"; list[1].units[1].in_ounce = 1; list.pop();
   ok("the list is a new copy each time, its units too: changing one changes nothing",
@@ -463,7 +475,7 @@ const { example } = helpers(loaded);
     [["en", "Troy ounce (oz)", "Gram (g)"], ["pl", "Uncja trojańska (oz)", "Gram (g)"], ["pt", "Onça troy (oz)", "Grama (g)"]]
       .every(([l, ounce, gram]) => I18N.t(l, "unit_troy_ounce") === ounce && I18N.t(l, "unit_gram") === gram));
   ok("a metal is found by its ticker as the list writes it, a copy, and none for another ticker or for the name of an object's part",
-    Categories.metal("XAG").service === "SILVER" && Categories.metal("XAG") !== Categories.metal("XAG")
+    Categories.metal("XAG").service === "XAGUSD.FOREX" && Categories.metal("XAG") !== Categories.metal("XAG")
     && ["XPT", "xau", "toString", "__proto__", "", undefined, null, 5].every(t => Categories.metal(t) === undefined));
   ok("the metals and the choice of one's own are named in the three languages",
     [["en", "Gold", "Silver", "Other (type your own)"], ["pl", "Złoto", "Srebro", "Inny (wpisz sam)"], ["pt", "Ouro", "Prata", "Outro (escreva)"]]

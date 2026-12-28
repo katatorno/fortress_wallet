@@ -33,7 +33,7 @@ fortress_wallet/
 │           └── action.yml    #   the workspace a job of the slow layer stands on: TonkaJSX with the app in it, the library, Node, the packages and the libraries of the walks
 ├── app.html                  # entry for `tonka serve`, with the page's security policy and, as its first script, the check of the browser
 ├── app.jsx                   # start-up: texts, wallet, app
-├── app.ini                   # title, version, deploy target
+├── app.ini                   # title, version, the address of the go-between for the prices (`price_proxy`), deploy target
 ├── jsconfig.json             # the editor's reading of the scripts
 ├── fortress.svg              # icon
 ├── locales/
@@ -80,7 +80,7 @@ fortress_wallet/
 │   │   ├── i18n.js           # translations + number formats
 │   │   ├── links.js          # where a link in the wallet's notes may lead
 │   │   ├── xlsx.js           # the .xlsx reader (a zip by hand, DecompressionStream), the same in the page and in Node
-│   │   ├── config.js         # values from app.ini
+│   │   ├── config.js         # values from app.ini: the version and the go-between's address
 │   │   ├── store.js          # the open wallet: source, checked changes, saving, a file changed elsewhere
 │   │   ├── local-file.js     # local files (File System Access API / download)
 │   │   ├── remember.js       # the only place that keeps anything in the browser
@@ -123,9 +123,9 @@ fortress_wallet/
 │   ├── wallet.cjs            #   the app's scripts loaded into Node (with what the browser gives them: the text decoder and
 │   │                         #     the unpacking of a zip), reading and writing a wallet file
 │   ├── import-xtb.cjs        #   the XTB import from the command line: the file, the arguments, what is printed
-│   ├── fetch-prices.cjs      #   price history and exchange rates
+│   ├── fetch-prices.cjs      #   the daily prices (EODHD, by the go-between's own code) and the exchange rates
 │   └── checks.cjs            #   the slow checks from the command line: the arguments, what is printed, the exit code (see tests.md)
-├── proxy/                    # the go-between for the prices, a Cloudflare Worker the owner deploys: no part of the page (see prices.md)
+├── proxy/                    # the go-between for the prices, a Cloudflare Worker the owner deploys; the page knows its address only (see prices.md)
 │   ├── prices.mjs            #   the Worker: the two questions it takes, the pages it answers, what it asks of EODHD and what it gives back
 │   └── wrangler.toml         #   its name, its custom domain and `ORIGINS`; no secret, no storage, no log
 ├── .checks/                  # the slow checks beside `tonka test` (see tests.md): walks of the page, random probes, deliberate breakages

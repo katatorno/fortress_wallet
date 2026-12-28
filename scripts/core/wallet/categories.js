@@ -24,8 +24,8 @@ const Categories = (() => {
   // for a troy ounce, the unit a metal is held in unless one chooses another), `service`, the name the price service knows the
   // metal by, and the units it can be held in
   const METALS = Object.freeze([
-    Object.freeze({ ticker: "XAU", name: "metal_gold", currency: "USD", unit: "oz", service: "GOLD", units: OUNCE_UNITS }),
-    Object.freeze({ ticker: "XAG", name: "metal_silver", currency: "USD", unit: "oz", service: "SILVER", units: OUNCE_UNITS }),
+    Object.freeze({ ticker: "XAU", name: "metal_gold", currency: "USD", unit: "oz", service: "XAUUSD.FOREX", units: OUNCE_UNITS }),
+    Object.freeze({ ticker: "XAG", name: "metal_silver", currency: "USD", unit: "oz", service: "XAGUSD.FOREX", units: OUNCE_UNITS }),
   ]);
   /** A metal as the app gives it out: a copy, with a copy of each unit. */
   const _copy = (m) => ({ ...m, units: m.units.map(u => ({ ...u })) });

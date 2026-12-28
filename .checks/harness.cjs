@@ -1,8 +1,8 @@
 // .checks/harness.cjs
 //
-// What a walk stands on: the page served on 127.0.0.1 as a person opens it in development mode, a headless Edge or
-// Chrome driven over the DevTools protocol (the WebSocket of Node, no package), and both outside services stood in
-// for with made-up answers. Every request which is not the page's own is paused in the browser and answered here, the
+// What a walk stands on: the page served on 127.0.0.1 as a person opens it in development mode (the address of the
+// go-between for the prices, `price_proxy` of app.ini, filled in as the build fills it), a headless Edge or Chrome driven
+// over the DevTools protocol (the WebSocket of Node, no package), and both outside services stood in for with made-up answers. Every request which is not the page's own is paused in the browser and answered here, the
 // libraries from `.checks/.cache/`, the services from `world.cjs`, any other host with a 404 it is held to account
 // for: a walk fails when the console logged an error, when a request tried to leave the machine, or when a host
 // nobody gave leave to was asked. Of `data/` nothing but the example is served.
@@ -17,7 +17,10 @@ const { world } = require("./world.cjs");
 
 const APP = path.resolve(__dirname, "..");
 const CACHE = path.join(__dirname, ".cache");
-const SERVICES = new Set(["www.alphavantage.co", "api.frankfurter.dev"]);
+/** The address of the go-between for the prices, as app.ini of `app` gives it. */
+const proxyOf = (app) => fs.readFileSync(path.join(app, "app.ini"), "utf8").match(/^\s*price_proxy\s*=\s*(\S+)\s*$/m)?.[1] || "";
+/** The hosts of the two services the walks stand in for. */
+const servicesOf = (app) => new Set(["api.frankfurter.dev", new URL(proxyOf(app)).hostname]);
 const LIBRARY_HOSTS = new Set(["unpkg.com", "lib.tonkajsx.com"]);
 const FONT_HOST = "font.tonkajsx.com"; // the kit's icon font: asked in development mode, answered with nothing
 const TYPES = { ".html": "text/html", ".css": "text/css", ".js": "application/javascript", ".jsx": "application/javascript",
@@ -80,7 +83,7 @@ function indexOf(app) {
     ...fileList(path.join(app, "scripts"), [".js"]).map(f => `<script src="./scripts/${f}"></script>`),
     ...fileList(path.join(app, "scripts"), [".jsx"]).map(f => `<script type="text/babel" data-presets="tonka" src="./scripts/${f}"></script>`),
   ].join("\n");
-  return fs.readFileSync(path.join(app, "app.html"), "utf8").replace("</head>", tags + "\n</head>").replace("{{title}}", "walk");
+  return fs.readFileSync(path.join(app, "app.html"), "utf8").replace("</head>", tags + "\n</head>").replace("{{title}}", "walk").replaceAll("{{price_proxy}}", proxyOf(app));
 }
 
 /** The server of the page: the app's own files and the example wallet, nothing else of the tree. */
@@ -93,7 +96,8 @@ async function serve(app) {
     const file = path.join(app, url);
     if(!allowed || !fs.existsSync(file)) { res.writeHead(404); res.end(); return; }
     res.writeHead(200, { "Content-Type": (TYPES[path.extname(file)] || "application/octet-stream") + "; charset=utf-8" });
-    res.end(fs.readFileSync(file));
+    // the one script the build fills in: the address of the go-between
+    res.end(url === "/scripts/core/config.js" ? fs.readFileSync(file, "utf8").replace("{{price_proxy}}", proxyOf(app)) : fs.readFileSync(file));
   });
   await new Promise(r => server.listen(0, "127.0.0.1", r));
   return { server, base: `http://127.0.0.1:${server.address().port}/` };
@@ -112,8 +116,6 @@ const PAGE_HELPERS = `window.t = (k, v) => Texts.tr(Store.get(), k, v);
   window.asked = (first = null) => PriceHistory.gaps(Store.get(), Dates.today(), first).list.filter(q => !q.skip)
     .map(q => q.kind === 'rates' ? 'rates' : q.kind + ' ' + q.symbol + ' from ' + q.since);
   window.bolds = () => [...dlg().querySelectorAll('.modal-body span')].filter(s => s.querySelector(':scope > strong')).map(s => ({ text: s.textContent, bold: [...s.querySelectorAll(':scope > strong')].map(b => b.textContent) }));
-  // the pause of 13 s between two questions takes 0.4 s (the timer is shortened in the page, the app's code is as it is)
-  window.realSetTimeout = window.setTimeout; window.setTimeout = (fn, ms, ...rest) => realSetTimeout(fn, ms >= 13000 ? 400 : ms, ...rest);
   true`;
 
 /**
@@ -167,6 +169,7 @@ async function open({ app = APP, lang = "en", scratch = os.tmpdir(), keepProject
   const send = (method, params = {}) => new Promise(r => { waiting.set(++id, r); ws.send(JSON.stringify({ id, method, params })); });
   const cors = { "Access-Control-Allow-Origin": "*" };
   const libs = libraries(app);
+  const SERVICES = servicesOf(app);
 
   /** Answers a paused request in the browser's place; only the page's own files go on. */
   async function answer({ requestId, request }) {
@@ -187,7 +190,8 @@ async function open({ app = APP, lang = "en", scratch = os.tmpdir(), keepProject
       if(u.pathname === "/__probe") { mine.given = "probe"; return reply(404, { "Content-Type": "application/json", ...cors }, "{}"); }
       const how = state.respond(u, net.filter(x => x.phase === state.phase && x.given !== "probe").length, mine) || {};
       mine.given = `HTTP ${how.status || 200}`;
-      return reply(how.status || 200, { "Content-Type": "application/json", ...cors }, JSON.stringify(how.body ?? W.bodyFor(u)));
+      // what the go-between lets the page read of its answers: the wait it asks for, with a refusal for asking too fast (`how.headers`)
+      return reply(how.status || 200, { "Content-Type": "application/json", ...cors, "Access-Control-Expose-Headers": "Retry-After", ...(how.headers || {}) }, JSON.stringify(how.body ?? W.bodyFor(u)));
     }
     if(u.hostname !== FONT_HOST) others.push(`${request.method} ${u.hostname}/`);
     return reply(404, {}, "");
@@ -338,7 +342,7 @@ async function open({ app = APP, lang = "en", scratch = os.tmpdir(), keepProject
     return { checks, failed };
   }
 
-  return { ...W, core, js, send, sleep, shot, waitFor, quiet, check, see, seen, state, net, others, errors, errorWhere, loadFailed, inPhase, bare, KEY, lang, base, app, resize, mouseClick, frame,
+  return { ...W, core, proxy: proxyOf(app), js, send, sleep, shot, waitFor, quiet, check, see, seen, state, net, others, errors, errorWhere, loadFailed, inPhase, bare, KEY, lang, base, app, resize, mouseClick, frame,
     clear: async () => { await js("Alert.clear()"); await sleep(450); },
     wallet: () => js("WalletFile.serialize(Store.get())"),
     counts: () => ({ checks, failed }), finish, closeAll, setLanguage, reload, closeProjectWindow };

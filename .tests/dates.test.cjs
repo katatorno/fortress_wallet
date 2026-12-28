@@ -49,7 +49,7 @@ const { example, refusal } = helpers(core);
 (async () => {
   /** The day the rates are told to be of when the service's answer, stood in for, names `date`. */
   const answered = async (date) => {
-    const inside = loadCore(["online.js"], { fetch: async () => ({ ok: true, json: async () => ({ date, rates: {} }) }) });
+    const inside = loadCore(["online.js"], { Config: { priceProxy: "" }, fetch: async () => ({ ok: true, json: async () => ({ date, rates: {} }) }) });
     return (await inside.run("Online").fetchFx(example())).date;
   };
   for(const date of ["2026-11-20", "2028-02-29"]) {

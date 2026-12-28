@@ -369,8 +369,8 @@ module.exports = async function walk(h) {
     && f5.text.includes(await T("field_ticker_example")) && !f5.text.includes(none) && !f5.text.includes(await liveOf("")), f5);
   const liveSaid = [];
   for(const ticker of ["NYSE:NKE", "SWX:WEBG", "GALP.PT"]) { await js(`fill(${form}, t('field_ticker_descr'), [${q(ticker)}])`); liveSaid.push((await formsNow()).text); }
-  check("5. the line under the ticker follows what is typed: NYSE:NKE is asked as NKE, SWX:WEBG has no prices, GALP.PT is GALP.LIS",
-    liveSaid[0].includes(await liveOf("NKE")) && !liveSaid[0].includes(none) && liveSaid[1].includes(none) && !liveSaid[1].includes(await liveOf("NKE")) && liveSaid[2].includes(await liveOf("GALP.LIS")) && !liveSaid[2].includes(none), liveSaid);
+  check("5. the line under the ticker follows what is typed: NYSE:NKE is asked as NKE.US, SWX:WEBG has no prices, GALP.PT is GALP.LS",
+    liveSaid[0].includes(await liveOf("NKE.US")) && !liveSaid[0].includes(none) && liveSaid[1].includes(none) && !liveSaid[1].includes(await liveOf("NKE.US")) && liveSaid[2].includes(await liveOf("GALP.LS")) && !liveSaid[2].includes(none), liveSaid);
   await js(`fill(${form}, t('field_ticker_descr'), ['NYSE:NKE'])`);
   const typed = [await js(`fill(${form}, t('col_name'), ['Hand Fund'])`), await js(`fill(${form}, t('col_bucket'), [${q(EQ)}, 'EUR'])`), await js(`fill(${form}, t('field_opening_quantity'), ['3'])`), await js(`fill(${form}, t('field_unit_price'), ['10'])`)];
   await press(`button(t('btn_add'), ${form}).click()`);
@@ -379,7 +379,7 @@ module.exports = async function walk(h) {
   see("5. an instrument typed by hand", [typed, said5c, hand]);
   check("5. an instrument typed into the form is added (said in green) and the step stays", said5c.length === 1 && said5c[0].startsWith("ok | " + await T("flash_instrument_added", { name: "Hand Fund" }))
     && JSON.stringify(hand) === q(["equities", EQ, "EUR", 3, 10]) && await stepIs(2, 7, EQ) && JSON.stringify(await js("gridNames(panel('stock_title'))")) === q(["Hand Fund"]), [said5c, hand]);
-  check("5. the share typed by hand has the ticker typed, the symbol which follows it (NKE) and the unit pcs", await js("(() => { const a = Store.get().assets.find(x => x.name === 'Hand Fund'); return !!a && a.ticker === 'NYSE:NKE' && a.price_symbol === 'NKE' && a.unit === 'pcs'; })()"));
+  check("5. the share typed by hand has the ticker typed, the symbol which follows it (NKE.US) and the unit pcs", await js("(() => { const a = Store.get().assets.find(x => x.name === 'Hand Fund'); return !!a && a.ticker === 'NYSE:NKE' && a.price_symbol === 'NKE.US' && a.unit === 'pcs'; })()"));
   // its day and price, in the table of what is held
   const dayTyped = await js(`(() => { const r = gridRow(panel('stock_title'), 'Hand Fund'); if(!r) return 'no row'; const d = r.querySelector('input[type=date]'); const n = [...r.querySelectorAll('input[type=number]')]; setVal(d, '2025-03-03'); setVal(n[n.length - 1], '9.5'); return [d.value, n.length]; })()`);
   await press("button(t('btn_save'), panel('stock_title')).click()");
@@ -713,7 +713,7 @@ module.exports = async function walk(h) {
   check("12. gold added in grams is held in grams: the unit g, the number of grams in an ounce as the quotation, the quantity and the price typed, and the wallet opens",
     saidG.length === 1 && saidG[0].startsWith("ok | ") && await js("(() => { const a = Store.get().assets.find(x => x.name === 'Gold in grams'); return !!a && a.ticker === 'XAU' && a.unit === 'g' && a.quote_units === 31.1034768 && a.price === 75 && a.opening_quantity === 10 && a.currency === 'USD' && a.price_symbol === ''; })()")
     && await js("!WalletFile.check(Store.get()).length"), saidG);
-  await js("(() => { const a = Store.get().assets.find(x => x.name === 'Gold in grams'), today = Dates.today(); PriceHistory.takePrices(Store.get(), { asset_id: a.id, kind: 'metal', symbol: 'GOLD', since: Dates.addDays(today, -5) }, [[today, null, '2345.678'], [Dates.addDays(today, 1), null, '3000.127']]); })()");
+  await js(`(() => { const a = Store.get().assets.find(x => x.name === 'Gold in grams'); a.price_updated = ${JSON.stringify(h.SESSIONS.at(-10))}; PriceHistory.takePrices(Store.get(), { asset_id: a.id, kind: 'days', metal: true, symbol: 'XAUUSD.FOREX', since: ${JSON.stringify(h.SESSIONS.at(-5))}, until: ${JSON.stringify(h.L)} }, [[${JSON.stringify(h.SESSIONS.at(-2))}, null, '2345.678'], [${JSON.stringify(h.L)}, null, '3000.127']]); })()`);
   const gramed = await js("(() => { const a = Store.get().assets.find(x => x.name === 'Gold in grams'), p = Valuation.positions(Store.get()).find(x => x.id === a.id); return { price: a.price, value: p.value_base, rate: Store.get().settings.fx.USD, stored: Object.values(Store.get().prices[a.id]).map(x => x[1]) }; })()");
   check("12. after a made-up download the price of the gram is the ounce's, in cents (3000.13), divided by 31.1034768, 96.456419, the older close 75.415363, and ten grams are worth ten times it",
     gramed.price === 96.456419 && JSON.stringify(gramed.stored) === q([75.415363, 96.456419]) && Math.abs(gramed.value - 10 * 96.456419 / gramed.rate) < 1e-9, gramed);
@@ -1447,11 +1447,9 @@ module.exports = async function walk(h) {
   // over no step, as it is over the tabs. Then a project of shares alone, for the states of the Prices panel and of the numbers above it.
   // The service is the walk's stand-in; the page's own questions go to it in a phase of their own.
   state.phase = "steps41";
-  const INVALID41 = (fn) => `Invalid API call. Please retry or visit the documentation (https://www.alphavantage.co/documentation/) for ${fn}.`;
   await openProject();
   await inProject("btn_new_project");
   if(await js("!!question()")) await press("answer(true)", 900);
-  await js("window.setTimeout = (fn, ms, ...rest) => realSetTimeout(fn, ms >= 13000 ? 400 : ms, ...rest); true");
   await js(`window.cellOf = (name, key) => { const r = gridRow(panel('instruments_title'), name); if(!r) return null; const g = r.closest('.edit-grid');
       const i = [...g.querySelectorAll('thead th')].findIndex(x => x.textContent.trim() === t(key)); const c = r.children[i]; const inp = c.querySelector('input'); return inp ? inp.value : c.textContent.trim(); };
     window.setCell = (name, key, v) => { const r = gridRow(panel('instruments_title'), name); const g = r.closest('.edit-grid');
@@ -1481,8 +1479,7 @@ module.exports = async function walk(h) {
     const d = core.WalletFile.parse(text);
     const answers = core.PriceHistory.gaps(d).list.filter(x => !x.skip).filter(only).map(x => {
       if(x.kind === "rates") return { question: x, rates: h.ratesBody(x.currencies.filter(c => /^[A-Z]{3}$/.test(c)), x.since).rates };
-      const u = new URL(`https://www.alphavantage.co/query?function=${h.FUNCTIONS[x.kind]}&symbol=${x.symbol}`);
-      return { question: x, rows: h.rowsOf(x.kind, h.bodyFor(u)) };
+      return { question: x, rows: h.rowsOf(x.symbol, x.since) };
     });
     if(answers.length) core.PriceHistory.takeAll(d, answers);
     return d;
@@ -1506,7 +1503,7 @@ module.exports = async function walk(h) {
   const shares24 = [await addShare("Priced Co", "NYSE:NKE", "3", "10"), await addShare("Free Co", "NYSE:GPC", "2", ""), await addShare("Plain Co", "SWX:WEBG", "5", "")];
   check("24. three shares are added in the step: one with a symbol and a price, one with a symbol and no price, one with neither, and the step stays",
     shares24.every(x => x.length === 1 && x[0].startsWith("ok | ")) && await stepIs(2, 7, EQ)
-    && JSON.stringify(await js("gridNames(panel('instruments_title'))")) === q(["Priced Co", "Free Co", "Plain Co"]) && await js("Store.get().assets.map(a => [a.name, a.price, a.price_symbol].join('|')).join()") === "Priced Co|10|NKE,Free Co|0|GPC,Plain Co|0|", shares24);
+    && JSON.stringify(await js("gridNames(panel('instruments_title'))")) === q(["Priced Co", "Free Co", "Plain Co"]) && await js("Store.get().assets.map(a => [a.name, a.price, a.price_symbol].join('|')).join()") === "Priced Co|10|NKE.US,Free Co|0|GPC.US,Plain Co|0|", shares24);
   await next();
   banners24.push(await bannerNow());
   const text24b = await js(`${view}.innerText`);
@@ -1571,15 +1568,15 @@ module.exports = async function walk(h) {
   check("24. the window opened from the step of the shares takes the key as it does from a tab, and says the prices of the shares go first; the step behind it is the same step",
     dlg24.includes(await T("prices_first", { category: EQ })) && await js("!!Settings.shownKey(Store.get())") && await stepIs(2, 7, EQ), dlg24.slice(0, 300));
   let mended24 = false;
-  state.respond = (u) => !mended24 && u.searchParams.get("symbol") === "GOLD" ? { body: { "Error Message": INVALID41(u.searchParams.get("function")) } } : {};
-  const logic1 = logicOf24(afterKey24, x => x.symbol !== "GOLD");
+  state.respond = (u) => !mended24 && u.pathname === "/eod/XAUUSD.FOREX" ? { status: 404, body: { error: "symbol" } } : {};
+  const logic1 = logicOf24(afterKey24, x => x.symbol !== "XAUUSD.FOREX");
   await downloadAll();
   const got1 = JSON.parse(await wallet());
   await closeWin();
-  const sent1 = h.inPhase("steps41").map(x => { const u = new URL(x.url); return u.hostname === "api.frankfurter.dev" ? "rates" : u.searchParams.get("symbol"); });
+  const sent1 = h.inPhase("steps41").map(h.symbolOf);
   see("24. what the download from the step sent", sent1);
   check("24. the download from the step of the shares asks about the shares' symbols (NKE, then GPC) first, then the gold, then the rates, and never about the share which has no symbol",
-    sent1[0] === "NKE" && sent1.includes("GPC") && sent1.includes("GOLD") && sent1.includes("rates") && !sent1.includes("WEBG") && sent1.indexOf("GOLD") > sent1.indexOf("GPC") && sent1.indexOf("rates") > sent1.indexOf("GOLD"), sent1);
+    sent1[0] === "NKE.US" && sent1.includes("GPC.US") && sent1.includes("XAUUSD.FOREX") && sent1.includes("rates") && !sent1.some(s => s.startsWith("WEBG")) && sent1.indexOf("XAUUSD.FOREX") > sent1.indexOf("GPC.US") && sent1.indexOf("rates") > sent1.indexOf("XAUUSD.FOREX"), sent1);
   check("24. the wallet after it is what the logic makes of the same answers (the gold refused): the share typed today with no price has the newest close, the one typed with a price (10) keeps it, the one with no symbol and the gold have none",
     priced(got1) === priced(logic1) && logic1.assets.find(a => a.name === "Free Co").price > 0 && logic1.assets.find(a => a.name === "Priced Co").price === 10 && got1.assets.find(a => a.name === "Priced Co").price === 10
     && got1.assets.find(a => a.name === "Plain Co").price === 0 && logic1.assets.find(a => a.ticker === "XAU").price === 0, apart(priced(got1), priced(logic1)));
@@ -1589,7 +1586,8 @@ module.exports = async function walk(h) {
   check("24. the step drawn again shows what came in its table: the price of each share and the day it holds for (the one typed with a price as it was, 10 and today; the one typed with no price the newest close and the day of it; the one with no symbol 0)",
     await stepIs(2, 7, EQ) && cells1.every(([, price, day], i) => Number(price) === want1[i].price && day === days1[i]) && Number(cells1[0][1]) === 10 && Number(cells1[1][1]) > 0 && Number(cells1[2][1]) === 0 && cells1[1][2] !== cells1[0][2] && cells1[0][2] === cells1[2][2],
     [cells1, want1.map(a => [a.name, a.price, a.price_updated])]);
-  check("24. every question of the price service which the window sent carried the key typed in it (the rates, which need none, apart)", h.inPhase("steps41").every(x => x.url.includes(h.KEY) || x.host === "api.frankfurter.dev"), h.inPhase("steps41").map(bare));
+  const keyHeader = (x) => Object.entries(x.headers || {}).find(([k]) => k.toLowerCase() === "x-price-key")?.[1];
+  check("24. every question of the price service which the window sent carried the key typed in it, in a header and in no address (the rates, which need none, apart)", h.inPhase("steps41").every(x => x.host === "api.frankfurter.dev" ? keyHeader(x) === undefined : keyHeader(x) === h.KEY && !x.url.includes(h.KEY)), h.inPhase("steps41").map(bare));
 
   // ---- the metals' step: the window from there asks about the metals first; the gold, mended, comes, and the table shows it
   await next();

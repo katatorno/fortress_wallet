@@ -63,7 +63,7 @@ const total = (lines) => lines.reduce((s, l) => s + l.base, 0);
   /** The example with "webg" held in what those leave of nothing. */
   const traded = (...quantities) => {
     const d = example();
-    Object.assign(asset(d, "webg"), { opening_quantity: 0, target_in_bucket: 0, price_symbol: "WEBG" });
+    Object.assign(asset(d, "webg"), { opening_quantity: 0, target_in_bucket: 0, price_symbol: "WEBG.XETRA" });
     d.transactions = moves("webg", quantities);
     return d;
   };

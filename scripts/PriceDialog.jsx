@@ -6,7 +6,8 @@
 // Without a key: what one is for, where
 // it is had, and the field which saves it. With one: what a download would send and to
 // whom, and the button which starts it. Under either, what the wallet lacks, instrument
-// by instrument. While a download runs, the state of each question and a button which
+// by instrument (the days, and since when), and a note where the price download is off for want
+// of an address the key may be sent to. While a download runs, the state of each question and a button which
 // stops it; after it, what came of each question. Under way and after, a question
 // asked once more after a refusal says so. Opening the window sends nothing; closing
 // it stops a download, and so does opening another wallet. What is missing, asked,
@@ -15,27 +16,32 @@
 
 let _pricesRunning = false; // one download at a time, whichever window started it
 
-/** A kind of price question in words. */
-function _priceSeries(app, kind) {
-  const { T } = app;
-  return { weekly: T("prices_series_weekly"), daily: T("prices_series_daily"), metal: T("prices_series_metal") }[kind];
-}
-
 /** A question in two cells: whose it is, and what it asks. */
 function _priceQuestion(app, q) {
   const { T } = app;
+  const from = { date: Dates.dayMonthYear(q.since) };
   return q.kind === "rates"
-    ? [T("prices_rates_name"), T("prices_series_rates", { date: Dates.dayMonthYear(q.since) })]
-    : [q.name, `${_priceSeries(app, q.kind)} · ${q.symbol}`];
+    ? [T("prices_rates_name"), T("prices_series_rates", from)]
+    : [q.name, `${T("prices_series_daily", from)} · ${q.symbol}`];
+}
+
+/** A refusal of the go-between by its word, as a sentence which says what to do; a word it has none for is the service's failing. */
+function _priceRefusal(app, word) {
+  const { T } = app;
+  return {
+    key: T("prices_refused_key"), limit: T("prices_refused_limit"), symbol: T("prices_refused_symbol"), plan: T("prices_refused_plan"),
+    service: T("prices_refused_service"), origin: T("prices_refused_origin"), pace: T("prices_refused_pace"),
+  }[word] ?? T("prices_refused_service");
 }
 
 /** What came of a question without a result, by the reason the run gives. */
-function _priceReason(app, reason, message) {
+function _priceReason(app, question, reason, message) {
   const { T } = app;
   return {
     answered: T("prices_state_answered"),
-    refused: T("prices_reason_refused", { message }),
+    refused: question.kind === "rates" ? T("prices_reason_refused", { message }) : _priceRefusal(app, message),
     limited: T("prices_reason_limited"),
+    wrong_key: T("prices_reason_wrong_key"),
     unsent: T("prices_reason_unsent"),
     no_key: T("prices_reason_no_key"),
     stopped: T("prices_reason_stopped"),
@@ -48,12 +54,15 @@ function _priceReason(app, reason, message) {
 /** What came of one question of a run, in a sentence or a few. */
 function _priceCame(app, { question, result, reason, message }) {
   const { T, L } = app;
-  if(!result) return _priceReason(app, reason, message);
-  const came = (count) => ({ count, date: Dates.dayMonthYear(result.newest) });
+  if(!result) return _priceReason(app, question, reason, message);
+  // the days which came, and from when to when
+  const came = (count) => count
+    ? T("prices_came_days", { count, first: Dates.dayMonthYear(result.oldest), date: Dates.dayMonthYear(result.newest) })
+    : T("prices_came_none");
   const skipped = (text) => result.bad ? text : null;
   if(question.kind === "rates") {
     return [
-      T("prices_came_days", came(result.days)),
+      came(result.days),
       skipped(T("prices_came_bad_rates", { count: result.bad })),
       result.absent.length ? T("prices_came_absent", { codes: result.absent.join(", ") }) : null,
     ].filter(Boolean).join(" ");
@@ -61,13 +70,9 @@ function _priceCame(app, { question, result, reason, message }) {
   if(result.gone) return T("prices_came_gone");
   const bad = skipped(T("prices_came_bad_rows", { count: result.bad }));
   const gap = (x) => ({ gap: I18N.percent(L, x) });
-  if(result.withheld) {
-    const { kind, gap: far } = result.withheld;
-    return [T("prices_came_withheld", { series: _priceSeries(app, kind), ...gap(far) }), bad].filter(Boolean).join(" ");
-  }
   if(!result.used) return [T("prices_came_foreign", gap(result.gap)), bad].filter(Boolean).join(" ");
   return [
-    question.kind === "weekly" ? T("prices_came_weeks", came(result.taken)) : T("prices_came_days", came(result.taken)),
+    came(result.taken),
     result.gap !== null ? T("prices_came_gap", gap(result.gap)) : null,
     bad,
   ].filter(Boolean).join(" ");
@@ -86,7 +91,8 @@ function _priceSent(app, sent) {
         {sent.prices || sent.rates
           ? [
             <span>{sent.prices
-              ? _priceBold(T("prices_sent_prices"), { host: sent.prices.host, symbols: sent.prices.symbols.join(", ") })
+              ? _priceBold(T("prices_sent_prices"), { host: sent.prices.host, via: sent.prices.via, symbols: sent.prices.symbols.join(", "),
+                date: Dates.dayMonthYear(sent.prices.since) })
               : _priceBold(T("prices_sent_no_prices"), { host: prices.host })}</span>,
             <span>{sent.rates
               ? _priceBold(T("prices_sent_rates"), { host: sent.rates.host, codes: sent.rates.currencies.join(", "),
@@ -108,33 +114,30 @@ function _priceSent(app, sent) {
 function _priceMissing(app, found, first) {
   const { T, data } = app;
   const ahead = first !== null && found.list.some(q => !q.skip && q.kind !== "rates" && data.assets.find(a => a.id === q.asset_id)?.category === first);
-  const asked = found.missing.filter(m => m.requests);
+  const asked = found.missing.filter(m => m.kind !== "rates" && m.days);
   const idle = found.list.filter(q => q.skip && q.kind !== "rates");
   const rates = found.missing.find(m => m.kind === "rates");
   const why = { none: T("prices_skip_none"), symbol: T("prices_skip_symbol"), complete: T("prices_skip_complete") };
-  const lacks = (m) => [
-    m.daily ? T("prices_missing_daily", { count: m.daily, date: Dates.dayMonthYear(m.dailyFrom) }) : null,
-    m.older ? T("prices_missing_older", { count: m.older, date: Dates.dayMonthYear(m.olderFrom) }) : null,
-  ].filter(Boolean).join("; ");
+  // what a free key does not give: days older than the year it reaches
+  const old = asked.some(m => m.from < Dates.addMonths(Dates.today(), -Online.services.prices.months));
   return (
     <Panel title={T("prices_missing_title")} icon="rule">
       <stack gap="sm">
         {ahead ? <span>{T("prices_first", { category: Texts.categoryLabel(data, first) })}</span> : null}
         {asked.length
           ? <Table class="facts"
-            columns={[T("col_name"), T("col_price_symbol"), T("prices_col_missing"), T("prices_col_questions")]}
-            rows={asked.map(m => [m.name, m.symbol, lacks(m), m.requests])} />
+            columns={[T("col_name"), T("col_price_symbol"), T("prices_col_days"), T("prices_col_since")]}
+            rows={asked.map(m => [m.name, m.symbol, m.days, Dates.dayMonthYear(m.from)])} />
           : null}
         {idle.length
           ? [<strong>{T("prices_not_asked")}</strong>,
             <ul class="facts-list">{idle.map(q => <li>{`${q.name}: ${why[q.skip]}`}</li>)}</ul>]
           : null}
         <span>{!rates ? T("prices_rates_none")
-          : rates.daily ? T("prices_rates_missing", { count: rates.daily, date: Dates.dayMonthYear(rates.dailyFrom) })
+          : rates.days ? T("prices_rates_missing", { count: rates.days, date: Dates.dayMonthYear(rates.from) })
             : T("prices_rates_complete")}</span>
-        <strong>{T("prices_totals", { entries: found.entries, requests: found.requests,
-          perDay: Online.services.prices.perDay, seconds: found.seconds })}</strong>
-        {found.list.some(q => !q.skip) ? <span>{T("prices_again")}</span> : null}
+        <strong>{T("prices_totals", { requests: found.requests, perDay: Online.services.prices.perDay })}</strong>
+        {old ? <span>{T("prices_old_days")}</span> : null}
         <small tone="note">{T("prices_effect")}</small>
       </stack>
     </Panel>
@@ -152,7 +155,8 @@ function _priceResult(app, res) {
         {res.replaced ? <Note level="warn">{T("prices_replaced")}</Note>
           : res.changed ? <Note level="ok">{T("prices_changed")}</Note>
             : <Note level="info">{T("prices_unchanged")}</Note>}
-        {res.limited && !res.replaced ? <Note level="warn">{T("prices_limit")}</Note> : null}
+        {res.ended === "limit" && !res.replaced ? <Note level="warn">{T("prices_limit")}</Note> : null}
+        {res.ended === "key" && !res.replaced ? <Note level="warn">{T("prices_wrong_key")}</Note> : null}
         {res.stopped && !res.replaced ? <Note level="warn">{T("prices_stopped")}</Note> : null}
         {res.failed !== null ? <Note level="err">{T("prices_failed", { message: res.failed })}</Note> : null}
         <Table class="facts" columns={[T("col_name"), T("prices_col_question"), T("prices_col_result")]}
@@ -166,7 +170,7 @@ function _priceResult(app, res) {
 
 /**
  * The questions of a run under way, each with its state, which follows what the run
- * tells: in line, waiting (with the seconds left of the pause), asked, or what came.
+ * tells: in line, waiting (with the seconds left of the wait for asking too fast), asked, or what came.
  * One whose request comes after what came of it is being asked again, and says so.
  * @returns {{element: Element, heard: (step:object) => void, halt: () => void}}
  *   `halt` ends the count of the seconds
@@ -179,9 +183,9 @@ function _priceProgress(app, list) {
   let timer = null;
   const halt = () => clearInterval(timer);
 
-  /** A state before the outcome: `left` seconds of the pause, or asked, when none is left. */
+  /** A state before the outcome: `left` seconds of the wait for asking too fast, or asked, when none is left. */
   const pending = (again, left) => {
-    if(left > 0) return again ? T("prices_state_waiting_again", { seconds: left }) : T("prices_state_waiting", { seconds: left });
+    if(left > 0) return T("prices_state_waiting", { seconds: left });
     return again ? T("prices_state_asking_again") : T("prices_state_asking");
   };
 
@@ -189,7 +193,7 @@ function _priceProgress(app, list) {
     const state = states.get(question);
     if(!state) return; // an entry which asks nothing
     halt();
-    if(outcome) { ended.add(question); state.textContent = _priceReason(app, outcome, message); return; }
+    if(outcome) { ended.add(question); state.textContent = _priceReason(app, question, outcome, message); return; }
     const again = ended.has(question);
     const ends = Date.now() + wait;
     const show = () => {
@@ -236,6 +240,7 @@ function _priceSaveKey(w, text, message) {
 function _priceKeyForm(w, keyed) {
   const { T } = w.app;
   const { host, keyPage, perDay } = Online.services.prices;
+  const { host: via } = Online.proxy();
   const save = (
     <Button variant="primary" icon="save" disabled
       onClick={() => _priceSaveKey(w, field.value, T("flash_price_key_saved"))}>{T("btn_save_key")}</Button>
@@ -254,9 +259,8 @@ function _priceKeyForm(w, keyed) {
         <span>
           <a link href={keyPage} target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">
             {T("prices_key_get", { host })}</a>
-          {" " + T("prices_key_email")}
         </span>
-        <span>{T("prices_key_where", { host })}</span>
+        {via ? <span>{T("prices_key_where", { via })}</span> : null}
         <row gap="sm" align="center">
           {field}
           {save}
@@ -325,6 +329,7 @@ function _priceRender(w) {
   const can = Browser.can("prices"); // a browser which cannot stop a download, or give a request a time limit, starts none
   w.body.replaceChildren(...[
     can ? null : <Note level="warn">{app.T("browser_prices_unsupported")}</Note>,
+    Online.proxy().address ? null : <Note level="warn">{app.T("prices_off")}</Note>,
     ready ? _priceSent(app, sent) : _priceKeyForm(w, keyed),
     w.result ? _priceResult(app, w.result) : null,
     _priceMissing(app, found, w.first),

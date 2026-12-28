@@ -52,10 +52,10 @@ try {
 
   // -------------------------------------------------------------- the price cache
   const dir = path.join(tmp, "cache");
-  const name = cachePath({ function: "TIME_SERIES_WEEKLY", symbol: "../../../x/notes" }, "2026-11-27", dir);
+  const name = cachePath({ symbol: "../../../x/notes", from: "2026-01-02" }, "2026-11-27", dir);
   ok("a symbol never leads out of the cache", path.dirname(name) === dir, name);
-  ok("a plain symbol keeps its name", path.basename(cachePath({ function: "F", symbol: "WEBN.DEX" }, "2026-11-27", dir))
-    === "2026-11-27_F_WEBN.DEX.json");
+  ok("a plain symbol keeps its name", path.basename(cachePath({ symbol: "WEBN.XETRA", from: "2026-01-02" }, "2026-11-27", dir))
+    === "2026-11-27_WEBN.XETRA_2026-01-02.json");
 
   // -------------------------------------------------------------- the import tool
   const records = { day: "2026-03-01", names: { "WEBN.DE": "World", "OLD.US": "Old Co" },

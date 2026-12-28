@@ -429,7 +429,7 @@ function pricesSection() {
     for(let i = upTo(7); i > 0; i--) {
       const category = pick(cats);
       const metal = category === "metals";
-      const symbol = pick([undefined, undefined, "NKE", "GALP.LIS", "AAPL", "", "a b"]);
+      const symbol = pick([undefined, undefined, "NKE.US", "GALP.LS", "AAPL.US", "", "a b"]);
       const made = refused(() => Instruments.add(d, {
         name: `I${r}_${i}`, ticker: metal ? pick(["XAU", "XAG", "FOO", ""]) : pick(["", "NKE", "GALP"]), bucket: bucketOf(category),
         currency: pick(["EUR", "USD", "PLN"]), opening_quantity: pick([0, 0, 1, 2.5, 10]), price: pick([0, 0, 3.5, 120]),
@@ -457,7 +457,10 @@ function pricesSection() {
     const priceOf = (a) => Series.price(a, on) ?? Number(a.price || 0);
     const held = d.assets.filter(a => q[a.id] > 0);
     const missing = held.filter(a => !(priceOf(a) > 0)).length;
-    const askable = held.filter(a => PriceHistory.series(a) !== null);
+    // my count of who can be asked about: a metal of the list (by its ticker), or any instrument with a symbol of the shape CODE.EXCHANGE in capitals
+    const isMetal = (a) => a.category === "metals" && ["XAU", "XAG"].includes(String(a.ticker).trim().toUpperCase());
+    const asked = (a) => isMetal(a) || /^[A-Z0-9-]{1,15}\.[A-Z0-9]{1,10}$/.test(a.price_symbol);
+    const askable = held.filter(asked);
     const first = Object.keys(d.categories).find(c => askable.some(a => a.category === c)) ?? null;
     const worth = d.assets.reduce((sum, a) => sum + q[a.id] * Rates.toBase(d, priceOf(a), a.currency), 0);
     const got = Start.contents(d, on);
@@ -474,10 +477,10 @@ function pricesSection() {
       "something held has no price": missing > 0, "something held can be asked about": askable.length > 0, "nothing to ask: the category is null": first === null,
       "a bond held and counted from its rates": rated.length > 0, "a bond counted from its rates, its own price 0": rated.some(a => !(a.price > 0)),
       "a bond counted from its rates on a day which is not today": rated.length > 0 && on !== null && on !== today,
-      "no longer held, with no price": d.assets.some(a => !(q[a.id] > 0) && !(priceOf(a) > 0)), "no longer held, to ask about": d.assets.some(a => !(q[a.id] > 0) && PriceHistory.series(a) !== null),
-      "held with no way to ask": held.some(a => PriceHistory.series(a) === null), "held with a symbol of a space": held.some(a => a.price_symbol === "a b"),
+      "no longer held, with no price": d.assets.some(a => !(q[a.id] > 0) && !(priceOf(a) > 0)), "no longer held, to ask about": d.assets.some(a => !(q[a.id] > 0) && asked(a)),
+      "held with no way to ask": held.some(a => !asked(a)), "held with a symbol of a space": held.some(a => a.price_symbol === "a b"),
       "the first to ask is not the wallet's first category": first !== null && first !== Object.keys(d.categories)[0], "two categories to ask about": categoriesAsked > 1,
-      "a held metal of a known ticker": held.some(a => a.category === "metals" && PriceHistory.series(a)?.metal), "a quantity from a purchase": d.transactions.some(t => t.type === "buy" && q[t.asset_id] > 0),
+      "a held metal of a known ticker": held.some(isMetal), "a quantity from a purchase": d.transactions.some(t => t.type === "buy" && q[t.asset_id] > 0),
     };
     for(const [k, v] of Object.entries(classes)) if(v) bump(seen, k);
   }
@@ -513,7 +516,7 @@ function newestCloseSection() {
     for(let i = 1 + upTo(5); i > 0; i--) {
       const metal = rnd() < 0.4;
       Instruments.add(d, { name: `A${r}_${i}`, ticker: metal ? pick(["XAU", "XAG", "FOO"]) : "", bucket: bucketOf(metal ? "metals" : "equities"), currency: "EUR", opening_quantity: 1,
-        price: pick([0, 0, 0, 12.5, 0.0001, 300]), unit: metal ? pick(["oz", "g"]) : "pcs", price_symbol: metal ? undefined : pick(["AAA", "BBB", "", "CCC"]) });
+        price: pick([0, 0, 0, 12.5, 0.0001, 300]), unit: metal ? pick(["oz", "g"]) : "pcs", price_symbol: metal ? undefined : pick(["AAA.US", "BBB.WAR", "", "CCC.XETRA"]) });
     }
     const anchor = PriceHistory.gaps(d).list.find(x => !x.skip && x.kind !== "rates")?.until;
     if(!anchor) { bump(seen, "a wallet nothing is asked of"); continue; }
@@ -528,8 +531,10 @@ function newestCloseSection() {
       return { question, rows };
     });
     for(const { question, rows } of answers) {
-      const s = mine.get(question.asset_id), metal = question.kind === "metal";
-      const sound = rows.filter(([day]) => day >= question.since && day <= question.until)
+      const s = mine.get(question.asset_id), metal = question.metal === true;
+      // a row of a day of a weekend is left out, as no price of one is kept
+      const weekday = (day) => { const n = new Date(day + "T00:00:00Z").getUTCDay(); return n >= 1 && n <= 5; };
+      const sound = rows.filter(([day]) => day >= question.since && day <= question.until && weekday(day))
         .map(([day, , close]) => [day, closeOf(close, metal, s.units)]).filter(([, close]) => close !== null);
       const newest = sound.reduce((m, row) => !m || row[0] > m[0] ? row : m, null);
       for(const [day, close] of sound) s.closes[day] = close;

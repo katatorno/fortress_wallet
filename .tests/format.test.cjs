@@ -30,7 +30,7 @@ const example = () => WalletFile.parse(text);
 const { ok, done, near } = require("./check.cjs");
 
 // ---------------------------------------------------------------- the current format
-const VERSION = 18;
+const VERSION = 19;
 const words = (s) => s.split(" ");
 const SHAPE = {
   file: words("version settings categories parts buckets assets transactions cash cash_log house mortgage history strategy_notes "
@@ -41,7 +41,7 @@ const SHAPE = {
   bucket: words("category target_pct_in_category max_pct_in_category"),
   asset: words("id name ticker price_symbol price_asked category bucket currency opening_quantity bought paid price "
     + "target_in_bucket price_updated unit alert_price maturity bond_kind bond_rates paid_currency quote_units"),
-  price_asked: words("weekly daily metal"),
+  price_asked: words("days"),
   fx_asked: words("from to currencies"),
   transaction: words("id date asset_id type quantity price currency fee note"),
   cash: words("id name role currency amount"),
@@ -186,8 +186,10 @@ ok("the example carries no price service key", JSON.parse(text).settings.price_a
   ok("an older file follows the system's theme", d.settings.theme === "system");
   const dark = WalletFile.parse(JSON.stringify({ ...old(), version: 4, settings: { theme: "dark" } }));
   ok("a chosen theme survives opening and saving", WalletFile.parse(WalletFile.serialize(dark)).settings.theme === "dark");
-  const keyed = WalletFile.parse(JSON.stringify({ ...old(), version: 2, settings: { price_api_key: "abc" } }));
+  const keyed = WalletFile.parse(JSON.stringify({ ...old(), version: VERSION, settings: { price_api_key: "abc" } }));
   ok("a key survives opening and saving", WalletFile.parse(WalletFile.serialize(keyed)).settings.price_api_key === "abc");
+  ok("the key of a file older than version 19 does not: it is the old service's, whatever the version", [2, 9, 18].every(version =>
+    WalletFile.parse(JSON.stringify({ ...old(), version, settings: { price_api_key: "abc" } })).settings.price_api_key === ""));
   const five = old();
   five.version = 5;
   five.settings = { fx: { USD: 1.1 }, fx_yahoo: { USD: "EURUSD=X" }, salaries_per_year: 14, prepay_share_pct: 30 };
@@ -527,6 +529,95 @@ ok("the example carries no price service key", JSON.parse(text).settings.price_a
       return once === WalletFile.serialize(WalletFile.parse(once)) && JSON.parse(once).mortgage.fixed_months === 60 && JSON.parse(once).mortgage.variable_fee_pct === 2;
     })());
   }
+  // a file of version 18: the symbols are those of the price service EODHD (CODE.EXCHANGE), what was asked about is forgotten, and so is the old service's key
+  {
+    const NOW = { "NKE": "NKE.US", "BRK-B": "BRK-B.US", "nke": "NKE.US", "WEBN.DEX": "WEBN.XETRA", "webn.dex": "WEBN.XETRA", "GALP.LIS": "GALP.LS",
+      "ABC.FRK": "ABC.F", "VOD.LON": "", "NKE.US": "", "A.B.DEX": "", "TOOLONGSYMBOLNAME": "", "": "" };
+    const raw18 = JSON.parse(text);
+    raw18.version = 18;
+    raw18.settings.price_api_key = "OLDSERVICEKEY1";
+    // made-up stored prices, rates and an instrument's own price: they must come out as they went in
+    raw18.prices = { webg: { "2026-03-02": [10.5, 11.25], "2026-03-03": [null, 11.5] }, gold: { "2026-03-02": [null, 2345.68] } };
+    raw18.fx_history = { "2026-03-02": { USD: 1.08, PLN: 4.31 } };
+    const equities = raw18.assets.filter(a => a.category === "equities");
+    const symbols = Object.keys(NOW);
+    equities.forEach((a, i) => { a.price_symbol = symbols[i % symbols.length]; a.price_asked = { weekly: ["2025-01-06", "2026-03-10"], daily: ["2026-03-02", "2026-03-10"] }; });
+    const asset = (r, id) => r.assets.find(a => a.id === id);
+    asset(raw18, "gold").price_symbol = "GOLD";
+    asset(raw18, "gold").price_asked = { metal: ["2025-01-06", "2026-03-10"] };
+    asset(raw18, "silver").price_symbol = "";
+    const opened = WalletFile.parse(JSON.stringify(raw18));
+    // the same file as one of the current version which has nothing to turn: no old key, nothing remembered
+    const current = JSON.parse(JSON.stringify(raw18));
+    current.version = VERSION;
+    current.settings.price_api_key = "";
+    for(const a of current.assets) a.price_asked = {};
+    ok("a file of version 18 opens with the symbol of each instrument turned into one of EODHD: none with an ending is of the United States, .DEX is .XETRA, .LIS is .LS, .FRK is .F, in capitals, and any other empty",
+      equities.every((a, i) => asset(opened, a.id).price_symbol === NOW[symbols[i % symbols.length]]) && opened.version === VERSION,
+      JSON.stringify(equities.map(a => [a.price_symbol, asset(opened, a.id).price_symbol])));
+    ok("a metal of the list has the symbol of its metal, whatever it was, none included; a metal of one's own is an instrument like another",
+      asset(opened, "gold").price_symbol === "XAUUSD.FOREX" && asset(opened, "silver").price_symbol === "XAGUSD.FOREX" && (() => {
+        const own = JSON.parse(JSON.stringify(raw18));
+        Object.assign(asset(own, "gold"), { ticker: "XPT", price_symbol: "PLAT" });
+        return asset(WalletFile.parse(JSON.stringify(own)), "gold").price_symbol === "PLAT.US";
+      })());
+    ok("what was asked about is forgotten, for every instrument, whatever kinds it had", opened.assets.every(a => JSON.stringify(a.price_asked) === "{}"));
+    ok("the key of the old service is gone: it is another company's, and goes to no other", opened.settings.price_api_key === "");
+    ok("a file of version 18 with no key, an empty one or none at all, forgets what was asked about all the same", [undefined, ""].every(key => {
+      const raw = JSON.parse(JSON.stringify(raw18));
+      if(key === undefined) delete raw.settings.price_api_key;
+      else raw.settings.price_api_key = key;
+      const d = WalletFile.parse(JSON.stringify(raw));
+      return d.assets.every(a => JSON.stringify(a.price_asked) === "{}") && d.settings.price_api_key === "";
+    }));
+    ok("every other key is as it was, to the byte: the stored prices, the rates, the history, the price of every instrument, the transactions", (() => {
+      const strip = (d) => { const c = JSON.parse(JSON.stringify(d)); delete c.version; delete c.settings.price_api_key; for(const a of c.assets) { delete a.price_symbol; delete a.price_asked; } return JSON.stringify(c); };
+      return strip(opened) === strip(WalletFile.parse(JSON.stringify(current)))
+        && JSON.stringify(opened.prices) === JSON.stringify(raw18.prices) && JSON.stringify(opened.fx_history) === JSON.stringify(raw18.fx_history)
+        && JSON.stringify(opened.history) === JSON.stringify(raw18.history)
+        && JSON.stringify(opened.assets.map(a => [a.price, a.price_updated])) === JSON.stringify(raw18.assets.map(a => [a.price, a.price_updated]));
+    })());
+    ok("and it is worth what it was in everything it counts: the summary, with each position, and the history rebuilt from the stored prices", (() => {
+      const before = WalletFile.parse(JSON.stringify(current));
+      // every figure of the summary and of each position, the symbol and what was asked left out: they are what the step changes
+      const numbers = (d) => {
+        const c = JSON.parse(JSON.stringify(d));
+        WalletHistory.rebuild(c, "2026-03-01");
+        const { positions, ...totals } = Valuation.summary(d);
+        return JSON.stringify([totals, positions.map(({ price_symbol, price_asked, ...p }) => p), c.history]);
+      };
+      return numbers(opened) === numbers(before) && Valuation.summary(opened).net_worth > 0;
+    })());
+    ok("a file of any older version goes through the step too, the Polish id of the metals included", [1, 9, 17, 18].every(version => {
+      const raw = JSON.parse(JSON.stringify(raw18));
+      raw.version = version;
+      if(version < 17) delete raw.cash_log;
+      for(const a of raw.assets) if(a.category === "metals") a.category = "kruszce";
+      raw.categories = { akcje: raw.categories.equities, kruszce: raw.categories.metals, bonds: raw.categories.bonds };
+      for(const a of raw.assets) if(a.category === "equities") a.category = "akcje";
+      for(const b of Object.values(raw.buckets)) b.category = { equities: "akcje", metals: "kruszce" }[b.category] ?? b.category;
+      const d = WalletFile.parse(JSON.stringify(raw));
+      return asset(d, "gold").price_symbol === "XAUUSD.FOREX" && asset(d, "silver").price_symbol === "XAGUSD.FOREX" && d.settings.price_api_key === "";
+    }));
+    ok("a file of the current version is not turned again: its key, its symbols and what it remembers stay", (() => {
+      const raw = JSON.parse(text);
+      raw.settings.price_api_key = "MYOWNKEY12345";
+      Object.assign(asset(raw, "webg"), { price_symbol: "WEBN.XETRA", price_asked: { days: ["2026-03-02", "2026-03-10"] } });
+      Object.assign(asset(raw, "wosc"), { price_symbol: "NKE" }); // no longer a symbol, but the file's own
+      const d = WalletFile.parse(JSON.stringify(raw));
+      return d.settings.price_api_key === "MYOWNKEY12345" && asset(d, "webg").price_symbol === "WEBN.XETRA" && asset(d, "wosc").price_symbol === "NKE"
+        && JSON.stringify(asset(d, "webg").price_asked) === JSON.stringify({ days: ["2026-03-02", "2026-03-10"] });
+    })());
+    ok("a file of version 18 whose symbol is no text is refused as before, naming the place, and a file with no assets or settings opens", (() => {
+      const raw = JSON.parse(JSON.stringify(raw18));
+      raw.assets[0].price_symbol = 5;
+      let message = "";
+      try { WalletFile.parse(JSON.stringify(raw)); } catch(e) { message = e.message; }
+      const bare = { version: 18 };
+      return message.includes("assets[0].price_symbol") && WalletFile.parse(JSON.stringify(bare)).version === VERSION
+        && WalletFile.parse(JSON.stringify({ version: 18, settings: {}, assets: [] })).settings.price_api_key === "";
+    })());
+  }
   ok("a file of version 12 or older goes through both steps: the list of cash and loan, then the emergency fund between them", [1, 6, 11, 12].every(version => {
     const raw = file13(["cash", "loan"], true);
     raw.version = version;
@@ -578,8 +669,8 @@ ok("the example carries no price service key", JSON.parse(text).settings.price_a
   ok("and writing it and reading it again changes nothing", WalletFile.serialize(again8) === WalletFile.serialize(eight)
     && WalletFile.serialize(WalletFile.parse(WalletFile.serialize(nine))) === WalletFile.serialize(nine));
   const asking = JSON.parse(text);
-  asking.assets[0].price_asked = { weekly: ["2025-01-06", "2026-03-10"], daily: ["2026-03-10", "2026-03-10"] };
-  asking.assets[1].price_asked = { metal: ["0001-01-01", "2028-02-29"] };
+  asking.assets[0].price_asked = { days: ["2025-01-06", "2026-03-10"] };
+  asking.assets[1].price_asked = { days: ["0001-01-01", "2028-02-29"] };
   delete asking.assets[2].price_asked;
   asking.fx_asked = { from: "2026-03-10", to: "2026-03-10", currencies: ["USD", "PLN"] };
   const read = WalletFile.parse(JSON.stringify(asking));
@@ -742,15 +833,15 @@ ok("the example carries no price service key", JSON.parse(text).settings.price_a
     ["rates of a day that is none", (r) => { r.fx_history = { "2026-13-01": { USD: 1 } }; }, "fx_history.2026-13-01"],
   ];
   // what is remembered as asked about: an instrument's periods, each by the kind of its question, and the rates'
-  const period = (value) => (r) => { r.assets[0].price_asked = { daily: value }; };
+  const period = (value) => (r) => { r.assets[0].price_asked = { days: value }; };
   for(const [name, value] of [["that is no list", "2026-01-01"], ["of no days", []], ["of one day", ["2026-01-01"]],
     ["of three days", ["2026-01-01", "2026-01-02", "2026-01-03"]], ["from a day that is none", ["2026-02-30", "2026-03-02"]],
     ["to a day that is none", ["2026-01-01", "2026-13-01"]], ["from a day with a time", ["2026-01-01T10:00", "2026-01-02"]],
     ["to a day with a time", ["2026-01-01", "2026-01-02 10:00"]], ["which ends before it begins", ["2026-01-02", "2026-01-01"]],
     ["of numbers", [20260101, 20260102]], ["that is null", null], ["that is an object", { 0: "2026-01-01", 1: "2026-01-02" }]]) {
-    cases.push([`a remembered period ${name}`, period(value), "assets[0].price_asked.daily"]);
+    cases.push([`a remembered period ${name}`, period(value), "assets[0].price_asked.days"]);
   }
-  for(const kind of ["hourly", "rates", "constructor"]) {
+  for(const kind of ["hourly", "rates", "constructor", "weekly", "daily", "metal"]) { // the three kinds of version 18 are no kinds of 19
     cases.push([`a remembered period of the kind ${kind}`, (r) => { r.assets[0].price_asked = { [kind]: ["2026-01-01", "2026-01-02"] }; },
       `assets[0].price_asked.${kind}`]);
   }

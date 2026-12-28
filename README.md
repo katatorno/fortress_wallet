@@ -81,10 +81,10 @@ More in [docs/privacy.md](docs/privacy.md).
 
 ## Security
 
-- **Who the page talks to.** Its own server, and two outside services after a click: the exchange rate service (`api.frankfurter.dev`) and the price service (`www.alphavantage.co`). The page's security policy names these three and the browser enforces it.
+- **Who the page talks to.** Its own server, and two outside services after a click: the exchange rate service (`api.frankfurter.dev`) and a go-between which asks the price service (EODHD) for it (`fortress-prices.tomaszmeyer.com`). The security policy names these three; the browser enforces it.
 - **What the policy cannot do.** It makes leaking harder. It cannot protect against someone who controls the server, because they control the page and its policy.
-- **What the services get.** The rate service gets your currencies' three-letter codes. The price service gets your key and one symbol with each question. Neither gets quantities, amounts, transactions, names or the file. The price window shows all of it before you click **Download**.
-- **Your price service key** stays in your wallet file, which is not encrypted. The page shows it covered but for its last four characters. The key is part of the address of a price question, so the browser's developer tools show it while they are open.
+- **What the services get.** The rate service gets your currencies' three-letter codes. The go-between gets your key and a symbol with each question, passes them to EODHD and keeps nothing. None gets quantities, amounts, names or the file. The price window shows it all before you click **Download**.
+- **Your price service key** stays in your wallet file, which is not encrypted. The page shows it covered but for its last four characters. It goes in a header of each price question, so the browser's developer tools show it while they are open.
 - **Links in your notes** work only towards web pages and e-mail addresses.
 - **Give the app an address of its own**, such as `wallet.example.com` and not `example.com/wallet`. Browser storage and file permissions belong to the whole address, so every page of a shared one has them.
 - **Build with `-i -f`**, so that no code or font is fetched from elsewhere. **Data & privacy** lists every server the page has fetched from.

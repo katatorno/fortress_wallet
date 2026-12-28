@@ -238,9 +238,9 @@ const edited = (changes, on = ON, d = world()) => {
 // ---------------------------------------------------------------- what the instruments' table saves, and its refusals
 {
   ok("the name, bucket, ticker, symbol, currency, unit, price and alert are what the instruments' table saves", (() => {
-    const e = edited({ s: { name: "Silver bars", ticker: "XAG", price_symbol: "SLV", unit: "kg", price: 30, alert_price: 40, currency: "EUR", bucket: "m2" } });
+    const e = edited({ s: { name: "Silver bars", ticker: "XAG", price_symbol: "SLV.US", unit: "kg", price: 30, alert_price: 40, currency: "EUR", bucket: "m2" } });
     const a = e.a("s");
-    return a.name === "Silver bars" && a.ticker === "XAG" && a.price_symbol === "SLV" && a.unit === "kg" && a.price === 30 && a.alert_price === 40 && a.currency === "EUR" && a.bucket === "m2"
+    return a.name === "Silver bars" && a.ticker === "XAG" && a.price_symbol === "SLV.US" && a.unit === "kg" && a.price === 30 && a.alert_price === 40 && a.currency === "EUR" && a.bucket === "m2"
       && a.price_updated === ON && a.target_in_bucket === 0;
   })());
   ok("the result is its result: the bucket brought back to 100 (the one which lost an instrument; the one which got it holds one at 0, which needs none) and the instruments whose stored prices were removed", (() => {
@@ -248,8 +248,8 @@ const edited = (changes, on = ON, d = world()) => {
     d.assets.find(a => a.id === "g").target_in_bucket = 60;
     d.assets.find(a => a.id === "s").target_in_bucket = 40;
     d.prices = { s: { "2026-01-05": [null, 25] } };
-    d.assets.find(a => a.id === "s").price_symbol = "SLV";
-    const rows = Holdings.rows(d, "metals").map(r => r.id === "s" ? { ...r, bucket: "m2", price_symbol: "XAGP" } : r);
+    d.assets.find(a => a.id === "s").price_symbol = "SLV.US";
+    const rows = Holdings.rows(d, "metals").map(r => r.id === "s" ? { ...r, bucket: "m2", price_symbol: "XAGP.US" } : r);
     const result = Holdings.save(d, "metals", rows, ON);
     return same(result.buckets, ["m1"]) && same(result.cleared, ["Silver"]) && d.assets.find(a => a.id === "g").target_in_bucket === 100 && d.assets.find(a => a.id === "s").target_in_bucket === 0;
   })());
