@@ -15,7 +15,7 @@ const { loadCore } = require("../tools/wallet.cjs");
 const { workbook, xtbSheets, zip } = require("./export.cjs");
 
 const core = loadCore();
-const { I18N, Instruments, PriceHistory, Rates, Rules, Transactions, WalletFile, WalletHistory, Xlsx, Xtb } = core;
+const { I18N, Instruments, PriceHistory, Purchases, Rates, Rules, Transactions, WalletFile, WalletHistory, Xlsx, Xtb } = core;
 const { ok, done, helpers } = require("./check.cjs");
 const { example } = helpers(core);
 
@@ -484,5 +484,105 @@ const key = (r) => r?.key ?? r;
     ok("a ticker typed in a broker's way has the symbol the import gives it, and an instrument the import adds of a ticker the table lacks has none, as before",
       Object.entries(TABLE).every(([t, s]) => PriceHistory.symbolFor(t) === s)
       && (() => { const d = equities(); Xtb.apply(d, bought("NEW.DE")); return d.assets.find(a => a.ticker === "NEW.DE").price_symbol === ""; })());
+  }
+  // the ticker of a symbol in a broker's way, and an import which finds a paper by its symbol (a paper a search made, or one typed in another way)
+  {
+    const TABLE = { "WEBN.XETRA": "WEBN.DE", "36BZ.XETRA": "CNYA.DE", "NKE.US": "NKE.US", "GALP.LS": "GALP.PT", "PKN.WAR": "PKN.PL", "PKY1.F": "PKY1.F", "NESN.SW": "NESN.CH" };
+    ok("a symbol is the ticker the broker writes: the table of the import first (the symbol 36BZ.XETRA is CNYA.DE), else the ending of the broker's of the exchange, and one the broker has no ending for stays",
+      Object.entries(TABLE).every(([s, t]) => Xtb.tickerOf(s) === t), JSON.stringify(Object.keys(TABLE).map(s => Xtb.tickerOf(s))));
+    ok("the ticker of a symbol of an exchange the table lacks, or of what is no symbol, is none", ["PKY.LSE", "PKN", "", null, 7, undefined].every(s => Xtb.tickerOf(s) === ""));
+    ok("every symbol the import's table lists gives its own ticker back", ["WEBN.DE", "ZPRS.DE", "EMXC.DE", "VWCG.DE", "CNYA.DE", "2B77.DE", "NKE.US", "GPC.US", "GALP.PT"].every(t => Xtb.tickerOf(Xtb.symbolOf(t)) === t));
+
+    const orlen = (more = {}) => { const d = equities(); d.assets.push(WalletFile.instrument({ id: "orlen", name: "Orlen", category: "equities", bucket: "last", currency: "PLN", price_symbol: "PKN.WAR", ticker: "WSE:PKN", ...more })); return d; };
+    const lots = (ticker) => bought(ticker, { names: { [ticker]: "Orlen SA" } });
+    const d = orlen();
+    const r = Xtb.apply(d, lots("PKN.PL"));
+    ok("an instrument which holds the symbol of the broker's ticker in the currency of its market is that one: the import adds none and puts its purchase there (PKN.PL is PKN.WAR, in zlotys)",
+      d.assets.length === 1 && d.transactions.length === 1 && d.transactions[0].asset_id === "orlen" && d.assets[0].ticker === "PKN.PL", JSON.stringify(d.assets.map(a => a.id)));
+    ok("and the preview says the same, as the import does", (() => { const e = orlen(); const said = Xtb.preview(e, lots("PKN.PL")); return said.rows.length === 1 && said.rows[0].added === false && e.assets.length === 1; })(), JSON.stringify(Xtb.preview(orlen(), lots("PKN.PL"))));
+    ok("importing again is the same: still one instrument", (() => { Xtb.apply(d, lots("PKN.PL")); return d.assets.length === 1 && d.transactions.length === 1; })());
+    const two = orlen();
+    two.assets.push(WalletFile.instrument({ id: "orlen2", name: "Orlen again", category: "equities", bucket: "last", currency: "PLN", price_symbol: "PKN.WAR", ticker: "ORL2" }));
+    Xtb.apply(two, lots("PKN.PL"));
+    ok("with two instruments of that symbol it does not guess: a third is added", two.assets.length === 3 && two.assets.at(-1).ticker === "PKN.PL");
+    const other = orlen({ currency: "EUR" });
+    Xtb.apply(other, lots("PKN.PL"));
+    ok("one with the symbol in another currency than the market's is not it, and neither is one with another symbol", other.assets.length === 2 && orlen({ price_symbol: "PKN.US" }).assets.length === 1
+      && (() => { const e = orlen({ price_symbol: "PKO.WAR" }); Xtb.apply(e, lots("PKN.PL")); return e.assets.length === 2; })());
+    const byTicker = orlen({ ticker: "PKN.PL", price_symbol: "" });
+    byTicker.assets.push(WalletFile.instrument({ id: "twin", name: "Twin", category: "equities", bucket: "last", currency: "PLN", price_symbol: "PKN.WAR", ticker: "TWIN" }));
+    Xtb.apply(byTicker, lots("PKN.PL"));
+    ok("the ticker comes first: an instrument written with it is the one, though another holds the symbol", byTicker.assets.length === 2 && byTicker.transactions[0].asset_id === "orlen");
+    ok("the import's own table comes first of all: WEBN.DE is its instrument `webg` even where another one holds the symbol", (() => {
+      const e = equities(); e.assets.push(WalletFile.instrument({ id: "webg", name: "World", category: "equities", bucket: "last", currency: "EUR", price_symbol: "" }), WalletFile.instrument({ id: "mine", name: "Mine", category: "equities", bucket: "last", currency: "EUR", price_symbol: "WEBN.XETRA", ticker: "MINE" }));
+      Xtb.apply(e, lots("WEBN.DE"));
+      return e.assets.length === 2 && e.transactions[0].asset_id === "webg";
+    })());
+    ok("a symbol of an exchange the broker has no ending for (Frankfurt, `.F`) names no ticker, so it finds nothing by symbol and an import of a ticker of no market is refused as before", (() => {
+      const e = equities(); e.assets.push(WalletFile.instrument({ id: "f", name: "F", category: "equities", bucket: "last", currency: "EUR", price_symbol: "PKY1.F", ticker: "PKY1.F" }));
+      return key(refusal(x => Xtb.apply(x, lots("PKY1.F")), () => e)) === "err_xtb_market";
+    })());
+  }
+  // a paper which a search made, whichever row of the import's table it is: the table's rows are gone through, none is written by hand
+  {
+    const table = Xtb.listed();
+    /** The rows of the table for which `test` is not so. */
+    const bad = (test) => table.filter(row => !test(row)).map(row => row.ticker);
+    /** A wallet which has what a search and a purchase made of the row's symbol (under `ticker`), the purchase taken out again, and the import of the row's ticker made on it. */
+    const bought_ = (row, ticker) => {
+      const d = equities();
+      const r = Purchases.record(d, { paper: { name: "Paper", ticker, symbol: row.symbol, currency: Xtb.currencyOf(row.ticker), bucket: "last" },
+        quantity: 1, price: 10, date: "2026-01-05", rate: 1.1 }, "2026-03-02");
+      Transactions.remove(d, [d.transactions.at(-1).id]);
+      Xtb.apply(d, bought(row.ticker));
+      return { d, id: r.assetId };
+    };
+    const rated = () => { const d = equities(); d.settings.fx.USD = 1.1; return d; };
+    const one = ({ d, id }) => d.assets.length === 1 && d.assets[0].id === id && d.transactions.length === 1 && d.transactions[0].asset_id === id;
+    ok("the import's table has its rows, each with a ticker, an id and a symbol of its own", table.length === 9 && table.every(r => r.ticker && r.id && r.symbol)
+      && new Set(table.map(r => r.ticker)).size === 9 && new Set(table.map(r => r.id)).size === 9);
+    ok("a paper bought by a search, with the ticker the broker writes for its symbol, is the one instrument of the import, whichever row of the import's table it is",
+      bad(row => one(bought_(row, Xtb.tickerOf(row.symbol)))).length === 0, JSON.stringify(bad(row => one(bought_(row, Xtb.tickerOf(row.symbol))))));
+    ok("a paper of the table's symbol which has a ticker of its own typed is the one instrument too, found by its symbol alone, whichever row it is: and it has the broker's ticker then",
+      bad(row => { const b = bought_(row, "MINE"); return one(b) && b.d.assets[0].ticker === row.ticker; }).length === 0);
+    ok("where the wallet has none of them, a row of the table is added with the id the table gives it and its symbol, as before",
+      bad(row => { const d = rated(); Xtb.apply(d, bought(row.ticker)); return d.assets.length === 1 && d.assets[0].id === row.id && d.assets[0].price_symbol === row.symbol; }).length === 0);
+    ok("and where the wallet has the instrument of that id, it is that one, whatever it holds of a symbol",
+      bad(row => {
+        const d = rated();
+        d.assets.push(WalletFile.instrument({ id: row.id, name: "Mine", category: "equities", bucket: "last", currency: Xtb.currencyOf(row.ticker), price_symbol: "ZZZ.US" }));
+        Xtb.apply(d, bought(row.ticker));
+        return d.assets.length === 1 && d.transactions.length === 1 && d.transactions[0].asset_id === row.id;
+      }).length === 0);
+  }
+  // two tickers of one export are two instruments, however the rows are ordered: an instrument is given to one ticker at most
+  {
+    const lotsOf = (tickers) => ({ date: "2026-03-01", names: Object.fromEntries(tickers.map(t => [t, t])), closed: [], cash: [],
+      lots: tickers.map((ticker, i) => ({ id: String(i + 1), ticker, side: "BUY", volume: 1, openPrice: 10, openDate: "2026-01-05", price: 12 })) });
+    /** What an import leaves, as a list which does not depend on the order things were added in: each instrument, its ticker, its symbol and the quantity of it. */
+    const left = (d) => { const q = Transactions.quantities(d); return d.assets.map(a => [a.id, a.ticker, a.price_symbol, q[a.id] ?? 0].join(" ")).sort(); };
+    const mine = (more) => { const d = equities(); d.assets.push(WalletFile.instrument({ id: "mine", name: "Mine", category: "equities", bucket: "last", currency: "EUR", ...more })); return d; };
+    const crossed = (tickers) => { const d = mine({ ticker: "AAA.DE", price_symbol: "BBB.XETRA" }); const r = Xtb.apply(d, lotsOf(tickers)); return { d, r }; };
+    const ab = crossed(["AAA.DE", "BBB.DE"]), ba = crossed(["BBB.DE", "AAA.DE"]);
+    ok("an instrument with the ticker of one row and the symbol of another is the first row's alone: the other is a new instrument, and the import is not refused",
+      ab.d.assets.length === 2 && ab.d.assets.find(a => a.id === "mine").ticker === "AAA.DE" && ab.d.assets.some(a => a.ticker === "BBB.DE" && a.id !== "mine"), JSON.stringify(left(ab.d)));
+    ok("and it is so in the other order of the rows: the same instruments, with the same tickers and quantities", same(left(ab.d), left(ba.d)) && ba.d.assets.length === 2, JSON.stringify([left(ab.d), left(ba.d)]));
+    ok("the preview says the same in both orders: one instrument kept, one added", [["AAA.DE", "BBB.DE"], ["BBB.DE", "AAA.DE"]].every(t => {
+      const said = Xtb.preview(mine({ ticker: "AAA.DE", price_symbol: "BBB.XETRA" }), lotsOf(t));
+      return said.rows.length === 2 && said.rows.filter(r => r.added).length === 1 && said.rows.find(r => r.ticker === "AAA.DE").added === false;
+    }));
+    // two tickers which stand for one symbol: the table's CNYA.DE is 36BZ.XETRA and so is a plain 36BZ.DE
+    const both = (tickers) => { const d = mine({ ticker: "MINE", price_symbol: "36BZ.XETRA" }); Xtb.apply(d, lotsOf(tickers)); return d; };
+    const cn = both(["CNYA.DE", "36BZ.DE"]), nc = both(["36BZ.DE", "CNYA.DE"]);
+    ok("two tickers which stand for the same symbol do not both take its instrument, nor does either: it is left as it was and both are new, whichever comes first",
+      cn.assets.length === 3 && same(left(cn), left(nc)) && cn.assets.find(a => a.id === "mine").ticker === "MINE", JSON.stringify([left(cn), left(nc)]));
+    const alone = mine({ ticker: "MINE", price_symbol: "36BZ.XETRA" });
+    Xtb.apply(alone, lotsOf(["CNYA.DE"]));
+    ok("a ticker alone which stands for the symbol takes it, as before", alone.assets.length === 1 && alone.assets[0].ticker === "CNYA.DE");
+    const taken = mine({ ticker: "CNYA.DE", price_symbol: "ZZZ.XETRA" });
+    taken.assets.push(WalletFile.instrument({ id: "other", name: "Other", category: "equities", bucket: "last", currency: "EUR", ticker: "OTH", price_symbol: "36BZ.XETRA" }));
+    Xtb.apply(taken, lotsOf(["CNYA.DE", "36BZ.DE"]));
+    ok("an instrument which a ticker of the export has by its own ticker is kept from the symbols of the others, but one which none has is free: the other holds 36BZ.XETRA, and is taken by the one ticker left",
+      taken.assets.length === 2 && taken.assets.find(a => a.id === "mine").ticker === "CNYA.DE" && taken.assets.find(a => a.id === "other").ticker === "36BZ.DE", JSON.stringify(left(taken)));
   }
 })().then(() => done(), (e) => { console.log(`  FAIL the suite broke: ${e?.stack ?? e}`); process.exit(1); });

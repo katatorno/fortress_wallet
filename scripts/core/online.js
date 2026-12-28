@@ -9,7 +9,9 @@
 // not sent. EODHD gives the history of prices, but sends no CORS header, so the page asks
 // its go-between (proxy/prices.mjs, at the address `price_proxy` of app.ini gives, through
 // `Config`), which asks EODHD: it is sent a symbol and a first day, and your key in a header
-// (never in an address). A go-between whose address is not https (http only for the
+// (never in an address); a search for a paper (`search`: a name or a ticker, as typed after a
+// click) and the price of a past day (`closeOn`: a symbol and a day) go the same road, each
+// one question, one of the day's. A go-between whose address is not https (http only for the
 // computer's own, localhost and 127.0.0.1) is none: the key would travel in the clear, and
 // the price download is off. Every request to any of them goes past the browser's cache
 // (`cache: "no-store"`): neither the request nor its answer is kept there, and nothing
@@ -27,6 +29,15 @@ const Online = (() => {
   const PACE_SECONDS = 60; // how long a refusal for asking too fast is waited out when it says nothing of it,
   const PACE_MAX_SECONDS = 120; // and at most this long when it does
   const TIMEOUT_MS = 30000;
+  const CLOSE_LOOKBACK = 10; // days before a day asked about which `closeOn` asks from, so that a day with no session has the one before it
+  const NAME_MAX = 80;       // characters of a paper's name a search keeps
+  // what a search keeps of a paper: the types of EODHD's own words which are one share or one fund
+  const TYPES = ["Common Stock", "Preferred Stock", "ETF"];
+  // a name which says the paper is a receipt for shares of a foreign firm (ADR, ADS, ADRS, GDR), by a whole word
+  const RECEIPT = /\b(?:ADR|ADS|ADRS|GDR)\b/;
+  // the text of a search, as the go-between takes it (proxy/prices.mjs holds the same rule, and a test holds the two to each other)
+  const TEXT = /^[\p{L}\p{Nd} .&-]{1,40}$/u;
+  const WORD = /[\p{L}\p{Nd}]/u;
   // the go-between's address: a host with https, or the computer's own (localhost, 127.0.0.1) with either; what is not one is no address
   const ADDRESS = /^(https:\/\/[A-Za-z0-9.-]+|https?:\/\/(localhost|127\.0\.0\.1))(:\d{1,5})?$/;
   // an option of every request: no answer is to be an old one
@@ -167,8 +178,16 @@ const Online = (() => {
    * one of `WORDS` is the service's failing, whatever it says) and the seconds it asks to wait, or the rows. Nothing of what the
    * go-between says in words goes on.
    */
-  async function _send(question, { key, stop }) {
+  async function _send(question, run) {
     const url = `${proxy().address}/eod/${question.symbol}?${new URLSearchParams({ from: question.since })}`;
+    return _ask(url, run);
+  }
+
+  /** One request of a search to the go-between, as `_send` makes one. */
+  const _sendSearch = (question, run) => _ask(`${proxy().address}/search/${encodeURIComponent(question.text)}`, run);
+
+  /** The request of `_send` once its address is made: the key in a header, no redirect, past the cache. */
+  async function _ask(url, { key, stop }) {
     const res = await fetch(url, { ..._options(stop), redirect: "error", headers: { "X-Price-Key": key } });
     const body = await res.json().catch(() => null);
     if(res.ok) return { status: res.status, body };
@@ -184,7 +203,7 @@ const Online = (() => {
    * end the price questions of the run: those after them go unasked (`ended`).
    */
   async function _askPrice(question, run) {
-    const { key, cache, pause, stop, ready } = run;
+    const { key, cache } = run;
     // the rule of what may be sent holds here too, whoever made the list
     if(!_sendable(question)) return { unsent: true };
     const params = { symbol: question.symbol, from: question.since };
@@ -195,11 +214,27 @@ const Online = (() => {
       if(rows) return { rows };
     }
     if(run.ended) return { ended: run.ended };
+    const answered = await _roundTrip(question, run, _send);
+    if(answered === STOPPED || answered.refused) return answered;
+    const rows = _rows(answered.body, key);
+    if(!rows) return { refused: "service" };
+    // text by text before it is written, so that no escaping hides the key, then once more as a whole
+    cache?.put(params, _hide(JSON.stringify(_clean(answered.body, key)), key));
+    return { rows };
+  }
+
+  /**
+   * One question to the go-between, sent by `send` and, for a refusal for asking too fast, once more after the wait: the body
+   * of the answer, `STOPPED`, or `{refused}` with the go-between's word. The limit and the key refused set `run.ended`.
+   * Every question of the app goes this road, a search and a close of a day too.
+   */
+  async function _roundTrip(question, run, send) {
+    const { key, pause, stop, ready } = run;
     for(let waited = false; ; waited = true) {
       await ready?.(question, 0);
       if(stop?.aborted) return STOPPED;
       run.requests++;
-      const answered = await _unless(stop, _guarded(key, () => _send(question, run)));
+      const answered = await _unless(stop, _guarded(key, () => send(question, run)));
       if(answered === STOPPED) { run.requests--; return STOPPED; }
       if(answered.word === "pace" && !waited) {
         await ready?.(question, answered.wait * 1000);
@@ -211,11 +246,7 @@ const Online = (() => {
         if(answered.word === "limit" || answered.word === "key") run.ended = answered.word;
         return { refused: answered.word };
       }
-      const rows = _rows(answered.body, key);
-      if(!rows) return { refused: "service" };
-      // text by text before it is written, so that no escaping hides the key, then once more as a whole
-      cache?.put(params, _hide(JSON.stringify(_clean(answered.body, key)), key));
-      return { rows };
+      return { body: answered.body };
     }
   }
 
@@ -384,5 +415,115 @@ const Online = (() => {
     return { answers, requests: run.requests, ended: run.ended, stopped: !!signal?.aborted, failed, replaced, changed };
   }
 
-  return { services, proxy, outline, fetchFx, download, fetchPrices };
+  // ---------------------------------------------------------------- one question at a click
+
+  /** The text of a search as it goes: in one normal form and trimmed, when the go-between would take it, else null. */
+  function _searchText(text) {
+    if(typeof text !== "string") return null;
+    const s = text.normalize("NFC").trim();
+    return TEXT.test(s) && WORD.test(s) && !s.includes("..") ? s : null;
+  }
+
+  /** Whether a text holds the key, in any case: a key pasted into a place which goes into an address must not be sent there. */
+  const _holds = (text, key) => { const k = typeof key === "string" ? key.trim().toLowerCase() : ""; return k !== "" && String(text).toLowerCase().includes(k); };
+
+  /** What a click's question gives when it fails before an answer: the run's words, with the stop and a failure among them. */
+  const _outcome = (got) => got === STOPPED ? { refused: "stopped" } : got;
+
+  /**
+   * A one-question run of a click: the go-between's refusals as words, a stop and a failure (`{refused: "failed", message}`,
+   * the key blanked out of it) as `{refused}` too. Nothing is thrown, nothing is kept, nothing is written to a wallet.
+   */
+  async function _once(question, send, { key, signal, pause = _wait, onWait }) {
+    const run = { key, pause, stop: signal, requests: 0, ended: null, ready: (_, wait) => wait ? onWait?.(wait) : undefined };
+    try { return _outcome(await _roundTrip(question, run, send)); }
+    catch(e) { return { refused: "failed", message: _hide(e?.message ?? e, key).slice(0, 160) }; }
+  }
+
+  /** A paper's name as it is shown: no control or invisible character, spaces collapsed, at most `NAME_MAX` characters. */
+  const _name = (v) => [...(typeof v === "string" ? v : "").replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, " ").replace(/\s+/g, " ").trim()]
+    .slice(0, NAME_MAX).join("").trim();
+
+  /**
+   * The rows of a search worth showing, of an answer's body: those of a share or a fund on an exchange of `Listings` which quotes in
+   * that exchange's currency, with a symbol which may be sent and a name; EODHD's order, a symbol once. `skipped` counts the rows of
+   * a share or a fund on an exchange the table lacks. Null where the body is no list.
+   */
+  function _found(body, key) {
+    const list = Array.isArray(body) ? _clean(body, key) : null;
+    if(!list) return null;
+    const rows = [];
+    let skipped = 0;
+    for(const r of list) {
+      if(!r || typeof r !== "object" || !TYPES.includes(r.type)) continue;
+      const exchange = Listings.byCode(r.exchange);
+      if(!exchange) { skipped++; continue; }
+      const symbol = typeof r.code === "string" ? `${r.code}.${exchange.code}` : "";
+      const name = _name(r.name);
+      if(r.currency !== exchange.currency || !PriceHistory.isSymbol(symbol) || !name || rows.some(x => x.symbol === symbol)) continue;
+      // a close is told with its day or not at all
+      const close = PriceHistory.isPrice(r.close) && Dates.isDay(r.day);
+      rows.push({ symbol, ticker: Xtb.tickerOf(symbol), name, exchange: exchange.code, currency: exchange.currency,
+        etf: r.type === "ETF", receipt: RECEIPT.test(name), close: close ? r.close : null, day: close ? r.day : null });
+    }
+    return { rows, skipped };
+  }
+
+  /**
+   * A search for a paper: the text (a name or a ticker, 1 to 40 letters, digits, spaces, dots, ampersands and hyphens) goes to
+   * EODHD through the go-between with the key, one question of the day's, and what comes back is cut down to what the app can
+   * hold (`_found`). A refusal is `{refused}` with the go-between's word (`key`, `limit`, `symbol`, `plan`, `service`, `origin`,
+   * `pace`), or `text` (the text is none: nothing is asked), `unsent` (there is no go-between: nothing is asked), `stopped` or
+   * `failed` (with `message`). A refusal for asking too fast is waited out once, as in a run of prices.
+   * @param {string} text
+   * @param {object} options
+   * @param {string} options.key  of the price service
+   * @param {AbortSignal} [options.signal]  gives the question up
+   * @param {(ms: number) => Promise<void>} [options.pause]  how to wait
+   * @param {(ms: number) => any} [options.onWait]  told of a wait before it begins
+   * @returns {Promise<{rows: Array<{symbol:string, ticker:string, name:string, exchange:string, currency:string, etf:boolean,
+   *   receipt:boolean, close:?number, day:?string}>, skipped:number} | {refused:string, message?:string}>}
+   */
+  async function search(text, { key, signal, pause, onWait } = {}) {
+    const asked = _searchText(text);
+    if(asked === null) return { refused: "text" };
+    if(proxy().address === "") return { refused: "unsent" };
+    if(!key) return { refused: "key" };
+    if(_holds(asked, key)) return { refused: "text" };
+    const got = await _once({ text: asked }, _sendSearch, { key, signal, pause, onWait });
+    if(got.refused) return got;
+    return _found(got.body, key) ?? { refused: "service" };
+  }
+
+  /**
+   * The close of a paper on a day, for a purchase on a day past: of that day, else of the last session before it (the day
+   * itself may have had none), with the day it is from. One question, one of the day's, asking from `CLOSE_LOOKBACK` days
+   * before. A metal's close goes through `PriceHistory.keptPrice` as every price does: in cents first, then divided by `units`.
+   * Nothing is kept or written to a wallet. A refusal is `{refused}` as in `search`, with `unsent` for a symbol or a day which may
+   * not be sent, and `none` where the service has no close up to that day (`first`: the first day it has one from, or null
+   * for none at all): a free key reaches a year back only.
+   * @param {string} symbol
+   * @param {string} day
+   * @param {object} options  as `search`'s, and:
+   * @param {boolean} [options.metal]
+   * @param {number} [options.units]  the instrument's `quote_units`
+   * @returns {Promise<{close:number, day:string} | {refused:string, first?:?string, message?:string}>}
+   */
+  async function closeOn(symbol, day, { key, signal, pause, onWait, metal = false, units = 1 } = {}) {
+    const question = { symbol, since: Dates.isDay(day) ? Dates.addDays(day, -CLOSE_LOOKBACK) : "" };
+    if(!_sendable(question)) return { refused: "unsent" };
+    if(!key) return { refused: "key" };
+    if(_holds(symbol, key)) return { refused: "unsent" };
+    const got = await _once(question, _send, { key, signal, pause, onWait });
+    if(got.refused) return got;
+    const rows = _rows(got.body, key);
+    if(!rows) return { refused: "service" };
+    const closes = rows.map(([d, , c]) => [d, PriceHistory.keptPrice(c, metal, units)])
+      .filter(([d, c]) => Dates.isDay(d) && PriceHistory.isPrice(c)).sort((a, b) => a[0] < b[0] ? -1 : 1);
+    const last = closes.filter(([d]) => d <= day).at(-1);
+    if(!last) return { refused: "none", first: closes[0]?.[0] ?? null };
+    return { close: last[1], day: last[0] };
+  }
+
+  return { services, proxy, outline, fetchFx, download, fetchPrices, search, closeOn };
 })();

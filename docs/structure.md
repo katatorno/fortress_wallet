@@ -51,7 +51,9 @@ fortress_wallet/
 │   │   │   │                 #     an account's role needs, what a part holds, adding one, taking one out only while it holds nothing, the refusal of an entry into one the project does not keep
 │   │   │   ├── rates.js      #   exchange rates and their save, the rate of a day (the cross rate of the base currency), the currencies, the base currency and an amount into it and back
 │   │   │   ├── cash.js       #   cash accounts, their movements in cents and their table
-│   │   │   ├── transactions.js #  buy, sell (and where its money goes), adjust, remove; quantities
+│   │   │   ├── transactions.js #  buy (and the account its money comes from), sell (and where its money goes), adjust, remove; quantities
+│   │   │   ├── purchases.js  #   a purchase in one step: a paper held or a new one, the currency it needs, the price or the amount paid, the account, all or nothing
+│   │   │   ├── listings.js   #   the one table of exchanges: the code of the price service, the name, the broker's ending, the markets, the currency; a symbol as a broker's ticker and back
 │   │   │   ├── buckets.js    #   a category's buckets, their percentages and saves
 │   │   │   ├── series.js     #   the retail treasury series: the eight kinds, what a bond's name tells, its periods and what a unit is
 │   │   │   │                 #     worth on any day, counted from the rates entered for them
@@ -68,7 +70,7 @@ fortress_wallet/
 │   │   │   ├── wallet-history.js # snapshots, stored prices (and what each was on a day), the rate of a day, the history, the purchase cost against what it is worth, the money put in from outside
 │   │   │   ├── price-history.js #  what is missing of prices and rates, what to ask, what is taken of answers (a price divided by the units of its quotation) and
 │   │   │   │                 #     remembered as asked, the symbol a ticker comes to
-│   │   │   ├── xtb.js        #   the records of an XTB export, its import into a wallet and the preview of it
+│   │   │   ├── xtb.js        #   the records of an XTB export, its import into a wallet (a paper found by its symbol too) and the preview of it; a symbol as the broker's ticker
 │   │   │   ├── start.js      #   a wallet which holds nothing, for a project begun in the page, the change of what it keeps (the categories and the parts) in place,
 │   │   │   │                 #     what a wallet holds, and what the project lacks of what the app knows
 │   │   │   ├── advice.js     #   recommendations, a rule a subject
@@ -84,7 +86,7 @@ fortress_wallet/
 │   │   ├── store.js          # the open wallet: source, checked changes, saving, a file changed elsewhere
 │   │   ├── local-file.js     # local files (File System Access API / download)
 │   │   ├── remember.js       # the only place that keeps anything in the browser
-│   │   └── online.js         # the outside services and their addresses: ECB rates, the downloads of the tool and the page
+│   │   └── online.js         # the outside services and their addresses: ECB rates, the downloads of the tool and the page, a search for a paper, the close of a day
 │   ├── ui/                   # TonkaUI kit (copy, never edited here)
 │   ├── App.jsx               # shell, navigation (a tab for each part the project keeps, and the plus at the bottom), file status, banners, the context a view is given (`commit`, `say`, `attempt`)
 │   ├── Dashboard.jsx         # the view of the dashboard, with its panel of the money to put in
@@ -162,6 +164,7 @@ fortress_wallet/
 │   │   ├── parts.cjs         #     the parts a project keeps: add, remove and keep in random sequences, what a part holds, the numbers which stay, a file of version 12
 │   │   ├── loan.cjs          #     the loan with a fixed period and another rate after it: the balance and the payment against closed formulas, a booked or planned prepayment either side of the change counted a second way, to the cent
 │   │   ├── proceeds.cjs      #     the money of a sale booked on an account: the amount at the rates of the day, the movement, the refusals, the net worth
+│   │   ├── purchases.cjs     #     purchases in one step in random wallets: the account, the quantity, the currencies, what was put in before and after, a refusal changing nothing
 │   │   └── settings.cjs      #     the settings which take a category in or out
 │   └── breakages/            #   faults made on purpose, `[what is broken, file, from, to, options]`
 │       ├── places.cjs        #     the shape of an entry and the reading of its places, shared by the tool and by `checks.test.cjs`
@@ -185,7 +188,9 @@ fortress_wallet/
     ├── mortgage.test.cjs     #   the loan: its schedule, the saves and bookings, what the view shows
     ├── advice.test.cjs       #   the hints, their texts and order
     ├── cash.test.cjs         #   the cash accounts and their movements
-    ├── transactions.test.cjs #   buying, selling, adjusting, removing, quantities
+    ├── transactions.test.cjs #   buying (and from which account), selling, adjusting, removing, quantities
+    ├── listings.test.cjs     #   the table of exchanges against one written by hand, a symbol as a broker's ticker and back, the other places which write an exchange down
+    ├── purchases.test.cjs    #   a purchase in one step: the paper, the currency, the price or the amount, the account, what was put in, every refusal changing nothing
     ├── holdings.test.cjs     #   the one table of a category's instruments: its rows (the cost of each from the replay of its own category, not of the whole wallet), its save, the amount and the currency of the purchase
     ├── instruments.test.cjs  #   adding an instrument, the save of their table
     ├── buckets.test.cjs      #   the buckets, their shares and the targets inside them
@@ -204,7 +209,7 @@ fortress_wallet/
     ├── store.test.cjs        #   saving the open wallet
     ├── online.test.cjs       #   the exchange rates, asked of the service
     ├── proxy.test.cjs        #   the go-between for the prices, run in Node with EODHD stood in for: what it takes, whom it answers, the key, what it asks, what it gives, its two files
-    ├── prices.test.cjs       #   the download of prices and rates, the services stood in for
+    ├── prices.test.cjs       #   the download of prices and rates, a search and the close of a day, the whole way to an import, the services stood in for
     ├── gaps.test.cjs         #   what the wallet lacks, and what a run leaves remembered
     ├── download.test.cjs     #   the page's download
     ├── links.test.cjs        #   which links in the notes keep their address

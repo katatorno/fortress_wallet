@@ -37,6 +37,65 @@ const Xtb = (() => {
   /** The symbol at the price service which the import's table gives a broker's ticker, or an empty text for one it does not list. */
   const symbolOf = (ticker) => typeof ticker === "string" && Object.hasOwn(KNOWN, ticker) ? KNOWN[ticker].symbol : "";
 
+  /**
+   * The rows of the import's table, each the broker's `ticker`, the `id` of the instrument of a wallet which has one and its `symbol`
+   * at the price service: what a test goes through, so that it names none by hand.
+   * @returns {Array<{ticker: string, id: string, symbol: string}>}
+   */
+  const listed = () => Object.entries(KNOWN).map(([ticker, k]) => ({ ticker, id: k.id, symbol: k.symbol }));
+
+  /**
+   * The ticker as the broker writes it, of a symbol at the price service: where the import's table lists the symbol, the ticker it
+   * stands for (`36BZ.XETRA` is `CNYA.DE`), else the ending the broker writes for the symbol's exchange (`Listings.brokerTicker`:
+   * `PKN.WAR` is `PKN.PL`). An empty text for a symbol of an exchange the table lacks, and for what is no symbol. A paper added by
+   * a search is given this ticker, so that the broker's export finds it, the one instrument.
+   * @param {*} symbol
+   * @returns {string}
+   */
+  function tickerOf(symbol) {
+    const listed = Object.entries(KNOWN).find(([, k]) => k.symbol === symbol);
+    return listed ? listed[0] : Listings.brokerTicker(symbol);
+  }
+
+  /**
+   * The one of `assets` which holds the symbol a broker's ticker stands for, in the currency of that market, when there is exactly
+   * one: the broker's `PKN.PL` is the instrument whose symbol is `PKN.WAR` and whose currency is PLN, whatever ticker it was written
+   * with; a ticker of the import's table stands for the symbol the table gives it (`CNYA.DE` for `36BZ.XETRA`). Undefined for a
+   * ticker which stands for no symbol, and for none or more than one such instrument.
+   */
+  function _bySymbol(assets, ticker) {
+    const symbol = symbolOf(ticker) || Listings.symbolOfBroker(ticker);
+    if(!symbol) return undefined;
+    const currency = Listings.exchangeOf(symbol).currency;
+    const same = assets.filter(a => a.price_symbol === symbol && a.currency === currency);
+    return same.length === 1 ? same[0].id : undefined;
+  }
+
+  /**
+   * The instrument of the wallet each ticker of an export is, as a map from the ticker to the id, the same whatever order the
+   * tickers come in: first the instrument the import's table names by its id (where the wallet has one of that id), else the one
+   * with that ticker, then, among the instruments no ticker of the export has been given so far, the one which holds the symbol
+   * the ticker stands for (`_bySymbol`), when no other ticker of the export stands for it too. A ticker with none is not in the map:
+   * it is a new instrument.
+   * @returns {Map<string, string>}
+   */
+  function _instrumentsOf(work, tickers) {
+    const ids = new Map();
+    for(const ticker of tickers) {
+      const row = Object.hasOwn(KNOWN, ticker) ? KNOWN[ticker] : null;
+      const id = work.assets.find(a => a.id === row?.id)?.id ?? work.assets.find(a => a.ticker === ticker)?.id;
+      if(id) ids.set(ticker, id);
+    }
+    const free = work.assets.filter(a => ![...ids.values()].includes(a.id));
+    const wanted = new Map();
+    for(const ticker of tickers.filter(t => !ids.has(t))) {
+      const id = _bySymbol(free, ticker);
+      if(id) wanted.set(id, [...(wanted.get(id) ?? []), ticker]);
+    }
+    for(const [id, stand] of wanted) if(stand.length === 1) ids.set(stand[0], id);
+    return ids;
+  }
+
   /** A day from the number a sheet holds it as (days since 1899-12-30). */
   const _serial = (x) => new Date(Math.round((Number(x) - 25569) * 864e5)).toISOString().slice(0, 10);
   const _after = (rows, head) => rows.slice(rows.findIndex(r => r.A === head) + 1);
@@ -139,10 +198,10 @@ const Xtb = (() => {
 
     const holding = Transactions.quantities(data); // what the wallet holds before the import, whatever brought it
     const tickers = [...new Set([...x.lots, ...x.closed].map(l => l.ticker))];
-    const rows = [];
+    const rows = [], ids = _instrumentsOf(work, tickers);
     for(const ticker of tickers) {
       const known = KNOWN[ticker];
-      const id = known?.id ?? work.assets.find(a => a.ticker === ticker)?.id ?? _idOf(ticker);
+      const id = ids.get(ticker) ?? known?.id ?? _idOf(ticker);
       let asset = work.assets.find(a => a.id === id);
       const added = !asset;
       const held = x.lots.filter(l => l.ticker === ticker);
@@ -222,7 +281,8 @@ const Xtb = (() => {
    * Puts an export into the wallet: replaces what an earlier import brought in (transactions and cash operations whose
    * ids start with `xtb-`), sets the opening quantity of every instrument of the export to 0, as it holds all of its
    * lots, adds the instruments the wallet lacks (each among the equities, whatever its ticker, in the bucket of the equities chosen for
-   * it or the last; one the wallet has already, by id or by ticker, is left in its bucket, whatever its category), and puts the account's
+   * it or the last; one the wallet has already, by id, by ticker or, where its ticker names none, by the one instrument which holds its symbol in the currency
+   * of its market (`_bySymbol`), is left in its bucket, whatever its category), and puts the account's
    * cash and its log in (the account is cash: a project which does
    * not keep the cash accounts comes to keep them, and the result says so). Everything is checked
    * before anything is changed: it throws Rules.RuleError and leaves the wallet as it was when the account is
@@ -248,5 +308,5 @@ const Xtb = (() => {
    */
   const preview = (data, x, buckets = {}) => _import(data, x, buckets).result;
 
-  return { read, apply, preview, currencyOf, symbolOf, NOTE };
+  return { read, apply, preview, currencyOf, symbolOf, tickerOf, listed, NOTE };
 })();
