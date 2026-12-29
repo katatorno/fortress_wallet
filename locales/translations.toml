@@ -4935,9 +4935,9 @@ pl = "Nic nie znaleziono. Spróbuj innej pisowni nazwy albo wpisz papier ręczni
 pt = "Nada encontrado. Tente o nome de outra maneira ou escreva o título à mão."
 
 [search_skipped]
-en = "{count} more on exchanges this app does not know are left out."
-pl = "Pominięto jeszcze {count} z giełd, których aplikacja nie zna."
-pt = "Foram deixados de fora mais {count} de bolsas que a aplicação não conhece."
+en = "Results left out, from exchanges this app does not know: {count}."
+pl = "Pominięte wyniki z giełd, których aplikacja nie zna: {count}."
+pt = "Resultados deixados de fora, de bolsas que a aplicação não conhece: {count}."
 
 [search_off]
 en = "This page has no go-between for prices, so it cannot search. Type the paper in by hand below."
@@ -4948,6 +4948,11 @@ pt = "Esta página não tem intermediário de preços, por isso não pode procur
 en = "Searching asks the price service, which needs your key: save it in the price window. Or type the paper in by hand below."
 pl = "Szukanie pyta serwis cen, który potrzebuje Twojego klucza: zapisz go w oknie cen. Albo wpisz papier ręcznie poniżej."
 pt = "Procurar pergunta ao serviço de preços, que precisa da sua chave: guarde-a na janela de preços. Ou escreva o título à mão abaixo."
+
+[search_need_key_quotes]
+en = "Searching asks the price service, which needs your key: save it in the price window."
+pl = "Szukanie pyta serwis cen, który potrzebuje Twojego klucza: zapisz go w oknie cen."
+pt = "Procurar pergunta ao serviço de preços, que precisa da sua chave: guarde-a na janela de preços."
 
 [quotes_none]
 en = "no quotes"

@@ -9,9 +9,9 @@
 const { buyKit } = require("../buy-page.cjs");
 
 module.exports = async function walk(h) {
-  const { js, waitFor, quiet, check, state, inPhase, bare, clear, wallet, mouseClick, add } = h;
+  const { js, waitFor, quiet, check, state, inPhase, bare, clear, wallet, mouseClick, add, KEY } = h;
   const kit = await buyKit(h);
-  const { q, T, tabs, open, said, found, dayOf, typeIn, afterAsk, search, choose, addBtn, accountId, warsaw, dp, changeBtn, modeBtn, buyOrlen } = kit;
+  const { q, T, tabs, open, said, found, dayOf, typeIn, afterAsk, search, choose, addBtn, accountId, tx, warsaw, dp, changeBtn, modeBtn, buyOrlen } = kit;
 
   // what sections 13, 14 and 20 stand on: the shares of ORLEN held, with their quotes
   await buyOrlen();
@@ -64,6 +64,14 @@ module.exports = async function walk(h) {
     (await js("document.querySelector('.view').textContent")).includes(await T("quotes_help")));
   check("14. the table of the shares has one column of the quotes in place of the ticker and the symbol: a paper which has them says it in a few words (its code and exchange), one which has none says so",
     orlenCell === `PKN · ${warsaw}` && noneCell === await T("quotes_none") && !(await js("[...document.querySelectorAll('.view .edit-grid thead th')].map(x => x.textContent.trim())")).some(x => [x === "Ticker", x === "Symbol"].includes(true)), [orlenCell, noneCell]);
+  // with no key, the window of the quotes: the paper is there already, so the sentence does not offer to type one in below
+  await js("Settings.saveKey(Store.get(), ''); true");
+  await js("rowOf('Orlen Energia Holding').querySelector('.quote-cell').click()"); await waitFor("!!dlg()", 5000); await quiet();
+  const noKey = await js("({ text: dlg().textContent, buttons: [...dlg().querySelectorAll('button')].map(b => b.textContent.trim()) })");
+  check("14. with no key the window says that a key is needed and leads to the price window, with no search and no word of typing the paper in below",
+    noKey.text.includes(await T("search_need_key_quotes")) && !noKey.text.includes(await T("search_need_key")) && noKey.buttons.some(b => b.endsWith(tx.prices)) && !noKey.buttons.some(b => b.endsWith(tx.search)), noKey);
+  await js("dlg() && button(t('btn_close'), dlg()).click()"); await waitFor("!dlg()", 5000); await quiet();
+  await js(`Settings.saveKey(Store.get(), ${q(KEY)}); true`);
   await open(tabs.cash); await open(tabs.market);
   const ticker0 = JSON.parse(await wallet()).assets.find(a => a.name === "Orlen Energia Holding").ticker;
   const quote14 = await cellText("Orlen Energia Holding");

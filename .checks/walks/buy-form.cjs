@@ -12,7 +12,7 @@ const { buyKit } = require("../buy-page.cjs");
 module.exports = async function walk(h) {
   const { lang, js, shot, quiet, check, see, state, inPhase, bare, KEY, clear, wallet, mouseClick, nameOf, symbolOf, TODAY, L, SESSIONS, LEVEL, bar, add, weekdayOf } = h;
   const kit = await buyKit(h);
-  const { q, T, tabs, open, said, found, dayOf, dmy, afterAsk, search, choose, addBtn, accountId, tx, warsaw, dateBox, dp, amountBox, currencyBox, dayBtn, costSaid, weekdayKey } = kit;
+  const { q, T, tabs, open, said, found, dayOf, dmy, afterAsk, search, choose, addBtn, accountId, tx, warsaw, dateBox, dp, amountBox, currencyBox, dayBtn, costSaid, weekdayKey, modeBtn } = kit;
 
   // ---------------------------------------------------------------- 1. the form as it opens
   state.phase = "buy1";
@@ -153,6 +153,35 @@ module.exports = async function walk(h) {
   await choose("Nike Inc");
   const swapped = await js("({ amount: " + amountBox + ".value, currency: " + currencyBox + ".value, line: buyP().querySelector('.day-price small').textContent })");
   check("7. a price taken goes away with a change of the paper too, the cost of a question is said again, and the currency is that of the paper chosen (the dollar), not the one of the paper before", swapped.amount === "" && swapped.line === costSaid && swapped.currency === "USD", swapped);
+  // the price goes with a change of the currency too: it is a price in the paper's currency, and would be read as one in the other
+  const form7 = () => js("({ amount: " + amountBox + ".value, currency: " + currencyBox + ".value, per: [...buyP().querySelectorAll('.toggle > .btn.active')].map(b => b.textContent.trim()), line: buyP().querySelector('.day-price small').textContent })");
+  const inCurrency = async (code) => { await js("buySet(" + currencyBox + ", " + q(code) + ")"); await quiet(); return form7(); };
+  state.phase = "buy7x";
+  await mouseClick(modeBtn("buy_for_all")); await quiet();
+  await mouseClick(dayBtn); await afterAsk("buy7x");
+  const taken = await form7(), euro = await inCurrency("EUR");
+  check("7. a change of the currency takes the price taken away, as a change of the day does: the field is empty, the toggle is 'for all' again, the cost of a question is said again, and the currency stays the one chosen",
+    Number(taken.amount) > 0 && taken.currency === "USD" && euro.amount === "" && euro.per.includes(await T("buy_for_all")) && euro.line === costSaid && euro.currency === "EUR", [taken, euro]);
+  await mouseClick(dayBtn); await afterAsk("buy7x", 1);
+  await js("buyFill(t('buy_how_much'), ['77'])"); await quiet();
+  const over = await inCurrency("EUR");
+  check("7. a price taken and then corrected by hand stays when the currency is changed: the figure typed is read in the currency chosen", over.amount === "77" && over.currency === "EUR", over);
+  await mouseClick(dayBtn); await afterAsk("buy7x", 2);
+  await mouseClick(modeBtn("buy_for_all")); await quiet();
+  const turned = await form7(), away = await inCurrency("EUR");
+  check("7. a price taken and read another way by a click of the toggle goes with the currency too, and the toggle stays as the person left it",
+    Number(turned.amount) > 0 && away.amount === "" && away.per.includes(await T("buy_for_all")) && away.currency === "EUR", [turned, away]);
+  await mouseClick(dayBtn); await afterAsk("buy7x", 3);
+  await mouseClick(modeBtn("buy_for_all")); await quiet();
+  const ofNike = await form7();
+  await js("[...buyP().querySelectorAll('button')].find(b => b.textContent.trim().endsWith(t('btn_change_paper'))).click()"); await quiet();
+  await js("buySet(buyCtrls(t('buy_held_pick'))[0], Store.get().assets.find(a => a.name === 'Prime All Country World').id)"); await quiet();
+  const ofPrime = await js("({ amount: " + amountBox + ".value, currency: " + currencyBox + ".value })");
+  check("7. and it goes with a paper of another currency chosen in place of its own", Number(ofNike.amount) > 0 && ofNike.currency === "USD" && ofPrime.amount === "" && ofPrime.currency === "EUR", [ofNike, ofPrime]);
+  await js("[...buyP().querySelectorAll('button')].find(b => b.textContent.trim().endsWith(t('btn_change_paper'))).click()"); await quiet();
+  await search("nike", "buy7y");
+  await choose("Nike Inc");
+
   // a Sunday: the close of the Friday before it, said so
   let SUN = add(TODAY, -1); while(weekdayOf(SUN) !== 0) SUN = add(SUN, -1);
   const FRI = SESSIONS.filter(d => d < SUN).at(-1);

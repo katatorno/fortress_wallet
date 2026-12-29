@@ -95,12 +95,12 @@ function _foundList(app, got, pick, why) {
  * there is no key (then the way to the price window, where it is saved). Null where the search can be made.
  * @returns {?Element}
  */
-function _searchOff(app, category) {
+function _searchOff(app, category, byHand) {
   const { T, data } = app;
   if(!Browser.can("prices")) return <small tone="note">{T("browser_prices_unsupported")}</small>;
   if(Online.proxy().address === "") return <small tone="note">{T("search_off")}</small>;
   if(Settings.keyOf(data)) return null;
-  return <stack gap="xs"><small tone="note">{T("search_need_key")}</small>{pricesButton(app, category)}</stack>;
+  return <stack gap="xs"><small tone="note">{byHand ? T("search_need_key") : T("search_need_key_quotes")}</small>{pricesButton(app, category)}</stack>;
 }
 
 /**
@@ -111,12 +111,13 @@ function _searchOff(app, category) {
  * @param {object} app
  * @param {{category: string, onPick: (row:object) => void, stamp: () => (() => boolean), why?: (row:object) => ?string, memo?: object}} options
  *   `category` is the one the price window opens for; `stamp` is `askOnce`'s; `why` gives a row the reason it may not be chosen, or null;
- *   `memo` keeps the text and the answer for the form (none: not kept)
+ *   `memo` keeps the text and the answer for the form (none: not kept); `byHand` is false where no paper is typed below the search (the window of
+ *   the quotes), and the sentence with no key does not offer it
  * @returns {Element}  `.focus()` puts the cursor in the field
  */
-function paperSearch(app, { category, onPick, stamp, why = () => null, memo = {} }) {
+function paperSearch(app, { category, onPick, stamp, why = () => null, memo = {}, byHand = true }) {
   const { data, T } = app;
-  const off = _searchOff(app, category);
+  const off = _searchOff(app, category, byHand);
   if(off) return off;
   const out = <stack gap="xs"></stack>;
   const field = <Input placeholder={T("search_placeholder")} onChange={() => { memo.text = field.value; }} onEnter={() => go()} />;
