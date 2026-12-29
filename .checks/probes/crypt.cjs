@@ -130,7 +130,7 @@ async function outcome(fn) {
 async function sentOf(fn) {
   try { await fn(); return ""; } catch(e) { return JSON.stringify([e.key, e.vars, e.message, String(e)]); }
 }
-const EITHER = new Set(["err_crypt_wrong", "err_crypt_newer"]);
+const EITHER = new Set(["err_crypt_wrong", "err_crypt_newer", "err_crypt_damaged"]);
 
 // ---------------------------------------------------------------- the rules of a password, as I count them
 
@@ -290,7 +290,7 @@ async function oneRun(run) {
     try { mineOpens(bad.text, "password", password); off.tamper.push(`${tag}: my count reads a file with a changed ${bad.where}`); } catch { /* it must fail */ }
   }
   const cut = second.slice(0, upTo(second.length - 1));
-  if(!EITHER.has(await outcome(() => Crypt.open(cut, { password }, inner)))) off.tamper.push(`${tag}: a file cut short opens`);
+  if(await outcome(() => Crypt.open(cut, { password }, inner)) !== "err_crypt_damaged") off.tamper.push(`${tag}: a file cut short opens, or is not said to be damaged`);
 
   // an envelope written by my count is opened by the module
   const mine = nodeCrypto.randomBytes(20), mineCode = codeOf(mine), pass2 = aPassword();

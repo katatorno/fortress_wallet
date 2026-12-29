@@ -35,8 +35,8 @@ const moduleName = (file) => {
  * @returns {{ctx: object, run: (code:string) => any}}
  */
 function loadScripts(files, globals = {}) {
-  // what the browser gives besides the language: the URL, the text coder and decoder, the unpacking of a zip and the WebCrypto
-  const ctx = vm.createContext({ console, URL, URLSearchParams, TextDecoder, TextEncoder, DecompressionStream, crypto: globalThis.crypto, ...globals });
+  // what the browser gives besides the language: the URL, the text coder and decoder, the unpacking of a zip, the WebCrypto and base64
+  const ctx = vm.createContext({ console, URL, URLSearchParams, TextDecoder, TextEncoder, DecompressionStream, crypto: globalThis.crypto, btoa, atob, ...globals });
   for(const f of files) vm.runInContext(fs.readFileSync(path.join(CORE, f), "utf8"), ctx, { filename: f });
   return { ctx, run: (code) => vm.runInContext(code, ctx) };
 }
