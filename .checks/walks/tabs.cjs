@@ -78,6 +78,18 @@ module.exports = async function walk(h) {
     [tab(TXT.metals).instruments, tab(TXT.bonds).instruments]);
   check("each category's tab has the way to the price window and the exchange rates; no other tab has them", allA.every(v => [TXT.market, TXT.metals, TXT.bonds].includes(v.label) === (v.hasPrices && v.hasRates)
     && (v.hasPrices === v.hasRates)), allA.map(v => [v.label, v.hasPrices, v.hasRates]));
+  // no name of a row of a form is cut, at the width of a screen: the kit cuts a text of a share of a row with "…", the app lets such a name wrap
+  const cut = [];
+  let names7 = 0;
+  for(const label of (await js("rail()")).filter(l => l !== TXT.plus)) {
+    await js(`openTab(${JSON.stringify(label)})`); await quiet();
+    const found = await js(`(() => { document.querySelectorAll('.view details').forEach(d => { d.open = true; });
+      return [...document.querySelectorAll('.view row > strong[flex]')].filter(el => el.offsetParent).map(el => { const r = document.createRange(); r.selectNodeContents(el);
+        return [el.textContent.trim(), r.getBoundingClientRect().width > el.clientWidth + 1 || el.scrollWidth > el.clientWidth + 1]; }); })()`);
+    names7 += found.length;
+    cut.push(...found.filter(x => x[1]).map(x => `${label}: ${x[0]}`));
+  }
+  check("no name of a row of a form is cut in any tab of the example, the folds open: a name too long for its column wraps", names7 > 30 && cut.length === 0, { names: names7, cut });
   await js(BUY_PAGE);
   await js(`openTab(${JSON.stringify(TXT.market)})`); await quiet();
   await js("buyManual('Probe paper', 'EUR')"); await quiet();

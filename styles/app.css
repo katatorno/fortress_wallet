@@ -10,18 +10,18 @@
   --c5: light-dark(#8e5bb5, #a47bc9); /* the line of the bonds in it; their class elsewhere is c3 */
   --c6: light-dark(#d6336c, #ee5a8f); /* the line of the home, less its loan, in it */
   --c7: light-dark(#6f8f00, #7fa31f); /* the cash accounts of the plan, in every chart which draws them (no category has it) */
-  /* the lines of single papers, ten and then the same ten dashed: each 3:1 against the panel in both themes and apart from the others also to a protanope and
-     a deuteranope (`.tests/views.test.cjs` holds both) */
-  --i1: light-dark(#0589f2, #64afff);
-  --i2: light-dark(#e85a0f, #c94d0d);
+  /* the lines of single papers, ten and then the same ten dashed: each 3:1 against what a panel is drawn on (`--bg3`) in both themes and apart from the others
+     also to a protanope and a deuteranope (`.tests/views.test.cjs` holds both) */
+  --i1: light-dark(#0582ec, #64afff);
+  --i2: light-dark(#df5403, #c94d0d);
   --i3: light-dark(#b361b1, #ad4eac);
   --i4: light-dark(#914d03, #ffad6c);
   --i5: light-dark(#6f42c1, #d5c9ff);
   --i6: light-dark(#443e00, #ac9f1a);
-  --i7: light-dark(#016e5b, #11d7b4);
+  --i7: light-dark(#0e6b5d, #11d7b4);
   --i8: light-dark(#013191, #4379e1);
   --i9: light-dark(#6c0155, #ba88a8);
-  --i10: light-dark(#309a4f, #9fffb1);
+  --i10: light-dark(#08954e, #9fffb1);
   /* how strong the target behind a current-share bar is */
   --pale: 0.3;
 }
@@ -81,6 +81,8 @@ select.cell-input { min-width: 8.5rem; border-color: var(--border); cursor: poin
 /* a select whose longest option is wider than its panel (where the money of a sale goes) gives way to the panel, and cuts the option it shows */
 .select.select-fit { flex: 0 1 auto; min-width: 0; max-width: 100%; text-overflow: ellipsis; }
 .cell-check { width: 1rem; height: 1rem; accent-color: var(--accent); }
+/* the name of a row of a form (`formRow`) wraps where its column is too narrow for it, rather than being cut with "…" as the kit cuts a text given a share of a row */
+row > strong[flex] { white-space: normal; overflow-x: visible; overflow-wrap: break-word; }
 
 /* ---------------------------------------------------------------- the purchase form: the list of papers a search found, the paper chosen, the quote of a row */
 .found-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-xs); }
