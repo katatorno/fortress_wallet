@@ -120,7 +120,7 @@ fortress_wallet/
 │   ├── Plan.jsx              # a contribution plan as a table, its notes, the box of the emergency fund and the record, which the calculator and the dashboard share
 │   ├── FileDialog.jsx        # the Project window and the window of a first visit (with its welcome): example, new, open; save as, download a copy
 │   ├── PriceDialog.jsx       # the download of prices: the key, what is sent, the run, its result, the button which opens it, and the note under a chart with days of no quotes
-│   ├── Charts.jsx            # SVG charts, no library; the line chart writes amounts in the wallet's base currency, or as it is told, draws steps and breaks a line where a day has no value; the grouped bars can put a pale band of a colour behind a group
+│   ├── Charts.jsx            # SVG charts, no library; the line chart writes amounts in the wallet's base currency, or as it is told, draws steps and breaks a line where a day has no value; the grouped bars can put a pale band of a colour behind a group; a chart of a history has its ranges, and where asked a legend of buttons which hide its lines
 │   └── Widgets.jsx           # metric, editable table, expander, note, slider; how the known categories look, and the colour of the accounts of the plan
 ├── styles/
 │   ├── face/ ui/             # TonkaUI kit styles
@@ -157,6 +157,7 @@ fortress_wallet/
 │   │   ├── base.cjs          #     the example counted in dollars: the sign of the dollar in the amounts and on the axes of the charts, none of the euro, the settings' line
 │   │   ├── bonds.cjs         #     the bonds' tab: kinds, rates, the form, the chart (steps, days with no worth), a click of the mouse on Show details
 │   │   ├── dashboard.cjs     #     the order of the dashboard's panels, the line of the home in its history, the legend of the composition, the panel of the money to put in, the buckets no longer on it, the record and the way to the calculator
+│   │   ├── legend.cjs        #     the legend of the history of the net worth: a line hidden with the mouse and with the keys, every line hidden, the choice kept over a range, a tab and a language and not over a reload, the narrow screen in both themes
 │   │   ├── holdings.cjs      #     the one table of a category
 │   │   ├── categories.cjs    #     a wallet with more in it: the axes of the charts, the poorer bonds' tab (and what the details of a bond lack), the one table in all its cases, the steps of a new project
 │   │   ├── removals.cjs      #     an account closed and a currency removed, with the refusals

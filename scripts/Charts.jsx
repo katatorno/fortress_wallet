@@ -73,19 +73,40 @@ const _fit = (text, px) => {
 
 const _ts = (iso) => { const [y, m, d] = iso.split("-").map(Number); return Date.UTC(y, m - 1, d); };
 
-/** Legend: a swatch and a name per series; `shape` "bar" | "line" | "dash" | "diamond". */
+/** The sign of a series in a legend: `shape` "bar" | "line" | "dash" | "diamond". */
+const _ChartSwatch = ({ shape, cls }) => (
+  <svg viewBox="0 0 14 14" width="14" height="14" class="chart-swatch">
+    {shape === "diamond" ? <path d="M7 1 L13 7 L7 13 L1 7 Z" class="chart-target" />
+      : shape === "line" || shape === "dash"
+        ? <line x1="1" y1="7" x2="13" y2="7" class={["chart-line", "s-" + cls, shape === "dash" && "chart-dash"]} />
+        : <rect x="1" y="2" width="12" height="10" rx="2" class={cls} />}
+  </svg>
+);
+
+/** Legend: a swatch and a name per series. */
 const _ChartLegend = ({ items }) => (
   <row gap="md" class="chart-legend">
     {items.map(it => (
       <inline gap="xs">
-        <svg viewBox="0 0 14 14" width="14" height="14" class="chart-swatch">
-          {it.shape === "diamond" ? <path d="M7 1 L13 7 L7 13 L1 7 Z" class="chart-target" />
-            : it.shape === "line" || it.shape === "dash"
-              ? <line x1="1" y1="7" x2="13" y2="7" class={["chart-line", "s-" + it.cls, it.shape === "dash" && "chart-dash"]} />
-              : <rect x="1" y="2" width="12" height="10" rx="2" class={it.cls} />}
-        </svg>
+        <_ChartSwatch shape={it.shape} cls={it.cls} />
         <span tone="meta">{it.name}</span>
       </inline>
+    ))}
+  </row>
+);
+
+/**
+ * The legend of a chart as buttons, one a line: a click (Enter and the space too) hides its line and shows it again, `aria-pressed`
+ * says whether it is shown. A button keeps its place and its focus, `onChange(key, shown)` draws the chart anew.
+ * @param {{items:Array<{key:string, name:string, cls:string, shape:string}>, hidden:Set<string>, onChange:(key:string, shown:boolean) => void}} props
+ */
+const _ChartToggles = ({ items, hidden, onChange }) => (
+  <row gap="xs" class="chart-legend chart-toggles">
+    {items.map(it => (
+      <ActiveBtn size="sm" active={!hidden.has(it.key)} onChange={(shown) => onChange(it.key, shown)}>
+        <_ChartSwatch shape={it.shape} cls={it.cls} />
+        <span>{it.name}</span>
+      </ActiveBtn>
     ))}
   </row>
 );
@@ -333,7 +354,7 @@ function _followPointer(svg, { cursor, dots, tip }, g) {
   svg.addEventListener("pointerleave", leave);
 }
 
-const _LineChart = ({ series, lang, currency, marker, height = 260, markers, zoom, money }, W) => {
+const _LineChart = ({ series, lang, currency, marker, height = 260, markers, zoom, money, legend = true }, W) => {
   const h = height, left = 56, bottom = 26, top = 12, right = 12;
   const pts = series.flatMap(s => s.points);
   if(!pts.length) return <Empty icon="show_chart" />;
@@ -383,39 +404,49 @@ const _LineChart = ({ series, lang, currency, marker, height = 260, markers, zoo
 
   return (
     <stack gap="sm">
-      <_ChartLegend items={series.map(s => ({ name: s.name, cls: s.cls, shape: s.dash ? "dash" : "line" }))} />
+      {legend ? <_ChartLegend items={series.map(s => ({ name: s.name, cls: s.cls, shape: s.dash ? "dash" : "line" }))} /> : null}
       <div class="chart-wrap">{svg}{tip}</div>
     </stack>
   );
 };
 
-// the range chosen for each history chart, for as long as the page is open
+// the range chosen for each history chart, and the lines hidden in one whose legend is clicked (by their keys), for as long as the page is open
 const _chartRanges = {};
+const _chartHidden = {};
 // the key of the text of each range (`ChartMath.RANGES`)
 const _RANGE_KEYS = { all: "range_all", five_years: "range_five_years", three_years: "range_three_years", year: "range_year", quarter: "range_quarter", month: "range_month", week: "range_week" };
 
 /**
  * A history chart with the choice of how far back it looks: the whole history to
  * start with, or the last five years, three years, year, three months, month or week. Its amounts are in the wallet's base currency, or written as `money` says.
- * @param {{app:object, id:string, series:Array<{name:string, cls:string, dash?:boolean, steps?:boolean,
- *   points:Array<[string, ?number]>}>, money?:(v:number) => string}} props  the series as `LineChart` takes them
+ * With `toggles` its legend is buttons which hide a line and show it again: a hidden one is no part of the chart, of the read-out under the pointer or of the
+ * scale of the axis, and a chart with every line hidden says so instead of drawing one. A line is known by its `key`, by its colour where it has none (its name changes with the language).
+ * @param {{app:object, id:string, series:Array<{key?:string, name:string, cls:string, dash?:boolean, steps?:boolean,
+ *   points:Array<[string, ?number]>}>, money?:(v:number) => string, toggles?:boolean}} props  the series as `LineChart` takes them
  */
-const RangeChart = ({ app, id, series, money }) => {
+const RangeChart = ({ app, id, series, money, toggles }) => {
   const slot = <div></div>;
-  function draw(range) {
-    const from = ChartMath.rangeStart(range);
-    const shown = series.map(s => ({ ...s, points: ChartMath.clipPoints(s.points, from) }));
-    slot.replaceChildren(<LineChart lang={app.L} currency={app.base} series={shown} zoom={range !== "all"} money={money}
-      markers={shown.every(s => s.points.length < 40)} />);
+  const hidden = _chartHidden[id] ??= new Set();
+  const keyOf = (s) => s.key ?? s.cls;
+  function draw() {
+    const range = _chartRanges[id] || "all", from = ChartMath.rangeStart(range);
+    const shown = series.filter(s => !toggles || !hidden.has(keyOf(s))).map(s => ({ ...s, points: ChartMath.clipPoints(s.points, from) }));
+    slot.replaceChildren(shown.length
+      ? <LineChart lang={app.L} currency={app.base} series={shown} zoom={range !== "all"} money={money} legend={!toggles}
+        markers={shown.every(s => s.points.length < 40)} />
+      : <Empty icon="show_chart" description={app.T("chart_all_hidden")} />);
   }
-  const chosen = _chartRanges[id] || "all";
   const pick = (
-    <Toggle size="sm" value={chosen} onChange={(range) => { _chartRanges[id] = range; draw(range); }}>
+    <Toggle size="sm" value={_chartRanges[id] || "all"} onChange={(range) => { _chartRanges[id] = range; draw(); }}>
       {ChartMath.RANGES.map(r => <ToggleBtn value={r} label={app.T(_RANGE_KEYS[r])} />)}
     </Toggle>
   );
-  draw(chosen);
-  return <stack gap="sm"><div class="range-pick">{pick}</div>{slot}</stack>;
+  const legend = toggles
+    ? <_ChartToggles items={series.map(s => ({ key: keyOf(s), name: s.name, cls: s.cls, shape: s.dash ? "dash" : "line" }))} hidden={hidden}
+      onChange={(key, on) => { if(on) hidden.delete(key); else hidden.add(key); draw(); }} />
+    : null;
+  draw();
+  return <stack gap="sm"><div class="range-pick">{pick}</div>{legend}{slot}</stack>;
 };
 
 /**

@@ -644,6 +644,8 @@ module.exports = [
   ["history: the line of one not held before jumps from nothing", WALLET_HISTORY, "const changed = !!old?.quantity && old.quantity !== quantity;", "const changed = !!old && old.quantity !== quantity;", { suite: "history" }],
   ["history: every line of a day of a move has a worth before it", WALLET_HISTORY, "const changed = !!old?.quantity && old.quantity !== quantity;", "const changed = !!old?.quantity;", { suite: "history" }],
   ["price change: it is counted from the first price of all, not of the range", WALLET_HISTORY, " && (!from || d.slice(0, 10) >= from)", "", { suite: "history" }],
+  ["price change: a price stored on the first day of the range is left out", WALLET_HISTORY, "d.slice(0, 10) >= from", "d.slice(0, 10) > from", { suite: "history" }],
+  ["price change: every line is counted from the first instrument's price of its first day", WALLET_HISTORY, "const first = priced[0][1];", "const first = price(assets[0], priced[0][0]);", { suite: "history" }],
   ["price change: the current price is left out", WALLET_HISTORY, "[...stored.filter(d => d.slice(0, 10) < to), to] : []", "stored : []", { suite: "history" }],
   ["price change: a price stored for the last day stands beside the current one", WALLET_HISTORY, "stored.filter(d => d.slice(0, 10) < to), to]", "stored, to]", { suite: "history" }],
   ["price change: one with no price in the range has the current price alone", WALLET_HISTORY, "(stored.length ? ", "(true ? ", { suite: "history" }],

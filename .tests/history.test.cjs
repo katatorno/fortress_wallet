@@ -895,8 +895,12 @@ const wallet = () => WalletFile.normalize({
     same(change(d, ["a"]), { lines: [{ id: "a", points: [["2026-01-05", 0], ["2026-01-08", 25], ["2026-01-10", 725]] }], missing: [] }));
   ok("in a range the change is counted from the first day of it which has a price: from the 6th a begins at 15, 99 being 560 above it",
     same(change(d, ["a"], "2026-01-06").lines[0].points, [["2026-01-08", 0], ["2026-01-10", 560]]));
+  ok("a price stored on the very first day of the range is in it: from the 8th a begins at 15 on the 8th, and is not missing",
+    same(change(d, ["a"], "2026-01-08"), { lines: [{ id: "a", points: [["2026-01-08", 0], ["2026-01-10", 560]] }], missing: [] }));
   ok("the lines are in the order of the ids, an id of no instrument left out, and each has its own days",
     same(change(d, ["c", "nobody", "a"]).lines.map(l => [l.id, l.points.length]), [["c", 3], ["a", 3]]));
+  ok("each line is counted from its own first price, whichever stands before it: c from 5, 6 being 20 and 8 being 60 above it, and after it a from its 12",
+    same(change(d, ["c", "a"]).lines.map(l => l.points.map(p => p[1])), [[0, 20, 60], [0, 25, 725]]));
   const dollar = make([], [{ id: "u", currency: "USD", price: 12 }]);
   dollar.fx_history = { "2026-01-05": { USD: 1 }, "2026-01-08": { USD: 9 } };
   for(const [date, close] of [["2026-01-05", 10], ["2026-01-08", 11]]) WalletHistory.addPrice(dollar, "u", date, null, close);

@@ -307,6 +307,11 @@ en = "Net worth history"
 pl = "Historia majątku"
 pt = "Evolução do património"
 
+[chart_all_hidden]
+en = "Every line is hidden. The buttons above show them again."
+pl = "Wszystkie linie są ukryte. Przyciski powyżej pokazują je z powrotem."
+pt = "Todas as linhas estão ocultas. Os botões acima voltam a mostrá-las."
+
 [chart_bucket]
 en = "Bucket “{bucket}” – share vs target"
 pl = "Koszyk „{bucket}” – udział vs cel"
