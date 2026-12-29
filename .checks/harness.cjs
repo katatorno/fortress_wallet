@@ -118,15 +118,35 @@ const PAGE_HELPERS = `window.t = (k, v) => Texts.tr(Store.get(), k, v);
   window.bolds = () => [...dlg().querySelectorAll('.modal-body span')].filter(s => s.querySelector(':scope > strong')).map(s => ({ text: s.textContent, bold: [...s.querySelectorAll(':scope > strong')].map(b => b.textContent) }));
   true`;
 
+/** What the first failed check of a walk which stops there throws, so that nothing more of the walk runs. */
+class Stopped extends Error {}
+
+/**
+ * The checks of a walk, a line each, and their count. With `stopFirst` (the run of a fault: the first check which fails has
+ * noticed it, and the rest of the walk adds nothing) the first which fails is counted and printed and then throws `Stopped`,
+ * until `toTheEnd`: the checks of the end of a walk are all made, whatever fails.
+ * @returns {{check: function, counts: () => {checks: number, failed: number}, toTheEnd: () => void}}
+ */
+function checker({ stopFirst = false, print = console.log } = {}) {
+  let checks = 0, failed = 0, stops = stopFirst;
+  const check = (name, good, detail = "") => {
+    checks++;
+    if(!good) failed++;
+    print(`${good ? "ok  " : "FAIL"} ${name}${detail && !good ? "\n       " + (typeof detail === "string" ? detail : JSON.stringify(detail)).slice(0, 1200) : ""}`);
+    if(!good && stops) throw new Stopped(name);
+  };
+  return { check, counts: () => ({ checks, failed }), toTheEnd: () => { stops = false; } };
+}
+
 /**
  * Opens the app of `app` (the tree under test) in a headless browser and gives a walk everything it stands on.
- * @param {{app?: string, lang?: string, scratch?: string, keepProjectWindow?: boolean}} [options]  `lang` is chosen by the select of
- *   the top bar; the "Project" window which the page opens by itself at its start is closed, as a person closes it, unless
- *   `keepProjectWindow` (the walk which is about that window)
+ * @param {{app?: string, lang?: string, scratch?: string, keepProjectWindow?: boolean, stopFirst?: boolean}} [options]  `lang` is
+ *   chosen by the select of the top bar; the "Project" window which the page opens by itself at its start is closed, as a person
+ *   closes it, unless `keepProjectWindow` (the walk which is about that window); `stopFirst` as `checker` takes it
  * @returns {Promise<object>} `js` (evaluate in the page), `check`, `see`, `state` (`state.phase` names what the stand-ins log,
  *   `state.respond` answers a service request), `net` (the requests which reached a stand-in), the world of `world.cjs`, and `finish`
  */
-async function open({ app = APP, lang = "en", scratch = os.tmpdir(), keepProjectWindow = false } = {}) {
+async function open({ app = APP, lang = "en", scratch = os.tmpdir(), keepProjectWindow = false, stopFirst = false } = {}) {
   const browser = findBrowser();
   if(!browser) throw new Error("no browser found: Edge or Chrome is needed (the path may be given in FORTRESS_BROWSER)");
   const gone = missingLibraries(app);
@@ -140,14 +160,10 @@ async function open({ app = APP, lang = "en", scratch = os.tmpdir(), keepProject
   const errors = [];       // what the console logged as an error
   const errorWhere = [];   // the script each of them came from (its address, empty where none is told), one for each of `errors`
   const state = { phase: "start", respond: () => ({}) };
-  let failed = 0, checks = 0;
+  const tally = checker({ stopFirst });
+  const { check } = tally;
   const seen = {};
   const see = (name, value) => { seen[name] = value; console.log(`  ${name}: ${typeof value === "string" ? value : JSON.stringify(value)}`); };
-  const check = (name, good, detail = "") => {
-    checks++;
-    if(!good) failed++;
-    console.log(`${good ? "ok  " : "FAIL"} ${name}${detail && !good ? "\n       " + (typeof detail === "string" ? detail : JSON.stringify(detail)).slice(0, 1200) : ""}`);
-  };
   const bare = (x) => x.url.split(KEY).join("<the key>").replace("https://", "");
 
   fs.mkdirSync(scratch, { recursive: true });
@@ -341,13 +357,13 @@ async function open({ app = APP, lang = "en", scratch = os.tmpdir(), keepProject
     check("no request tried to leave the machine, and no host nobody gave leave to was asked", out.length === 0 && others.length === 0, { out, others });
     check("the wallet at the end would open as a file", await js("WalletFile.check(Store.get()).length === 0"));
     await closeAll();
-    return { checks, failed };
+    return tally.counts();
   }
 
   return { ...W, core, proxy: proxyOf(app), js, send, sleep, shot, waitFor, quiet, check, see, seen, state, net, others, errors, errorWhere, loadFailed, inPhase, bare, KEY, lang, base, app, resize, mouseClick, frame,
     clear: async () => { await js("Alert.clear()"); await sleep(450); },
     wallet: () => js("WalletFile.serialize(Store.get())"),
-    counts: () => ({ checks, failed }), finish, closeAll, setLanguage, reload, closeProjectWindow };
+    counts: tally.counts, toTheEnd: tally.toTheEnd, finish, closeAll, setLanguage, reload, closeProjectWindow };
 }
 
-module.exports = { open, findBrowser, libraries, missingLibraries, fetchLibraries, fileList, CACHE, KEY };
+module.exports = { open, checker, Stopped, findBrowser, libraries, missingLibraries, fetchLibraries, fileList, CACHE, KEY };

@@ -9,11 +9,14 @@ const path = require("node:path");
 const { APP } = require("../tools/wallet.cjs");
 
 let pass = 0, fail = 0, finished = false;
+// a run of a fault (the slow layer) ends a suite at its first failed check, as `done` ends it: the fault is noticed, and the rest adds nothing
+const stopFirst = process.env.FORTRESS_STOP_FIRST === "1";
 
-/** Counts a check and prints it as `  ok   name` or `  FAIL name`, with `detail` under a failed one. */
+/** Counts a check and prints it as `  ok   name` or `  FAIL name`, with `detail` under a failed one; a failed one ends a suite which is told to stop. */
 function ok(name, cond, detail = "") {
   if(cond) pass++; else fail++;
   console.log(`  ${cond ? "ok  " : "FAIL"} ${name}${cond || !detail ? "" : "\n       " + detail}`);
+  if(!cond && stopFirst) done();
 }
 
 /** Prints how many checks passed and failed, and ends the process: with 1 when one failed. */
