@@ -10,6 +10,18 @@
   --c5: light-dark(#8e5bb5, #a47bc9); /* the line of the bonds in it; their class elsewhere is c3 */
   --c6: light-dark(#d6336c, #ee5a8f); /* the line of the home, less its loan, in it */
   --c7: light-dark(#6f8f00, #7fa31f); /* the cash accounts of the plan, in every chart which draws them (no category has it) */
+  /* the lines of single papers, ten and then the same ten dashed: each 3:1 against the panel in both themes and apart from the others also to a protanope and
+     a deuteranope (`.tests/views.test.cjs` holds both) */
+  --i1: light-dark(#0589f2, #64afff);
+  --i2: light-dark(#e85a0f, #c94d0d);
+  --i3: light-dark(#b361b1, #ad4eac);
+  --i4: light-dark(#914d03, #ffad6c);
+  --i5: light-dark(#6f42c1, #d5c9ff);
+  --i6: light-dark(#443e00, #ac9f1a);
+  --i7: light-dark(#016e5b, #11d7b4);
+  --i8: light-dark(#013191, #4379e1);
+  --i9: light-dark(#6c0155, #ba88a8);
+  --i10: light-dark(#309a4f, #9fffb1);
   /* how strong the target behind a current-share bar is */
   --pale: 0.3;
 }
@@ -145,6 +157,30 @@ select.cell-input { min-width: 8.5rem; border-color: var(--border); cursor: poin
 .chart .chart-line.s-c1, .chart .chart-line.s-c2, .chart .chart-line.s-c3, .chart .chart-line.s-c4, .chart .chart-line.s-c5, .chart .chart-line.s-c6,
 .chart .chart-line.s-cn,
 .chart-swatch .chart-line { fill: none; stroke-width: 2; }
+/* the lines of single papers, and their sum: in the colour of the text and wider, so that it is none of them */
+.s-i1 { stroke: var(--i1); fill: var(--i1); }
+.chart-key.i1 { background: var(--i1); }
+.s-i2 { stroke: var(--i2); fill: var(--i2); }
+.chart-key.i2 { background: var(--i2); }
+.s-i3 { stroke: var(--i3); fill: var(--i3); }
+.chart-key.i3 { background: var(--i3); }
+.s-i4 { stroke: var(--i4); fill: var(--i4); }
+.chart-key.i4 { background: var(--i4); }
+.s-i5 { stroke: var(--i5); fill: var(--i5); }
+.chart-key.i5 { background: var(--i5); }
+.s-i6 { stroke: var(--i6); fill: var(--i6); }
+.chart-key.i6 { background: var(--i6); }
+.s-i7 { stroke: var(--i7); fill: var(--i7); }
+.chart-key.i7 { background: var(--i7); }
+.s-i8 { stroke: var(--i8); fill: var(--i8); }
+.chart-key.i8 { background: var(--i8); }
+.s-i9 { stroke: var(--i9); fill: var(--i9); }
+.chart-key.i9 { background: var(--i9); }
+.s-i10 { stroke: var(--i10); fill: var(--i10); }
+.chart-key.i10 { background: var(--i10); }
+.s-ct { stroke: var(--text); fill: var(--text); }
+.chart-key.ct { background: var(--text); }
+.chart .chart-line.s-ct { stroke-width: 3; }
 .chart-swatch .chart-target { fill: var(--text); }
 
 .chart-legend { font-size: var(--text-sm); }
@@ -162,8 +198,9 @@ select.cell-input { min-width: 8.5rem; border-color: var(--border); cursor: poin
 /* ---------------------------------------------------------------- a legend of buttons: a line shown is as in a legend, a hidden one is struck through and faded */
 .chart-toggles .btn.active { color: var(--text2); background: transparent; border-color: var(--border); }
 .chart-toggles .btn.active:hover { background: var(--surface2); color: var(--text); }
-.chart-toggles .btn:not(.active) { color: var(--text4); border-color: transparent; text-decoration: line-through; }
-.chart-toggles .btn:not(.active) .chart-swatch { opacity: 0.35; }
+.chart-toggles .btn[aria-pressed="false"] { color: var(--text4); border-color: transparent; text-decoration: line-through; }
+.chart-toggles .btn[aria-pressed="false"] .chart-swatch { opacity: 0.35; }
+.chart-toggles .btn.chart-dim { opacity: 0.6; }
 .chart-toggles .btn-label { display: inline-flex; align-items: center; gap: var(--space-xs); }
 
 /* ---------------------------------------------------------------- target bars */

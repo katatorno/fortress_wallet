@@ -21,7 +21,7 @@
 // labels from `Bonds.types`, the fields a type asks for, the nominal of the line under the units from the logic, no amount, whole units, no type of a view's own),
 // the prices in a new project (the one button of the price window opening a category's step, left out for the bonds by the table of extras alone, the last step with one place which
 // keeps the project and the numbers of what its prices lack from `Start.contents`, the bar of the download to make left out over the steps by the open view) and the
-// position of `.content` in `styles/app.css`.
+// position of `.content` in `styles/app.css`, and the ten colours of the lines of single papers there.
 // Run: tonka test fortress_wallet   (or: node .tests/views.test.cjs)
 
 const { readFileSync, readdirSync } = require("node:fs");
@@ -1160,5 +1160,63 @@ ok("the search for the matching of the first step's ticks to the wallet finds no
 ok("the search reads a template's expression, a regular expression and a comment as they are", unsourcedCalls(made({
   "a.jsx": "const A = () => `x ${lost()} fn(a)`; const r = /(a+)b(/; // gone()\n/* gone() */ const s = 'it(' + \"x(\";\n",
 }), here).join() === "a.jsx: lost(");
+
+// ---------------------------------------------------------------- the colours of the lines of single papers (styles/app.css), on the panels of styles/face/brand.css
+
+const linear = (hex) => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255).map(c => c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+const light = ([r, g, b]) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
+const contrast = (a, b) => (Math.max(light(a), light(b)) + 0.05) / (Math.min(light(a), light(b)) + 0.05);
+// how a colour is seen: as it is, and by a protanope and a deuteranope (Machado, Oliveira and Fernandes, 2009)
+const SEEN = { normal: null,
+  protanope: [[0.152286, 1.052583, -0.204868], [0.114503, 0.786281, 0.099216], [-0.003882, -0.048116, 1.051998]],
+  deuteranope: [[0.367322, 0.860646, -0.227968], [0.280085, 0.672501, 0.047413], [-0.01182, 0.04294, 0.968881]] };
+const seenBy = (c, m) => m ? m.map(k => Math.min(Math.max(k[0] * c[0] + k[1] * c[1] + k[2] * c[2], 0), 1)) : c;
+/** How far apart two colours look: their distance in OKLab, times 100. */
+function apart(a, b) {
+  const lab = ([r, g, bl]) => {
+    const [l, m, s] = [[0.4122214708, 0.5363325363, 0.0514459929], [0.2119034982, 0.6806995451, 0.1073969566], [0.0883024619, 0.2817188376, 0.6299787005]].map(k => Math.cbrt(k[0] * r + k[1] * g + k[2] * bl));
+    return [0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s, 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s, 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s];
+  };
+  const [x, y] = [lab(a), lab(b)];
+  return 100 * Math.hypot(...x.map((v, i) => v - y[i]));
+}
+
+/**
+ * What is wrong with the ten colours `--i1` to `--i10`: one missing or with no class of its own, one which stands out from the panel by less
+ * than 3:1 in a theme (the darker surface of the light theme, the lighter of the dark: the harder ones), and two which look too near in a theme
+ * to a normal eye (under 14) or to a protanope or a deuteranope (under 8.5).
+ */
+function paperColours(css, brand) {
+  const wrong = [], found = [];
+  const panels = [brand.match(/--surface:\s*light-dark\((#\w{6}),/)?.[1], brand.match(/--surface2:\s*light-dark\(#\w{6},\s*(#\w{6})\)/)?.[1]];
+  if(!panels.every(Boolean)) return ["no panel colours in brand.css"];
+  for(let n = 1; n <= 10; n++) {
+    const m = css.match(new RegExp(`--i${n}: light-dark\\((#[0-9a-f]{6}), (#[0-9a-f]{6})\\);`));
+    if(!m) { wrong.push(`no colour --i${n}`); continue; }
+    if(!css.includes(`.s-i${n} { stroke: var(--i${n}); fill: var(--i${n}); }`) || !css.includes(`.chart-key.i${n} { background: var(--i${n}); }`)) wrong.push(`--i${n}: no class of its line or of its mark in the read-out`);
+    found.push({ n, of: [linear(m[1]), linear(m[2])] });
+  }
+  ["light", "dark"].forEach((theme, t) => {
+    for(const a of found) if(contrast(a.of[t], linear(panels[t])) < 3) wrong.push(`--i${a.n} is too near the ${theme} panel: ${contrast(a.of[t], linear(panels[t])).toFixed(2)}:1`);
+    for(const [who, m] of Object.entries(SEEN)) for(const a of found) for(const b of found) {
+      const far = a.n < b.n ? apart(seenBy(a.of[t], m), seenBy(b.of[t], m)) : null;
+      if(far !== null && far < (who === "normal" ? 14 : 8.5)) wrong.push(`--i${a.n} and --i${b.n} are one to a ${who} eye in the ${theme} theme: ${far.toFixed(1)}`);
+    }
+  });
+  return wrong;
+}
+
+const styles = readFileSync(path.join(APP, "styles/app.css"), "utf8"), brand = readFileSync(path.join(APP, "styles/face/brand.css"), "utf8");
+check("the ten colours of the lines of single papers each stand out from the panel at 3:1 or more in both themes and are apart from one another, also to a protanope and a deuteranope",
+  paperColours(styles, brand));
+{
+  const with_ = (n, pair) => styles.replace(new RegExp(`--i${n}: light-dark\\([^)]*\\);`), `--i${n}: light-dark(${pair});`);
+  const finds = (css, what) => paperColours(css, brand).some(x => x.includes(what));
+  ok("the search for the colours of the papers finds one too pale for the light panel, one too dark for the dark, two which only a deuteranope sees as one, a colour gone and one with no class of its line",
+    finds(with_(1, "#ffd000, #64afff"), "--i1 is too near the light panel") && finds(with_(1, "#0589f2, #202040"), "--i1 is too near the dark panel")
+    && finds(with_(2, "#d35400, #c94d0d").replace(/--i3: light-dark\([^)]*\);/, "--i3: light-dark(#7f8c00, #ad4eac);"), "--i2 and --i3 are one to a deuteranope eye")
+    && !finds(with_(2, "#d35400, #c94d0d").replace(/--i3: light-dark\([^)]*\);/, "--i3: light-dark(#7f8c00, #ad4eac);"), "--i2 and --i3 are one to a normal eye")
+    && finds(styles.replace("--i10:", "--i0:"), "no colour --i10") && finds(styles.replace(".s-i4 {", ".s-x4 {"), "--i4: no class"));
+}
 
 done();

@@ -97,19 +97,26 @@ const _ChartLegend = ({ items }) => (
 
 /**
  * The legend of a chart as buttons, one a line: a click (Enter and the space too) hides its line and shows it again, `aria-pressed`
- * says whether it is shown. A button keeps its place and its focus, `onChange(key, shown)` draws the chart anew.
- * @param {{items:Array<{key:string, name:string, cls:string, shape:string}>, hidden:Set<string>, onChange:(key:string, shown:boolean) => void}} props
+ * says whether it is shown. A button keeps its place and its focus, `onChange(key, shown)` draws the chart anew. A `dim` one is
+ * faded and says why in its `title`; with `onAll` two more buttons follow, which show and hide together.
+ * @param {{items:Array<{key:string, name:string, cls:string, shape:string, dim?:boolean, title?:string}>, hidden:Set<string>,
+ *   onChange:(key:string, shown:boolean) => void, onAll?:(shown:boolean) => void, names?:string[]}} props  `names` of the buttons "all" and "none"
  */
-const _ChartToggles = ({ items, hidden, onChange }) => (
-  <row gap="xs" class="chart-legend chart-toggles">
-    {items.map(it => (
-      <ActiveBtn size="sm" active={!hidden.has(it.key)} onChange={(shown) => onChange(it.key, shown)}>
-        <_ChartSwatch shape={it.shape} cls={it.cls} />
-        <span>{it.name}</span>
-      </ActiveBtn>
-    ))}
-  </row>
-);
+const _ChartToggles = ({ items, hidden, onChange, onAll, names }) => {
+  const buttons = items.map(it => (
+    <ActiveBtn size="sm" class={it.dim ? "chart-dim" : null} title={it.title} active={!hidden.has(it.key)} onChange={(shown) => onChange(it.key, shown)}>
+      <_ChartSwatch shape={it.shape} cls={it.cls} />
+      <span>{it.name}</span>
+    </ActiveBtn>
+  ));
+  const all = (shown) => { onAll(shown); buttons.forEach((b, i) => { b.active = !hidden.has(items[i].key); }); };
+  return (
+    <row gap="xs" class="chart-legend chart-toggles">
+      {buttons}
+      {onAll ? [true, false].map((shown, i) => <Button size="sm" variant="ghost" class="chart-all" onClick={() => all(shown)}>{names[i]}</Button>) : null}
+    </row>
+  );
+};
 
 /**
  * Horizontal bars: the current share drawn over a taller, paler bar for the target,
@@ -270,7 +277,8 @@ const _StackedBars = ({ xs, series, lang, currency }, W) => {
  *   and then jumps (a sum put in, which arrives on a day), its points, read-out and legend being those of any other;
  *   `marker` an ISO date drawn as a dotted line (today), or a list of them (today, the day a rate changes);
  *   `zoom` fits the value axis around the points instead of starting at zero; `money` writes an
- *   amount in the read-out, where it is not in `currency` (the euro unless it says another, the base currency), which the axis is then given without a sign
+ *   amount in the read-out, where it is not in `currency` (the euro unless it says another, the base currency), which the axis is then given without a sign;
+ *   with `percent` the values are changes in per cent, written so on the axis and in the read-out
  */
 const LineChart = (props) => _responsiveChart((W) => _LineChart(props, W));
 
@@ -293,10 +301,15 @@ function _timeTicks(x0, x1, W, left, right) {
  * every tick exactly, in one unit (`ChartMath.tickLabels`), with the sign of the currency or, where the chart writes its amounts another way
  * (`money`), as numbers.
  */
-function _valueAxis(values, zoom, lang, money, currency) {
+function _valueAxis(values, zoom, lang, money, currency, percent) {
   const full = ChartMath.niceMax(Math.max(...values, 1));
-  const axis = zoom ? ChartMath.axisRange(Math.min(...values), Math.max(...values))
+  // a chart of per cents goes below 0, so its axis is always the one around the values
+  const axis = zoom || percent ? ChartMath.axisRange(Math.min(...values), Math.max(...values))
     : { lo: 0, hi: full, ticks: [0, 0.25, 0.5, 0.75, 1].map(f => f * full) };
+  if(percent) {
+    const decimals = [0, 1].find(d => axis.ticks.every(t => Number(t.toFixed(d)) === t)) ?? 2;
+    return { axis, label: (v) => I18N.percent(lang, v, decimals) };
+  }
   return { axis, label: _tickWriter(lang, axis.ticks, money ? null : currency ?? "EUR") };
 }
 
@@ -354,7 +367,7 @@ function _followPointer(svg, { cursor, dots, tip }, g) {
   svg.addEventListener("pointerleave", leave);
 }
 
-const _LineChart = ({ series, lang, currency, marker, height = 260, markers, zoom, money, legend = true }, W) => {
+const _LineChart = ({ series, lang, currency, marker, height = 260, markers, zoom, money, percent, legend = true }, W) => {
   const h = height, left = 56, bottom = 26, top = 12, right = 12;
   const pts = series.flatMap(s => s.points);
   if(!pts.length) return <Empty icon="show_chart" />;
@@ -362,8 +375,8 @@ const _LineChart = ({ series, lang, currency, marker, height = 260, markers, zoo
   const x0 = Math.min(...xs), x1 = Math.max(...xs, x0 + 86400000);
   // a day with no value is no point of the axis; the value before a day's jump (a third item) is one
   const valued = pts.flatMap(p => [p[1], p[2]]).filter(v => v !== null && v !== undefined);
-  const { axis, label } = _valueAxis(valued.length ? valued : [0], zoom, lang, money, currency);
-  const amount = money || ((v) => I18N.money(lang, v, 0, currency));
+  const { axis, label } = _valueAxis(valued.length ? valued : [0], zoom, lang, money, currency, percent);
+  const amount = percent ? (v) => (v > 0 ? "+" : "") + I18N.percent(lang, v) : money || ((v) => I18N.money(lang, v, 0, currency));
   const X = (t) => left + (t - x0) / (x1 - x0) * (W - left - right);
   const Y = (v) => top + (1 - (v - axis.lo) / (axis.hi - axis.lo)) * (h - top - bottom);
   const draw = (points) => points.map((p, i) => `${i ? "L" : "M"}${X(_ts(p[0])).toFixed(1)} ${Y(p[1]).toFixed(1)}`).join(" ");
@@ -383,8 +396,8 @@ const _LineChart = ({ series, lang, currency, marker, height = 260, markers, zoo
         <text x={left - 6} y={Y(v) + 4} text-anchor="end" class="chart-axis">{label(v)}</text>
       </g>)}
       {showDays
-        ? series[0].points.filter((p, i, all) => i % Math.ceil(all.length / 8) === 0)
-          .map(p => <text x={X(_ts(p[0]))} y={h - 8} text-anchor="middle" class="chart-axis">{Dates.dayMonthYear(p[0]).slice(0, 5)}</text>)
+        ? [...new Set(pts.map(p => p[0]))].sort().filter((d, i, all) => i % Math.ceil(all.length / 8) === 0)
+          .map(d => <text x={X(_ts(d))} y={h - 8} text-anchor="middle" class="chart-axis">{Dates.dayMonthYear(d).slice(0, 5)}</text>)
         : byMonth
           ? months.map(t => <text x={X(t)} y={h - 8} text-anchor="middle" class="chart-axis">{monthLabel(t)}</text>)
           : years.map(y => <text x={X(Date.UTC(y, 0, 1))} y={h - 8} text-anchor="middle" class="chart-axis">{y}</text>)}
@@ -418,31 +431,45 @@ const _RANGE_KEYS = { all: "range_all", five_years: "range_five_years", three_ye
 
 /**
  * A history chart with the choice of how far back it looks: the whole history to
- * start with, or the last five years, three years, year, three months, month or week. Its amounts are in the wallet's base currency, or written as `money` says.
+ * start with, or the last five years, three years, year, three months, month or week. Its amounts are in the wallet's base currency, or written as `money` says, or
+ * with `percent` its values are changes in per cent.
  * With `toggles` its legend is buttons which hide a line and show it again: a hidden one is no part of the chart, of the read-out under the pointer or of the
  * scale of the axis, and a chart with every line hidden says so instead of drawing one. A line is known by its `key`, by its colour where it has none (its name changes with the language).
- * @param {{app:object, id:string, series:Array<{key?:string, name:string, cls:string, dash?:boolean, steps?:boolean,
- *   points:Array<[string, ?number]>}>, money?:(v:number) => string, toggles?:boolean}} props  the series as `LineChart` takes them
+ * Where the lines are not one a button, `toggles` is `{items, all}`: the buttons, and the keys which "all" and "none" show and hide; `series` is then a function
+ * which gives the lines for what is hidden and the first day of the range, `onDraw` hears both before each drawing and `empty` gives what stands where no line is left.
+ * A series with `note` has no button: it is named over the chart while it is drawn.
+ * @param {{app:object, id:string, series:Array<{key?:string, name:string, cls:string, dash?:boolean, steps?:boolean, note?:boolean,
+ *   points:Array<[string, ?number]>}>|((hidden:Set<string>, from:?string) => Array), money?:(v:number) => string, percent?:boolean,
+ *   toggles?:boolean|{items:Array, all:string[]}, onDraw?:(hidden:Set<string>, from:?string) => void, empty?:(hidden:Set<string>, from:?string) => Element}} props
+ *   the series as `LineChart` takes them
  */
-const RangeChart = ({ app, id, series, money, toggles }) => {
+const RangeChart = ({ app, id, series, money, percent, toggles, onDraw, empty }) => {
   const slot = <div></div>;
   const hidden = _chartHidden[id] ??= new Set();
   const keyOf = (s) => s.key ?? s.cls;
   function draw() {
     const range = _chartRanges[id] || "all", from = ChartMath.rangeStart(range);
-    const shown = series.filter(s => !toggles || !hidden.has(keyOf(s))).map(s => ({ ...s, points: ChartMath.clipPoints(s.points, from) }));
+    onDraw?.(hidden, from);
+    const lines = typeof series === "function" ? series(hidden, from) : series.filter(s => !toggles || !hidden.has(keyOf(s)));
+    const shown = lines.map(s => ({ ...s, points: ChartMath.clipPoints(s.points, from) }));
+    const notes = shown.filter(s => s.note).map(s => ({ name: s.name, cls: s.cls, shape: s.dash ? "dash" : "line" }));
     slot.replaceChildren(shown.length
-      ? <LineChart lang={app.L} currency={app.base} series={shown} zoom={range !== "all"} money={money} legend={!toggles}
-        markers={shown.every(s => s.points.length < 40)} />
-      : <Empty icon="show_chart" description={app.T("chart_all_hidden")} />);
+      ? <stack gap="sm">
+        {notes.length ? <_ChartLegend items={notes} /> : null}
+        <LineChart lang={app.L} currency={app.base} series={shown} zoom={range !== "all"} money={money} percent={percent} legend={!toggles}
+          markers={shown.every(s => s.points.length < 40)} />
+      </stack>
+      : empty ? empty(hidden, from) : <Empty icon="show_chart" description={app.T("chart_all_hidden")} />);
   }
   const pick = (
     <Toggle size="sm" value={_chartRanges[id] || "all"} onChange={(range) => { _chartRanges[id] = range; draw(); }}>
       {ChartMath.RANGES.map(r => <ToggleBtn value={r} label={app.T(_RANGE_KEYS[r])} />)}
     </Toggle>
   );
+  const items = toggles && (toggles.items ?? series.map(s => ({ key: keyOf(s), name: s.name, cls: s.cls, shape: s.dash ? "dash" : "line" })));
+  const onAll = toggles?.all && ((shown) => { for(const key of toggles.all) if(shown) hidden.delete(key); else hidden.add(key); draw(); });
   const legend = toggles
-    ? <_ChartToggles items={series.map(s => ({ key: keyOf(s), name: s.name, cls: s.cls, shape: s.dash ? "dash" : "line" }))} hidden={hidden}
+    ? <_ChartToggles items={items} hidden={hidden} onAll={onAll} names={[app.T("btn_show_all"), app.T("btn_show_none")]}
       onChange={(key, on) => { if(on) hidden.delete(key); else hidden.add(key); draw(); }} />
     : null;
   draw();
