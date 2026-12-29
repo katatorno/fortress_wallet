@@ -335,6 +335,19 @@ const round = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, Ma
     return near(into, 400, 1e-6) && p.notes.filter(n => n === said).length === 1 && p.notes.length === 2; // the other note says the first bucket waits
   })());
 
+  ok("a bucket which holds something and gets the purchases of two of its instruments at once is counted with all of it: what it held and both purchases (80% of what equities are then, less the 100 it held and what went into it)", (() => {
+    const x = made();
+    x.categories.bonds.buy = false; x.cash[0].in_plan = false; // the whole 400 goes into the equities
+    x.buckets[Buckets.of(x, "equities")[0]].target_pct_in_category = 50;
+    x.buckets.mixed = { category: "equities", target_pct_in_category: 50, max_pct_in_category: 80 };
+    for(const [id, units] of [["m1", 10], ["m2", 0]]) x.assets.push(WalletFile.instrument({ id, name: id.toUpperCase(), category: "equities", bucket: "mixed", currency: "EUR", price: 10, opening_quantity: units, target_in_bucket: 50 }));
+    const p = Plan.contribution(x, 400, false, 0), buys = p.lines.filter(l => l.kind === "buy");
+    const into = (ids) => buys.filter(l => ids.includes(l.asset_id)).reduce((a, l) => a + l.base, 0);
+    const room = 0.8 * (Valuation.categoryValues(x).equities + into(["world", "m1", "m2"])) - (100 + into(["m1", "m2"]));
+    const said = Texts.tr(x, "note_bucket_room", { bucket: "mixed", room: Texts.money(x, room), limit: Texts.num(x, 80) });
+    return near(into(["world", "m1", "m2"]), 400, 1e-6) && into(["m1"]) > 0 && into(["m2"]) > 0 && room > 0 && p.notes.filter(n => n === said).length === 1;
+  })());
+
   // the order: the emergency fund, the prepayment pot, then the plan
   {
     const x = made();

@@ -51,10 +51,12 @@ Every view in full: [docs/features.md](docs/features.md).
 
 ## New in 2.2
 
-- **Prices come from one service, EODHD**, asked through a go-between of your own, and the old service is gone.
-- **A paper is added in one form**, *Add to the wallet*: search it by its name (*Orlen*), choose it, say when, how many and for how much, and where the money came from. You type no ticker and no symbol. *Held for long* is for what you had before you began.
-- **One column, *Quotes***, stands in place of the ticker and the symbol of the tables (*PKN · Warsaw*): a click on it changes what a price is asked for.
-- **A purchase is paid from an account**, or from outside the app, in the form and in the Transactions tab; a currency the wallet lacks is added with its rate.
+- **Prices come from one service, EODHD**, which knows the Warsaw exchange too. Its key is free and each person has their own. A click on **Download prices** once a week brings in every day that is missing, of every paper. The old service is gone. More in [docs/prices.md](docs/prices.md).
+- **A paper is added in one form**, *Add to the wallet*: type a name (*Orlen*), choose the paper, say the day, how many and for how much, and which account paid. The price of that day can be fetched. No ticker, no symbol to type.
+- **A column *Quotes*** in the tables of papers says what the prices of each are asked for (*PKN · Warsaw*); a click on it changes that.
+- **My plan** on the dashboard is the plan of your investing: which categories and cash accounts belong to it, a target for each, brought to 100%. The map of the portfolio, the calculator and the hints follow it. The Settings no longer hold the targets.
+- **The legend of the net worth history is clickable**: a click hides a line and shows it again.
+- **The file format is 20** (it was 18 in 2.1). An older file opens and is raised to it. A file saved by 2.2 can no longer be opened by 2.1, so keep a copy of your file before you save it with the new version.
 
 ## New in 2.1
 
@@ -90,7 +92,7 @@ More in [docs/privacy.md](docs/privacy.md).
 
 - **Who the page talks to.** Its own server, and two outside services after a click: the exchange rate service (`api.frankfurter.dev`) and a go-between which asks the price service (EODHD) for it (`fortress-prices.tomaszmeyer.com`). The security policy names these three; the browser enforces it.
 - **What the policy cannot do.** It makes leaking harder. It cannot protect against someone who controls the server, because they control the page and its policy.
-- **What the services get.** The rate service gets your currencies' three-letter codes. The go-between gets your key and a symbol with each question, passes them to EODHD and keeps nothing. None gets quantities, amounts, names or the file. The price window shows it all before you click **Download**.
+- **What the services get.** The rate service: your currencies' three-letter codes. The go-between: your key and a symbol per question (in a search, your text); it keeps nothing. Neither gets quantities, amounts, transactions or the file. The price window shows it before you click **Download**.
 - **Your price service key** stays in your wallet file, which is not encrypted. The page shows it covered but for its last four characters. It goes in a header of each price question, so the browser's developer tools show it while they are open.
 - **Links in your notes** work only towards web pages and e-mail addresses.
 - **Give the app an address of its own**, such as `wallet.example.com` and not `example.com/wallet`. Browser storage and file permissions belong to the whole address, so every page of a shared one has them.

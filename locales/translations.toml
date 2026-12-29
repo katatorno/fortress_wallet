@@ -318,9 +318,9 @@ pl = "Koszyk „{bucket}” – udział vs cel"
 pt = "Grupo “{bucket}” – peso vs objetivo"
 
 [chart_before_after]
-en = "Investment allocation before and after"
-pl = "Alokacja inwestycji przed i po"
-pt = "Alocação dos investimentos antes e depois"
+en = "My plan before and after the contribution"
+pl = "Mój plan przed i po wpłacie"
+pt = "O meu plano antes e depois do reforço"
 
 [chart_balance]
 en = "Mortgage balance over time"

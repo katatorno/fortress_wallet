@@ -151,12 +151,6 @@ const Valuation = (() => {
     return values.map(v => total ? v / total * 100 : 0);
   }
 
-  /** The share of each value in the sum of them all, in percent; 0 where the sum is 0. */
-  function allocationPct(values) {
-    const names = Object.keys(values), pct = _percents(names.map(k => values[k]));
-    return Object.fromEntries(names.map((k, i) => [k, pct[i]]));
-  }
-
   /** What a name is worth in sums (0 for a name they lack: `toString` is no value). */
   const _at = (sums, name) => Object.hasOwn(sums, name) ? sums[name] || 0 : 0;
 
@@ -315,5 +309,5 @@ const Valuation = (() => {
     };
   }
 
-  return { positions, categoryValues, bucketValues, cashByRole, emergencyFund, houseState, summary, allocationPct, planRows, planKey, planShares, planWorth, planPreview, outsidePlan, bucketShares, bucketMembers };
+  return { positions, categoryValues, bucketValues, cashByRole, emergencyFund, houseState, summary, planRows, planKey, planShares, planWorth, planPreview, outsidePlan, bucketShares, bucketMembers };
 })();

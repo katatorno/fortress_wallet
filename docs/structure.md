@@ -64,9 +64,9 @@ fortress_wallet/
 │   │   │   ├── instruments.js #   adding one (its symbol from its ticker), their table's save (a changed price series drops its prices and what was
 │   │   │   │                 #     asked about it), sold out ones, the day and the price of the purchase of the opening stock
 │   │   │   ├── mortgage.js   #   the schedule, what prepaying is worth, changes of the loan checked against it
-│   │   │   ├── valuation.js  #   positions, worth in the base currency, net worth
-│   │   │   ├── plan.js       #   contribution calculator, recording its plan, every line checked
-│   │   │   ├── settings.js   #   the settings view's save, categories taken out and brought in (one alone, with the target it is given), the price service key
+│   │   │   ├── valuation.js  #   positions, worth in the base currency, net worth, and the plan of investing counted: its rows, what is outside it, what it holds
+│   │   │   ├── plan.js       #   contribution calculator (the fund, the pot, the accounts and the categories of the plan of investing), recording its plan, every line checked
+│   │   │   ├── settings.js   #   the settings view's save, categories taken out and brought in (one alone, with the target it is given), the plan of investing (what belongs to it, its targets, its sum typed, their levelling), the price service key
 │   │   │   ├── wallet-history.js # snapshots, stored prices (and what each was on a day), the rate of a day, the history, the purchase cost against what it is worth (of everything or of a choice, with a line for each), the change of prices in per cent, the money put in from outside
 │   │   │   ├── price-history.js #  what is missing of prices and rates, what to ask, what is taken of answers (a price divided by the units of its quotation) and
 │   │   │   │                 #     remembered as asked, the symbol a ticker comes to

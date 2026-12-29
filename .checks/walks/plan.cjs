@@ -200,6 +200,8 @@ module.exports = async function walk(h) {
   check("5. the chart of the shares before and after draws the account beside the categories, its group on a pale band in the colour of the accounts (and no other group on one), and its legend names that colour 'Cash'",
     chart5.labels.map(l => l.text).join() === [EQ, BO, "Savings"].join() && chart5.bands.length === 1 && chart5.bands[0].cls.split(" ").includes("c7") && Math.abs(chart5.bands[0].middle - where.x) < 1
     && chart5.legend.at(-1).text === cash5 && chart5.legend.at(-1).cls.split(" ").includes("c7") && chart5.legend.length === 4, chart5);
+  check("5. the chart of the calculator is named for the plan, not for an allocation: its title holds the name of the panel My plan",
+    (await js("panelOf(t('chart_before_after')).querySelector('.panel-title').textContent.trim()")).includes(await T("plan_title")), await js("panelOf(t('chart_before_after')).querySelector('.panel-title').textContent.trim()"));
   await shot("plan-calculator-" + LG + ".png");
   await tab(DASH);
   check("5. the gold is outside the plan now, with its 200 and 19% of the net worth, before the home", JSON.stringify(s5.out) === JSON.stringify([[ME, await money0(200), await sh(200 / 1050 * 100)], [await T("legend_home"), await money0(0), await sh(0)]]), s5.out);

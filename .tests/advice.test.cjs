@@ -260,7 +260,7 @@ const sum = (d, bucket) => Buckets.targetSum(d.assets, bucket);
       lot("f", "equities", "b", 40, { target_in_bucket: 40 }), lot("g", "metals", "m", 3000, { alert_price: 1 }),
       lot("x", "bonds", "o", 100)], three), moves);
     empty.buckets.m = { category: "metals", max_pct_in_category: 50 };
-    const shares = Object.values(Valuation.allocationPct(Valuation.summary(empty).categories));
+    const shares = Object.values(Valuation.planShares(empty, Valuation.summary(empty).categories));
     ok(`everything sold, the remainders ${what}: every category's share is 0%`, shares.length === 3 && shares.every(s => s === 0));
     const said = Advice.recommendations(empty, "2026-11-25").map(r => `${r.title} ${r.text}`);
     ok(`everything sold, the remainders ${what}: no hint speaks of 100% or of a share below 0`,

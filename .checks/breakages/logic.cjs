@@ -704,7 +704,7 @@ module.exports = [
   // ---- tranche 31: the README and docs/
   ["docs: the README is one line longer than allowed", README, "## Disclaimer", "\n".repeat(Math.max(1, 201 - README_LINES)) + "## Disclaimer", { suite: "docs" }],
   ["docs: a line of the README is one character too wide", README, UPLOAD_LINE, UPLOAD_LINE + "x".repeat(301 - UPLOAD_LINE.length), { suite: "docs" }],
-  ["docs: a link of the README leads to a file which is not there", README, "(docs/prices.md)", "(docs/price.md)", { suite: "docs" }],
+  ["docs: a link of the README leads to a file which is not there", README, "(docs/prices.md) | The XTB import", "(docs/price.md) | The XTB import", { suite: "docs" }],
   ["docs: a link leads to a heading which is not in its file", README, "(docs/new-project.md#a-new-project)", "(docs/new-project.md#a-new-projects)", { suite: "docs" }],
   ["docs: a heading a link leads to is renamed", "docs/prices.md", "### The XTB import\n", "### The XTB imports\n", { suite: "docs" }],
   ["docs: a file of docs/ loses its title", "docs/translations.md", "# Texts\n", "", { suite: "docs" }],
@@ -1822,6 +1822,7 @@ module.exports = [
   ["settings: a category brought by a save which gives no plan takes 0 where no item of the plan has a target", SETTINGS, "target_pct: plan === null && !added.length ? newTarget(data) : 0", "target_pct: 0", {"suite":"settings"}],
   ["settings: every category brought by a save which gives no plan takes the whole 100", SETTINGS, "target_pct: plan === null && !added.length ? newTarget(data) : 0", "target_pct: plan === null ? newTarget(data) : 0", {"suite":"settings"}],
   ["settings: a category brought by a save which gives its plan takes the target of no plan too", SETTINGS, "target_pct: plan === null && !added.length ? newTarget(data) : 0", "target_pct: !added.length ? newTarget(data) : 0", {"suite":"settings"}],
+  ["plan: the purchases of the plan are put in their bucket in place of being added to what it holds and has bought", PLAN, "bucketsAfter[p.bucket] = (bucketsAfter[p.bucket] || 0) + ln.base;", "bucketsAfter[p.bucket] = ln.base;", {"suite":"plan"}],
   ["plan: the purchases of the plan are not added to their bucket", PLAN, "bucketsAfter[p.bucket] = (bucketsAfter[p.bucket] || 0) + ln.base;", "bucketsAfter[p.bucket] = (bucketsAfter[p.bucket] || 0);", {"suite":"plan"}],
   ["plan: the purchases of the plan are not added to their category", PLAN, "catsAfter[p.category] = (catsAfter[p.category] || 0) + ln.base;", "catsAfter[p.category] = (catsAfter[p.category] || 0);", {"suite":"plan"}],
   ["advice: the drift inside the buckets is told of a category which is not bought", ADVICE, "data.categories[c]?.buy && data.categories[c].in_plan !== false", "data.categories[c]?.in_plan !== false", {"suite":"advice"}],
