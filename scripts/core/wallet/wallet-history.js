@@ -122,12 +122,58 @@ const WalletHistory = (() => {
    *   the other days have no such field. A day with no `value` has `estimate`: the worth with each instrument whose worth is not
    *   known (no quote from that day or before) counted at what it cost, the others at their price of the day; no other day has it.
    *   It changes neither `value`, `invested` nor `before`.
-   * @returns {Array<{date:string, invested:number, value:?number, before?:?number, estimate?:number}>} from the first transaction or the first day an
-   *   opening quantity was bought, whichever is earlier, to `to`; the last day uses the current prices and rates, and
+   *   With `only`, a list of instrument ids, the numbers are of the ones named alone (of the category; an id of none is left out): a choice changes what is summed, never
+   *   how an instrument is counted, so each counts as in the whole, an opening quantity with no day of its own entering on the first day of the category's history. The
+   *   history of a choice begins with its own first day (none where it has nothing), and `before` is of the days on which one of them moves. Every day then has `each`,
+   *   the worth of every one of them held at the end of the day, `value` as the day's is (in the base currency, rounded to the grosz, null where not known), so that the
+   *   lines add up to the `value` within that rounding; one whose holding the day's moves changed has `before` too, the worth before them, and one sold out on the day
+   *   is there with `value` 0.
+   * @returns {Array<{date:string, invested:number, value:?number, before?:?number, estimate?:number, each?:Object<string, {value:?number, before?:?number}>}>} from the
+   *   first transaction or the first day an opening quantity was bought, whichever is earlier, to `to`; the last day uses the current prices and rates, and
    *   has a value
    */
-  function portfolio(data, category, to = Dates.today()) {
-    return _replay(data, category, to).days;
+  function portfolio(data, category, to = Dates.today(), only = null) {
+    return _replay(data, category, to, null, only && new Set(only)).days;
+  }
+
+  /**
+   * The price of each instrument named as its change in per cent since the first day from `from` on (null: since the first of all) on which it has a price above 0, in
+   * its own currency; nothing of what was paid or held is in it, and there is no sum. The days are those with a stored price, and the last day `to`; each price is the
+   * one `portfolio` values the instrument at on that day (the last day at the current price). One with no price stored from `from` to `to` has no line and is named in
+   * `missing`. A split of shares is not told apart: the prices are as they are stored.
+   * @returns {{lines: Array<{id:string, points: Array<[string, number]>}>, missing: string[]}} in the order the ids are given in, an id of no instrument left out
+   */
+  function priceChanges(data, ids, from = null, to = Dates.today()) {
+    const assets = ids.map(id => data.assets.find(a => a.id === id)).filter(Boolean);
+    const { known, price } = _pricing(data, assets, to);
+    const lines = [], missing = [];
+    for(const a of assets) {
+      const stored = known[a.id].filter(d => d.slice(0, 10) <= to && (!from || d.slice(0, 10) >= from));
+      const priced = (stored.length ? [...stored.filter(d => d.slice(0, 10) < to), to] : []).map(d => [d, price(a, d)]).filter(([, p]) => p > 0);
+      if(!priced.length) { missing.push(a.id); continue; }
+      const first = priced[0][1];
+      lines.push({ id: a.id, points: priced.map(([d, p]) => [d, Base.round2((p / first - 1) * 100)]) });
+    }
+    return { lines, missing };
+  }
+
+  /**
+   * How instruments are valued on the days up to `to`: the days each has a price stored (`known`), the price of one on a day, in its own currency (`price`: what its
+   * rates give; else the last day the current price, and before it the one stored for the day or the last before it), the rate of a currency on a day (`rate`), and
+   * whether the worth of one on a day is not known (`blind`: it has stored prices, none of them from that day or before, and no rates give its price).
+   */
+  function _pricing(data, assets, to) {
+    const known = Object.fromEntries(assets.map(a => [a.id, Object.keys(data.prices[a.id] || {}).sort()]));
+    const stored = closes(data);
+    const blind = (a, date) => date < to && known[a.id].length > 0 && known[a.id][0].slice(0, 10) > date.slice(0, 10) && Series.price(a, date) === null;
+    const rater = Rates.rater(data);
+    const rate = (currency, date) => rater(currency, date, to);
+    const price = (a, date) => {
+      const counted = Series.price(a, date);
+      if(counted !== null) return counted;
+      return date >= to ? Number(a.price || 0) : (stored(a.id, date) ?? Number(a.price || 0));
+    };
+    return { known, blind, price, rate };
   }
 
   /**
@@ -147,7 +193,7 @@ const WalletHistory = (() => {
    * day, what the moves of the instruments had put in from outside by the end of it (`_flow`). With a `from` day the history begins on it
    * at the latest, so that an opening quantity with no day of its own enters on it, as it is in the worth from the first snapshot on.
    */
-  function _replay(data, category, to, from = null) {
+  function _replay(data, category, to, from = null, only = null) {
     const assets = category === null ? data.assets : data.assets.filter(a => a.category === category);
     const byId = Object.fromEntries(assets.map(a => [a.id, a]));
     const moves = data.transactions.filter(t => Object.hasOwn(byId, t.asset_id) && t.date <= to)
@@ -157,21 +203,7 @@ const WalletHistory = (() => {
       .map(a => [a.id, Dates.parse(a.bought)]));
     // with no day to begin on, or one after `to`, no day is left below: an opening quantity bought after `to` is not in the history
     const start = [moves[0]?.date, ...Object.values(bought), from].filter(Boolean).sort()[0];
-    const known = Object.fromEntries(assets.map(a => [a.id, Object.keys(data.prices[a.id] || {}).sort()]));
-    const stored = closes(data);
-    const dates = [...new Set([...Object.values(known).flat(), ...moves.map(t => t.date), ...Object.values(bought), ...(from ? [from] : []), to])]
-      .filter(d => d >= start && d <= to).sort();
-
-    // whether the worth of an instrument on a day is not known: it has stored prices, none of them from that day or before,
-    // and no rates give its price; the last day is worth the current price
-    const blind = (a, date) => date < to && known[a.id].length > 0 && known[a.id][0].slice(0, 10) > date.slice(0, 10) && Series.price(a, date) === null;
-    const rater = Rates.rater(data);
-    const rate = (currency, date) => rater(currency, date, to);
-    const price = (a, date) => {
-      const counted = Series.price(a, date);
-      if(counted !== null) return counted;
-      return date >= to ? Number(a.price || 0) : (stored(a.id, date) ?? Number(a.price || 0));
-    };
+    const { known, blind, price, rate } = _pricing(data, assets, to);
 
     const held = Object.fromEntries(assets.map(a => [a.id, { quantity: 0, cost: 0 }]));
     // each opening quantity enters on its day: the day it was bought or that of the first transaction, whichever is
@@ -181,13 +213,22 @@ const WalletHistory = (() => {
     const entering = assets.filter(a => Number(a.opening_quantity || 0) !== 0).map(a => ({
       a, day: Object.hasOwn(bought, a.id) ? (first[a.id] < bought[a.id] ? first[a.id] : bought[a.id]) : start, entered: false,
     }));
+    // the instruments the days sum, and the days on which one of them moves: all of them unless a choice is made, whose history begins with the first such day
+    const summed = only ? assets.filter(a => only.has(a.id)) : assets;
+    const counts = new Set(summed.map(a => a.id));
+    const moved = [...moves.filter(t => counts.has(t.asset_id)).map(t => t.date), ...entering.filter(x => counts.has(x.a.id)).map(x => x.day)];
+    const begins = only ? [...moved].sort()[0] : start, moving = new Set(moved);
+    const dates = [...new Set([...Object.values(known).flat(), ...moves.map(t => t.date), ...Object.values(bought), ...(from ? [from] : []), to])]
+      .filter(d => d >= begins && d <= to).sort();
+
     let next = 0, put = 0;
     const puts = [];
     const days = dates.map((date, i) => {
       // what the portfolio was worth just before the moves of this day (a transaction, an opening quantity entering), at the
       // prices and rates of the day: the first day has nothing before it, and a day with no move has no such figure
-      const moving = entering.some(x => !x.entered && x.day <= date) || (next < moves.length && moves[next].date <= date);
-      const before = i && moving ? _worth(assets, held, date, blind, price, rate) : undefined;
+      const before = i && moving.has(date) ? _worth(summed, held, date, blind, price, rate) : undefined;
+      const worth = (a) => blind(a, date) ? null : Base.round2(held[a.id].quantity * price(a, date) / rate(a.currency, date));
+      const had = only && before !== undefined ? summed.map(a => ({ quantity: held[a.id].quantity, worth: held[a.id].quantity ? worth(a) : null })) : null;
       for(const e of entering.filter(x => !x.entered && x.day <= date)) {
         const quantity = Number(e.a.opening_quantity), h = held[e.a.id];
         const priced = !Base.isBlank(e.a.paid);
@@ -209,7 +250,7 @@ const WalletHistory = (() => {
         if(h.quantity === 0) h.cost = 0;
       }
       let invested = 0, value = 0, estimate = 0, unknown = false;
-      for(const a of assets) {
+      for(const a of summed) {
         const h = held[a.id];
         if(!h.quantity) continue;
         invested += h.cost;
@@ -220,10 +261,27 @@ const WalletHistory = (() => {
       const day = { date, invested: Base.round2(invested), value: unknown ? null : Base.round2(value) };
       if(before !== undefined) day.before = before;
       if(unknown) day.estimate = Base.round2(estimate);
+      if(only) day.each = _each(summed, held, had, worth);
       puts.push(put);
       return day;
     });
     return { days, held, put: puts };
+  }
+
+  /**
+   * The worth of each instrument summed at the end of a day (`worth`: null where not known), of those held then; and of those whose holding the day's moves changed
+   * (`had`: what each held and was worth before them, null on a day with no `before`) the worth before them too, also of one sold out, at 0.
+   */
+  function _each(assets, held, had, worth) {
+    const out = {};
+    assets.forEach((a, k) => {
+      const quantity = held[a.id].quantity, old = had?.[k];
+      const changed = !!old?.quantity && old.quantity !== quantity;
+      if(!quantity && !changed) return;
+      out[a.id] = { value: quantity ? worth(a) : 0 };
+      if(changed) out[a.id].before = old.worth;
+    });
+    return out;
   }
 
   /**
@@ -295,5 +353,5 @@ const WalletHistory = (() => {
     });
   }
 
-  return { upsertSnapshot, addPrice, closes, rateOn, rebuild, portfolio, costs, contributed };
+  return { upsertSnapshot, addPrice, closes, rateOn, rebuild, portfolio, priceChanges, costs, contributed };
 })();
