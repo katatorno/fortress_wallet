@@ -191,7 +191,7 @@ const Valuation = (() => {
    * investments (`summary`) are every category, whatever the plan says.
    * @param {Object<string, number>} [values]  the sums by category, see `categoryValues`
    * @param {Object<string, number>} [booked]  what is to be put on accounts, by account id, in the base currency: the plan as it stands
-   *   once a contribution is booked (the balance counts with it, and an account which is negative still counts as 0 at most)
+   *   once a contribution is booked (the balance counts with it, and an account which is negative still counts as at least 0)
    * @returns {PlanRow[]}
    */
   function planRows(data, values = categoryValues(data), booked = {}) {
@@ -213,9 +213,11 @@ const Valuation = (() => {
     return Object.fromEntries([...rows.map(r => [planKey(r), r.share]), ...strange.map(c => [c.id, c.share])]);
   }
 
-  /** The rows of the plan and the shares of the categories only an instrument names: the one count `planRows` and `planShares` give. */
-  function _plan(data, values, booked) {
-    const entries = _entries(data).filter(e => e.item.in_plan);
+  /**
+   * The rows of the plan, the shares of the categories only an instrument names and the sum they are all of: the one count `planRows`,
+   * `planShares`, `planWorth` and `planPreview` give. `entries` are the items it holds, those which are in the plan by default.
+   */
+  function _plan(data, values, booked, entries = _entries(data).filter(e => e.item.in_plan)) {
     const cats = entries.filter(e => e.item.kind === "category"), accounts = entries.filter(e => e.item.kind === "account");
     const strange = Object.keys(values).filter(c => !Object.hasOwn(data.categories, c));
     const worth = [...cats.map(e => _at(values, e.item.id)), ...strange.map(c => _at(values, c)), ...accounts.map(e => Math.max(0, _held(data, e.account) + (Object.hasOwn(booked, e.item.id) ? Number(booked[e.item.id]) : 0)))];
@@ -223,12 +225,37 @@ const Valuation = (() => {
     const targets = _toHundred(entries.map(e => e.item.target_pct));
     const first = cats.length + strange.length; // where the accounts begin among the values
     return {
+      total: worth.reduce((a, b) => a + b, 0),
       rows: [
         ...cats.map(({ item }, k) => ({ kind: "category", id: item.id, value: worth[k], share: pct[k], target: targets[k], buy: item.buy })),
         ...accounts.map(({ item }, k) => ({ kind: "account", id: item.id, value: worth[first + k], share: pct[first + k], target: targets[cats.length + k], buy: false })),
       ],
       strange: strange.map((id, k) => ({ id, share: pct[cats.length + k] })),
     };
+  }
+
+  /**
+   * What the plan holds: the sum its shares are of (its rows and any category only an instrument names, an account with a negative balance
+   * as 0) and that sum's part of the net worth, in percent (null where the net worth is 0 or less).
+   * @param {Summary} [sum]  `summary` of the day
+   * @returns {{value:number, share:?number}}
+   */
+  function planWorth(data, sum = summary(data)) {
+    const { total } = _plan(data, sum.categories, {});
+    return { value: total, share: sum.net_worth > 0 ? total / sum.net_worth * 100 : null };
+  }
+
+  /**
+   * The shares the items would have in the plan if exactly `ticked` were in it, whatever the wallet says of them (the plan of a table
+   * with its boxes as they are ticked, not saved yet): each item's part of the sum of those, and of any category only an instrument names,
+   * in percent, by `planKey`; an item which is not ticked has none.
+   * @param {Iterable<string>} ticked  `planKey` of the items
+   * @returns {Object<string, number>}
+   */
+  function planPreview(data, ticked) {
+    const want = new Set(ticked);
+    const { rows } = _plan(data, categoryValues(data), {}, _entries(data).filter(e => want.has(planKey(e.item))));
+    return Object.fromEntries(rows.map(r => [planKey(r), r.share]));
   }
 
   /**
@@ -288,5 +315,5 @@ const Valuation = (() => {
     };
   }
 
-  return { positions, categoryValues, bucketValues, cashByRole, emergencyFund, houseState, summary, allocationPct, planRows, planKey, planShares, outsidePlan, bucketShares, bucketMembers };
+  return { positions, categoryValues, bucketValues, cashByRole, emergencyFund, houseState, summary, allocationPct, planRows, planKey, planShares, planWorth, planPreview, outsidePlan, bucketShares, bucketMembers };
 })();

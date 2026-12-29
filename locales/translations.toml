@@ -297,11 +297,6 @@ pt = "A chave do serviço de preços tem 8 a 128 letras, algarismos, pontos, hí
 #  Charts and legends
 # -----------------------------------------------------------------------------
 
-[chart_allocation]
-en = "Investment allocation vs target (🔒 = not buying)"
-pl = "Alokacja inwestycji vs cel (🔒 = nie dokupuję)"
-pt = "Alocação dos investimentos vs objetivo (🔒 = sem compras)"
-
 [chart_composition]
 en = "Portfolio composition"
 pl = "Skład portfela"
@@ -2622,6 +2617,11 @@ pt = "esperada uma data AAAA-MM-DD"
 en = "not one of the values the app knows"
 pl = "to nie jest żadna ze znanych aplikacji wartości"
 pt = "não é um dos valores que a aplicação conhece"
+
+[val_category_id]
+en = "a name which does not begin with account: expected (an account of the plan is keyed so)"
+pl = "oczekiwano nazwy, która nie zaczyna się od account: (tak oznaczane jest konto w planie)"
+pt = "esperado um nome que não comece por account: (é assim que se identifica uma conta do plano)"
 
 [val_plan_off]
 en = "a target of 0 expected: what is outside the plan has none"
@@ -5053,3 +5053,78 @@ pt = "Conta {name}: {current}% do plano ({diff} pp abaixo do objetivo)"
 en = "The contribution calculator treats the account like a category: new money goes where the plan is short."
 pl = "Kalkulator wpłaty traktuje konto jak kategorię: nowe pieniądze trafiają tam, gdzie planowi brakuje."
 pt = "A calculadora de reforço trata a conta como uma categoria: o dinheiro novo vai para onde o plano tem falta."
+
+[plan_title]
+en = "My plan"
+pl = "Mój plan"
+pt = "O meu plano"
+
+[plan_worth]
+en = "In the plan: {percent} of your net worth"
+pl = "W planie: {percent} Twojego majątku"
+pt = "No plano: {percent} do seu património"
+
+[plan_change]
+en = "Change"
+pl = "Zmień"
+pt = "Alterar"
+
+[plan_empty]
+en = "Nothing is ticked: the plan is empty."
+pl = "Nic nie jest zaznaczone: plan jest pusty."
+pt = "Nada está marcado: o plano está vazio."
+
+[plan_lock_help]
+en = "🔒 = not buying"
+pl = "🔒 = nie dokupuję"
+pt = "🔒 = sem compras"
+
+[plan_out_title]
+en = "Outside the plan"
+pl = "Poza planem"
+pt = "Fora do plano"
+
+[plan_edit_help]
+en = "Tick what belongs to the plan and give each a target: together they make 100%."
+pl = "Zaznacz, co należy do planu, i podaj cele: razem mają dawać 100%."
+pt = "Marque o que faz parte do plano e indique os objetivos: juntos têm de somar 100%."
+
+[col_today]
+en = "Today"
+pl = "Dziś"
+pt = "Hoje"
+
+[plan_today_help]
+en = "Each item's share of the plan as ticked; the home: its share of your net worth"
+pl = "Udział pozycji w planie tak, jak jest zaznaczony; dom: jego udział w majątku"
+pt = "A parte de cada item no plano como está marcado; a casa: a sua parte do património"
+
+[plan_sum_ok]
+en = "Total {sum}%"
+pl = "Razem {sum}%"
+pt = "Total {sum}%"
+
+[plan_sum_short]
+en = "Total {sum}%, {missing}% short"
+pl = "Razem {sum}%, brakuje {missing}%"
+pt = "Total {sum}%, faltam {missing}%"
+
+[plan_sum_over]
+en = "Total {sum}%, {over}% too much"
+pl = "Razem {sum}%, o {over}% za dużo"
+pt = "Total {sum}%, {over}% a mais"
+
+[plan_sum_none]
+en = "Nothing is ticked: the plan will be empty."
+pl = "Nic nie jest zaznaczone: plan będzie pusty."
+pt = "Nada está marcado: o plano ficará vazio."
+
+[plan_level]
+en = "Level to 100%"
+pl = "Wyrównaj do 100%"
+pt = "Acertar para 100%"
+
+[flash_plan_saved]
+en = "Plan saved."
+pl = "Zapisano plan."
+pt = "Plano guardado."

@@ -1,8 +1,8 @@
 // scripts/Dashboard.jsx
 //
 // Net worth at a glance, in this order: the headline numbers, the net worth history (with a line for the metals, one for the bonds, one for the
-// home less its loan and a dashed one for what was put in), a row of the allocation against its target and of what the portfolio is made of
-// (with a legend of the colours of its categories) and, last, the panel "I have money to put in" (what an amount would do, the plan of the
+// home less its loan and a dashed one for what was put in), a row of "My plan" (the plan of investing against its targets, with the
+// button which changes it: `PlanPanel.jsx`) and of what the portfolio is made of (with a legend of the colours of its categories) and, last, the panel "I have money to put in" (what an amount would do, the plan of the
 // calculator, with the way to it). The buckets' panels are in the tabs of their categories, not here. What belongs to a part the project does
 // not keep (`Parts.kept`) is not shown: the emergency fund, the home and the loan (with its line in the history), the other cash; the line of
 // the cash stays where the project keeps the cash accounts or the emergency fund, as the sum of both is what it draws.
@@ -60,20 +60,7 @@ function _investPanel(app) {
 const DashboardView = (app) => {
   const { data, T } = app;
   const summ = Valuation.summary(data);
-  const alloc = Valuation.planRows(data, summ.categories).filter(r => r.kind === "category"); // the categories of the plan: its accounts have no view yet
   const metrics = _dashboardMetrics(app, summ);
-
-  const allocation = (
-    <Panel title={T("chart_allocation")} icon="donut_large" flex="1">
-      {alloc.length
-        ? <TargetBars lang={app.L} currency={app.base} currentName={T("legend_current")} targetName={T("legend_target")}
-          total={summ.investments} rows={alloc.map(a => ({
-            label: Texts.categoryLabel(data, a.id) + (a.buy ? "" : " 🔒"),
-            value: a.share, target: a.target, cls: catCls(a.id),
-          }))} />
-        : <Empty icon="donut_large" />}
-    </Panel>
-  );
 
   const composition = (
     <Panel title={T("chart_composition")} icon="grid_view" flex="1">
@@ -112,7 +99,7 @@ const DashboardView = (app) => {
     <stack gap="md">
       {metrics}
       {history}
-      <row gap="md" align="stretch">{allocation}{composition}</row>
+      <row gap="md" align="stretch">{planPanel(app)}{composition}</row>
       {_investPanel(app)}
     </stack>
   );

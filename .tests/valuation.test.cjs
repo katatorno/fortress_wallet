@@ -264,6 +264,30 @@ const { example } = helpers(core);
       && same(Valuation.planShares(e), Valuation.planShares(e, Valuation.categoryValues(e)));
   })());
 
+  ok("what the plan holds is the sum of its rows and its share of the net worth: 90 of 130 (the debt takes 10 off the net worth, and counts 0 in the plan when it is in it), more with an account in it, a category only an instrument names in it too, and no share where the net worth is 0 or less", (() => {
+    const e = make(), w0 = Valuation.planWorth(e);
+    tick(e, "eur", 20); const w1 = Valuation.planWorth(e);
+    tick(e, "dbt", 5); const w2 = Valuation.planWorth(e);
+    const f = make({ assets: [{ id: "a", name: "A", category: "equities", bucket: "core", opening_quantity: 5, price: 10 }, { id: "x", name: "X", category: "gems", bucket: "core", opening_quantity: 1, price: 60 }] });
+    const w3 = Valuation.planWorth(f);
+    const g = make({ assets: [], cash: [{ id: "dbt", name: "Debt", role: "other", currency: "EUR", amount: -10 }] }), w4 = Valuation.planWorth(g);
+    return near(w0.value, 90, 1e-9) && near(w0.share, 90 / 130 * 100, 1e-9) && near(w1.value, 120, 1e-9) && near(w1.share, 120 / 130 * 100, 1e-9)
+      && w2.value === w1.value && near(w3.value, 110, 1e-9) && near(w3.share, 110 / (110 + 30 + 20 - 10) * 100, 1e-9) && w4.value === 0 && w4.share === null;
+  })());
+  ok("the plan as it would be with the boxes ticked: the shares of those only, of their own sum, by key, none for one not ticked, the same as the plan where the ticks are the wallet's own", (() => {
+    const e = make(); tick(e, "eur", 20);
+    const some = Valuation.planPreview(e, ["equities", "bonds", "account:eur"]), own = Valuation.planShares(e);
+    const all = Valuation.planPreview(e, ["equities", "metals", "bonds", "account:eur"]);
+    return same(Object.keys(some), ["equities", "bonds", "account:eur"]) && near(some.equities, 50 / 80 * 100, 1e-9) && near(some.bonds, 0, 1e-9) && near(some["account:eur"], 30 / 80 * 100, 1e-9)
+      && same(Object.keys(all).sort(), Object.keys(own).sort()) && Object.keys(all).every(k => near(all[k], own[k], 1e-9))
+      && same(Valuation.planPreview(e, []), {}) && same(Valuation.planPreview(e, ["account:nothing", "nothing"]), {}) && !Object.hasOwn(Valuation.planPreview(e, ["metals"]), "equities");
+  })());
+  ok("an account which is not in the plan but is ticked has the share it would have, a debt counting 0, and the wallet is not changed by asking", (() => {
+    const e = make(), before = JSON.stringify(e);
+    const p = Valuation.planPreview(e, ["equities", "account:zl", "account:dbt"]);
+    return near(p.equities, 50 / 70 * 100, 1e-9) && near(p["account:zl"], 20 / 70 * 100, 1e-9) && p["account:dbt"] === 0 && JSON.stringify(e) === before;
+  })());
+
   // the old rule as a model of its own: every category in the plan and no account in it is the allocation the app counted before the plan
   /** The rows the allocation gave: the wallet's categories in order, the share of the sum of every sum given, the target over the sum of the targets. */
   const oldAllocation = (w, values) => {

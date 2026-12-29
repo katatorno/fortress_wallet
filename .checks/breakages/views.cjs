@@ -34,6 +34,7 @@ const KEPT_JSX = "scripts/Kept.jsx";
 const LOAN_JSX = "scripts/Loan.jsx";
 const MARKET_JSX = "scripts/Market.jsx";
 const NEWPROJECT_JSX = "scripts/NewProject.jsx";
+const PLANPANEL_JSX = "scripts/PlanPanel.jsx";
 const PRICE_HISTORY = "scripts/core/wallet/price-history.js";
 const PRICEDIALOG_JSX = "scripts/PriceDialog.jsx";
 const PRIVACY_JSX = "scripts/Privacy.jsx";
@@ -644,8 +645,8 @@ module.exports = [
   ["the label of the fee after the fixed period is the long one (English)","locales/translations.toml","en = \"Fee after the fixed period (%)\"","en = \"Prepayment fee after the fixed period (%)\"",{"walk":"loan"}],
   ["the label of the fee after the fixed period is the long one (Portuguese)","locales/translations.toml","pt = \"Comissão após taxa fixa (%)\"","pt = \"Comissão de amortização antecipada após o período fixo (%)\"",{"walk":"loan","lang":"pt"}],
   ["the label of the fee after the fixed period is the long one (Polish)","locales/translations.toml","pl = \"Prowizja po okresie stałym (%)\"","pl = \"Prowizja za nadpłatę po okresie stałym (%)\"",{"walk":"loan","lang":"pl"}],
-  ["dashboard: the history stands under the row of the allocation and the composition again","scripts/Dashboard.jsx","      {metrics}\n      {history}\n      <row gap=\"md\" align=\"stretch\">{allocation}{composition}</row>\n","      {metrics}\n      <row gap=\"md\" align=\"stretch\">{allocation}{composition}</row>\n      {history}\n", {"walk":"dashboard"}],
-  ["dashboard: the history stands after the panel of the money to put in","scripts/Dashboard.jsx","      {metrics}\n      {history}\n      <row gap=\"md\" align=\"stretch\">{allocation}{composition}</row>\n      {_investPanel(app)}\n","      {metrics}\n      <row gap=\"md\" align=\"stretch\">{allocation}{composition}</row>\n      {_investPanel(app)}\n      {history}\n", {"walk":"dashboard"}],
+  ["dashboard: the history stands under the row of the plan and the composition again","scripts/Dashboard.jsx","      {metrics}\n      {history}\n      <row gap=\"md\" align=\"stretch\">{planPanel(app)}{composition}</row>\n","      {metrics}\n      <row gap=\"md\" align=\"stretch\">{planPanel(app)}{composition}</row>\n      {history}\n", {"walk":"dashboard"}],
+  ["dashboard: the history stands after the panel of the money to put in","scripts/Dashboard.jsx","      {metrics}\n      {history}\n      <row gap=\"md\" align=\"stretch\">{planPanel(app)}{composition}</row>\n      {_investPanel(app)}\n","      {metrics}\n      <row gap=\"md\" align=\"stretch\">{planPanel(app)}{composition}</row>\n      {_investPanel(app)}\n      {history}\n", {"walk":"dashboard"}],
   ["dashboard: the numbers stand under the history","scripts/Dashboard.jsx","      {metrics}\n      {history}\n","      {history}\n      {metrics}\n", {"walk":"dashboard"}],
   ["dashboard: the line of the home takes the loan, not the home less it","scripts/Dashboard.jsx","[h.date, h.house_equity]).filter","[h.date, h.mortgage]).filter", {"walk":"dashboard"}],
   ["dashboard: the line of the home takes the net worth","scripts/Dashboard.jsx","[h.date, h.house_equity]).filter","[h.date, h.net_worth]).filter", {"walk":"dashboard"}],
@@ -855,4 +856,35 @@ module.exports = [
   ["calculator: the shares before are looked up by the bare id of the item, so an account has none",CALCULATOR_JSX,"values: items.map(r => plan.before_pct[Valuation.planKey(r)] || 0)","values: items.map(r => plan.before_pct[r.id] || 0)",{"walk":"dashboard"}],
   ["calculator: the shares after are looked up by the bare id of the item, so an account has none",CALCULATOR_JSX,"values: items.map(r => plan.after_pct[Valuation.planKey(r)] || 0)","values: items.map(r => plan.after_pct[r.id] || 0)",{"walk":"dashboard"}],
   ["calculator: the targets of the chart are not those of the items of the plan",CALCULATOR_JSX,"targets={items.map(a => a.target)}","targets={items.map(a => 0)}",{"walk":"dashboard"}],
+  ["plan: the panel says nothing of what the plan holds", PLANPANEL_JSX, "{worth.share === null || !rows.length ? null :", "{true ? null :", {"walk":"plan"}],
+  ["plan: an empty plan says also that it holds 0%", PLANPANEL_JSX, "{worth.share === null || !rows.length ? null :", "{worth.share === null ? null :", {"walk":"plan"}],
+  ["plan: the bars give the amounts against the whole net worth and not the worth of the plan", PLANPANEL_JSX, "total={worth.value}", "total={summ.net_worth}", {"walk":"plan"}],
+  ["plan: the lock is put on the account which has no buying", PLANPANEL_JSX, "(r.kind === \"category\" && !r.buy ? \" 🔒\" : \"\")", "(!r.buy ? \" 🔒\" : \"\")", {"walk":"plan"}],
+  ["plan: an account's bar has the colour of the first category", PLANPANEL_JSX, "cls: r.kind === \"account\" ? \"cn\" : catCls(r.id) }))}", "cls: r.kind === \"account\" ? \"c1\" : catCls(r.id) }))}", {"walk":"plan"}],
+  ["plan: what is outside the plan shows its share where its worth should be", PLANPANEL_JSX, "<span class=\"plan-out-sum\">{app.money(r.value)}</span>", "<span class=\"plan-out-sum\">{app.money(r.share)}</span>", {"walk":"plan"}],
+  ["plan: the button Change is not there where the plan has items", PLANPANEL_JSX, "{rows.length ? <row>{change}</row> : null}", "{null}", {"walk":"plan"}],
+  ["plan: an empty plan has no button in its sentence", PLANPANEL_JSX, "<Empty icon=\"donut_large\" description={T(\"plan_empty\")}>{change}</Empty>", "<Empty icon=\"donut_large\" description={T(\"plan_empty\")} />", {"walk":"plan"}],
+  ["plan: the table opens without the focus in its first field", PLANPANEL_JSX, "    form.first.focus();\n", "", {"walk":"plan"}],
+  ["plan: after Cancel the focus is not given back to Change", PLANPANEL_JSX, "    if(focus) shown.change.focus();\n", "", {"walk":"plan"}],
+  ["plan: after Save the focus is not given back to Change", PLANPANEL_JSX, "    _planFocusBack = true;\n", "    _planFocusBack = false;\n", {"walk":"plan"}],
+  ["plan: Save says another thing than that the plan is saved", PLANPANEL_JSX, "app.commit(T(\"flash_plan_saved\"));", "app.commit(T(\"btn_save\"));", {"walk":"plan"}],
+  ["plan: a box unticked leaves its target field on", PLANPANEL_JSX, "row.memory = row.target.value; row.target.value = \"\"; row.target.disabled = true; }", "row.memory = row.target.value; row.target.value = \"\"; }", {"walk":"plan"}],
+  ["plan: a box ticked again gives back 0 and not what was typed", PLANPANEL_JSX, "row.target.disabled = false; row.target.value = row.memory; }", "row.target.disabled = false; row.target.value = \"0\"; }", {"walk":"plan"}],
+  ["plan: a box unticked forgets what was typed", PLANPANEL_JSX, "row.memory = row.target.value; row.target.value = \"\";", "row.memory = \"0\"; row.target.value = \"\";", {"walk":"plan"}],
+  ["plan: the sum is not told as a target is typed", PLANPANEL_JSX, "  row.target.addEventListener(\"input\", changed);\n", "", {"walk":"plan"}],
+  ["plan: a category gets no box of buying", PLANPANEL_JSX, "row.buy = item.kind === \"category\" ? <Checkbox", "row.buy = false ? <Checkbox", {"walk":"plan"}],
+  ["plan: an account gets a box of buying", PLANPANEL_JSX, "row.buy = item.kind === \"category\" ? <Checkbox", "row.buy = true ? <Checkbox", {"walk":"plan"}],
+  ["plan: the table sends every row as in the plan", PLANPANEL_JSX, "in_plan: r.on.checked, target_pct: r.target.value,", "in_plan: true, target_pct: r.target.value,", {"walk":"plan"}],
+  ["plan: Save is on whatever the sum", PLANPANEL_JSX, "    save.disabled = !sum.ok;\n", "    save.disabled = false;\n", {"walk":"plan"}],
+  ["plan: Save is off whatever the sum", PLANPANEL_JSX, "    save.disabled = !sum.ok;\n", "    save.disabled = true;\n", {"walk":"plan"}],
+  ["plan: the sum is not shown in the colour of a warning when it is off", PLANPANEL_JSX, "    sumNote.classList.toggle(\"plan-sum-off\", !sum.ok);\n", "", {"walk":"plan"}],
+  ["plan: Today counts the rows which are not ticked too", PLANPANEL_JSX, "Valuation.planPreview(data, rows.filter(r => r.on.checked).map(r => r.key))", "Valuation.planPreview(data, rows.map(r => r.key))", {"walk":"plan"}],
+  ["plan: Today has a share for a row which is not ticked", PLANPANEL_JSX, "r.today.textContent = r.on.checked ? _planShare(app, shares[r.key] ?? 0) : \"–\";", "r.today.textContent = _planShare(app, shares[r.key] ?? 0);", {"walk":"plan"}],
+  ["plan: the level button does not tell the sum again", PLANPANEL_JSX, "r.target.value = String(leveled[k].target_pct); });\n    refresh();\n", "r.target.value = String(leveled[k].target_pct); });\n", {"walk":"plan"}],
+  ["plan: the home is left out of the table", PLANPANEL_JSX, "{house ? <div class=\"plan-edit-row plan-edit-home\">", "{false ? <div class=\"plan-edit-row plan-edit-home\">", {"walk":"plan"}],
+  ["plan: Cancel does not close the table", PLANPANEL_JSX, "<Button onClick={back}>{T(\"btn_cancel\")}</Button>", "<Button>{T(\"btn_cancel\")}</Button>", {"walk":"plan"}],
+  ["plan: the dashboard has no panel of the plan", DASHBOARD_JSX, "<row gap=\"md\" align=\"stretch\">{planPanel(app)}{composition}</row>", "<row gap=\"md\" align=\"stretch\">{composition}</row>", {"walk":"plan"}],
+  ["plan: on a phone the table keeps the columns of a wide screen", "styles/app.css", "grid-template-columns: minmax(0, 1fr) 4.2rem 3.4rem 2.8rem;", "grid-template-columns: minmax(0, 1fr) 9rem 7rem 6rem;", {"walk":"plan"}],
+  ["plan: the boxes of the table do not take the mouse", "styles/app.css", ".plan-edit-row .checkbox { min-width: 0; }", ".plan-edit-row .checkbox { min-width: 0; pointer-events: none; }", {"walk":"plan"}],
+  ["plan: the fields of the table are too narrow to type in", "styles/app.css", ".plan-edit-row .cell-input { min-width: 0; border-color: var(--border); background: var(--surface2); }", ".plan-edit-row .cell-input { min-width: 0; width: 1rem; border-color: var(--border); background: var(--surface2); }", {"walk":"plan"}],
 ];

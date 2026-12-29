@@ -203,10 +203,10 @@ module.exports = async function walk(h) {
     const all = await visited();
     if(!set.length) {
       await js(`openTab(${JSON.stringify(TXT.dashboard)})`); await quiet();
-      const dash = await js("(() => { const p = panelOf(t('chart_allocation')); return p ? { empty: !!p.querySelector('.empty'), chart: !!p.querySelector('.tbar, svg, .chart-legend') } : null; })()");
+      const dash = await js("(() => { const p = panelOf(t('plan_title')); return p ? { empty: !!p.querySelector('.empty'), chart: !!p.querySelector('.tbar, svg, .chart-legend') } : null; })()");
       await js(`openTab(${JSON.stringify(TXT.calculator)})`); await quiet();
       const calc = await js("(() => { const p = panelOf(t('chart_before_after')); return p ? { empty: !!p.querySelector('.empty'), chart: !!p.querySelector('.tbar, svg, .chart-legend') } : null; })()");
-      check("without a category the allocation panels of the dashboard and the calculator show the placeholder, no chart", dash?.empty && !dash.chart && calc?.empty && !calc.chart, [dash, calc]);
+      check("without a category the plan panel of the dashboard and the allocation panel of the calculator show the placeholder, no chart", dash?.empty && !dash.chart && calc?.empty && !calc.chart, [dash, calc]);
     }
     if(!set.length) for(const [label, file] of [[TXT.dashboard, "20-none-dashboard.png"], [TXT.calculator, "20-none-calculator.png"], [TXT.settings, "20-none-settings.png"], [TXT.cash, "20-none-cash.png"]]) {
       await js(`openTab(${JSON.stringify(label)})`); await quiet(); await shot(file);

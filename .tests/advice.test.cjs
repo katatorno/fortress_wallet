@@ -92,14 +92,18 @@ const sum = (d, bucket) => Buckets.targetSum(d.assets, bucket);
     { equities: { target_pct: 50, buy: true }, bonds: { target_pct: planned ? 50 : 0, buy: false, ...(planned ? {} : { in_plan: false }) } });
   ok("a frozen category above its target is said to be frozen, and outside the plan it is not said to be anything",
     has(titles(frozen(true)), "rec_frozen_t", { name: bondsName }) && !titles(frozen(false)).some(x => x.includes(bondsName)));
-  const drifting = (planned) => {
+  const drifting = (planned, bought = true) => {
     const x = wallet([{ id: "e", name: "E1", category: "equities", bucket: "b", opening_quantity: 1, price: 100, target_in_bucket: 50 },
-      { id: "f", name: "E2", category: "equities", bucket: "b", opening_quantity: 3, price: 100, target_in_bucket: 50 }], both);
+      { id: "f", name: "E2", category: "equities", bucket: "b", opening_quantity: 3, price: 100, target_in_bucket: 50 }],
+      { equities: { ...both.equities, buy: bought }, bonds: { ...both.bonds } });
     if(!planned) Object.assign(x.categories.equities, { in_plan: false, target_pct: 0 });
     return x;
   };
   ok("the drift inside the buckets of a bought category is said, and not where the category is outside the plan, which is not bought",
     has(titles(drifting(true)), "rec_bucket_drift_t", { name: "E2", bucket: "b" }) && !titles(drifting(false)).some(x => x.includes("“b”")));
+  ok("a frozen category in the plan, with a drift inside one of its buckets, is not told of it: nothing is bought there, and the advice of the drift is of what is bought", (() => {
+    return has(titles(drifting(true)), "rec_bucket_drift_t", { name: "E2", bucket: "b" }) && !titles(drifting(true, false)).some(y => y.includes("“b”"));
+  })());
   ok("the limit of a bucket, a sell alert, an old price and a bond falling due are the owner's, whatever the plan says of the category", (() => {
     const x = wallet([{ id: "e", name: "E", category: "equities", bucket: "b", opening_quantity: 1, price: 100, price_updated: "2026-10-01", alert_price: 50 },
       { id: "x", name: "EDO0127", category: "bonds", bucket: "o", opening_quantity: 1, price: 100 }], both);
