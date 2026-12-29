@@ -2,7 +2,8 @@
 //
 // Shared by the data tools and the tests: the app's own scripts loaded into Node,
 // and reading and writing a wallet file with a copy of the previous version kept
-// beside it.
+// beside it. A file sealed with a password is read and written by none of them: a tool
+// does not ask for the password (`Crypt.requirePlain`, one sentence and the exit code 1).
 
 const fs = require("node:fs");
 const path = require("node:path");
@@ -34,8 +35,8 @@ const moduleName = (file) => {
  * @returns {{ctx: object, run: (code:string) => any}}
  */
 function loadScripts(files, globals = {}) {
-  // what the browser gives besides the language: the URL, the text decoder and the unpacking of a zip
-  const ctx = vm.createContext({ console, URL, URLSearchParams, TextDecoder, DecompressionStream, ...globals });
+  // what the browser gives besides the language: the URL, the text coder and decoder, the unpacking of a zip and the WebCrypto
+  const ctx = vm.createContext({ console, URL, URLSearchParams, TextDecoder, TextEncoder, DecompressionStream, crypto: globalThis.crypto, ...globals });
   for(const f of files) vm.runInContext(fs.readFileSync(path.join(CORE, f), "utf8"), ctx, { filename: f });
   return { ctx, run: (code) => vm.runInContext(code, ctx) };
 }
@@ -55,9 +56,23 @@ function loadCore(more = [], globals = {}) {
 }
 
 const { ctx, run, ...modules } = loadCore(); // the tools' and the tests' own copy
-const { WalletFile } = modules;
+const { Crypt, I18N, Rules, WalletFile } = modules;
 
-const open = (file) => WalletFile.parse(fs.readFileSync(file, "utf8"));
+/** The wallet in a file. A file sealed with a password is refused (`Crypt.requirePlain`): a tool does not ask for the password. */
+const open = (file) => WalletFile.parse(Crypt.requirePlain(fs.readFileSync(file, "utf8")));
+
+/**
+ * `open` for the main of a tool: a refusal of the logic (a sealed file) is one sentence, in the default language (what a sealed
+ * file says of itself is nothing, its language included), and the exit code 1, where any other error goes on as it did.
+ */
+function openOrStop(file) {
+  try { return open(file); }
+  catch(e) {
+    if(!(e instanceof Rules.RuleError)) throw e;
+    console.log(I18N.t(I18N.DEFAULT, e.key, e.vars));
+    return process.exit(1);
+  }
+}
 
 /** The name of a copy of `file` made now: "<name>.backup-<time><extension>", never the file itself. */
 function backupName(file, now = new Date()) {
@@ -74,6 +89,7 @@ function backupName(file, now = new Date()) {
  * @returns {string} where the copy is
  */
 function save(file, data) {
+  Crypt.requirePlain(fs.readFileSync(file, "utf8")); // a sealed file is neither copied nor written over
   const backup = backupName(file);
   if(path.resolve(backup) === path.resolve(file)) throw new Error(`No name for a copy of ${file}`);
   fs.copyFileSync(file, backup);
@@ -83,4 +99,4 @@ function save(file, data) {
   return backup;
 }
 
-module.exports = { APP, CORE_FILES, moduleName, loadScripts, loadCore, ...modules, open, save, backupName };
+module.exports = { APP, CORE_FILES, moduleName, loadScripts, loadCore, ...modules, open, openOrStop, save, backupName };

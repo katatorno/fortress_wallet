@@ -26,6 +26,7 @@ tonka test fortress_wallet          # or one suite: node .tests/<name>.test.cjs
 | `rates` | exchange rates: their save, a new currency, a currency removed, the base currency (the euro, the dollar or the zloty) and an amount into it and back, the cross rate of a day |
 | `dates` | dates the calendar has and has not, in every form which takes one, and the rate service's date |
 | `rules` | the level a refusal is shown at |
+| `crypt` | the sealing of a wallet file: both ways in, Node's crypto both ways, every bit changed, whole random draws, buffers zeroed, shapes refused, the code, the password rules, no secret |
 | `format` | the file's version and keys, the migrations (a file of version 19 gets its plan of investing), and the files refused for values the app cannot use |
 | `series` | the retail treasury series: the eight kinds, what is known of a bond, its periods and what a unit is worth on a day |
 | `bonds` | cost, gain and rows of the bonds, the save of their table and rates, the types of bond, a new bond (Polish or of a general type) in whole units, and their history day by day |
@@ -43,7 +44,7 @@ tonka test fortress_wallet          # or one suite: node .tests/<name>.test.cjs
 | `links` | which links in the notes keep their address |
 | `remember` | what the app keeps in the browser |
 | `privacy` | a lint of the sources: the services' addresses and hosts in `online.js` alone, the go-between's in `app.ini` alone, no HTML written from text, and the page's policy |
-| `tools` | the copies the tools keep, the import tool end to end, and the day `fetch-prices` starts from |
+| `tools` | the copies the tools keep, the import tool end to end, a sealed file refused by every tool, and the day `fetch-prices` starts from |
 | `translations` | every key in every language, placeholders, every key written whole in the code and every text the code names as a key a key, number formats |
 | `views` | the text of the views: sources, names, function size, where a refusal is caught, the forms of an instrument and a bond, its move, `.content`, the kit's names, the steps' prices, colours |
 | `build` | the built `index.html`, when there is one (it must carry the go-between's address of `app.ini`), and the reader of a page's policy |
@@ -62,6 +63,7 @@ Where the tests of a module are:
 | `Advice` | `advice` |
 | `Listings`, `Purchases` | the suite of the same name |
 | `Cash`, `Transactions`, `Instruments`, `Buckets`, `Settings`, `Rates`, `Dates`, `Rules`, `Series`, `Holdings` | the suite of the same name |
+| `Crypt` | `crypt` (and `tools` for the sentence a tool says of a sealed file) |
 | `Categories`, and the module rules of all | `core` |
 | `Bonds` | `bonds` (and `advice` through its hint of a maturity) |
 | `WalletFile` | `format` |
