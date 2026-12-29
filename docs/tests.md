@@ -35,7 +35,7 @@ tonka test fortress_wallet          # or one suite: node .tests/<name>.test.cjs
 | `xtb` | the records of an XTB export, its import (a paper found by id, ticker or symbol, in any order of rows), its preview, every refusal, the bucket of a new instrument, the symbols and tickers |
 | `start` | a wallet which holds nothing, for every set of known categories and of parts, the change of the set in place, its refusals, what a wallet holds, what its prices say, what it lacks |
 | `parts` | the parts a project keeps: the list, the roles and the parts each needs, the roles of a part's tab, what a part holds, adding and removing, the entries refused, the plus, the XTB import |
-| `store` | saving the open wallet: autosave, a file changed elsewhere, downloads, a refused change undone, and a project made in the page |
+| `store` | saving the open wallet: autosave, a file changed elsewhere, downloads, a refused change undone, a project made in the page, and a file sealed with a password |
 | `online` | the exchange rates: what is sent, what is taken, a wallet replaced meanwhile; the go-between's address: https, or the computer's own, the same in `app.ini`, `app.html` and `config.js` |
 | `proxy` | the go-between for the prices with EODHD stood in for: what it takes, whom it answers, the key, what it asks, what it gives back, and that its two files keep nothing |
 | `prices` | the download with the services stood in for: key, refusals, wait, which close is a price; a search (and a key in it), the close of a day, a purchase to an import; `fetch-prices` |
@@ -43,7 +43,7 @@ tonka test fortress_wallet          # or one suite: node .tests/<name>.test.cjs
 | `download` | the page's download with the services stood in for: what is sent, a stop, the limit, the key, a refusal, the wait, a question asked again, what it remembers |
 | `links` | which links in the notes keep their address |
 | `remember` | what the app keeps in the browser |
-| `privacy` | a lint of the sources: the services' addresses and hosts in `online.js` alone, the go-between's in `app.ini` alone, no HTML written from text, and the page's policy |
+| `privacy` | a lint of the sources: services named in `online.js` alone, the go-between in `app.ini`, no HTML from text, nothing sealed kept in the browser, the policy |
 | `tools` | the copies the tools keep, the import tool end to end, a sealed file refused by every tool, and the day `fetch-prices` starts from |
 | `translations` | every key in every language, placeholders, every key written whole in the code and every text the code names as a key a key, number formats |
 | `views` | the text of the views: sources, names, function size, where a refusal is caught, the forms of an instrument and a bond, its move, `.content`, the kit's names, the steps' prices, colours |

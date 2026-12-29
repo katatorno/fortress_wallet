@@ -5,13 +5,16 @@
 // on the disk by something else, downloads, the example, changes refused as the
 // wallet would not open with them, one change of every place in a wallet: what
 // is accepted opens again, and a wallet made in the page which is in no file yet
-// (Store.openNew). The disk, the browser's permission, the file picker and the timers
-// are stood in for.
+// (Store.openNew), and a file sealed with a password: opened, read again, saved,
+// switched on and off, and what happens meanwhile. The disk, the browser's permission,
+// the file picker and the timers are stood in for, the WebCrypto is the real one.
 //
 // In detail, what it holds: Saving: the autosave, changes during a save, a file changed elsewhere, downloads; a change
 // the wallet would not open with, or one that throws, is refused and undone; a project made in the page, in no file yet
 // (unsaved from the start, its own copy, saved as a file by the picker or by a download, which is a file of that name
-// the page cannot write, or given up).
+// the page cannot write, or given up). A sealed file: asked for by name and tried while the wallet stays open; given up,
+// wrong, unsupported or in a browser without WebCrypto it changes nothing; read again with the ring held; every way out
+// is an envelope, a refusal of the sealing leaves the file as it was, and a late answer or a late write never reaches another wallet.
 // Run: tonka test fortress_wallet   (or: node .tests/store.test.cjs)
 
 const { readFileSync } = require("node:fs");
@@ -28,7 +31,7 @@ function world({ withHandle = true } = {}) {
   const file = { text: EXAMPLE, modified: 1 };
   const stampNow = () => ({ modified: file.modified, size: file.text.length });
   const handle = withHandle ? { name: "w.json" } : null;
-  const w = { file, writes: [], downloads: [], permitted: true, hold: null, timers: new Map(), picker: "file", saved: [] };
+  const w = { file, writes: [], downloads: [], permitted: true, hold: null, timers: new Map(), picker: "file", saved: [], logged: [] };
   let id = 0;
   const LocalFile = {
     sameStamp: (a, b) => !!a && !!b && a.modified === b.modified && a.size === b.size,
@@ -57,15 +60,44 @@ function world({ withHandle = true } = {}) {
       return { name: "chosen.json", handle: { name: "chosen.json" }, stamp: stampNow() };
     },
   };
+  // the WebCrypto, which a check can stall (the sealing takes a moment) or break (what reads back is not what was written)
+  w.holdEncrypt = null;
+  w.corrupt = false;
+  const real = globalThis.crypto.subtle;
+  const crypto = {
+    getRandomValues: (a) => globalThis.crypto.getRandomValues(a),
+    subtle: {
+      importKey: (...a) => real.importKey(...a),
+      deriveKey: (...a) => real.deriveKey(...a),
+      encrypt: async (...a) => {
+        const held = w.holdEncrypt;
+        w.holdEncrypt = null; // only the next one waits
+        if(held) await held;
+        return real.encrypt(...a);
+      },
+      decrypt: async (...a) => {
+        const out = await real.decrypt(...a);
+        if(!w.corrupt) return out;
+        const bytes = new Uint8Array(out.slice(0));
+        bytes[bytes.length - 1] ^= 1;
+        return bytes.buffer;
+      },
+    },
+  };
   const globals = {
     LocalFile,
+    window: {},
+    crypto,
+    console: Object.fromEntries(["log", "info", "warn", "error"].map(k => [k, (...a) => w.logged.push(a.map(String).join(" "))])),
     setTimeout: (fn) => { w.timers.set(++id, fn); return id; },
     clearTimeout: (t) => w.timers.delete(t),
     fetch: async () => ({ text: async () => EXAMPLE }),
   };
-  const { ctx, run, ...modules } = loadCore(["store.js"], globals);
+  const { ctx, run, ...modules } = loadCore(["browser.js", "store.js"], globals);
   Object.assign(w, modules); // by name, from the context the store runs in
   w.Store = run("Store");
+  w.can = ctx.window; // what the browser can do, as app.html's check would leave it (`FortressCaps`)
+  w.run = run;
   /** Runs the timers due, as the time passing would, and waits for what they started. */
   w.tick = async () => {
     const due = [...w.timers.values()];
@@ -74,6 +106,8 @@ function world({ withHandle = true } = {}) {
   };
   /** Holds the next write, and that one only, until `release()`. */
   w.holdWrites = () => { let release; w.hold = new Promise(r => { release = r; }); return () => release(); };
+  /** Holds the next sealing, and that one only, until `release()`. */
+  w.holdSealing = () => { let release; w.holdEncrypt = new Promise(r => { release = r; }); return () => release(); };
   return w;
 }
 const notes = (text) => JSON.parse(text).strategy_notes;
@@ -199,7 +233,7 @@ function places(value, at = []) {
     await w.Store.openLocal();
     change(w, "one");
     ok("without writing in place nothing is scheduled", w.Store.state().status === "dirty" && !w.timers.size);
-    w.Store.download();
+    await w.Store.download();
     ok("a download carries the changes and counts as saved", w.downloads.length === 1 && notes(w.downloads[0]) === "one"
       && !w.Store.unsaved());
   }
@@ -371,7 +405,7 @@ function places(value, at = []) {
   {
     const w = world();
     w.Store.openNew(w.Start.fresh("en", ["metals"]));
-    w.Store.download();
+    await w.Store.download();
     ok("a download counts it as saved, as it does a file the page cannot write", w.downloads.length === 1 && !w.Store.unsaved() && w.Store.state().status === "saved"
       && w.Store.state().source.kind === "new" && w.WalletFile.parse(w.downloads[0]).categories.metals.target_pct === 100);
     change(w, "later");
@@ -414,13 +448,13 @@ function places(value, at = []) {
       && !w.Store.state().canSaveInPlace && !w.timers.size);
     await w.tick();
     ok("and no tick writes it, while a download counts it as saved again, under the name it has", !w.writes.length && w.Store.unsaved()
-      && (w.Store.download(), !w.Store.unsaved() && w.Store.state().status === "saved" && w.Store.state().source.name === "fortress-wallet.json" && w.downloads.length === 1));
+      && (await w.Store.download(), !w.Store.unsaved() && w.Store.state().status === "saved" && w.Store.state().source.name === "fortress-wallet.json" && w.downloads.length === 1));
   }
   {
     const w = world();
     w.picker = "download";
     w.Store.openNew(w.Start.fresh("en", ["metals"]));
-    w.Store.download();
+    await w.Store.download();
     ok("a download alone (the button of a copy) keeps it a new project, as it was: saved, but in no file", w.Store.state().source.kind === "new" && !w.Store.unsaved()
       && w.Store.state().status === "saved");
     await w.Store.saveAsLocal();
@@ -477,6 +511,300 @@ function places(value, at = []) {
       && w.Store.state().status === "saved");
     w.Store.openNew(w.Start.fresh("en", []));
     ok("a project with no category at all opens too, and is as unsaved", w.Store.unsaved() && Object.keys(w.Store.get().categories).length === 0);
+  }
+
+  // ---------------------------------------------------------- a sealed file
+  // Envelopes made once, at the least number of rounds a file is read with (the store gives no cost of its own to Crypt).
+  const COST = { iterations: 220000 };
+  const PW = "made-up pass phrase of the suite", PW2 = "another made-up phrase of the suite";
+  const maker = loadCore(); // only to make the envelopes: a ring stays with the module which made it
+  const withNote = (note) => { const d = maker.WalletFile.parse(EXAMPLE); d.strategy_notes = note; return maker.WalletFile.serialize(d); };
+  const one = await maker.Crypt.create({ password: PW, again: PW, name: "w.json" }, COST);
+  const other = await maker.Crypt.create({ password: PW2, again: PW2, name: "w.json" }, COST);
+  const SEALED = await maker.Crypt.seal(one.ring, withNote("sealed one"));
+  const SEALED_OTHER = await maker.Crypt.seal(other.ring, withNote("sealed two"));
+  // the same wallet key, another password: as a change of the password in another page leaves the file
+  const SEALED_REKEYED = await maker.Crypt.seal(await maker.Crypt.change(one.ring, { password: PW }, { password: PW2, again: PW2, name: "w.json" }, COST), withNote("sealed, password changed elsewhere"));
+  const SEALED_NO_WALLET = await maker.Crypt.seal(one.ring, '{"assets": 5}');
+  const SEALED_NEWER = SEALED.replace('"version": 1', '"version": 2');
+  const isSealed = (text) => maker.Crypt.isSealed(text);
+  /** The wallet inside an envelope, its note. */
+  const inside = async (text, password = PW) => notes((await maker.Crypt.open(text, { password })).text);
+  /** A person who gives the password, and what they were asked: the names of the files. */
+  const types = (password, asked) => async ({ name, attempt }) => { asked.push(name); await attempt({ password }); return true; };
+  /** A world with the plain example open, and the next file of the disk the sealed one. */
+  const sealedOnDisk = async (text = SEALED) => {
+    const w = world();
+    await w.Store.openLocal();
+    w.file.text = text;
+    w.file.modified += 1;
+    return w;
+  };
+  /** What an async call was refused with: the key of a rule, the message of anything else, "" when it was not. */
+  const refusedBy = async (fn) => { try { await fn(); return ""; } catch(e) { return e.key || e.message; } };
+  /** What is open: the wallet, where it is from, the status, whether it is sealed. */
+  const openNow = (w) => { const s = w.Store.state(); return [w.Store.get(), JSON.stringify(s.source), s.status, s.sealed, w.Store.fileHandle()]; };
+  const same = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
+
+  {
+    const w = await sealedOnDisk();
+    const asked = [], during = [];
+    const before = openNow(w);
+    w.Store.unlockWith(async ({ name, attempt }) => {
+      asked.push(name);
+      during.push(openNow(w));
+      await attempt({ password: PW });
+      during.push(openNow(w));
+      return true;
+    });
+    const opened = await w.Store.openLocal();
+    ok("a sealed file is opened by the password asked for by the name of the file, and its wallet is the open one, saved, with the file's handle",
+      opened === true && asked.join() === "w.json" && notes(w.WalletFile.serialize(w.Store.get())) === "sealed one" && w.Store.state().sealed
+      && w.Store.state().status === "saved" && !w.Store.unsaved() && w.Store.state().source.kind === "local" && !!w.Store.fileHandle());
+    ok("while the password is asked for and tried, the wallet open till then stays open", during.length === 2 && during.every(d => same(d, before)));
+    ok("the state says sealed and nothing of the ring, the password or the file's text", Object.keys(w.Store.state()).sort().join()
+      === "canSaveInPlace,data,error,sealed,source,status,unsaved" && w.Store.state().sealed === true && typeof w.Store.ring() === "object" && !!w.Store.ring());
+    w.file.text = EXAMPLE;
+    w.file.modified += 1;
+    ok("a plain file opened after a sealed one is not sealed", await w.Store.openLocal() === true && !w.Store.state().sealed && w.Store.ring() === null && asked.length === 1);
+  }
+  {
+    const w = await sealedOnDisk();
+    const before = openNow(w);
+    w.Store.unlockWith(async () => false);
+    ok("a password which is given up opens nothing and changes nothing: the answer is false", await w.Store.openLocal() === false && same(openNow(w), before));
+    w.Store.unlockWith(async ({ attempt }) => { await attempt({ password: PW }); return false; });
+    ok("so is one given up after a proof which fitted", await w.Store.openLocal() === false && same(openNow(w), before));
+  }
+  {
+    const w = await sealedOnDisk();
+    const tried = [];
+    w.Store.unlockWith(async ({ attempt }) => {
+      tried.push(await refusedBy(() => attempt({ password: PW2 })));
+      tried.push(await refusedBy(() => attempt({ recovery: "0000-0000-0000-0000-0000-0000-0000-0000" })));
+      await attempt({ recovery: one.recovery });
+      return true;
+    });
+    ok("a wrong password and a wrong code are refused by the attempt, and the recovery code opens the file", await w.Store.openLocal() === true
+      && tried.join() === "err_crypt_wrong,err_crypt_wrong" && w.Store.state().sealed);
+  }
+  {
+    const w = await sealedOnDisk();
+    const before = openNow(w);
+    ok("with no way to ask for a password a sealed file is refused in words, and the wallet stays open", await refusedBy(() => w.Store.openLocal()) === "err_file_locked" && same(openNow(w), before));
+    const asked = [];
+    w.Store.unlockWith(types(PW, asked));
+    w.can.FortressCaps = { crypto: false };
+    ok("a browser which cannot decrypt says so and asks for nothing, and the wallet stays open", await refusedBy(() => w.Store.openLocal()) === "err_crypt_unavailable" && !asked.length && same(openNow(w), before));
+    w.can.FortressCaps = undefined;
+    w.file.text = SEALED_NEWER;
+    ok("an envelope of a kind the page does not know is refused, and the wallet stays open", await refusedBy(() => w.Store.openLocal()) === "err_crypt_newer" && same(openNow(w), before));
+    w.file.text = SEALED_NO_WALLET;
+    ok("a sealed text which is no wallet is refused as a plain file is, and the wallet stays open", (await refusedBy(() => w.Store.openLocal())).length > 0 && same(openNow(w), before));
+  }
+  {
+    const w = await sealedOnDisk();
+    const asked = [];
+    w.Store.unlockWith(types(PW, asked));
+    ok("a remembered sealed file asks for its password too", await w.Store.openRemembered({}, false) === true && asked.length === 1 && w.Store.state().sealed);
+  }
+  {
+    const w = await sealedOnDisk();
+    let answer, began;
+    const waiting = new Promise(r => { began = r; });
+    w.Store.unlockWith(async ({ attempt }) => { began(); await new Promise(r => { answer = r; }); await attempt({ password: PW }); return true; });
+    const first = w.Store.openLocal();
+    await waiting;
+    w.Store.openNew(w.Start.fresh("en", ["metals"]));
+    const before = openNow(w);
+    answer();
+    ok("a password given late, after another wallet was opened, changes nothing", await first === false && same(openNow(w), before) && w.Store.state().source.kind === "new");
+  }
+
+  // ---------------------------------------------------------- read again
+  {
+    const w = await sealedOnDisk();
+    const asked = [];
+    w.Store.unlockWith(types(PW, asked));
+    await w.Store.openLocal();
+    w.file.text = SEALED_REKEYED;
+    w.file.modified += 1;
+    ok("a file of the same key read again asks for no password, and takes what is in the file now", await w.Store.reloadFromDisk() === true && asked.length === 1
+      && notes(w.WalletFile.serialize(w.Store.get())) === "sealed, password changed elsewhere" && w.Store.state().sealed);
+    change(w, "written after it");
+    await w.tick();
+    ok("and the next save keeps the password the file has now, not the old one", await refusedBy(() => maker.Crypt.open(w.file.text, { password: PW })) === "err_crypt_wrong"
+      && await inside(w.file.text, PW2) === "written after it");
+    w.file.text = SEALED_OTHER;
+    w.file.modified += 1;
+    w.Store.unlockWith(types(PW2, asked));
+    ok("a file sealed with another key asks for the password", await w.Store.reloadFromDisk() === true && asked.length === 2 && notes(w.WalletFile.serialize(w.Store.get())) === "sealed two");
+    w.file.text = EXAMPLE;
+    w.file.modified += 1;
+    ok("a file made plain elsewhere is read as plain, asking nothing", await w.Store.reloadFromDisk() === true && asked.length === 2 && !w.Store.state().sealed);
+  }
+
+  // ---------------------------------------------------------- the ways out
+  {
+    const w = await sealedOnDisk();
+    w.Store.unlockWith(types(PW, []));
+    await w.Store.openLocal();
+    change(w, "saved sealed");
+    await w.tick();
+    ok("the autosave of a sealed wallet writes an envelope with the change in it and nothing of the wallet readable", w.writes.length === 1 && isSealed(w.writes[0])
+      && !w.writes[0].includes("saved sealed") && await inside(w.writes[0]) === "saved sealed" && w.Store.state().status === "saved");
+    await w.Store.download();
+    ok("a download of a sealed wallet is an envelope", w.downloads.length === 1 && isSealed(w.downloads[0]) && await inside(w.downloads[0]) === "saved sealed");
+    ok("\"Save as\" writes an envelope too", await w.Store.saveAsLocal() === true && isSealed(w.saved.at(-1).text) && await inside(w.saved.at(-1).text) === "saved sealed");
+  }
+  {
+    const w = await sealedOnDisk();
+    w.Store.unlockWith(types(PW, []));
+    await w.Store.openLocal();
+    change(w, "not written");
+    const text = w.file.text;
+    w.corrupt = true; // what reads back is not what was written: the sealing refuses
+    await w.tick();
+    ok("when the sealing refuses, the file is untouched and the wallet says it is not saved", !w.writes.length && w.file.text === text
+      && w.Store.state().status === "error" && w.Store.state().error.key === "err_crypt_selfcheck" && w.Store.unsaved());
+    ok("so a download is refused and nothing goes out", await refusedBy(() => w.Store.download()) === "err_crypt_selfcheck" && !w.downloads.length && w.Store.unsaved());
+    ok("so is \"Save as\", which makes no file", await refusedBy(() => w.Store.saveAsLocal()) === "err_crypt_selfcheck" && !w.saved.length);
+    w.corrupt = false;
+    ok("and the next save writes it", await w.Store.save() === true && await inside(w.file.text) === "not written" && !w.Store.unsaved());
+  }
+  {
+    const w = world();
+    await w.Store.openLocal();
+    const plain = w.WalletFile.serialize(w.Store.get());
+    const mine = await w.Crypt.create({ password: PW, again: PW, name: "w.json" }, COST);
+    w.Store.sealWith(mine.ring);
+    ok("switching the sealing on changes nothing of the wallet, and is unsaved with a save due", w.WalletFile.serialize(w.Store.get()) === plain && w.Store.state().sealed
+      && w.Store.state().status === "dirty" && w.Store.unsaved() && w.timers.size === 1);
+    await w.tick();
+    ok("which writes an envelope of the same wallet", w.writes.length === 1 && isSealed(w.file.text)
+      && (await maker.Crypt.open(w.file.text, { password: PW })).text === plain && !w.Store.unsaved());
+    w.Store.unseal();
+    ok("switching it off is unsaved again, with a save due", !w.Store.state().sealed && w.Store.ring() === null && w.Store.state().status === "dirty" && w.timers.size === 1
+      && w.WalletFile.serialize(w.Store.get()) === plain);
+    await w.tick();
+    ok("which writes plain text of the same wallet", w.writes.length === 2 && w.file.text === plain && !w.Store.unsaved());
+    w.Store.unseal();
+    ok("switching off what is off changes nothing", !w.Store.unsaved() && !w.timers.size && w.writes.length === 2);
+    ok("nothing of the wallet, the password or the ring was said to the console", !w.logged.length, w.logged.join(" | "));
+  }
+  {
+    const w = world();
+    w.picker = "download";
+    w.Store.openNew(w.Start.fresh("en", ["metals"]));
+    const mine = await w.Crypt.create({ password: PW, again: PW, name: "fortress-wallet.json" }, COST);
+    w.Store.sealWith(mine.ring);
+    await w.Store.download();
+    ok("a project in no file can be sealed: what is downloaded is an envelope", w.downloads.length === 1 && isSealed(w.downloads[0]));
+    ok("and so is what \"Save as\" makes of it", await w.Store.saveAsLocal() === true && isSealed(w.saved.at(-1).text) && w.Store.state().sealed);
+  }
+  {
+    const w = world();
+    await w.Store.openExample("en");
+    const mine = await w.Crypt.create({ password: PW, again: PW, name: "" }, COST);
+    ok("the example cannot be sealed", await refusedBy(async () => w.Store.sealWith(mine.ring)) === "err_seal_example" && !w.Store.state().sealed && w.Store.ring() === null && !w.Store.unsaved());
+  }
+  {
+    const w = await sealedOnDisk();
+    w.Store.unlockWith(types(PW, []));
+    await w.Store.openLocal();
+    w.file.text = SEALED_OTHER; // changed by something else
+    w.file.modified += 1;
+    change(w, "mine");
+    await w.tick();
+    ok("a sealed file changed elsewhere is not written over", w.Store.state().status === "conflict" && !w.writes.length);
+    ok("and writing this version is a choice, sealed as before", await w.Store.save({ force: true }) === true && await inside(w.file.text) === "mine");
+  }
+
+  // ---------------------------------------------------------- while the sealing takes its moment
+  /** A sealed wallet open in a file, its change waiting to be saved, and the save held at the sealing. */
+  const sealing = async () => {
+    const w = await sealedOnDisk();
+    w.Store.unlockWith(types(PW, []));
+    await w.Store.openLocal();
+    change(w, "one");
+    const release = w.holdSealing();
+    const saving = w.tick();
+    await new Promise(r => setImmediate(r));
+    return { w, release, saving };
+  };
+  {
+    const { w, release, saving } = await sealing();
+    change(w, "two");
+    release();
+    await saving;
+    ok("a change made while the wallet is being sealed stays unsaved: the file holds what was there when the save began", await inside(w.file.text) === "one"
+      && w.Store.unsaved() && w.Store.state().status === "dirty" && w.timers.size === 1);
+    await w.tick();
+    ok("and the next save writes it", await inside(w.file.text) === "two" && !w.Store.unsaved());
+  }
+  {
+    const { w, release, saving } = await sealing();
+    w.Store.openNew(w.Start.fresh("en", ["metals"]));
+    release();
+    await saving;
+    ok("a wallet opened while the old one is being sealed stays as it is: the old one goes into its own file, and the new one is not taken for saved",
+      await inside(w.file.text) === "one" && w.Store.state().source.kind === "new" && w.Store.unsaved() && w.Store.state().status === "dirty" && !w.Store.state().sealed);
+  }
+  {
+    const { w, release, saving } = await sealing();
+    const text = w.file.text;
+    await w.Store.reloadFromDisk(); // the same file read again
+    release();
+    await saving;
+    ok("a file read again while the old wallet is being sealed is not written over", !w.writes.length && w.file.text === text && !w.Store.unsaved() && w.Store.state().status === "saved");
+  }
+  {
+    const w = await sealedOnDisk();
+    w.Store.unlockWith(types(PW, []));
+    await w.Store.openLocal();
+    change(w, "one");
+    const release = w.holdWrites(); // the sealing is done: the write itself waits
+    const saving = w.tick();
+    while(w.hold !== null) await new Promise(r => setImmediate(r));
+    await w.Store.reloadFromDisk();
+    release();
+    await saving;
+    ok("a file read again while the old wallet is being written is not marked by the write under way", !w.Store.unsaved() && w.Store.state().status === "saved");
+  }
+  {
+    const { w, release, saving } = await sealing();
+    w.Store.unseal();
+    release();
+    await saving;
+    ok("the sealing switched off while the wallet is being sealed leaves it unsaved: the file got what was asked for then", isSealed(w.file.text) && w.Store.unsaved() && w.timers.size === 1);
+    await w.tick();
+    ok("and the next save writes it plain", !isSealed(w.file.text) && notes(w.file.text) === "one" && !w.Store.unsaved());
+  }
+  {
+    const w = await sealedOnDisk();
+    w.Store.unlockWith(types(PW, []));
+    await w.Store.openLocal();
+    change(w, "one");
+    const release = w.holdSealing();
+    const out = w.Store.download();
+    await new Promise(r => setImmediate(r));
+    w.Store.openNew(w.Start.fresh("en", ["metals"]));
+    release();
+    await out;
+    ok("a wallet opened while the old one is being downloaded is not taken for saved", await inside(w.downloads[0]) === "one" && w.Store.state().source.kind === "new" && w.Store.unsaved());
+  }
+  {
+    const w = await sealedOnDisk();
+    w.Store.unlockWith(types(PW, []));
+    await w.Store.openLocal();
+    change(w, "one");
+    const release = w.holdSealing();
+    const out = w.Store.saveAsLocal();
+    await new Promise(r => setImmediate(r));
+    w.Store.openNew(w.Start.fresh("en", ["metals"]));
+    release();
+    ok("a wallet opened while the old one is being saved as a file does not become that file", await out === true && await inside(w.saved[0].text) === "one"
+      && w.Store.state().source.kind === "new" && w.Store.unsaved() && !w.Store.state().sealed);
   }
 
   // ---------------------------------------------------------- the check itself

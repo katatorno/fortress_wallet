@@ -2,7 +2,8 @@
 //
 // A part of the walk `project` (a new project): a second project over a saved one (the metals alone, another choice taken,
 // a refusal mended by a currency), New project and Open the example over unsaved changes, the folded forms in the tabs of
-// the example, a project saved by a download, and the form of a new account which follows its tab.
+// the example, a project saved by a download, the form of a new account which follows its tab, and a sealed project: what goes out,
+// what a refusal of the sealing says and what a remembered sealed file answers.
 
 "use strict";
 
@@ -218,6 +219,58 @@ module.exports = async function walk(h) {
   const ef23 = notes23b.notes.filter(n => n.title === notes23b.title);
   check("23. with a target the note of the fund is the one it always was, of a fund below half of it: a warning with its numbers, and no word of there being no target",
     ef23.length === 1 && ef23[0].color === notes23b.warn && notes23b.notes.every(n => n.title !== tNone && n.title !== tFull), notes23b);
+
+  // ---------------------------------------------------------------- 30. a sealed project: every way out is an envelope, and a refusal of the sealing is said
+  await openProject();
+  await inProject("btn_new_project");
+  if(await js("!!question()")) await press("answer(true)", 900);
+  const PASS = "made-up pass phrase of the walk";
+  await js(`(async () => { window.walkRing = (await Crypt.create({ password: ${q(PASS)}, again: ${q(PASS)}, name: 'walk.json' }, { iterations: 220000 })).ring; Store.sealWith(walkRing); return true; })()`);
+  await openProject();
+  await inProject("btn_download_copy");
+  const said30 = await toasts();
+  const s30 = await js(`(async () => { const d = disk.downloads.at(-1); return { sealed: Crypt.isSealed(d.text), back: (await Crypt.open(d.text, { password: ${q(PASS)} })).text === WalletFile.serialize(Store.get()) }; })()`);
+  check("30. the copy downloaded of a sealed project is an envelope which the password opens into the very wallet, and is said as any download", said30.length === 1 && said30[0] === "ok | " + await T("flash_downloaded") && s30.sealed && s30.back, [said30, s30]);
+  await js("window.walkSeal = Crypt.seal; Crypt.seal = async () => { throw new Rules.RuleError('err_crypt_selfcheck'); }; true");
+  const out31 = await js("disk.downloads.length + disk.asked.length");
+  await inProject("btn_download_copy");
+  const said31 = await toasts();
+  await inProject("btn_save_as");
+  const said31b = await toasts();
+  const sentence = await T("err_crypt_selfcheck");
+  check("31. where the sealing refuses, a download and \"Save as\" say why in the words of the page, and nothing is made of the wallet",
+    said31.length === 1 && said31[0] === "err | " + sentence && said31b.length === 1 && said31b[0] === "err | " + sentence && await js("disk.downloads.length + disk.asked.length") === out31, [said31, said31b]);
+  await js("Crypt.seal = walkSeal; disk.mode = 'handle'; true");
+  await inProject("btn_save_as");
+  await toasts();
+  await js("Crypt.seal = async () => { throw new Rules.RuleError('err_crypt_selfcheck'); }; true");
+  const writes32 = await js("disk.writes.length");
+  await js("Store.get().strategy_notes = 'walk'; Store.changed(); true");
+  await sleep(1600);
+  const banner32 = await js("said().banner");
+  check("32. the banner of a failed save of a sealed file says the sentence of the refusal, not its key, and nothing was written",
+    banner32.includes(await T("banner_error", { error: sentence })) && !banner32.includes("err_crypt_selfcheck") && await js("disk.writes.length") === writes32, banner32);
+  await js("Crypt.seal = walkSeal; true");
+  await press(`button(t('btn_retry')).click()`, 900);
+  await toasts();
+  check("32. and Retry writes the envelope once the sealing works again", await js("disk.writes.length") === writes32 + 1 && await js("Crypt.isSealed(disk.writes.at(-1))") && await js("!Store.unsaved()"));
+  await openProject();
+  await inProject("btn_load_example");
+  if(await js("!!question()")) await press("answer(true)", 1100);
+  await toasts();
+  await js(`(async () => { window.walkText = await walkSeal(walkRing, WalletFile.serialize(Store.get())); Remember.file = async () => ({ name: 'kept.json' });
+    LocalFile.reopen = async () => ({ name: 'kept.json', text: walkText, handle: { name: 'kept.json' }, stamp: null }); LocalFile.permission = async () => 'granted'; Store.unlockWith(async () => false); mountApp(); return true; })()`);
+  await quiet();
+  const openKept = async () => { await press(`button(t('btn_open_remembered', { name: 'kept.json' })).click()`, 900); return toasts(); };
+  const said33 = await openKept();
+  check("33. a remembered sealed file whose password is given up is said nothing about, and the example stays", said33.length === 0 && await js("st().kind") === "example", [said33, await js("st()")]);
+  await js("LocalFile.reopen = async () => null; LocalFile.permission = async () => 'prompt'; true");
+  const said34 = await openKept();
+  check("34. one the browser did not let the page into is said so", said34.length === 1 && said34[0] === "err | " + await T("err_remembered_denied", { name: "kept.json" }), said34);
+  await js("LocalFile.reopen = async () => ({ name: 'kept.json', text: walkText, handle: { name: 'kept.json' }, stamp: null }); LocalFile.permission = async () => 'granted'; Store.unlockWith(undefined); true");
+  const said35 = await openKept();
+  check("35. and one which no password can be asked for is refused in the words of the page, naming the file, with the example still there",
+    said35.length === 1 && said35[0] === "err | " + await T("err_remembered", { name: "kept.json", error: await T("err_file_locked") }) && await js("st().kind") === "example", said35);
 
   await page.end();
 };

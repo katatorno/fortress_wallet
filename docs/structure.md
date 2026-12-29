@@ -85,7 +85,7 @@ fortress_wallet/
 │   │   ├── links.js          # where a link in the wallet's notes may lead
 │   │   ├── xlsx.js           # the .xlsx reader (a zip by hand, DecompressionStream), the same in the page and in Node
 │   │   ├── config.js         # values from app.ini: the version and the go-between's address
-│   │   ├── store.js          # the open wallet: source, checked changes, saving, a file changed elsewhere
+│   │   ├── store.js          # the open wallet: source, checked changes, saving, a file changed elsewhere, a file sealed with a password (asked for, saved, read again)
 │   │   ├── local-file.js     # local files (File System Access API / download)
 │   │   ├── remember.js       # the only place that keeps anything in the browser
 │   │   └── online.js         # the outside services and their addresses: ECB rates, the downloads of the tool and the page, a search for a paper, the close of a day
@@ -152,7 +152,7 @@ fortress_wallet/
 │   │   ├── xtb.cjs           #     the XTB import in the page
 │   │   ├── project-start.cjs #     a new project (part): the window of a first visit, the window Project, the base currency chosen once (the zloty) and its list inactive after, the emergency fund alone
 │   │   ├── project-steps.cjs #     a new project (part): the first step and its theme, the steps to the end, back to the first, a copy downloaded, saved as a file and written by itself after
-│   │   ├── project-again.cjs #     a new project (part): a second project over a saved one, New project and Open the example over unsaved changes, the folded forms in the tabs, saved by a download
+│   │   ├── project-again.cjs #     a new project (part): a second project over a saved one, New project and Open the example over unsaved changes, the folded forms in the tabs, saved by a download, a sealed project
 │   │   ├── project-parts.cjs #     a new project (part): what a project keeps, the plus and its window, the settings which take a part out, the import which brings the accounts in
 │   │   ├── project-fund.cjs  #     a new project (part): the plus and the settings while the first step is open, the loan filled and emptied, the emergency fund taken out and brought in
 │   │   ├── project-prices.cjs #    a new project (part): the price window from the steps, what a download brings to their tables, the last step and its prices, no bar over the steps
@@ -164,7 +164,7 @@ fortress_wallet/
 │   │   ├── holdings.cjs      #     the one table of a category
 │   │   ├── categories.cjs    #     a wallet with more in it: the axes of the charts, the poorer bonds' tab (and what the details of a bond lack), the one table in all its cases, the steps of a new project
 │   │   ├── removals.cjs      #     an account closed and a currency removed, with the refusals
-│   │   ├── browser.cjs       #     a browser which lacks a thing: the message in place of the app, the panels drawn without an extra, the table of Data & privacy
+│   │   ├── browser.cjs       #     a browser which lacks a thing: the message in place of the app, the panels drawn without an extra, a sealed file refused, the table of Data & privacy
 │   │   ├── transactions.cjs  #     a transaction in another currency: the form, the table, what was put in, the hint, the currency held, the money of a sale
 │   │   ├── buy-form.cjs      #     the form of a purchase with the mouse (part): the search, the choice, the figures, a purchase from an account, a refusal, the price of a day, a currency the wallet lacks, a metal in grams, no account
 │   │   ├── buy-answers.cjs   #     the form of a purchase (part): no key, every refusal in words, a late answer and a thrown one, the form on a phone in both themes, the figures' places, what it offers and sends

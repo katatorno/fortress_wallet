@@ -7,17 +7,22 @@
 // the message of the check in the browser's language, no app, nothing the app logs. Without `DecompressionStream` the import
 // panel has a note in place of its field; without `AbortSignal.any` the price window says so and its button is off while the
 // ECB rates work; without `AbortSignal.timeout` the ECB rates are off as well; without `showOpenFilePicker` the file is not
-// saved in place and not remembered. Without a thing of CSS (`CSS.supports` saying no to `light-dark(`, no `CSSLayerBlockRule`), or of the
+// saved in place and not remembered; without `crypto.subtle` a sealed file is refused. Without a thing of CSS (`CSS.supports` saying no to `light-dark(`, no `CSSLayerBlockRule`), or of the
 // core which Babel does not need (`Blob.text`), the message is there too and `app.jsx`, which runs, starts nothing. The message is in the script of app.html, not a key of the texts, so its title is
 // written here in the three languages.
 
 "use strict";
 
 const { BUY_PAGE } = require("../buy-page.cjs");
+const { loadCore } = require("../../tools/wallet.cjs");
 
 module.exports = async function walk(h) {
   const { lang, js, send, waitFor, quiet, check, see, net, errors, errorWhere, state, clear, reload, base, KEY } = h;
   const q = JSON.stringify;
+  // a file sealed with a made-up password, of the fewest rounds a file is read with, to be opened where the browser cannot
+  const { Crypt } = loadCore();
+  const password = "made-up pass phrase of the walk";
+  const SEALED = await Crypt.seal((await Crypt.create({ password, again: password, name: "sealed.json" }, { iterations: 220000 })).ring, "{}");
   const TITLE = { en: "This browser is too old for Fortress Wallet", pl: "Ta przeglądarka jest za stara dla Fortress Wallet", pt: "Este navegador é demasiado antigo para o Fortress Wallet" };
 
   /** The helpers of the walk, put in the page (again after each load). */
@@ -55,7 +60,7 @@ module.exports = async function walk(h) {
       return Object.fromEntries([...p.querySelectorAll('tbody tr')].map(r => [r.children[0].textContent.trim(), r.children[1].textContent.trim()])); })()`);
   }
   /** What the table says of each extra, in the order of its rows: the names and the answers as the page's texts have them. */
-  const ROWS = ["files", "xtb", "rates", "prices", "remember"];
+  const ROWS = ["files", "xtb", "rates", "prices", "remember", "crypto"];
   const expected = async (answers) => js(`(() => { const out = {}; const names = ${q(ROWS.map(r => `browser_${r}_name`))};
     names.forEach((key, i) => { out[t(key)] = ${q(answers)}[i] ? t('browser_yes') : t('browser_no'); }); return out; })()`);
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -109,7 +114,7 @@ module.exports = async function walk(h) {
   const floor = [0, 1, 2].map(i => Math.max(...held.filter(t => t.core).map(t => t.v[i])));
   see("the lowest versions of the list", floor);
   check("every extra is there, and no more are named than the table has", ROWS.every(r => fullCaps[r] === true) && Object.keys(fullCaps).length === ROWS.length, fullCaps);
-  check("the table of Data & privacy says yes in every row", same(await table(), await expected([1, 1, 1, 1, 1])), await table());
+  check("the table of Data & privacy says yes in every row", same(await table(), await expected([1, 1, 1, 1, 1, 1])), await table());
   const fullImport = await importPanel();
   check("the import has its field for a file and no note", fullImport?.field === true && fullImport.note === false, fullImport);
   const fullWindow = await priceWindow();
@@ -167,7 +172,7 @@ module.exports = async function walk(h) {
   check("without DecompressionStream the page is not blocked, and says in its caps that the import is off", !(await onMessage()) && (await caps()).xtb === false && (await caps()).prices === true);
   const noImport = await importPanel();
   check("the import panel holds a note and no field for a file", noImport?.field === false && noImport.note === true, noImport);
-  check("the table says no for the import and yes for the rest", same(await table(), await expected([1, 0, 1, 1, 1])), await table());
+  check("the table says no for the import and yes for the rest", same(await table(), await expected([1, 0, 1, 1, 1, 1])), await table());
 
   // ---------------------------------------------------------------- 4. without what stops a download
   state.phase = "browser-any";
@@ -179,7 +184,7 @@ module.exports = async function walk(h) {
     && hasButton(noStop.buttons, await js("t('btn_prices_download')"), true), noStop);
   const anyRates = await ecbRates(true);
   check("the ECB rates work all the same: on, no sentence, and a press brings the rates of the service", anyRates.off === false && anyRates.says === false && anyRates.changed && anyRates.asked === 1, anyRates);
-  check("the table says no for the download and yes for the rest", same(await table(), await expected([1, 1, 1, 0, 1])), await table());
+  check("the table says no for the download and yes for the rest", same(await table(), await expected([1, 1, 1, 0, 1, 1])), await table());
 
   // ---------------------------------------------------------------- 5. without a time limit for a request
   state.phase = "browser-timeout";
@@ -189,7 +194,7 @@ module.exports = async function walk(h) {
   check("the ECB rates are off, the panel says why, and nothing was asked of the service", noLimit.off === true && noLimit.says === true && !noLimit.changed && noLimit.asked === 0, noLimit);
   const noLimitWindow = await priceWindow();
   check("the price window is off too", noLimitWindow.says === true && hasButton(noLimitWindow.buttons, await js("t('btn_prices_download')"), true), noLimitWindow);
-  check("the table says no for the rates and the download", same(await table(), await expected([1, 1, 0, 0, 1])), await table());
+  check("the table says no for the rates and the download", same(await table(), await expected([1, 1, 0, 0, 1, 1])), await table());
 
   // ---------------------------------------------------------------- 5b. the form of a purchase in the same browser
   // gold in the tab of the metals is a paper with quotes: with a time limit its form has the button of the price of a day; without one a sentence stands there
@@ -223,12 +228,27 @@ module.exports = async function walk(h) {
   await app("delete window.showOpenFilePicker;");
   check("without the file picker the caps say that saving in place and remembering are off", !(await onMessage()) && (await caps()).files === false && (await caps()).remember === false
     && (await caps()).xtb === true);
-  check("the table says no for saving in the file and for remembering it", same(await table(), await expected([0, 1, 1, 1, 0])), await table());
+  check("the table says no for saving in the file and for remembering it", same(await table(), await expected([0, 1, 1, 1, 0, 1])), await table());
+
+  // ---------------------------------------------------------------- 6b. without the WebCrypto
+  state.phase = "browser-crypto";
+  await app('Object.defineProperty(Crypto.prototype, "subtle", { get: () => undefined, configurable: true });');
+  check("without crypto.subtle the page is not blocked, and says in its caps that a sealed file cannot be opened, while the rest stays",
+    !(await onMessage()) && (await caps()).crypto === false && (await caps()).files === true && (await caps()).prices === true);
+  check("the table says no for a sealed file and yes for the rest", same(await table(), await expected([1, 1, 1, 1, 1, 0])), await table());
+  await js(`LocalFile.open = async () => ({ name: 'sealed.json', text: ${q(SEALED)}, handle: null, stamp: null }); true`);
+  const heldBefore = await js("WalletFile.serialize(Store.get())");
+  await js("button(t('btn_file'), document.querySelector('.topbar, header')).click()"); await waitFor("!!dlg()"); await quiet();
+  await js("button(t('btn_open_local'), dlg()).click()"); await quiet();
+  const refusedSealed = await js("[...document.querySelectorAll('.alert')].filter(shown).filter(a => !a.querySelector('.alert-confirm')).map(a => a.getAttribute('color') + ' | ' + a.querySelector('.alert-msg').textContent)");
+  check("a sealed file opened in it is refused in one sentence of the page, and the wallet which was shown stays", refusedSealed.length === 1 && refusedSealed[0] === "err | " + await js("t('err_crypt_unavailable')")
+    && await js("WalletFile.serialize(Store.get())") === heldBefore && await js("Store.state().source.kind") === "example", refusedSealed);
+  await clear();
 
   // ---------------------------------------------------------------- back to a full browser
   state.phase = "browser-back";
   await app(null);
-  check("a browser which has everything again: no message, every extra there, the table says yes in every row", !(await onMessage()) && same(await caps(), fullCaps) && same(await table(), await expected([1, 1, 1, 1, 1])));
+  check("a browser which has everything again: no message, every extra there, the table says yes in every row", !(await onMessage()) && same(await caps(), fullCaps) && same(await table(), await expected([1, 1, 1, 1, 1, 1])));
   check("none of it was sent to a service but the ECB rates which were pressed for", net.filter(x => !/^browser-ecb$/.test(x.phase) && x.given !== "probe").length === 0,
     net.filter(x => !/^browser-ecb$/.test(x.phase) && x.given !== "probe").map(x => `${x.phase}: ${x.url}`));
 };

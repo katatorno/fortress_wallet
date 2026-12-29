@@ -142,15 +142,21 @@ async function _saveNow(app) {
   if(await Store.save()) Alert.ok(app.T("flash_saved"));
 }
 
+/** After a file was not opened: says that the browser did not let the page in, and nothing where a person gave up its password. */
+async function _refusedAccess(T, handle, name) {
+  if(handle && (await LocalFile.permission(handle)) === "granted") return;
+  Alert.err(T("err_remembered_denied", { name }));
+}
+
 /** The file changed on the disk since it was read: reads it again, after asking. */
 async function _reloadFromDisk(app) {
   const { T } = app;
   if(!(await Alert.ask("wrn", T("ask_reload_disk")))) return;
   try {
     if(await Store.reloadFromDisk()) { Alert.ok(T("flash_reloaded")); mountApp(); }
-    else Alert.err(T("err_remembered_denied", { name: Store.state().source.name }));
+    else await _refusedAccess(T, Store.fileHandle(), Store.state().source.name);
   }
-  catch(e) { Alert.err(e.message); }
+  catch(e) { Alert.err(problemText(T, e)); }
 }
 
 /** The file changed on the disk since it was read: writes the wallet over it, after asking. */
@@ -164,9 +170,9 @@ async function _openRemembered(app, handle) {
   const { T } = app;
   try {
     if(await Store.openRemembered(handle, true)) mountApp();
-    else Alert.err(T("err_remembered_denied", { name: handle.name }));
+    else await _refusedAccess(T, handle, handle.name);
   }
-  catch(e) { Alert.err(T("err_remembered", { name: handle.name, error: e.message })); }
+  catch(e) { Alert.err(T("err_remembered", { name: handle.name, error: problemText(T, e) })); }
 }
 
 /**
@@ -187,7 +193,7 @@ function _fileBanner(app, st) {
     </Note>;
   }
   if(st.status === "error") {
-    return <Note level="err" title={T("banner_error", { error: st.error?.message || "" })}>
+    return <Note level="err" title={T("banner_error", { error: st.error ? problemText(T, st.error) : "" })}>
       {btn("refresh", T("btn_retry"), () => _saveNow(app))}
     </Note>;
   }

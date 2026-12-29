@@ -714,6 +714,7 @@ check("the ticks of the first step are matched to the wallet by one function, wh
 const CATCHES = {
   "scripts/App.jsx": "attempt: the one place which catches a refusal of a change and shows it",
   "scripts/Loan.jsx": "two refusals written into the page and not shown as a message: a loan which has no schedule, and the preview of a prepayment",
+  "scripts/Widgets.jsx": "problemText: the words of a failure with a file (a sealed one, a browser which cannot), which no change of the wallet goes through",
 };
 check("a view names RuleError only in the files listed, each with its reason", catches(views, CATCHES));
 const kit = (file, module) => kitNames(readFileSync(path.join(APP, "scripts", "ui", file), "utf8"));

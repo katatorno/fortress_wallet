@@ -2,8 +2,8 @@
 //
 // Small building blocks shared by the views: a headline number, an editable table,
 // a collapsible section, a coloured note and a slider, and what several views look up:
-// how the known categories look, how each level of a message looks and the key of the
-// text of each state of the file.
+// how the known categories look, how each level of a message looks, the key of the
+// text of each state of the file and the sentence of a failure with a file.
 
 /**
  * How the known categories look: the icon of their tab, their colour class in the charts
@@ -25,6 +25,9 @@ const planCls = (row) => row.kind === "account" ? ACCOUNT_CLS : catCls(row.id);
 
 /** The key of the text of each state of the open file (`Store.state().status`). */
 const STATUS_KEYS = { saved: "status_saved", dirty: "status_dirty", saving: "status_saving", conflict: "status_conflict", error: "status_error" };
+
+/** What a failure with a file says: a refusal of the logic in its own words, anything else as the browser put it. */
+const problemText = (T, e) => e instanceof Rules.RuleError ? T(e.key, e.vars) : e.message;
 
 /** One headline number. */
 const Metric = ({ label, value, help }) => (

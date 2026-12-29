@@ -2441,6 +2441,16 @@ en = "The browser did not give access to {name}."
 pl = "Przeglądarka nie dała dostępu do pliku {name}."
 pt = "O navegador não deu acesso a {name}."
 
+[err_file_locked]
+en = "This file is encrypted, and there is no way here to ask for its password, so it stays closed."
+pl = "Ten plik jest zaszyfrowany, a tutaj nie ma jak zapytać o hasło, więc zostaje zamknięty."
+pt = "Este ficheiro está cifrado e aqui não há como pedir a palavra-passe, por isso fica por abrir."
+
+[err_seal_example]
+en = "The example data is not encrypted: open a project of your own, or begin a new one."
+pl = "Danych przykładowych się nie szyfruje: otwórz swój projekt albo załóż nowy."
+pt = "Os dados de exemplo não são cifrados: abra um projeto seu ou comece um novo."
+
 [btn_open_remembered]
 en = "Open {name}"
 pl = "Otwórz {name}"
@@ -4508,6 +4518,16 @@ pt = "Lembrar o ficheiro"
 en = "With no, the file is not offered again on the next visit; you open it from Project each time."
 pl = "Przy „nie” plik nie jest proponowany przy następnej wizycie; otwierasz go z okna Projekt za każdym razem."
 pt = "Com não, o ficheiro não é oferecido na visita seguinte; abre-o a partir de Projeto de cada vez."
+
+[browser_crypto_name]
+en = "Encrypting the file"
+pl = "Szyfrowanie pliku"
+pt = "Cifrar o ficheiro"
+
+[browser_crypto_means]
+en = "With no, an encrypted file cannot be opened and yours cannot be encrypted. A browser has this only on a page served over HTTPS or from this computer."
+pl = "Przy „nie” nie otworzysz zaszyfrowanego pliku ani nie zaszyfrujesz swojego. Przeglądarka ma to tylko na stronie podanej przez HTTPS albo z tego komputera."
+pt = "Com não, não é possível abrir um ficheiro cifrado nem cifrar o seu. O navegador só tem isto numa página servida por HTTPS ou a partir deste computador."
 
 [browser_xtb_unsupported]
 en = "This browser cannot unpack the files of an XTB export, so the import works in a newer browser or from the command line with tools/import-xtb.cjs."

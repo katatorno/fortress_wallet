@@ -65,7 +65,8 @@
         { key: "container", core: CORE, label: "@container", v: [105, 110, 16], test: function () { return supports("container-type", "inline-size"); } },
         { key: "layers", core: CORE, label: "@layer", v: [99, 97, 15.4], test: function () { return typeof w.CSSLayerBlockRule === "function"; } },
         /* the extras: saving into the file opened, importing an XTB export (a deflated part of a zip), asking a service with a
-           time limit (Chrome 103 to 123 name the wrong error when it runs out), a download which can be stopped, remembering the file */
+           time limit (Chrome 103 to 123 name the wrong error when it runs out), a download which can be stopped, remembering the file,
+           a file sealed with a password (the WebCrypto, which a page served by plain http from another computer has not) */
         { key: "files", core: EXTRA, label: "showOpenFilePicker", v: [86, null, null], test: function () { return "showOpenFilePicker" in w; } },
         { key: "xtb", core: EXTRA, label: "DecompressionStream", v: [103, 113, 16.4],
           test: function () {
@@ -77,7 +78,9 @@
           test: function () { return !!w.AbortSignal && typeof w.AbortSignal.timeout === "function"; } },
         { key: "prices", core: EXTRA, label: "AbortSignal.any", v: [116, 124, 17.4],
           test: function (caps) { return caps.rates && typeof w.AbortSignal.any === "function" && typeof w.AbortController === "function"; } },
-        { key: "remember", core: EXTRA, label: "indexedDB", v: [86, null, null], test: function (caps) { return caps.files && !!w.indexedDB; } }
+        { key: "remember", core: EXTRA, label: "indexedDB", v: [86, null, null], test: function (caps) { return caps.files && !!w.indexedDB; } },
+        { key: "crypto", core: EXTRA, label: "crypto.subtle", v: [41, 34, 11],
+          test: function () { return !!w.crypto && !!w.crypto.subtle && typeof w.crypto.subtle.deriveKey === "function" && typeof w.crypto.getRandomValues === "function"; } }
       ];
 
       var TEXT = {
