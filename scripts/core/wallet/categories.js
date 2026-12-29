@@ -1,7 +1,7 @@
 // scripts/core/wallet/categories.js
 //
 // The categories the app knows: which they are and in what order, the key of each one's
-// name, the target and the purchase flag a wallet file with no `categories` key is given,
+// name, the target, the purchase flag and the place in the plan of investing a wallet file with no `categories` key is given,
 // whether instruments of it are sold (equities are only bought) and whether they have a unit
 // (the metals do: shares and bonds are counted in pieces), and the metals the app knows, with
 // the name the price service has each by and the units each can be held in (the one place which
@@ -41,8 +41,8 @@ const Categories = (() => {
   /** The key of the sentence which says what a category is, null for one the app does not know. */
   const helpKey = (id) => _known(id)?.help ?? null;
 
-  /** The `categories` of a wallet file which has none: every known category, with its target and `buy`. */
-  const defaults = () => Object.fromEntries(KNOWN.map(c => [c.id, { target_pct: c.target_pct, buy: c.buy }]));
+  /** The `categories` of a wallet file which has none: every known category, with its target and `buy`, in the plan of investing. */
+  const defaults = () => Object.fromEntries(KNOWN.map(c => [c.id, { target_pct: c.target_pct, buy: c.buy, in_plan: true }]));
 
   /** Whether instruments of a category are sold: of every category but those only bought. */
   const sells = (id) => _known(id)?.sold ?? true;

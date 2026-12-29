@@ -29,6 +29,7 @@ module.exports = async function walk(h) {
     window.catRows = () => [...catGrid().querySelectorAll('tbody tr')].map(r => [r.children[columnOf(catGrid(), t('col_category'))].textContent.trim(), r.children[columnOf(catGrid(), t('${KEYS.inWallet}'))].querySelector('input').checked, r.children[columnOf(catGrid(), t('col_target_pct'))].querySelector('input').value]);
     window.setHeld = (label, on) => { const box = catRow(label).children[columnOf(catGrid(), t('${KEYS.inWallet}'))].querySelector('input'); if(box.checked !== on) box.click(); return box.checked; };
     window.setTarget = (label, v) => { const i = catRow(label).children[columnOf(catGrid(), t('col_target_pct'))].querySelector('input'); i.value = v; i.dispatchEvent(new Event('input', { bubbles: true })); };
+    window.setBuy = (label, on) => { const box = catRow(label).children[columnOf(catGrid(), t('col_buy'))].querySelector('input'); if(box.checked !== on) box.click(); return box.checked; };
     window.saveSettings = () => button(t('btn_save_settings')).click();
     window.saveInstruments = () => [...document.querySelectorAll('.view button')].find(b => b.textContent.trim().endsWith(t('btn_save_instruments'))).click();
     window.deleteInstruments = (names) => { const p = panelOf(t('instruments_title')); for(const r of p.querySelectorAll('.edit-grid tbody tr')) if(names.includes(r.querySelector('input').value)) { const boxes = r.querySelectorAll('input[type=checkbox]'); boxes[boxes.length - 1].click(); }
@@ -142,6 +143,13 @@ module.exports = async function walk(h) {
     && afterC.categories.equities.target_pct === 85 && afterC.categories.metals.target_pct === 15 && (await toastsNow("ok")).includes(TXT.saved), [await js("rail()"), afterC.categories, afterC.buckets]);
   check("the table offers it again, not ticked", JSON.stringify((await js("catRows()")).map(r => [r[0], r[1]])) === JSON.stringify([[TXT.equities, true], [TXT.metals, true], [TXT.bonds, false]]), await js("catRows()"));
   await clear();
+  // the buying of a category goes with the plan: switched in the table, it is switched in the wallet, and the targets stay
+  const buying = afterC.categories.metals.buy;
+  await js(`setBuy(${JSON.stringify(TXT.metals)}, ${!buying}); saveSettings()`); await quiet();
+  const afterBuy = JSON.parse(await wallet());
+  check("the buying of a category switched in the table is saved with the plan, and the targets stay", afterBuy.categories.metals.buy === !buying && afterBuy.categories.equities.buy === afterC.categories.equities.buy
+    && afterBuy.categories.equities.target_pct === 85 && afterBuy.categories.metals.target_pct === 15, [afterC.categories, afterBuy.categories]);
+  await js(`setBuy(${JSON.stringify(TXT.metals)}, ${buying}); saveSettings()`); await quiet(); await clear();
 
   // ---- D. the metals go and the bonds come in one save; then the metals come back, last
   await js(`openTab(${JSON.stringify(TXT.metals)})`); await quiet();

@@ -3,7 +3,8 @@
 // Cash accounts: their roles, the roles a project can give, a new account, their movements in cents, each in its account's
 // currency and noted in the cash log (as they come, or checked as the form sends one; `bookable`, the account one may be put on), the
 // save of the cash table, which changes a currency only where the log holds nothing and takes out
-// the accounts ticked, and the closing of an account whose balance is 0. An account belongs to the parts its role needs
+// the accounts ticked, and the closing of an account whose balance is 0. A new account is outside the plan of investing (`in_plan`
+// false, a target of 0); one in the plan which closes brings the targets of the rest back to 100. An account belongs to the parts its role needs
 // (`Parts.roleNeeds`: the cash accounts, the emergency fund, the loan): a project which does not keep them refuses what puts an
 // account of that role or a movement on it in, and gives no such role.
 
@@ -47,12 +48,21 @@ const Cash = (() => {
     return acc;
   }
 
-  /** Takes an account out of the list, and the movements of the cash log which are its own: nothing else, and nothing of one the list lacks. */
-  function _drop(data, acc) {
-    const at = data.cash.indexOf(acc);
-    if(at < 0) return;
-    data.cash.splice(at, 1);
-    data.cash_log = data.cash_log.filter(l => l.account_id !== acc.id);
+  /**
+   * Takes accounts out of the list, and the movements of the cash log which are their own: nothing else, and nothing of one the list
+   * lacks. An account which was in the plan with a target above 0 takes its share of the plan with it: the targets of the rest are
+   * brought back to 100 (`Settings.levelPlan`), once, after all of them went.
+   */
+  function _drop(data, accounts) {
+    const aimed = (acc) => Settings.planItems(data).some(i => i.kind === "account" && i.id === acc.id && i.in_plan && i.target_pct > 0);
+    const leaves = accounts.some(aimed);
+    for(const acc of accounts) {
+      const at = data.cash.indexOf(acc);
+      if(at < 0) continue;
+      data.cash.splice(at, 1);
+      data.cash_log = data.cash_log.filter(l => l.account_id !== acc.id);
+    }
+    if(leaves) Settings.levelPlan(data);
   }
 
   /** A balance after a movement in cents: in cents too, and what a file holds beyond them is kept. */
@@ -149,8 +159,9 @@ const Cash = (() => {
       }
       return { acc, name, role: r.role, currency: r.currency, amount, switched };
     });
+    _drop(data, next.filter(r => r.gone).map(r => r.gone));
     for(const r of next) {
-      if(r.gone) { _drop(data, r.gone); continue; }
+      if(r.gone) continue;
       const diff = r.amount - Number(r.acc.amount);
       Object.assign(r.acc, { name: r.name, role: r.role, currency: r.currency });
       if(r.switched) { if(diff) r.acc.amount = Base.round2(r.amount); }
@@ -165,7 +176,8 @@ const Cash = (() => {
    * movement: nothing is noted in the cash log, as no money moved. The project must keep the parts the role needs. Throws
    * Rules.RuleError and leaves the data as it was.
    * @param {{name:any, role?:string, currency?:string, amount?:any}} fields
-   * @returns {{id:string, name:string, role:string, currency:string, amount:number}} the account made
+   * @returns {{id:string, name:string, role:string, currency:string, amount:number, in_plan:boolean, target_pct:number}} the account made,
+   *   outside the plan of investing
    */
   function open(data, { name, role = "other", currency = Rates.base(data), amount = 0 }) {
     Parts.needRole(data, role);
@@ -176,7 +188,7 @@ const Cash = (() => {
     if(!Base.isNumeric(balance) || !countable(0, balance)) throw new Rules.RuleError("err_value_number", { field: Texts.tr(data, "col_amount") });
     let id = Base.newId();
     while(data.cash.some(c => c.id === id)) id = Base.newId();
-    const made = { id, name: name.trim(), role, currency, amount: Base.round2(Number(balance)) };
+    const made = { id, name: name.trim(), role, currency, amount: Base.round2(Number(balance)), in_plan: false, target_pct: 0 };
     data.cash.push(made);
     return made;
   }
@@ -190,7 +202,7 @@ const Cash = (() => {
    * @param {string} id
    */
   function close(data, id) {
-    _drop(data, _closable(data, id));
+    _drop(data, [_closable(data, id)]);
   }
 
   return { ROLES, roles, account, bookable, add, countable, record, save, open, close };

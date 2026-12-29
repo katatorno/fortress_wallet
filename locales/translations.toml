@@ -478,9 +478,9 @@ pl = "Udziały koszyków w kategorii muszą razem dawać 100%: {categories}."
 pt = "Os pesos dos grupos de uma categoria têm de somar 100%: {categories}."
 
 [err_category_sum]
-en = "The category targets must add up to 100% – now they give {sum}%."
-pl = "Cele kategorii muszą razem dawać 100% – teraz dają {sum}%."
-pt = "Os objetivos das categorias têm de somar 100% – agora somam {sum}%."
+en = "The targets of what is in the plan must add up to 100% – now they give {sum}%."
+pl = "Cele tego, co jest w planie, muszą razem dawać 100% – teraz dają {sum}%."
+pt = "Os objetivos do que está no plano têm de somar 100% – agora somam {sum}%."
 
 [err_category_in_use]
 en = "The category {category} stays in the wallet while instruments are in it or in its buckets: {count}, sold-out ones included. Delete them or move them to another category first; a sold-out one is listed again once you delete, in Transactions, what emptied it."
@@ -2618,6 +2618,11 @@ en = "not one of the values the app knows"
 pl = "to nie jest żadna ze znanych aplikacji wartości"
 pt = "não é um dos valores que a aplicação conhece"
 
+[val_plan_off]
+en = "a target of 0 expected: what is outside the plan has none"
+pl = "oczekiwano celu 0: to, co jest poza planem, go nie ma"
+pt = "esperado um objetivo 0: o que está fora do plano não o tem"
+
 [val_fixed]
 en = "a whole number of payments from 1 to the term of the loan expected"
 pl = "oczekiwano całkowitej liczby rat od 1 do okresu kredytu"
@@ -3960,6 +3965,16 @@ en = "{name}: the balance is {balance}. Bring it to 0 first (a movement or a cor
 pl = "{name}: saldo wynosi {balance}. Najpierw doprowadź je do 0 (ruchem albo korektą), wtedy konto można zamknąć."
 pt = "{name}: o saldo é {balance}. Leve-o primeiro a 0 (um movimento ou uma correção), depois a conta pode ser fechada."
 
+[err_plan_twice]
+en = "{name}: it is in the plan twice. The plan names each item once."
+pl = "{name}: ta pozycja jest w planie dwa razy. Plan wymienia każdą pozycję jeden raz."
+pt = "{name}: este item está no plano duas vezes. O plano refere cada item uma só vez."
+
+[col_in_plan]
+en = "In the plan"
+pl = "W planie"
+pt = "No plano"
+
 [err_account_twice]
 en = "{name}: the account is in the table twice. A table names each account once."
 pl = "{name}: konto jest w tabeli dwa razy. Tabela wymienia każde konto jeden raz."
@@ -4730,19 +4745,19 @@ pl = "Cena to cena jednego grama. Serwis podaje ceny za uncję trojańską (31,1
 pt = "O preço é o preço de um grama. O serviço dá os preços por onça troy (31,1035 g), por isso a aplicação divide o que descarrega."
 
 [buy_have]
-en = "You have it in the wallet already (bucket {bucket}): a purchase adds to it."
-pl = "Masz go już w portfelu (koszyk {bucket}): zakup go powiększy."
-pt = "Já o tem na carteira (grupo {bucket}): a compra aumenta-o."
+en = "Already in the wallet (bucket {bucket}): a purchase adds to this position."
+pl = "Jest już w portfelu (koszyk {bucket}): zakup powiększy tę pozycję."
+pt = "Já está na carteira (grupo {bucket}): a compra aumenta esta posição."
 
 [buy_have_held_refused]
-en = "You have it in the wallet already (bucket {bucket}), with a quantity: this mode will not add it a second time."
-pl = "Masz go już w portfelu (koszyk {bucket}), z ilością: ten tryb nie dopisze go drugi raz."
-pt = "Já o tem na carteira (grupo {bucket}), com uma quantidade: este modo não o acrescenta segunda vez."
+en = "Already in the wallet (bucket {bucket}), with a quantity: this mode will not add this position a second time."
+pl = "Jest już w portfelu (koszyk {bucket}), z ilością: ten tryb nie dopisze tej pozycji drugi raz."
+pt = "Já está na carteira (grupo {bucket}), com uma quantidade: este modo não acrescenta esta posição segunda vez."
 
 [buy_have_held_empty]
-en = "You have it in the wallet already (bucket {bucket}), with no quantity: what you enter is put in it."
-pl = "Masz go już w portfelu (koszyk {bucket}), bez ilości: to, co wpiszesz, trafi do niego."
-pt = "Já o tem na carteira (grupo {bucket}), sem quantidade: o que indicar fica nele."
+en = "Already in the wallet (bucket {bucket}), with no quantity: what you enter is put into this position."
+pl = "Jest już w portfelu (koszyk {bucket}), bez ilości: to, co wpiszesz, trafi do tej pozycji."
+pt = "Já está na carteira (grupo {bucket}), sem quantidade: o que indicar fica nesta posição."
 
 [buy_rate_field]
 en = "Rate of {currency}"

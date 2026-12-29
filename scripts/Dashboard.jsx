@@ -60,7 +60,7 @@ function _investPanel(app) {
 const DashboardView = (app) => {
   const { data, T } = app;
   const summ = Valuation.summary(data);
-  const alloc = Valuation.allocation(data, summ.categories);
+  const alloc = Valuation.planRows(data, summ.categories).filter(r => r.kind === "category"); // the categories of the plan: its accounts have no view yet
   const metrics = _dashboardMetrics(app, summ);
 
   const allocation = (
@@ -68,8 +68,8 @@ const DashboardView = (app) => {
       {alloc.length
         ? <TargetBars lang={app.L} currency={app.base} currentName={T("legend_current")} targetName={T("legend_target")}
           total={summ.investments} rows={alloc.map(a => ({
-            label: Texts.categoryLabel(data, a.category) + (a.buy ? "" : " 🔒"),
-            value: a.share, target: a.target, cls: catCls(a.category),
+            label: Texts.categoryLabel(data, a.id) + (a.buy ? "" : " 🔒"),
+            value: a.share, target: a.target, cls: catCls(a.id),
           }))} />
         : <Empty icon="donut_large" />}
     </Panel>
@@ -77,7 +77,7 @@ const DashboardView = (app) => {
 
   const composition = (
     <Panel title={T("chart_composition")} icon="grid_view" flex="1">
-      <Treemap lang={app.L} currency={app.base} groups={alloc.map(({ category: c }) => ({
+      <Treemap lang={app.L} currency={app.base} groups={Object.keys(data.categories).map(c => ({
         label: Texts.categoryLabel(data, c), cls: catCls(c),
         items: summ.positions.filter(p => p.category === c).map(p => ({ label: p.name, value: p.value_base })),
       }))} />

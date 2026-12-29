@@ -7,7 +7,9 @@
 // cents and no entry in the log, its refusals), a movement of the form, every balance moving by what its log says, an
 // account with a movement keeping its currency, an account closed (every refusal, the table's ticked rows, the wallet
 // which is the one which never had it for each role, the plan and the pot without it, 400 random wallets against a count
-// of its own), a table which names an account twice (refused whole, on 500 random tables against a count of its own).
+// of its own), a table which names an account twice (refused whole, on 500 random tables against a count of its own), an account and the plan
+// of investing (a new account is outside it, one in it which closes takes its share with it).
+// An account and the plan of investing: a new account is outside it, closing an account of it brings the targets of the rest back to 100.
 // Run: tonka test fortress_wallet   (or: node .tests/cash.test.cjs)
 
 const { loadCore } = require("../tools/wallet.cjs");
@@ -146,6 +148,13 @@ const sum = (d, bucket) => Buckets.targetSum(d.assets, bucket);
     ok("a table with a ticked account closes it and saves the other rows; the ticked row is read no further, a role which is none in it is no matter",
       d.cash.map(c => c.id).join() === "emergency,prepay,home" && Cash.account(d, "emergency").amount === 810
       && d.cash_log.length === 1 && d.cash_log[0].amount === 10 && d.cash_log[0].note === "fix" && opens(d), JSON.stringify(d.cash_log));
+  }
+  {
+    const { d, id } = spare();
+    d.cash.unshift(d.cash.pop()); // the account to close stands first
+    Cash.save(d, rows(d, { [id]: { delete: true }, emergency: { amount: 820 } }), "fix", "2026-11-27");
+    ok("a ticked account which stands before others does not stop the rows after it from being saved",
+      d.cash.map(c => c.id).join() === "emergency,prepay,home" && Cash.account(d, "emergency").amount === 820 && opens(d));
   }
   ok("a ticked account which holds money refuses the whole table: the other rows are not saved either",
     refusal(d => Cash.save(d, rows(d, { emergency: { delete: true }, home: { amount: 1 } }))) === "err_account_balance");
@@ -408,7 +417,7 @@ const sum = (d, bucket) => Buckets.targetSum(d.assets, bucket);
     d.cash.length === held + 1 && d.cash.at(-1) === made && made.name === "Savings" && made.role === "home" && made.currency === "USD" && made.amount === 12.35 && opens(d),
     JSON.stringify(made));
   ok("it has an id of its own, and the others keep theirs", typeof made.id === "string" && made.id !== "" && !ids.includes(made.id)
-    && d.cash.slice(0, held).every((c, i) => c.id === ids[i]) && Object.keys(made).join() === "id,name,role,currency,amount");
+    && d.cash.slice(0, held).every((c, i) => c.id === ids[i]) && Object.keys(made).join() === "id,name,role,currency,amount,in_plan,target_pct");
   ok("its opening balance is no movement: the log of the cash holds nothing of it", d.cash_log.length === logged && !d.cash_log.some(l => l.account_id === made.id));
   const taken = Cash.add(d, made.id, 10, "later");
   ok("from then on it is an account like any other: a movement moves its balance and is logged", taken === 10 && made.amount === 22.35 && d.cash_log.length === logged + 1
@@ -491,6 +500,71 @@ const sum = (d, bucket) => Buckets.targetSum(d.assets, bucket);
     const before = Valuation.summary(d).cash_total;
     Cash.record(d, { accountId: a.id, amount: 100 });
     return Math.abs(Valuation.summary(d).cash_total - before - 400) < 1e-9 && d.cash_log.at(-1).amount === 100 && Number(d.cash[0].amount) === 100;
+  })());
+}
+
+// ---------------------------------------------------------------- an account and the plan of investing
+{
+  const { Settings, Valuation } = core;
+  /** The example with the targets of the three categories given (null: outside the plan), and the accounts of `plan` in the plan with their targets (`{ id: target }`); the balances of these and of `spare` are brought to 0. */
+  const planned = (categories, plan = {}, spare = []) => {
+    const d = example();
+    for(const id of spare) Cash.save(d, d.cash.map(c => ({ ...c, amount: c.id === id ? 0 : c.amount })), "to zero", "2026-11-27");
+    ["equities", "metals", "bonds"].forEach((c, i) => { d.categories[c].target_pct = categories[i]; d.categories[c].in_plan = categories[i] !== null; if(categories[i] === null) d.categories[c].target_pct = 0; });
+    for(const [id, target] of Object.entries(plan)) {
+      const a = d.cash.find(c => c.id === id);
+      Cash.save(d, d.cash.map(c => ({ ...c, amount: c.id === id ? 0 : c.amount })), "to zero", "2026-11-27");
+      Object.assign(a, { in_plan: true, target_pct: target });
+    }
+    return d;
+  };
+  const targets = (d) => Settings.planItems(d).filter(i => i.in_plan).map(i => `${i.id}:${i.target_pct}`).join();
+  const whole = (d) => Settings.planItems(d).filter(i => i.in_plan).reduce((a, i) => a + i.target_pct, 0);
+
+  ok("a new account is outside the plan of investing, with a target of 0, whatever its role, and the plan does not list it", ["emergency", "prepay", "home", "other"].every(role => {
+    const d = example();
+    const made = Cash.open(d, { name: "New", role, amount: 5 });
+    return made.in_plan === false && made.target_pct === 0 && opens(d) && !Valuation.planRows(d).some(r => r.id === made.id)
+      && Settings.planItems(d).find(i => i.id === made.id).in_plan === false;
+  }));
+  ok("an account in the plan which is closed takes its share with it: the targets of the rest are brought back to 100, in whole percents, in proportion (50, 30 and 0 with the 20 of the account go to 63, 37 and 0)", (() => {
+    const d = planned([50, 30, 0], { home: 20 });
+    const before = targets(d);
+    Cash.close(d, "home");
+    return before === "equities:50,metals:30,bonds:0,home:20" && targets(d) === "equities:63,metals:37,bonds:0" && whole(d) === 100 && opens(d) && !d.cash.some(c => c.id === "home");
+  })());
+  ok("so does a table whose ticked row closes it, and two accounts closed by one table are levelled once, after both: 40, 30 and 0 with 20 and 10 go to 57, 43 and 0", (() => {
+    const one = planned([50, 30, 0], { home: 20 }), two = planned([40, 30, 0], { home: 20, prepay: 10 });
+    const rows = (d, gone) => d.cash.map(c => ({ ...c, delete: gone.includes(c.id) }));
+    Cash.save(one, rows(one, ["home"]), "x", "2026-11-27");
+    Cash.save(two, rows(two, ["home", "prepay"]), "x", "2026-11-27");
+    return targets(one) === "equities:63,metals:37,bonds:0" && targets(two) === "equities:57,metals:43,bonds:0" && opens(two);
+  })());
+  ok("where the rest of the plan has no target the plan is divided equally, and where nothing else is in the plan, it is left empty", (() => {
+    const a = planned([0, 0, 0], { home: 100 }), b = planned([null, null, null], { home: 100 });
+    Cash.close(a, "home");
+    Cash.close(b, "home");
+    return targets(a) === "equities:34,metals:33,bonds:33" && targets(b) === "" && opens(a) && opens(b);
+  })());
+  ok("an account with no target in the plan, or outside it, takes nothing with it: the targets of the rest stay as they are, a plan which does not add up to 100 too", (() => {
+    const a = planned([75, 15, 5], { home: 0 }), b = planned([75, 15, 5], {}, ["home"]), c = planned([50, 30, 20], {}, ["prepay"]);
+    Cash.close(a, "home");
+    Cash.close(b, "home");
+    Cash.close(c, "prepay");
+    return targets(a) === "equities:75,metals:15,bonds:5" && targets(b) === "equities:75,metals:15,bonds:5" && targets(c) === "equities:50,metals:30,bonds:20";
+  })());
+  ok("an account which cannot be closed is refused as it was, and the plan stays as it was: the targets are not levelled", (() => {
+    const d = planned([50, 30, 0], { home: 20 });
+    d.cash.find(c => c.id === "home").amount = 3;
+    return refusal(e => Cash.close(e, "home"), () => d) === "err_account_balance" && targets(d) === "equities:50,metals:30,bonds:0,home:20"
+      && refusal(e => Cash.save(e, e.cash.map(c => ({ ...c, delete: c.id === "home" }))), () => d) === "err_account_balance";
+  })());
+  ok("the money of the accounts left is what it was: the closing of an account of the plan changes no balance, and the net worth is what the accounts and the rest hold", (() => {
+    const d = planned([50, 30, 0], { home: 20 });
+    const before = Valuation.summary(d);
+    Cash.close(d, "home");
+    const after = Valuation.summary(d);
+    return after.investments === before.investments && after.net_worth === before.net_worth && after.cash_total === before.cash_total;
   })());
 }
 

@@ -14,6 +14,7 @@
 // of the set of categories in place (from any set to any other: what comes in, what cannot go, what stays, the targets
 // and the order, nothing changed by the set the wallet has, and the same wallet as `fresh` made of none), what a
 // wallet holds, and what the prices of the instruments held say (held, with a price, to be asked about; on a day made up).
+// What a start keeps of the plan: a category which stays outside it stays outside, the targets of the chosen ones add up to 100.
 // Run: tonka test fortress_wallet   (or: node .tests/start.test.cjs)
 
 const fs = require("node:fs");
@@ -57,7 +58,7 @@ const refused = (fn) => {
     const wrong = [];
     if(!same(Object.keys(d.categories), set)) wrong.push("order of the categories");
     if(!same(Object.fromEntries(Object.entries(d.categories).map(([c, v]) => [c, v.target_pct])), shares)) wrong.push("targets");
-    if(!Object.entries(d.categories).every(([c, v]) => v.buy === BUY[c] && Object.keys(v).join() === "target_pct,buy")) wrong.push("which are bought");
+    if(!Object.entries(d.categories).every(([c, v]) => v.buy === BUY[c] && v.in_plan === true && Object.keys(v).join() === "target_pct,buy,in_plan")) wrong.push("which are bought and in the plan");
     if(!same(Object.keys(d.buckets), set.map(named)) || !Object.entries(d.buckets).every(([b, v]) => same(v, { category: set.find(c => named(c) === b) }))) wrong.push("buckets");
     if(set.length && Object.values(d.categories).reduce((s, v) => s + v.target_pct, 0) !== 100) wrong.push("targets do not add up to 100");
     if(d.settings.language !== language) wrong.push("language");
@@ -69,9 +70,9 @@ const refused = (fn) => {
 
   const d = Start.fresh("en", ["bonds", "equities"]);
   ok("the targets of shares and bonds are 88 and 12, of metals and bonds 60 and 40, of one category 100",
-    same(Start.fresh("en", ["equities", "bonds"]).categories, { equities: { target_pct: 88, buy: true }, bonds: { target_pct: 12, buy: false } })
+    same(Start.fresh("en", ["equities", "bonds"]).categories, { equities: { target_pct: 88, buy: true, in_plan: true }, bonds: { target_pct: 12, buy: false, in_plan: true } })
     && Start.fresh("en", ["bonds", "metals"]).categories.metals.target_pct === 60 && Start.fresh("en", ["bonds", "metals"]).categories.bonds.target_pct === 40
-    && Start.fresh("en", ["metals"]).categories.metals.target_pct === 100 && same(d.categories.equities, { target_pct: 88, buy: true }));
+    && Start.fresh("en", ["metals"]).categories.metals.target_pct === 100 && same(d.categories.equities, { target_pct: 88, buy: true, in_plan: true }));
   ok("without a list every known category is chosen, with an empty one none", same(Object.keys(Start.fresh("pl").categories), IDS)
     && same(Start.fresh("pl").categories, WalletFile.normalize({ version: WalletFile.FORMAT }).categories) && same(Start.fresh("pl", []).categories, {})
     && same(Start.fresh("pl", []).buckets, {}));
@@ -101,14 +102,15 @@ const refused = (fn) => {
     w.settings.language = language;
     const targets = SHARES[set.join()];
     Settings.save(w, { settings: { emergency_target: 0, monthly_expenses: 0, net_income: 0 },
-      categories: set.map(c => ({ category: c, held: true, target_pct: targets[c], buy: BUY[c] })) });
+      categories: set.map(c => ({ category: c, held: true })),
+      plan: set.map(c => ({ kind: "category", id: c, in_plan: true, target_pct: targets[c], buy: BUY[c] })) });
     return w;
   };
   ok("it is the wallet which the settings make of an empty one by bringing the categories in (the one rule for it), in every language",
     LANGUAGES.every(language => SETS.every(set => JSON.stringify(Start.fresh(language, set)) === JSON.stringify(settled(language, set)))));
   const taken = settled("en", ["metals"]);
   taken.categories = {};
-  Settings.save(taken, { categories: [{ category: "bonds", held: true, target_pct: 100, buy: false }] });
+  Settings.save(taken, { categories: [{ category: "bonds", held: true }], plan: [{ kind: "category", id: "bonds", in_plan: true, target_pct: 100, buy: false }] });
   ok("a category which comes in later by the settings comes in as it does here: the same bucket, the same shape", same(taken.buckets, { [I18N.t("en", "cat_metals")]: { category: "metals" }, Bonds: { category: "bonds" } })
     && same(Start.fresh("en", ["bonds"]).buckets, { Bonds: { category: "bonds" } }));
 }
@@ -256,10 +258,10 @@ function sharesOf(targets, chosen = IDS, from = null) {
   bought.assets = [], bought.transactions = [];
   Start.keep(bought, ["equities", "metals"]);
   ok("a category which stays keeps its flag of buying as the wallet has it, and the targets of the rest are the known ones brought to 100 (83 and 17)",
-    same(bought.categories, { equities: { target_pct: 83, buy: false }, metals: { target_pct: 17, buy: true } }));
+    same(bought.categories, { equities: { target_pct: 83, buy: false, in_plan: true }, metals: { target_pct: 17, buy: true, in_plan: true } }));
   Start.keep(bought, ["equities", "metals", "bonds"]);
-  ok("a category which comes in is bought as the app knows it, and all targets are the known ones again", same(bought.categories, { equities: { target_pct: 75, buy: false },
-    metals: { target_pct: 15, buy: true }, bonds: { target_pct: 10, buy: false } }));
+  ok("a category which comes in is bought as the app knows it, and all targets are the known ones again", same(bought.categories, { equities: { target_pct: 75, buy: false, in_plan: true },
+    metals: { target_pct: 15, buy: true, in_plan: true }, bonds: { target_pct: 10, buy: false, in_plan: true } }));
 
   // the other categories a file may hold stay where they are: after the known ones, as they were, with their targets
   const extra = Start.fresh("en", ["metals"]);
@@ -274,6 +276,27 @@ function sharesOf(targets, chosen = IDS, from = null) {
     d.categories = { gems: { target_pct: 7, buy: false }, ...d.categories };
     const before = text(d);
     return Start.keep(d, ["metals"]) === false && text(d) === before;
+  })());
+
+  // the plan of investing: what stays outside it stays outside, an account of it is no part of the sum, what comes in is in the plan
+  const aim = (id, target, more = {}) => ({ kind: "category", id, in_plan: true, target_pct: target, ...more });
+  const inPlan = (d) => Settings.planItems(d).filter(i => i.in_plan).map(i => `${i.id}:${i.target_pct}`).join();
+  ok("a category which stays outside the plan stays outside it with a target of 0, and the known targets are brought to 100 over the categories in it: equities and bonds come back in as 88 and 12, the metals kept out", (() => {
+    const d = Start.fresh("en");
+    Settings.savePlan(d, [aim("equities", 90), aim("metals", 0, { in_plan: false }), aim("bonds", 10)]);
+    const before = JSON.stringify(d);
+    const unchanged = Start.keep(d, ["equities", "metals", "bonds"]) === false && JSON.stringify(d) === before; // the set the wallet has changes nothing
+    Start.keep(d, ["equities", "metals"]); // the bonds leave
+    const two = inPlan(d);
+    Start.keep(d, ["equities", "metals", "bonds"]); // and come back
+    return unchanged && two === "equities:100" && d.categories.metals.in_plan === false && d.categories.metals.target_pct === 0
+      && inPlan(d) === "equities:88,bonds:12" && opens(d);
+  })());
+  ok("an account in the plan stays as it is when the set of categories changes, and its target is no part of the sum of the categories' shares", (() => {
+    const d = Start.fresh("en", ["equities", "bonds"]);
+    d.cash.push({ id: "a", name: "A", role: "other", currency: "EUR", amount: 0, in_plan: true, target_pct: 30 });
+    Start.keep(d, ["equities", "metals", "bonds"]);
+    return inPlan(d) === "equities:75,metals:15,bonds:10,a:30" && opens(d);
   })());
 
   // a wallet the settings left with a bucket of the category's name taken, or with a bucket already, brings no second one

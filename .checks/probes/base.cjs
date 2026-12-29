@@ -128,8 +128,8 @@ function compareWorth(s, E, W, base, k, tag) {
   if(!near(sW.investments, mine.investments) || !near(sW.cash_total, mine.cash)) off.second.push(`${tag} investments ${sW.investments} / cash ${sW.cash_total} against ${mine.investments} / ${mine.cash}`);
   if(!near(sW.net_worth, mine.net_worth, 1e-9, slack)) off.second.push(`${tag} net worth ${sW.net_worth} against ${mine.net_worth}`);
   // the shares do not depend on the unit
-  const aE = Valuation.allocation(E), aW = Valuation.allocation(W);
-  for(const [i, row] of aE.entries()) if(!near(aW[i].share, row.share, 1e-9, 1e-9) || !near(aW[i].target, row.target) || !near(aW[i].value, row.value * k)) off.share.push(`${tag} ${row.category}`);
+  const aE = Valuation.planRows(E), aW = Valuation.planRows(W);
+  for(const [i, row] of aE.entries()) if(aW[i].id !== row.id || !near(aW[i].share, row.share, 1e-9, 1e-9) || !near(aW[i].target, row.target) || !near(aW[i].value, row.value * k)) off.share.push(`${tag} ${row.id}`);
   for(const b of Object.keys(E.buckets)) {
     const bE = Valuation.bucketShares(E, E.buckets[b].category), bW = Valuation.bucketShares(W, W.buckets[b].category);
     bE.rows.forEach((row, i) => { if(!near(bW.rows[i].share, row.share, 1e-9, 1e-9) || !near(bW.rows[i].value, row.value * k)) off.share.push(`${tag} bucket ${row.bucket}`); });

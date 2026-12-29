@@ -2,7 +2,8 @@
 //
 // What the wallet is worth in its base currency (the euro, the dollar or the zloty): positions, categories, buckets, cash, the emergency
 // fund against its target, the home and net worth, and how the investments divide into categories, buckets and instruments
-// against their targets.
+// against their targets; the plan of investing, its items (categories and cash accounts) against their targets, and what stays
+// outside it.
 
 const Valuation = (() => {
   /**
@@ -66,12 +67,15 @@ const Valuation = (() => {
     return _sums(Object.keys(data.buckets), pos, p => p.bucket);
   }
 
+  /** What a cash account holds in the base currency: its balance, a negative one as it is (what the wallet is worth counts it so). */
+  const _held = (data, a) => Rates.toBase(data, a.amount, a.currency || "EUR");
+
   /** What each role of the cash accounts holds, in the base currency. */
   function cashByRole(data) {
     const out = Object.fromEntries(Cash.ROLES.map(r => [r, 0]));
     for(const c of data.cash) {
       const role = c.role || "other";
-      out[role] = (out[role] || 0) + Rates.toBase(data, c.amount, c.currency || "EUR");
+      out[role] = (out[role] || 0) + _held(data, c);
     }
     return out;
   }
@@ -141,10 +145,16 @@ const Valuation = (() => {
     };
   }
 
+  /** The share of each of a list of values in the sum of them all, in percent; 0 where the sum is 0. The one rule of a share. */
+  function _percents(values) {
+    const total = values.reduce((a, b) => a + b, 0);
+    return values.map(v => total ? v / total * 100 : 0);
+  }
+
   /** The share of each value in the sum of them all, in percent; 0 where the sum is 0. */
   function allocationPct(values) {
-    const total = Object.values(values).reduce((a, b) => a + b, 0);
-    return Object.fromEntries(Object.entries(values).map(([k, v]) => [k, total ? v / total * 100 : 0]));
+    const names = Object.keys(values), pct = _percents(names.map(k => values[k]));
+    return Object.fromEntries(names.map((k, i) => [k, pct[i]]));
   }
 
   /** What a name is worth in sums (0 for a name they lack: `toString` is no value). */
@@ -157,19 +167,60 @@ const Valuation = (() => {
   }
 
   /**
-   * The wallet's categories in its order, against their targets.
-   * @param {Object<string, number>} [values]  the sums by category, see `categoryValues`
-   * @returns {Array<{category:string, value:number, share:number, target:number, buy:boolean}>}
-   *   `value` in the base currency, `share` of the investments in percent (see `allocationPct`), `target` the
-   *   category's target brought to 100 over the sum of the targets, `buy` whether it is bought
+   * One item of the plan of investing, a category or a cash account.
+   * @typedef {object} PlanRow
+   * @property {"category"|"account"} kind
+   * @property {string} id  the category's id or the account's
+   * @property {number} value  what it is worth in the base currency; an account with a negative balance counts as 0
+   * @property {number} share  its part of the sum of what the plan holds, in percent (0 where that sum is 0)
+   * @property {number} target  its target brought to 100 over the targets of the items of the plan (0 where they are all 0)
+   * @property {boolean} buy  whether it is bought: a category as it is marked, an account never
    */
-  function allocation(data, values = categoryValues(data)) {
-    const categories = Object.keys(data.categories);
-    const pct = allocationPct(values);
-    const targets = _toHundred(categories.map(c => Number(data.categories[c].target_pct || 0)));
-    return categories.map((category, i) => ({
-      category, value: _at(values, category), share: _at(pct, category), target: targets[i], buy: !!data.categories[category].buy,
-    }));
+
+  /** The items of the plan (`Settings.planItems`), the accounts among them each with the account it is: they stand in the order of the list. */
+  function _entries(data) {
+    const items = Settings.planItems(data), accounts = [...data.cash];
+    return items.map(item => ({ item, account: item.kind === "account" ? accounts.shift() : null }));
+  }
+
+  /**
+   * The items of the plan of investing, the one place they are counted (the dashboard, the calculator and the advice read them): the
+   * categories the wallet has which belong to the plan (`in_plan` not false) in its order, then the cash accounts which belong to it
+   * (`in_plan` true) in the order of the list. What is outside the plan has no row (see `outsidePlan`). The sum the shares are of is the
+   * value of the rows and of any category an instrument names which the wallet lacks, as the investments always were counted. The
+   * investments (`summary`) are every category, whatever the plan says.
+   * @param {Object<string, number>} [values]  the sums by category, see `categoryValues`
+   * @returns {PlanRow[]}
+   */
+  function planRows(data, values = categoryValues(data)) {
+    const entries = _entries(data).filter(e => e.item.in_plan);
+    const cats = entries.filter(e => e.item.kind === "category"), accounts = entries.filter(e => e.item.kind === "account");
+    const strange = Object.keys(values).filter(c => !Object.hasOwn(data.categories, c));
+    const worth = [...cats.map(e => _at(values, e.item.id)), ...strange.map(c => _at(values, c)), ...accounts.map(e => Math.max(0, _held(data, e.account)))];
+    const pct = _percents(worth);
+    const targets = _toHundred(entries.map(e => e.item.target_pct));
+    const first = cats.length + strange.length; // where the accounts begin among the values
+    return [
+      ...cats.map(({ item }, k) => ({ kind: "category", id: item.id, value: worth[k], share: pct[k], target: targets[k], buy: item.buy })),
+      ...accounts.map(({ item }, k) => ({ kind: "account", id: item.id, value: worth[first + k], share: pct[first + k], target: targets[cats.length + k], buy: false })),
+    ];
+  }
+
+  /**
+   * What is outside the plan of investing and stays in the net worth: the categories the wallet has which are not in the plan, the cash
+   * accounts which are not (each with the balance it has, a negative one too), and the home, whose value is what it is worth to its owner
+   * (`house.equity`), where the project keeps it (the part `loan`). In that order, the categories and the accounts as the wallet lists them.
+   * @param {Summary} [sum]  `summary` of the day
+   * @returns {Array<{kind:"category"|"account"|"house", id:string, value:number, share:?number}>}
+   *   `value` in the base currency, `share` its part of the net worth in percent, null where the net worth is 0 or less
+   */
+  function outsidePlan(data, sum = summary(data)) {
+    const items = [
+      ..._entries(data).filter(e => !e.item.in_plan).map(({ item, account }) =>
+        ({ kind: item.kind, id: item.id, value: account ? _held(data, account) : _at(sum.categories, item.id) })),
+      ...(Parts.kept(data, "loan") ? [{ kind: "house", id: "house", value: sum.house.equity }] : []),
+    ];
+    return items.map(row => ({ ...row, share: sum.net_worth > 0 ? row.value / sum.net_worth * 100 : null }));
   }
 
   /**
@@ -212,5 +263,5 @@ const Valuation = (() => {
     };
   }
 
-  return { positions, categoryValues, bucketValues, cashByRole, emergencyFund, houseState, summary, allocationPct, allocation, bucketShares, bucketMembers };
+  return { positions, categoryValues, bucketValues, cashByRole, emergencyFund, houseState, summary, allocationPct, planRows, outsidePlan, bucketShares, bucketMembers };
 })();

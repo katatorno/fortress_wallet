@@ -171,7 +171,8 @@ fortress_wallet/
 │   │   ├── loan.cjs          #     the loan with a fixed period and another rate after it: the balance and the payment against closed formulas, a booked or planned prepayment either side of the change counted a second way, to the cent
 │   │   ├── proceeds.cjs      #     the money of a sale booked on an account: the amount at the rates of the day, the movement, the refusals, the net worth
 │   │   ├── purchases.cjs     #     purchases in one step in random wallets: the account, the quantity, the currencies, what was put in before and after, a refusal changing nothing
-│   │   └── settings.cjs      #     the settings which take a category in or out
+│   │   ├── settings.cjs      #     the settings which take a category in or out
+│   │   └── plan.cjs          #     the plan of investing: its rows and what is outside it, the targets brought to 100, its save, the closing of an account, a file of version 19 against the tree before
 │   └── breakages/            #   faults made on purpose, `[what is broken, file, from, to, options]`
 │       ├── places.cjs        #     the shape of an entry and the reading of its places, shared by the tool and by `checks.test.cjs`
 │       ├── logic.cjs         #     faults of the wallet logic and of the rules about the code, each run against every suite

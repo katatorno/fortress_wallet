@@ -15,8 +15,8 @@ const CalculatorView = (app) => {
 
   function update() {
     plan = Plan.contribution(data, amount.value || 0, fill ? fill.checked : false, share.value);
-    const alloc = Valuation.allocation(data);
-    const cats = alloc.map(a => a.category);
+    const alloc = Valuation.planRows(data).filter(r => r.kind === "category"); // the categories of the plan: its accounts have no view yet
+    const cats = alloc.map(a => a.id);
     result.replaceChildren(
       ...planResult(app, plan),
       <Panel title={T("chart_before_after")} icon="bar_chart">

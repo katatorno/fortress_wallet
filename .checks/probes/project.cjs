@@ -44,7 +44,8 @@ function mine(lang, cats) {
   const sum = chosen.reduce((s, c) => s + MINE[c][0], 0);
   const rows = chosen.map(c => ({ category: c, held: true, target_pct: Math.round(MINE[c][0] / sum * 100), buy: MINE[c][1] }));
   if(rows.length) rows[0].target_pct += 100 - rows.reduce((s, r) => s + r.target_pct, 0);
-  if(rows.length) Settings.save(d, { categories: rows });
+  if(rows.length) Settings.save(d, { categories: rows.map(({ category, held }) => ({ category, held })),
+    plan: rows.map(r => ({ kind: "category", id: r.category, in_plan: true, target_pct: r.target_pct, buy: r.buy })) });
   Settings.save(d, { settings: { emergency_target: 0, monthly_expenses: 0, net_income: 0 } });
   return d;
 }
@@ -80,7 +81,7 @@ function freshSection() {
     const d = Start.fresh(lang, given);
     const copy = Start.fresh(lang, given);
     WalletHistory.upsertSnapshot(copy);
-    const surface = { summary: Valuation.summary(d), allocation: Valuation.allocation(d), positions: Valuation.positions(d), hints: Advice.recommendations(d),
+    const surface = { summary: Valuation.summary(d), rows: Valuation.planRows(d), outside: Valuation.outsidePlan(d), positions: Valuation.positions(d), hints: Advice.recommendations(d),
       plan: Plan.contribution(d, 500, true), gaps: PriceHistory.gaps(d), portfolio: WalletHistory.portfolio(d, null), contributed: WalletHistory.contributed(copy),
       snapshot: copy.history, bonds: cats.includes("bonds") ? [Bonds.rows(d), Bonds.totals(d), Bonds.history(d, "PLN")] : null,
       holdings: cats.map(c => Holdings.rows(d, c)),
@@ -105,7 +106,7 @@ function freshSection() {
   }
   say(!off.same.length && made > 0, `Start.fresh is my making of it: the format's empty wallet, the categories brought in as the settings bring one in, my targets (${made} wallets: 3 languages, 8 sets of categories, each in two orders)` + show(off.same));
   say(!off.inv.length, "it holds nothing, has one bucket a category under its name, whole targets which add up to 100, opens, and is kept by a round trip; two of them share nothing" + show(off.inv));
-  say(!off.odd.length && surfaces > 0, `what the logic says of it is numbers: summary, allocation, hints, a plan for 500, the questions of prices, the history, the bonds' tables (${surfaces} wallets)` + show(off.odd));
+  say(!off.odd.length && surfaces > 0, `what the logic says of it is numbers: summary, the plan's rows and what is outside it, hints, a plan for 500, the questions of prices, the history, the bonds' tables (${surfaces} wallets)` + show(off.odd));
   say(!off.refusal.length && refusals > 0, `a language or a category the app does not know, one twice, and no list are refused with a refusal which has its text in every language (${refusals} cases: ${JSON.stringify(keysA)})` + show(off.refusal));
 }
 
@@ -199,7 +200,7 @@ function accountSection() {
     const told = { name: acc.name, role: acc.role, currency: acc.currency, amount: acc.amount };
     if(JSON.stringify(told) !== JSON.stringify({ name, role, currency, amount: cents })) off.open.push(`run ${i}: ${JSON.stringify(form)} made ${JSON.stringify(told)}`);
     if(r.value !== acc) off.open.push(`run ${i}: what it hands back is not the account`);
-    if(typeof acc.id !== "string" || !acc.id || was.cash.some(c => c.id === acc.id) || Object.keys(acc).sort().join() !== "amount,currency,id,name,role") off.open.push(`run ${i}: the account's id or keys: ${JSON.stringify(acc)}`);
+    if(typeof acc.id !== "string" || !acc.id || was.cash.some(c => c.id === acc.id) || Object.keys(acc).sort().join() !== "amount,currency,id,in_plan,name,role,target_pct" || acc.in_plan !== false || acc.target_pct !== 0) off.open.push(`run ${i}: the account's id or keys, or it is in the plan: ${JSON.stringify(acc)}`);
     const rest = JSON.parse(JSON.stringify(w)); rest.cash.pop();
     if(JSON.stringify(rest) !== before) off.kept.push(`run ${i}: something else of the wallet changed, or the account is not the last, or a movement was logged`);
     if(WalletFile.check(w).length) off.after.push(`run ${i}: with the account the wallet would not open: ${WalletFile.check(w)[0]}`);

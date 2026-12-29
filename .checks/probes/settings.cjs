@@ -1,8 +1,9 @@
 // .checks/probes/settings.cjs
 //
 // Random wallets with any of the categories and random forms of the settings view, held to a count of their own: the save
-// which takes a category into the wallet or out of it (`Settings.save`): which fault refuses a form and the wallet an
-// accepted one leaves (the pieces which did not change, the budget values and the bucket table, are counted by the logic's
+// which takes a category into the wallet or out of it and saves the plan of investing (`Settings.save`): which fault refuses a form
+// and the wallet an accepted one leaves (a form with no plan, where a category which goes with a target brings the targets of the rest
+// back to 100, by my own count of the largest remainders) (the pieces which did not change, the budget values and the bucket table, are counted by the logic's
 // own `Settings.save`, `Rules.percent`, `Buckets.plan` and `Buckets.apply` on the wallet as the save leaves its
 // categories), what holds whatever the form (a refusal changes nothing, an accepted save leaves a wallet which opens, with
 // every instrument and bucket in a category it has, worth what it was worth), and `Settings.categoryRows` against my own listing.
@@ -22,6 +23,7 @@ const clone = (x) => JSON.parse(JSON.stringify(x));
 const NEW = core;
 
 const KNOWN = ["equities", "metals", "bonds"];
+const DEFAULT_BUY = { equities: true, metals: false, bonds: false }; // what the app knows of each
 const NAMES = ["fortress", "sandbox", "alpha", "beta", "gamma", "delta", "Bonds", "Obligacje", "Obrigações", "Precious metals", "Kruszce",
   "Metais preciosos", "Equities", "Akcje", "Ações", "metals", "bonds"];
 
@@ -53,7 +55,7 @@ const wallet = (core, s) => core.WalletFile.normalize(clone({ version: core.Wall
 /** A form of the settings view for that wallet: the budget values, the rows of categories, the bucket table. */
 function form(s) {
   const present = Object.keys(s.categories), lacking = KNOWN.filter(c => !present.includes(c));
-  const f = { old: rnd() < 0.25 };
+  const f = { old: rnd() < 0.25, noPlan: rnd() < 0.2 }; // `noPlan`: the rows say which categories stay or go, and nothing of targets
   const b = rnd();
   if(b < 0.08) f.settings = { emergency_target: 1234, stale_days: 7.6 };
   else if(b < 0.13) f.settings = { emergency_target: -1 };
@@ -99,7 +101,11 @@ function form(s) {
   }
   return f;
 }
-const given = (f) => ({ ...(f.settings ? { settings: clone(f.settings) } : {}), ...(f.categories ? { categories: clone(f.categories) } : {}), ...(f.buckets ? { buckets: clone(f.buckets) } : {}) });
+// what the view sends: the category rows say who is held, and the plan rows the targets and the buying of the categories held
+const given = (f) => ({ ...(f.settings ? { settings: clone(f.settings) } : {}),
+  ...(f.categories ? { categories: f.categories.map(({ category, held }) => (held === undefined ? { category } : { category, held })) } : {}),
+  ...(f.categories && !f.noPlan ? { plan: f.categories.filter(r => r.held !== false).map(r => ({ kind: "category", id: r.category, in_plan: true, target_pct: clone(r.target_pct), buy: r.buy })) } : {}),
+  ...(f.buckets ? { buckets: clone(f.buckets) } : {}) });
 
 /** What a save did: the refusal, or nothing thrown. */
 function saved(core, d, f) {
@@ -107,12 +113,23 @@ function saved(core, d, f) {
   catch(e) { if(!(e instanceof core.Rules.RuleError)) throw e; return { key: e.key, vars: e.vars }; }
 }
 
+/** The whole numbers which add up to 100 and come nearest to the weights in proportion (the largest remainders, the earlier first); equal where all are 0. */
+function hundred(weights) {
+  const n = weights.length, total = weights.reduce((a, b) => a + b, 0);
+  const quota = weights.map(w => (total > 0 ? w * 100 : 100) / (total > 0 ? total : n));
+  const whole = quota.map(Math.floor);
+  let spare = 100 - whole.reduce((a, b) => a + b, 0);
+  const order = quota.map((q, i) => i).sort((a, b) => (quota[b] - whole[b]) - (quota[a] - whole[a]) || a - b);
+  for(const i of order) if(spare-- > 0) whole[i]++;
+  return whole;
+}
+
 /**
  * My count, with the pieces of the logic which the save leaves as they are:
  * the faults which may refuse the form, or the wallet it leaves.
  */
 function counted(core, s, f) {
-  const d = wallet(core, s);
+  const d = wallet(core, s), was = clone(d.categories);
   const faults = [];
   const budget = saved(core, wallet(core, s), { settings: f.settings });
   if(budget) faults.push(budget.key);
@@ -125,12 +142,13 @@ function counted(core, s, f) {
       if(d.assets.some(a => a.category === r.category || d.buckets[a.bucket]?.category === r.category)) faults.push("err_category_in_use"); else gone.push(r.category);
       continue;
     }
+    if(f.noPlan) { targets.push({ category: r.category, added: !there }); continue; }
     try { targets.push({ category: r.category, buy: !!r.buy, target_pct: core.Rules.percent(r.target_pct, "x") ?? 0, added: !there }); }
     catch(e) { faults.push(e.key); }
   }
   if(faults.length) return { refused: faults, stage: "a value or a row" };
-  const total = targets.reduce((a, t) => a + t.target_pct, 0);
-  if(targets.length && !core.Buckets.isWhole(total)) return { refused: ["err_category_sum"], stage: "the sum of the targets" };
+  const total = targets.reduce((a, t) => a + (t.target_pct ?? 0), 0);
+  if(!f.noPlan && targets.length && !core.Buckets.isWhole(total)) return { refused: ["err_category_sum"], stage: "the sum of the targets" };
   // the bucket table against the wallet as the save leaves its categories
   const next = Object.fromEntries(Object.entries(d.categories).filter(([c]) => !gone.includes(c)));
   for(const t of targets) if(t.added) next[t.category] = {};
@@ -143,7 +161,15 @@ function counted(core, s, f) {
   }
   if(f.settings) core.Settings.save(d, { settings: clone(f.settings) });
   for(const c of gone) delete d.categories[c];
-  for(const t of targets) d.categories[t.category] = { ...(d.categories[t.category] || {}), target_pct: t.target_pct, buy: t.buy };
+  for(const t of targets) {
+    if(!f.noPlan) d.categories[t.category] = { in_plan: true, ...(d.categories[t.category] || {}), target_pct: t.target_pct, buy: t.buy };
+    else if(t.added) d.categories[t.category] = { in_plan: true, target_pct: 0, buy: DEFAULT_BUY[t.category] };
+  }
+  // with no plan in the form, a category which goes with a target brings the rest back to 100
+  if(f.noPlan && gone.some(c => Number(was[c].target_pct) > 0) && Object.keys(d.categories).length) {
+    const names = Object.keys(d.categories), shares = hundred(names.map(c => Number(d.categories[c].target_pct || 0)));
+    names.forEach((c, i) => { d.categories[c].target_pct = shares[i]; });
+  }
   if(plan) core.Buckets.apply(d, plan); else d.buckets = left;
   const made = [];
   for(const t of targets.filter(x => x.added)) {
@@ -221,6 +247,7 @@ for(let i = 0; i < RUNS; i++) {
     if(want.d) {
       bump(seen, `saved: ${want.gone.length ? "took out " + want.gone.length : "took out none"}, ${want.added.length ? "took in " + want.added.length : "took in none"}`);
       for(const m of want.made) bump(how, `a category taken in: ${m}`);
+      if(f.noPlan && want.gone.some(c => Number(s.categories[c].target_pct) > 0)) bump(seen, "saved: with no plan, a category with a target went and the rest was levelled");
     }
   }
 }
@@ -231,9 +258,10 @@ console.log("   the first bucket of a category taken in (by my count):"); list(h
 const min = Math.max(1, Math.floor(RUNS / 100));
 const lackRefused = thin(seen, ["refused: err_category_in_use", "refused: err_value_choice", "refused: err_category_sum"], min);
 const lackSaved = thin(seen, ["saved: took out none, took in none", "saved: took out 1, took in none", "saved: took out none, took in 1"], min);
+const lackLevel = thin(seen, ["saved: with no plan, a category with a target went and the rest was levelled"], min);
 const lackHow = thin(how, ["a category taken in: a bucket of its name", "a category taken in: it has a bucket of the same save's table"], min);
 const too = (lack) => (lack.length ? "; TOO FEW: " + lack.join(", ") : "");
-say(!off.count.length && accepted > RUNS / 8 && refused > RUNS / 8 && oldForms > RUNS / 10 && !lackRefused.length && !lackSaved.length && !lackHow.length, `every form comes out as by my count: the fault which refuses it, or the wallet it leaves, the order of its categories and buckets too (${RUNS} forms compared: ${accepted} saved, ${refused} refused, ${oldForms} of them saying nothing of \`held\`${too([...lackRefused, ...lackSaved, ...lackHow])})` + show(off.count));
+say(!off.count.length && accepted > RUNS / 8 && refused > RUNS / 8 && oldForms > RUNS / 10 && !lackRefused.length && !lackSaved.length && !lackLevel.length && !lackHow.length, `every form comes out as by my count: the fault which refuses it, or the wallet it leaves, the order of its categories and buckets too (${RUNS} forms compared: ${accepted} saved, ${refused} refused, ${oldForms} of them saying nothing of \`held\`${too([...lackRefused, ...lackSaved, ...lackLevel, ...lackHow])})` + show(off.count));
 say(!off.kept.length && refused > 0, `a refused save changes nothing (${refused} refusals looked at)` + show(off.kept));
 say(!off.sound.length && accepted > 0 && worked === accepted, `a saved wallet opens, reads back as it is, leaves no instrument without the bucket or the category it had, no bucket without its category, is worth what it was, and its calculator, hints, price questions and snapshot still work (${accepted} saves looked at, ${worked} of them worked through)` + show(off.sound));
 say(!off.rows.length && rowsCompared > RUNS, `Settings.categoryRows lists the wallet's categories in its order, then the known ones it lacks (${rowsCompared} rows compared)` + show(off.rows));
