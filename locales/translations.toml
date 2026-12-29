@@ -3043,8 +3043,8 @@ pt = "Desde"
 
 [prices_not_asked]
 en = "Not asked about"
-pl = "Bez pytań"
-pt = "Sem perguntas"
+pl = "Pominięte, o te ceny nie pytamy"
+pt = "Ignorados, não pedimos estes preços"
 
 [prices_skip_none]
 en = "no price symbol"

@@ -51,7 +51,7 @@ Every view in full: [docs/features.md](docs/features.md).
 
 ## New in 2.2
 
-- **Prices come from one service, EODHD**, which knows the Warsaw exchange too. Its key is free and each person has their own. A click on **Download prices** once a week brings in every day that is missing, of every paper. The old service is gone. More in [docs/prices.md](docs/prices.md).
+- **Prices come from one service, EODHD**, which knows the Warsaw exchange too. Its key is free and each person has their own. A click on **Download prices** once a week brings in every missing day of each paper with a quote symbol. The old service is gone. More in [docs/prices.md](docs/prices.md).
 - **A paper is added in one form**, *Add to the wallet*: type a name (*Orlen*), choose the paper, say the day, how many and for how much, and which account paid. The price of that day can be fetched. No ticker, no symbol to type.
 - **A column *Quotes*** in the tables of papers says what the prices of each are asked for (*PKN · Warsaw*); a click on it changes that.
 - **My plan** on the dashboard is the plan of your investing: which categories and cash accounts belong to it, a target for each, brought to 100%. The map of the portfolio, the calculator and the hints follow it. The Settings no longer hold the targets.

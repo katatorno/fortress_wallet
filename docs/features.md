@@ -65,7 +65,7 @@ Also:
 
 ## New in 2.2
 
-- **Prices from one service, EODHD**, the Warsaw exchange among its markets: a free key, which each person has of their own, and one click of **Download prices** (once a week is enough) which brings in every day missing of every paper, the rates too. The page asks through a go-between of your own, a Cloudflare Worker; the old service is gone ([prices.md](prices.md)).
+- **Prices from one service, EODHD**, the Warsaw exchange among its markets: a free key, which each person has of their own, and one click of **Download prices** (once a week is enough) which brings in every day missing of every paper with a quote symbol, the rates too. The page asks through a go-between of your own, a Cloudflare Worker; the old service is gone ([prices.md](prices.md)).
 - **A paper is added in one form**, *Add to the wallet*: found by its name, bought from an account, its price taken from the day you choose ([Adding a paper](#adding-a-paper)).
 - **A column *Quotes*** says what the prices of each paper are asked for (*PKN · Warsaw*), and a click changes it.
 - **My plan** on the dashboard: what belongs to the plan of investing, the cash accounts with a target among it, the targets levelled to 100% ([My plan](#my-plan)). The Settings no longer hold the targets.

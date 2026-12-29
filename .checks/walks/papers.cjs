@@ -98,6 +98,9 @@ module.exports = async function walk(h) {
     && signOf["Paper 11"][0] === signOf.Alpha[0] && signOf["Paper 11"][1] === true && signOf.Alpha[1] === false && signOf[SUM][0] === "s-ct" && signOf[COST][0] === "s-cn" && signOf[COST][1] === true, signOf);
   const colours = await js("keys().map(b => getComputedStyle(b.querySelector('.chart-swatch line')).stroke)");
   check("1. and the page draws them in as many colours: ten for the shares, one for the sum and one for the purchase cost", new Set(colours).size === 12 && colours.every(c => c && c !== "none"), colours);
+  const widths = await js("[...box().querySelectorAll('svg.chart path.chart-line')].map(el => [el.classList.contains('s-ct'), parseFloat(getComputedStyle(el).strokeWidth)])");
+  const [ofSum, ofOthers] = [true, false].map(sum => widths.filter(w => w[0] === sum).map(w => w[1]));
+  check("1. the line of the sum and of its estimate is drawn thicker than every other line of the chart", ofSum.length === 2 && ofOthers.length > 2 && Math.min(...ofSum) > Math.max(...ofOthers), widths);
   const dim = await js(`keys().map(b => [b.textContent.trim(), b.classList.contains('chart-dim'), b.dataset.tooltip ?? b.title ?? '', Number(getComputedStyle(b).opacity)])`);
   const tNot = await T("paper_not_held");
   check("1. the two which are not held are faded and say so, the others are not", dim.every(([name, faded, tip, opacity]) => GONE.includes(name) ? faded && tip === tNot && opacity < 1 : !faded && opacity === 1), dim);
@@ -142,6 +145,14 @@ module.exports = async function walk(h) {
   const whole = await js("(() => ({ sum: lines().filter(l => l.cls === 's-ct').map(l => [l.dash, l.runs.length]), notes: notes(), legend: box().querySelectorAll('.chart-legend:not(.chart-toggles)').length }))()");
   check("3. without Beta the sum is whole, with no estimate and no word of quotes: what is lacking is of those chosen", q(whole.sum) === q([[false, 1]]) && whole.legend === 0 && !whole.notes.includes(gap), whole);
   await press("Beta");
+  const drawn = "(() => ({ sum: lines().filter(l => l.cls === 's-ct').map(l => l.dash), others: lines().filter(l => l.cls !== 's-ct').length, legend: box().querySelectorAll('.chart-legend:not(.chart-toggles)').length }))()";
+  const withSum = await js(drawn);
+  await press(SUM);
+  const noSum = await js(drawn);
+  await press(SUM);
+  const again = await js(drawn);
+  check("3. with the sum left out its estimate goes with it, no dashed line of it and no name of it over the chart, and both come back with the sum",
+    q(withSum.sum) === q([false, true]) && withSum.legend === 1 && noSum.sum.length === 0 && noSum.legend === 0 && noSum.others === withSum.others && q(again) === q(withSum), [withSum, noSum, again]);
 
   // ---------------------------------------------------------------- 4. none, one, all
   await click("all(1)");

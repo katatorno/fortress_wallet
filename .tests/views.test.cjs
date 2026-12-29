@@ -1182,14 +1182,17 @@ function apart(a, b) {
 }
 
 /**
- * What is wrong with the ten colours `--i1` to `--i10`: one missing or with no class of its own, one which stands out from the panel by less
- * than 3:1 in a theme (the darker surface of the light theme, the lighter of the dark: the harder ones), and two which look too near in a theme
- * to a normal eye (under 14) or to a protanope or a deuteranope (under 8.5).
+ * What is wrong with the ten colours `--i1` to `--i10`: one missing or with no class of its own, one which stands out from the background
+ * of a panel (`--bg3`, what a chart is drawn on) by less than 3:1 in a theme, or in the dark one from the surface of a card
+ * (`--surface2`, lighter there and so the harder), and two which look too near in a theme to a normal eye (under 14) or to a protanope
+ * or a deuteranope (under 8.5).
  */
 function paperColours(css, brand) {
   const wrong = [], found = [];
-  const panels = [brand.match(/--surface:\s*light-dark\((#\w{6}),/)?.[1], brand.match(/--surface2:\s*light-dark\(#\w{6},\s*(#\w{6})\)/)?.[1]];
-  if(!panels.every(Boolean)) return ["no panel colours in brand.css"];
+  const panel = brand.match(/--bg3:\s*light-dark\((#\w{6}),\s*(#\w{6})\)/)?.slice(1, 3);
+  const card = brand.match(/--surface2:\s*light-dark\(#\w{6},\s*(#\w{6})\)/)?.[1];
+  if(!panel || !card) return ["no background of a panel (--bg3) or of a card (--surface2) in brand.css"];
+  const behind = [[panel[0]], [panel[1], card]];
   for(let n = 1; n <= 10; n++) {
     const m = css.match(new RegExp(`--i${n}: light-dark\\((#[0-9a-f]{6}), (#[0-9a-f]{6})\\);`));
     if(!m) { wrong.push(`no colour --i${n}`); continue; }
@@ -1197,7 +1200,10 @@ function paperColours(css, brand) {
     found.push({ n, of: [linear(m[1]), linear(m[2])] });
   }
   ["light", "dark"].forEach((theme, t) => {
-    for(const a of found) if(contrast(a.of[t], linear(panels[t])) < 3) wrong.push(`--i${a.n} is too near the ${theme} panel: ${contrast(a.of[t], linear(panels[t])).toFixed(2)}:1`);
+    for(const a of found) {
+      const least = Math.min(...behind[t].map(back => contrast(a.of[t], linear(back))));
+      if(least < 3) wrong.push(`--i${a.n} is too near the ${theme} panel: ${least.toFixed(2)}:1`);
+    }
     for(const [who, m] of Object.entries(SEEN)) for(const a of found) for(const b of found) {
       const far = a.n < b.n ? apart(seenBy(a.of[t], m), seenBy(b.of[t], m)) : null;
       if(far !== null && far < (who === "normal" ? 14 : 8.5)) wrong.push(`--i${a.n} and --i${b.n} are one to a ${who} eye in the ${theme} theme: ${far.toFixed(1)}`);
@@ -1213,7 +1219,11 @@ check("the ten colours of the lines of single papers each stand out from the pan
   const with_ = (n, pair) => styles.replace(new RegExp(`--i${n}: light-dark\\([^)]*\\);`), `--i${n}: light-dark(${pair});`);
   const finds = (css, what) => paperColours(css, brand).some(x => x.includes(what));
   ok("the search for the colours of the papers finds one too pale for the light panel, one too dark for the dark, two which only a deuteranope sees as one, a colour gone and one with no class of its line",
-    finds(with_(1, "#ffd000, #64afff"), "--i1 is too near the light panel") && finds(with_(1, "#0589f2, #202040"), "--i1 is too near the dark panel")
+    finds(with_(1, "#ffd000, #64afff"), "--i1 is too near the light panel") && finds(with_(1, "#0582ec, #202040"), "--i1 is too near the dark panel")
+    // 2.86:1 on the background of a panel, though 3.06:1 on the surface a card is drawn on
+    && finds(with_(1, "#0589f2, #64afff"), "--i1 is too near the light panel")
+    // 3.16:1 on the background of a dark panel, though 2.71:1 on the surface of a card
+    && finds(with_(1, "#0582ec, #6060a0"), "--i1 is too near the dark panel")
     && finds(with_(2, "#d35400, #c94d0d").replace(/--i3: light-dark\([^)]*\);/, "--i3: light-dark(#7f8c00, #ad4eac);"), "--i2 and --i3 are one to a deuteranope eye")
     && !finds(with_(2, "#d35400, #c94d0d").replace(/--i3: light-dark\([^)]*\);/, "--i3: light-dark(#7f8c00, #ad4eac);"), "--i2 and --i3 are one to a normal eye")
     && finds(styles.replace("--i10:", "--i0:"), "no colour --i10") && finds(styles.replace(".s-i4 {", ".s-x4 {"), "--i4: no class"));
