@@ -267,6 +267,18 @@ module.exports = async function walk(h) {
   check("the wallet holds all the answers at last, as the logic gives them", told(JSON.parse(await wallet())) === told(JSON.parse(want.text)));
   await closeWindow();
 
+  // ---- an answer of one day is said by its date, not as a span from it to itself
+  await open(text1);
+  state.respond = (u) => u.hostname === PROXY_HOST ? { body: [{ date: L, open: LEVEL[u.pathname.split("/")[2]], close: LEVEL[u.pathname.split("/")[2]] }] } : { body: ratesBody(u.searchParams.get("symbols").split(","), L) };
+  await openWindow();
+  const runDay = await watched("one-day");
+  const last = await js(`Dates.dayMonthYear(${q(L)})`), oneDay = await js(`t('prices_came_day', { count: 1, date: ${q(last)} })`);
+  see("one day: rows", runDay.rows);
+  check("of an answer which brought one day the result says that day once, for each instrument and for the rates",
+    runDay.rows.length === 6 && runDay.rows.every(r => r[2].startsWith(oneDay) && r[2].split(last).length === 2), [oneDay, runDay.rows]);
+  state.respond = () => ({});
+  await closeWindow();
+
   // ---- 10. a wallet of format 18: the key of the old service is gone with it, and a new one is asked for
   {
     const old = JSON.parse(text1);

@@ -612,6 +612,11 @@ en = "From {from} to {to} the wallet has no quotes for some of what was held the
 pl = "Od {from} do {to} portfel nie ma notowań części tego, co wtedy było w nim, więc linia wartości jest tam przerwana. Notowania pobiera się w oknie cen; darmowy klucz daje tylko ostatni rok."
 pt = "De {from} a {to} a carteira não tem cotações de parte do que então detinha, por isso a linha do valor fica interrompida. As cotações descarregam-se na janela de preços; uma chave gratuita dá apenas o último ano."
 
+[gap_quotes_day]
+en = "On {date} the wallet has no quotes for some of what was held then, so the line of the worth is broken there. Quotes are downloaded in the price window; a free key gives the last year only."
+pl = "Dla dnia {date} portfel nie ma notowań części tego, co wtedy było w nim, więc linia wartości jest tam przerwana. Notowania pobiera się w oknie cen; darmowy klucz daje tylko ostatni rok."
+pt = "Em {date} a carteira não tem cotações de parte do que então detinha, por isso a linha do valor fica interrompida. As cotações descarregam-se na janela de preços; uma chave gratuita dá apenas o último ano."
+
 [market_history_empty]
 en = "The chart appears once there are two days with a transaction or with the purchase of an opening stock."
 pl = "Wykres pojawi się, gdy będą dwa dni z transakcją albo z zakupem stanu początkowego."
@@ -3300,6 +3305,11 @@ pt = "Perguntas enviadas ao serviço de preços: {count}."
 en = "Days: {count}, from {first} to {date}."
 pl = "Dni: {count}, od {first} do {date}."
 pt = "Dias: {count}, de {first} a {date}."
+
+[prices_came_day]
+en = "Days: {count}, on {date}."
+pl = "Dni: {count}, dzień {date}."
+pt = "Dias: {count}, em {date}."
 
 [prices_came_none]
 en = "No day came."
