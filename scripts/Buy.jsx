@@ -73,10 +73,11 @@ function _buyFields(b) {
     date: <DatePicker format="%Y-%m-%d" value={Dates.today()} onChange={() => { b.token++; _dropTaken(b); }} />,
     since: <DatePicker format="%Y-%m-%d" />,
     qty: <NumberInput step="any" min="0" onChange={() => _refresh(b)} />,
-    amount: <NumberInput step="any" min="0" onChange={() => _edited(b)} />,
-    currency: <Select onChange={() => _edited(b)}>{options(Rates.currencies(data).map(c => [c, c]))}</Select>,
+    amount: <NumberInput step="any" min="0" onChange={() => { b.fetched = null; _edited(b); }} />,
+    currency: <Select onChange={() => { _dropOtherCurrency(b); _edited(b); }}>{options(Rates.currencies(data).map(c => [c, c]))}</Select>,
     second: <small tone="note"></small>, dayLine: <small tone="note"></small>, rateLine: <small tone="note"></small>,
-    taken: null,
+    // `taken` while the price of a day stands as it came; `fetched`, its currency, while its figure has not been typed over
+    taken: null, fetched: null,
     source: sourceSelect(app), fee: <NumberInput value={0} min="0" step="0.01" />,
     rate: <NumberInput step="any" min="0" />,
     bucket: <Select>{options(bucketOptions(app, b.categories))}</Select>,
@@ -120,10 +121,21 @@ function _dropTaken(b) {
   if(b.taken) {
     b.amount.value = "";
     b.per.value = b.taken.per;
-    b.taken = null;
+    b.taken = b.fetched = null;
     _refresh(b);
   }
   _costLine(b);
+}
+
+/**
+ * A price fetched is one in the currency of its paper, so where the purchase is counted in another the figure goes: it is not to be read as a price
+ * in that one. The toggle goes back where it still stands as the price left it. A figure typed stays.
+ */
+function _dropOtherCurrency(b) {
+  if(!b.fetched || b.fetched === b.currency.value) return;
+  if(b.taken) b.per.value = b.taken.per;
+  b.amount.value = "";
+  b.taken = b.fetched = null;
 }
 
 /** What the other of the price and the amount is, written under them as the fields are filled: nothing till they make it. */
@@ -145,6 +157,7 @@ function _settle(b) {
   b.currency.value = own;
   b.currency.disabled = b.mode === "held";
   _dropTaken(b);
+  _dropOtherCurrency(b);
   b.rateLine.textContent = "";
   _refresh(b);
 }
@@ -175,7 +188,8 @@ function _stamp(b) {
 /**
  * "Get the price of that day": one question of the day's, the close of the paper on the day of the purchase, or of the last session before it.
  * The price goes into the field as the price of one unit (in the paper's currency), and the line next to the button says which day it is of;
- * the toggle was as it was before it, and is given back (the field is emptied) when the price is taken away by a change of the day, the paper or its unit.
+ * the toggle was as it was before it, and is given back (the field is emptied) when the price is taken away by a change of the day, the paper, its
+ * unit or the currency.
  */
 function _takeDayPrice(b) {
   const { app, data, T, paper } = b;
@@ -189,7 +203,7 @@ function _takeDayPrice(b) {
       b.taken ??= { per: b.per.value };
       b.per.value = "each";
       b.amount.value = got.close;
-      b.currency.value = paper.currency;
+      b.currency.value = b.fetched = paper.currency;
       const day = { day: Dates.dayMonthYear(got.day), weekday: T(_WEEKDAYS[Dates.weekday(got.day)]) };
       const said = !got.why ? "buy_price_day" : got.why === "not_yet" ? "buy_price_pending" : "buy_price_earlier";
       b.dayLine.textContent = T(said, { ...day, asked: Dates.dayMonthYear(asked) });

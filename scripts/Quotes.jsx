@@ -72,7 +72,7 @@ function _openQuoteWindow(app, row, category, change) {
       <stack gap="md">
         <strong>{T("quotes_now", { quote: _rowQuote(app, row, category) })}</strong>
         {_quoteClears(app, row)}
-        {paperSearch(app, { category, onPick: (found) => choose(found.symbol, found), stamp: () => alive, why: refuse })}
+        {paperSearch(app, { category, onPick: (found) => choose(found.symbol, found), stamp: () => alive, why: refuse, byHand: false })}
         <row><Button icon="block" onClick={() => choose("", null)}>{T("btn_no_quotes")}</Button></row>
         {_quoteTyped(app, row, choose)}
       </stack>
