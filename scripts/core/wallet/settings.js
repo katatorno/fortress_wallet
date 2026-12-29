@@ -58,6 +58,22 @@ const Settings = (() => {
   /** What an item of the plan is called in a refusal: the label of a category, the name of an account. */
   const _label = (data, item) => item.kind === "account" ? Texts.accountLabel(data, item.id) : Texts.categoryLabel(data, item.id);
 
+  /** A target as it is typed: the number it reads as where that is a finite one above 0, else 0. */
+  const _typed = (target) => Number(target) > 0 && Number.isFinite(Number(target)) ? Number(target) : 0;
+
+  /**
+   * What the targets of the rows in the plan add up to, as a table of them is typed (the sum the save asks to be 100): `count` rows are in
+   * the plan, `sum` their targets (one which is no number above 0 counts as 0), `diff` the sum less 100 (below 0: short, above 0: over;
+   * both to a thousandth) and `ok` whether `savePlan` would take it as to the sum: it is 100 to a thousandth, or none is in the plan.
+   * @param {Array<{in_plan:boolean, target_pct:any}>} rows  see `savePlan`
+   * @returns {{count:number, sum:number, diff:number, ok:boolean}}
+   */
+  function planSum(rows) {
+    const given = rows.filter(r => r.in_plan === true);
+    const sum = Math.round(given.reduce((a, r) => a + _typed(r.target_pct), 0) * 1000) / 1000;
+    return { count: given.length, sum, diff: Math.round((sum - 100) * 1000) / 1000, ok: !given.length || Buckets.isWhole(sum) };
+  }
+
   /**
    * The whole numbers, as many as the rows which are in the plan, which come nearest to their targets brought to 100 in proportion, and
    * add up to 100 (what the rounding down leaves goes to the largest remainders; of equal ones, to the earlier row, the remainders being
@@ -68,7 +84,7 @@ const Settings = (() => {
    */
   function levelTargets(rows) {
     const aimed = rows.filter(r => r.in_plan);
-    const wanted = aimed.map(r => Number(r.target_pct) > 0 && Number.isFinite(Number(r.target_pct)) ? Number(r.target_pct) : 0);
+    const wanted = aimed.map(r => _typed(r.target_pct));
     const sum = wanted.reduce((a, b) => a + b, 0);
     const exact = sum > 0 ? wanted.map(t => t / sum * 100) : wanted.map(() => 100 / aimed.length);
     const whole = exact.map(Math.floor), rest = exact.map((x, i) => Math.round((x - whole[i]) * 1e9));
@@ -277,5 +293,5 @@ const Settings = (() => {
    */
   const keyOf = (data) => typeof data.settings.price_api_key === "string" ? data.settings.price_api_key : "";
 
-  return { save, savePlan, planItems, levelTargets, levelPlan, addCategory, newTarget, categoryRows, saveKey, shownKey, keyOf };
+  return { save, savePlan, planItems, planSum, levelTargets, levelPlan, addCategory, newTarget, categoryRows, saveKey, shownKey, keyOf };
 })();

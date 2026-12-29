@@ -320,6 +320,8 @@ const WalletFile = (() => {
       maybe: (kind) => (w, v) => Base.isBlank(v) || kind(w, v),
       /** A map's keys: none reserved. */
       keys: (w, v) => Object.keys(v).every(k => !Base.isReserved(k) || bad(`${w}.${k}`, "val_name")),
+      /** The ids of the categories: none begins with `account:`, as the key of an account in the plan does (`Valuation.planKey`). */
+      categoryIds: (w, v) => Object.keys(v).every(k => !k.startsWith("account:") || bad(`${w}.${k}`, "val_category_id")),
       // the fixed period of the loan: a whole number of payments from 1 to its term
       fixed: (term) => (w, v) => (Number.isInteger(v) && v >= 1 && v <= term) || bad(w, "val_fixed"),
       // a value which needs another one, given
@@ -380,6 +382,7 @@ const WalletFile = (() => {
     c.text("strategy_notes", data.strategy_notes);
 
     c.keys("categories", data.categories);
+    c.categoryIds("categories", data.categories);
     for(const [k, cat] of Object.entries(data.categories)) {
       c.maybe(c.positive)(`categories.${k}.target_pct`, cat.target_pct);
       c.maybe(c.choice([true, false]))(`categories.${k}.in_plan`, cat.in_plan); // a wallet in memory may lack the key: a category is then in the plan

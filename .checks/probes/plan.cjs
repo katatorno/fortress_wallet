@@ -242,9 +242,9 @@ function sharesAfter(w, lines) {
 }
 
 // ---------------------------------------------------------------- the run
-const off = { rows: [], outside: [], whole: [], level: [], save: [], kept: [], close: [], file: [], before: [], split: [], where: [], levels: [], outsideGot: [], shares: [], purchases: [] };
+const off = { worth: [], preview: [], typed: [], rows: [], outside: [], whole: [], level: [], save: [], kept: [], close: [], file: [], before: [], split: [], where: [], levels: [], outsideGot: [], shares: [], purchases: [] };
 const seen = {};
-let compared = 0, levelled = 0, saves = 0, closes = 0, files = 0, against = 0, splits = 0, buys = 0;
+let asked = 0, compared = 0, levelled = 0, saves = 0, closes = 0, files = 0, against = 0, splits = 0, buys = 0;
 for(let i = 0; i < RUNS; i++) {
   const w = shape(), d = core.WalletFile.normalize(wallet(core, w)), m = mine(w);
   const sound = !w.strange && !core.WalletFile.check(d).length;
@@ -267,6 +267,28 @@ for(let i = 0; i < RUNS; i++) {
   if(!near(sum.investments, m.investments) || !near(sum.net_worth, m.net)) off.whole.push(`run ${i}: investments ${sum.investments}, net worth ${sum.net_worth} against ${m.investments}, ${m.net}`);
   const shares = rows.reduce((a, r) => a + r.share, 0), aims = rows.reduce((a, r) => a + r.target, 0);
   if(rows.length && !w.strange && !near(shares, 100) && shares !== 0 || rows.length && !near(aims, 100) && aims !== 0) off.whole.push(`run ${i}: the shares add up to ${shares}, the targets to ${aims}`);
+
+  // what the plan holds, the plan as a table would have it with its boxes ticked, and the sum of the targets typed
+  {
+    const held = m.rows.reduce((a, r) => a + r.value, 0) + stray(w), want = { value: held, share: m.net > 0 ? held / m.net * 100 : null };
+    const got = core.Valuation.planWorth(d);
+    if(!near(got.value, want.value) || (got.share === null) !== (want.share === null) || (got.share !== null && !near(got.share, want.share))) off.worth.push(`run ${i}: ${JSON.stringify(got)} against my count ${JSON.stringify(want)}`);
+    const keys = [...Object.keys(w.categories), ...w.cash.map(a => `account:${a.id}`)], ticked = keys.filter(() => rnd() < 0.5);
+    const vals = catValues(w), stray0 = stray(w);
+    const worthOf = (k) => k.startsWith("account:") ? Math.max(0, accountBase(w.cash.find(a => a.id === k.slice(8)))) : vals[k];
+    const sum = ticked.reduce((a, k) => a + worthOf(k), 0) + stray0;
+    const mineShares = Object.fromEntries(keys.filter(k => ticked.includes(k)).map(k => [k, sum ? worthOf(k) / sum * 100 : 0]));
+    const pre = core.Valuation.planPreview(d, ticked);
+    asked++;
+    if(Object.keys(pre).sort().join() !== Object.keys(mineShares).sort().join() || Object.keys(pre).some(k => !near(pre[k], mineShares[k]))) off.preview.push(`run ${i}: ${brief(pre)} against my count ${brief(mineShares)} for ${ticked}`);
+    const typed = Array.from({ length: upTo(6) }, () => ({ in_plan: rnd() < 0.7, target_pct: pick([...TARGETS, 33.3, "12", " 7.5 ", "", null, "abc", -3, Infinity, 100]) }));
+    const read = (t) => typeof t === "number" ? (Number.isFinite(t) && t > 0 ? t : 0) : typeof t === "string" ? (t.trim() !== "" && Number.isFinite(Number(t)) && Number(t) > 0 ? Number(t) : 0) : 0;
+    const inside = typed.filter(r => r.in_plan), total = Math.round(inside.reduce((a, r) => a + read(r.target_pct), 0) * 1000) / 1000;
+    const said = core.Settings.planSum(typed.map(r => ({ ...r })));
+    if(said.count !== inside.length || !near(said.sum, total) || !near(said.diff, total - 100) || said.ok !== (!inside.length || Math.abs(total - 100) < 0.001)) off.typed.push(`run ${i}: ${JSON.stringify(said)} for ${JSON.stringify(typed)}, my count ${total}`);
+    if(inside.length && Math.abs(total - 100) < 0.001) bump(seen, "a sum typed which is 100");
+    if(inside.length && Math.abs(total - 100) >= 0.001) bump(seen, "a sum typed which is not 100");
+  }
 
   // the targets brought to 100
   const rr = core.Settings.planItems(d).map(r => ({ ...r, target_pct: pick([...TARGETS, 0, 0, 33.3, "abc", -4, null, Infinity]) }));
@@ -423,9 +445,11 @@ const lack = thin(seen, ["an account in the plan", "an account in the plan with 
   "an instrument of a category the wallet lacks", "a plan with no target", "a plan save accepted", "a plan save refused: err_category_sum", "a plan save refused: err_value_choice",
   "an account with a target closed", "an account outside the plan closed", "an amount which raises the lowest to a common level", "a plan which puts money on an account",
   "the fund account of the plan which takes the plan's money after the fund", "an item of the plan which gets nothing, standing above the level", "a bought category outside the plan which holds something",
-  "an amount with no one to take it", "an amount for the fund, the pot and the plan"], min);
+  "an amount with no one to take it", "an amount for the fund, the pot and the plan", "a sum typed which is 100", "a sum typed which is not 100"], min);
 const too = lack.length ? "; TOO FEW: " + lack.join(", ") : "";
 say(!off.rows.length && !off.outside.length && !off.whole.length, `the rows of the plan and what is outside it are as by my count: kinds, ids and order, values, shares, targets over their sum, buying, the home only where the loan is kept, no share where the net worth is 0 or less, and the investments of every category (${compared} lines)${too}` + show([...off.rows, ...off.outside, ...off.whole]));
+say(!off.worth.length && !off.preview.length && asked > 0, `what the plan holds is the sum of its rows and any category only an instrument names, and its part of the net worth (none where that is 0 or less), and the shares the items would have with the boxes ticked as they are, of their own sum (${asked} wallets)` + show([...off.worth, ...off.preview]));
+say(!off.typed.length && asked > 0, "the sum of the targets typed counts the rows in the plan, a text as the number it reads as, what is none as 0, and is whole at 100 to a thousandth or where none is in the plan" + show(off.typed));
 say(!off.level.length && levelled > 0, `the targets brought to 100 are the whole numbers nearest in proportion, by the largest remainders, zeros stay, all zeros are shared equally, the rows outside the plan and those given are left alone (${levelled} lists)` + show(off.level));
 say(!off.save.length && saves > 0, `a save of the plan is refused for an item the wallet lacks, one twice, a mark which is no boolean, a target outside 0 to 100 and a sum which is not 100, and otherwise leaves the plan my count says, a wallet which opens and as much worth (${saves} saves)` + show(off.save));
 say(!off.kept.length && saves > 0, "a refused save of the plan changes nothing" + show(off.kept));

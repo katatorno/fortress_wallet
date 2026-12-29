@@ -1,6 +1,6 @@
 // .checks/walks/dashboard.cjs
 //
-// The dashboard: the order of its panels (the numbers, the history of the net worth, the allocation beside the composition, the money to put in), the line of the
+// The dashboard: the order of its panels (the numbers, the history of the net worth, the plan beside the composition, the money to put in), the line of the
 // home in the history where the project keeps the loan and not where it does not, the legend of the composition, the last panel, "I have money to put in", and the
 // buckets' panels which are no longer on it: what the panel shows for an amount (the plan of the calculator, the same rows), the box "emergency fund first", the record
 // of the plan, the way to the calculator, a project with no emergency fund and no loan, and every bucket the dashboard used to show found in the tab of its category.
@@ -44,13 +44,13 @@ module.exports = async function walk(h) {
   // ---------------------------------------------------------------- 1. the dashboard of the example
   await tab(DASH);
   const titles = await js("titles()");
-  const want = [await T("chart_history"), await T("chart_allocation"), await T("chart_composition"), await T("dash_invest_title")];
+  const want = [await T("chart_history"), await T("plan_title"), await T("chart_composition"), await T("dash_invest_title")];
   see("1. the panels of the dashboard", titles);
-  check("1. the dashboard has the history, the allocation, the composition and, last, the panel of the money to put in: no panel of a bucket", JSON.stringify(titles) === JSON.stringify(want), titles);
-  const place = await js(`(() => { const m = document.querySelector('.view .metrics'), h = panelOf(t('chart_history')), a = panelOf(t('chart_allocation')), c = panelOf(t('chart_composition')), i = invest();
+  check("1. the dashboard has the history, the plan, the composition and, last, the panel of the money to put in: no panel of a bucket", JSON.stringify(titles) === JSON.stringify(want), titles);
+  const place = await js(`(() => { const m = document.querySelector('.view .metrics'), h = panelOf(t('chart_history')), a = panelOf(t('plan_title')), c = panelOf(t('chart_composition')), i = invest();
     const after = (x, y) => !!(x.compareDocumentPosition(y) & Node.DOCUMENT_POSITION_FOLLOWING), top = (x) => x.getBoundingClientRect().top, bottom = (x) => x.getBoundingClientRect().bottom;
     return { metrics: !!m, metricsFirst: after(m, h), historyAbove: bottom(h) <= top(a) + 1 && bottom(h) <= top(c) + 1, investLast: after(a, i) && after(c, i) && after(h, i) }; })()`);
-  check("1. the numbers come first, then the history of the net worth above the row of the allocation and the composition, then the money to put in", place.metrics && place.metricsFirst && place.historyAbove && place.investLast, place);
+  check("1. the numbers come first, then the history of the net worth above the row of the plan and the composition, then the money to put in", place.metrics && place.metricsFirst && place.historyAbove && place.investLast, place);
   await shot("dashboard-invest-" + (await js("lang()")) + ".png");
 
   // every bucket the dashboard showed (one of a category which is bought, with a target above 0 and a worth above 0: counted here from the file) is in a tab of its category

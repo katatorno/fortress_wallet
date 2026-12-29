@@ -665,6 +665,11 @@ ok("the example carries no price service key", JSON.parse(text).settings.price_a
       return d.categories.metals.in_plan === false && d.categories.metals.target_pct === 0 && d.cash[0].in_plan === true && d.cash[0].target_pct === 25
         && JSON.parse(WalletFile.serialize(d)).cash[0].target_pct === 25 && JSON.parse(WalletFile.serialize(d)).categories.metals.in_plan === false;
     })());
+    ok("a category whose id begins with account: is refused naming it, as the key of an account in the plan begins so; one which only holds the word, or begins with accounts, opens", (() => {
+      const ask = (id) => { const raw = JSON.parse(text); raw.categories[id] = { target_pct: 0, buy: false, in_plan: true }; try { WalletFile.parse(JSON.stringify(raw)); return ""; } catch(e) { return e.message; } };
+      return ask("account:savings").includes("categories.account:savings") && ask("account:").includes("categories.account:")
+        && ask("accounts").length === 0 && ask("my-account:x").length === 0 && ask("Account:x").length === 0;
+    })());
     ok("a file without the keys of the plan, of the current version, gets the defaults: a category is in the plan, an account is not, with a target of 0", (() => {
       const raw = JSON.parse(text);
       for(const cat of Object.values(raw.categories)) delete cat.in_plan;

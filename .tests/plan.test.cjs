@@ -304,6 +304,25 @@ const round = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, Ma
     return p.lines.length === 1 && p.lines[0].kind === "cash" && near(p.lines[0].base, 400, 1e-6) && !p.notes.length;
   })());
 
+  ok("a bucket with a limit has a note of the room it has left, counted once the purchases of this plan are made: 20% of the 1450 which equities are then, less the 100 in the bucket, is 190 (before them 40); a bucket with no limit has none", (() => {
+    const x = made();
+    x.buckets.sandbox = { category: "equities", target_pct_in_category: 0, max_pct_in_category: 20 };
+    x.assets.push(WalletFile.instrument({ id: "toy", name: "TOY", category: "equities", bucket: "sandbox", currency: "EUR", price: 10, opening_quantity: 10, target_in_bucket: 0 }));
+    const p = Plan.contribution(x, 2000, false, 0), room = (bucket, amount, limit) => Texts.tr(x, "note_bucket_room", { bucket, room: Texts.money(x, amount), limit: Texts.num(x, limit) });
+    const bought = p.lines.filter(l => l.kind === "buy" && l.asset_id === "world").reduce((a, l) => a + l.base, 0);
+    return near(bought, 750, 1e-6) && p.notes.length === 1 && p.notes[0] === room("sandbox", 190, 20)
+      && Plan.contribution(x, 0, false, 0).notes.join() === room("sandbox", 40, 20);
+  })());
+  ok("two buckets with a limit have a note each, in the order of the buckets (the file's, not the sandbox's first), and the room is never below 0: a bucket over its limit says 0", (() => {
+    const x = made();
+    x.buckets.sandbox = { category: "equities", target_pct_in_category: 0, max_pct_in_category: 5 };
+    x.assets.push(WalletFile.instrument({ id: "toy", name: "TOY", category: "equities", bucket: "sandbox", currency: "EUR", price: 10, opening_quantity: 10, target_in_bucket: 0 }));
+    x.buckets[Buckets.of(x, "bonds")[0]].max_pct_in_category = 50;
+    const notes = Plan.contribution(x, 400, false, 0).notes;
+    const bucket = Buckets.of(x, "bonds")[0];
+    return notes.length === 2 && notes[0].includes("“" + bucket + "”") && notes[0].includes("50%") && notes[1].includes("“sandbox”") && notes[1].includes(Texts.money(x, 0)) && notes[1].includes("5%");
+  })());
+
   // the order: the emergency fund, the prepayment pot, then the plan
   {
     const x = made();

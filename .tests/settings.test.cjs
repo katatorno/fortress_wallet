@@ -359,6 +359,39 @@ const send = (d, rows, more = {}) => Settings.save(d, { ...more, categories: row
     return rows.map(r => r.id).join() === "equities,bonds,emergency" && same(rows.map(r => r.target), [50, 20, 30]);
   })());
 
+  // the sum of a plan as it is typed
+  const rowsOf = (...targets) => targets.map((t, i) => ({ kind: "category", id: `c${i}`, in_plan: true, target_pct: t }));
+  ok("the sum of a plan typed is the targets of the rows in the plan: a text which reads as a number counts as it, nothing, a word and a negative one as 0, and a row outside the plan counts nothing", (() => {
+    const s = Settings.planSum([...rowsOf("30", "abc", "", -5, 20, null, Infinity), { kind: "category", id: "out", in_plan: false, target_pct: 50 }]);
+    return same(s, { count: 7, sum: 50, diff: -50, ok: false });
+  })());
+  ok("a plan is whole at 100 to a thousandth, as the save takes it: 33.3, 33.3 and 33.4 are, 100.01 and 99.99 are not, a sum which is 100 less the noise of adding is", (() => {
+    const whole = (...t) => Settings.planSum(rowsOf(...t)).ok;
+    return whole(33.3, 33.3, 33.4) && whole(0.1, 0.2, 99.7) && whole(99.9996) && !whole(100.01) && !whole(99.99) && !whole(0) && !whole(50, 49.9)
+      && Settings.planSum(rowsOf(33.3, 33.3, 33.4)).sum === 100 && Settings.planSum(rowsOf(10, 10)).diff === -80 && Settings.planSum(rowsOf(60, 50)).diff === 10;
+  })());
+  ok("a plan with nothing in it is a sum which is allowed, as the save allows it: no row, or none ticked, is no one in the plan", (() => {
+    const none = Settings.planSum([]), off = Settings.planSum([{ kind: "category", id: "a", in_plan: false, target_pct: 100 }]);
+    return same(none, { count: 0, sum: 0, diff: -100, ok: true }) && same(off, { count: 0, sum: 0, diff: -100, ok: true });
+  })());
+  ok("the sum says what the save says: on 400 lists of targets of the example's items, the plan saves exactly where the sum is whole, and is refused with the sum where it is not", (() => {
+    let seed = 99; const rnd = () => (seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296;
+    const wrong = [];
+    for(let n = 0; n < 400; n++) {
+      const d = example(), items = Settings.planItems(d);
+      const rows = items.map(i => ({ kind: i.kind, id: i.id, in_plan: rnd() < 0.7, target_pct: [0, 10, 20, 25, 33.3, 40, 50, 100][Math.floor(rnd() * 8)],
+        ...(i.kind === "category" ? { buy: i.buy } : {}) }));
+      if(rnd() < 0.5) { // make it whole now and then
+        const aimed = rows.filter(r => r.in_plan); let rest = 100;
+        aimed.forEach((r, k) => { r.target_pct = k === aimed.length - 1 ? rest : Math.floor(rnd() * (rest + 1)); rest -= r.target_pct; });
+      }
+      const key = refusal(x => Settings.savePlan(x, rows.map(r => ({ ...r }))), () => d), said = Settings.planSum(rows);
+      if(said.ok !== (key === null)) wrong.push(JSON.stringify([rows.map(r => [r.in_plan, r.target_pct]), key, said]));
+      if(key !== null && key !== "err_category_sum") wrong.push("other refusal " + key);
+    }
+    return !wrong.length;
+  })());
+
   // the form of the view: the set of categories and the plan are one save
   const rows = (d, change = {}) => Settings.categoryRows(d).map(r => ({ ...r, ...(change[r.category] || {}) }));
   ok("Settings.save no longer reads a target or buying from the rows of the categories: the plan is what the plan rows say", (() => {

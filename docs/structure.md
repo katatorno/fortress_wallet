@@ -90,6 +90,7 @@ fortress_wallet/
 │   ├── ui/                   # TonkaUI kit (copy, never edited here)
 │   ├── App.jsx               # shell, navigation (a tab for each part the project keeps, and the plus at the bottom), file status, banners, the context a view is given (`commit`, `say`, `attempt`)
 │   ├── Dashboard.jsx         # the view of the dashboard, with its panel of the money to put in
+│   ├── PlanPanel.jsx         # the panel *My plan* of the dashboard: the plan of investing seen against its targets, and the table which changes it
 │   ├── Market.jsx            # the view of the equities
 │   ├── Category.jsx          # the view of any other category
 │   ├── Cash.jsx              # the view of the cash accounts (a tab only where the project keeps them)
@@ -157,6 +158,7 @@ fortress_wallet/
 │   │   ├── transactions.cjs  #     a transaction in another currency: the form, the table, what was put in, the hint, the currency held, the money of a sale
 │   │   ├── buy.cjs           #     the form of a purchase with the mouse: the search, the choice, the figures, a purchase from an account in another currency, a refusal which keeps the fields, the price of a day, a currency the wallet lacks, a metal in grams, no key, every refusal in words, a late answer, what is held for long, the column of the quotes and its window, the money of a purchase in the transactions, the form on a phone
 │   │   ├── buykeys.cjs       #     the same purchase with the keyboard alone: Enter searches, the papers found are buttons, the cursor on the day, the arrows choose a currency and an account, Enter adds; the window of the quotes by keys, Escape
+│   │   ├── plan.cjs          #     the panel *My plan* of the dashboard: what it shows, its table (an account ticked, the gold not, the sum as typed, the levelling, the refusal, the save read back, the focus), an empty plan, a project with no accounts and no home, a phone of 390 px
 │   │   ├── loan.cjs          #     the loan with a fixed period: the line of the periods, the new figures, the refusals, the mark and the note in the chart, the fee which follows the day, the simulator, a narrow screen
 │   │   └── refusals.cjs      #     the colour of a refusal at every place which saves
 │   ├── probes/               #   random wallets from a seeded generator held to a second count written apart from the logic
@@ -172,7 +174,7 @@ fortress_wallet/
 │   │   ├── proceeds.cjs      #     the money of a sale booked on an account: the amount at the rates of the day, the movement, the refusals, the net worth
 │   │   ├── purchases.cjs     #     purchases in one step in random wallets: the account, the quantity, the currencies, what was put in before and after, a refusal changing nothing
 │   │   ├── settings.cjs      #     the settings which take a category in or out
-│   │   └── plan.cjs          #     the plan of investing: its rows and what is outside it, the targets brought to 100, its save, the closing of an account, the split of an amount among its items, a file of version 19 against the tree before
+│   │   └── plan.cjs          #     the plan of investing: its rows and what is outside it, the targets brought to 100, its save, the closing of an account, the split of an amount among its items, what the plan holds and the sum typed, a file of version 19 against the tree before
 │   └── breakages/            #   faults made on purpose, `[what is broken, file, from, to, options]`
 │       ├── places.cjs        #     the shape of an entry and the reading of its places, shared by the tool and by `checks.test.cjs`
 │       ├── logic.cjs         #     faults of the wallet logic and of the rules about the code, each run against every suite
