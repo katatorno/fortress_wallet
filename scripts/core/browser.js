@@ -8,7 +8,8 @@ const Browser = (() => {
   /**
    * Whether the browser has what `key` names, one of the extras the check in app.html lists: `files` (saving into the
    * file opened), `xtb` (unpacking an XTB export), `rates` (a request with a time limit), `prices` (a download which can be
-   * stopped) and `remember` (remembering the file). True where no check was made, and for a key the check does not know.
+   * stopped), `remember` (remembering the file) and `crypto` (a file sealed with a password). True where no check was made, and
+   * for a key the check does not know.
    * @param {string} key
    * @returns {boolean}
    */

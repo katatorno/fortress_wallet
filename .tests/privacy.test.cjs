@@ -2,7 +2,7 @@
 //
 // A lint of the sources, the app's and the UI kit's copy alike: no cookies, no
 // service worker, the browser's storage touched in scripts/core/remember.js only
-// (see remember.test.cjs), no HTML written from text in the app's own files, and
+// (see remember.test.cjs), nothing of a sealed file kept in it, no HTML written from text in the app's own files, and
 // no address but the ones the policy names. It reads the text, comments left out:
 // a name or an address put together while the page runs is beyond it. What the
 // browser enforces is the page's Content Security Policy, checked at the end.
@@ -90,6 +90,27 @@ ok("their hosts are named there only: in no other script and no text, comments i
 const logic = own.filter(f => rel(f).startsWith("scripts/core/wallet/"));
 ok("the wallet logic asks the network nothing", logic.length > 10 && !using(logic, /\bfetch\b/).length,
   using(logic, /\bfetch\b/).join(", "));
+
+// the browser keeps a link to a file and nothing of the sealing: the keeper knows of no ring, password, code or envelope (nor of the text of
+// the wallet), and the one thing handed to it is the handle of the open file
+const SEALING = /\b(Crypt|ring|sealWith|unseal|sealed|sealing|password|recovery|envelope|serialize)\b/i;
+ok(`${KEEPER} knows nothing of a sealed file, a password or the text of a wallet`, !SEALING.test(code(path.join(APP, KEEPER))));
+const bad = ["const keep = (ring) => _run(\"readwrite\", s => s.put(ring, KEY));", "s.put(password, KEY)", "s.put(WalletFile.serialize(data), KEY)",
+  "const sealed = await Crypt.seal(a, b); s.put(sealed, KEY)"];
+ok("and the search for it finds each way of keeping one", bad.every(line => SEALING.test(line)), bad.filter(line => !SEALING.test(line)).join(" | "));
+/** The calls of `Remember.keepFile` in a text which are given anything but a name declared in it as the handle of the open file. */
+const keptOther = (text) => {
+  const all = [...text.matchAll(/Remember\s*\.\s*keepFile\b/g)].length;
+  const good = [...text.matchAll(/Remember\s*\.\s*keepFile\s*\(\s*([A-Za-z_$][\w$]*)\s*\)/g)]
+    .filter(m => new RegExp(`const\\s+${m[1]}\\s*=\\s*Store\\s*\\.\\s*fileHandle\\s*\\(\\s*\\)`).test(text)).length;
+  return all - good;
+};
+const elsewhere = scripts.filter(f => rel(f) !== KEEPER);
+ok("what is handed to it to keep is the handle of the open file and nothing else", elsewhere.every(f => !keptOther(code(f))) && elsewhere.some(f => /Remember\s*\.\s*keepFile/.test(code(f))),
+  elsewhere.filter(f => keptOther(code(f))).map(rel).join(", "));
+const handed = ["const open = Store.fileHandle(); Remember.keepFile(Store.ring());", "const open = Store.ring(); Remember.keepFile(open);",
+  "const h = Store.fileHandle(); Remember.keepFile({ h, ring: Store.ring() });", "const keep = Remember.keepFile; keep(Store.ring());"];
+ok("and the search for it finds each way of handing over more", handed.every(t => keptOther(t) > 0), handed.filter(t => !keptOther(t)).join(" | "));
 
 // the policy the browser enforces
 const html = readFileSync(path.join(APP, "app.html"), "utf8");

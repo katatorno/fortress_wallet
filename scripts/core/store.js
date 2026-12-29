@@ -18,6 +18,13 @@
 // written last: a file changed by something else (a tool, another tab) is not
 // overwritten but reported as a conflict, which you resolve.
 //
+// A file may be sealed with a password (`Crypt`, docs/encryption.md). The store then
+// holds the ring which seals: every way out (a save, "Save as", a download) goes
+// through it, and opening such a file asks for the password by the function the app
+// gave (`unlockWith`), with the wallet open till then staying open. Sealing takes a
+// moment, so a way out takes the text, the ring, the handle and the stamp of one
+// moment, and what has become of the wallet meanwhile is looked at before writing.
+//
 // Nothing of the wallet is kept in the browser: it lives in this page's memory
 // and in your file. What may be remembered between visits is in remember.js.
 
@@ -29,6 +36,9 @@ const Store = (() => {
   let source = { kind: "example", name: "" };
   let handle = null;          // local file handle (File System Access API)
   let stamp = null;           // the file as it was read or written last
+  let sealing = null;         // the ring which seals every way out (`Crypt`), null for a plain file
+  let unlock = null;          // how the app asks for a password (`unlockWith`)
+  let opens = 0, asked = 0;   // the wallets made open, and the openings begun: a late answer asks what came after its own
   let status = "saved";       // saved | dirty | saving | conflict | error
   let error = null;
   let timer = null;
@@ -43,8 +53,10 @@ const Store = (() => {
   const unsaved = () => source.kind !== "example" && rev !== savedRev;
   /** The open wallet. */
   const get = () => data;
-  /** The state of the open wallet: its `data` and `source`, `status` (saved, dirty, saving, conflict or error), the `error`, whether it `canSaveInPlace` and is `unsaved`. */
-  const state = () => ({ data, source, status, error, canSaveInPlace: canSaveInPlace(), unsaved: unsaved() });
+  /** The state of the open wallet: its `data` and `source`, `status` (saved, dirty, saving, conflict or error), the `error`, whether it `canSaveInPlace`, is `unsaved` and is `sealed`. */
+  const state = () => ({ data, source, status, error, canSaveInPlace: canSaveInPlace(), unsaved: unsaved(), sealed: !!sealing });
+  /** The ring which seals the open wallet, or null: what `Crypt` is given to prove a password, or to change it. */
+  const ring = () => sealing;
   /** Calls `fn` with the state after every change of it; answers what stops that. */
   function onChange(fn) { subs.add(fn); return () => subs.delete(fn); }
   /** Tells the listeners; one that fails takes neither the change nor the save down with it. */
@@ -66,8 +78,11 @@ const Store = (() => {
     timer = canSaveInPlace() && status !== "conflict" ? setTimeout(() => save(), AUTOSAVE_MS) : null;
   }
 
-  function _open(newData, newSource, newHandle = null, newStamp = null, unsavedFirst = false) {
+  function _open(newData, newSource, newHandle = null, newStamp = null, unsavedFirst = false, newRing = null) {
     clearTimeout(timer);
+    opens += 1;
+    asked += 1;
+    sealing = newRing;
     data = newData;
     accepted = WalletFile.serialize(data);
     source = newSource;
@@ -88,7 +103,45 @@ const Store = (() => {
     _open(d, { kind: "example", name: "" });
   }
 
-  const _openFile = (f) => _open(WalletFile.parse(f.text), { kind: "local", name: f.name }, f.handle, f.stamp || null);
+  /**
+   * Gives the store the way to ask for a password: `fn({ name, attempt })` answers whether the person gave one which opened the
+   * file, false for a person who gave up. `attempt(proof)` (`{ password }` or `{ recovery }`) tries a proof, and refuses with a
+   * `Rules.RuleError` one which does not fit. Without it a sealed file is refused.
+   */
+  const unlockWith = (fn) => { unlock = fn; };
+
+  /**
+   * The text and the ring of a sealed file: by the ring the page holds where that still fits (a file read again), else by the
+   * password the person gives; null when they give up. Nothing of the open wallet changes here.
+   */
+  async function _unseal(name, sealed, held) {
+    if(!Browser.can("crypto")) throw new Rules.RuleError("err_crypt_unavailable");
+    const kept = held ? await Crypt.reopen(held, sealed) : null;
+    if(kept) return kept;
+    if(!unlock) throw new Rules.RuleError("err_file_locked");
+    let opened = null;
+    const given = await unlock({ name, attempt: async (proof) => { opened = await Crypt.open(sealed, proof); } });
+    return given ? opened : null;
+  }
+
+  /**
+   * Opens what was read of a file, sealed or plain. A refusal leaves the open wallet as it was, and so do a person who gives up
+   * the password and an opening which another, begun after it, has overtaken.
+   * @returns {Promise<boolean>} opened
+   */
+  async function _openFile(f, held = null) {
+    const turn = ++asked;
+    let text = f.text, next = null;
+    if(Crypt.isSealed(text)) {
+      const got = await _unseal(f.name, text, held);
+      if(!got) return false;
+      ({ text, ring: next } = got);
+    }
+    const wallet = WalletFile.parse(text);
+    if(turn !== asked) return false;
+    _open(wallet, { kind: "local", name: f.name }, f.handle, f.stamp || null, false, next);
+    return true;
+  }
 
   /**
    * Opens a wallet made in the page which is in no file yet (see `Start.fresh`): its source is `{ kind: "new", name: "" }`,
@@ -104,26 +157,23 @@ const Store = (() => {
     _open(copy, { kind: "new", name: "" }, null, null, true);
   }
 
-  /** Lets the user choose a file and opens it; false when none is chosen. */
+  /** Lets the user choose a file and opens it; false when none is chosen, or its password is given up. */
   async function openLocal() {
     const f = await LocalFile.open();
-    if(!f) return false;
-    _openFile(f);
-    return true;
+    return f ? _openFile(f) : false;
   }
 
-  /** Opens a remembered file; false when the browser does not let us in (see `LocalFile.reopen`). */
+  /** Opens a remembered file; false when the browser does not let us in (see `LocalFile.reopen`), or its password is given up. */
   async function openRemembered(known, ask = false) {
     const f = await LocalFile.reopen(known, ask);
-    if(!f) return false;
-    _openFile(f);
-    return true;
+    return f ? _openFile(f) : false;
   }
 
-  /** Reads the open file again from the disk, dropping the changes made here. */
+  /** Reads the open file again from the disk, dropping the changes made here; a sealed one asks for a password only where the ring held does not open it. */
   async function reloadFromDisk() {
     if(!handle) return false;
-    return openRemembered(handle, true);
+    const held = sealing, f = await LocalFile.reopen(handle, true);
+    return f ? _openFile(f, held) : false;
   }
 
   /** The open file's handle, where the browser gave one. */
@@ -163,11 +213,35 @@ const Store = (() => {
       return found;
     }
     accepted = text;
+    _touch();
+    return found;
+  }
+
+  /** What the file has to hold has changed: it is unsaved, and is saved by itself where it can be. */
+  function _touch() {
     rev += 1;
     if(status !== "conflict") status = "dirty";
     emit();
     _schedule();
-    return found;
+  }
+
+  // ------------------------------------------------------------ seal
+
+  /**
+   * From now on every way out of the wallet is sealed with `next` (a ring of `Crypt`): what the file holds changes, the wallet
+   * does not. The example is refused: it is no one's data and is in no file.
+   */
+  function sealWith(next) {
+    if(source.kind === "example") throw new Rules.RuleError("err_seal_example");
+    sealing = next;
+    _touch();
+  }
+
+  /** From now on the file is plain text again; whether it may be, the caller has asked (`Crypt.prove`). Nothing where it was plain. */
+  function unseal() {
+    if(!sealing) return;
+    sealing = null;
+    _touch();
   }
 
   // ------------------------------------------------------------ save
@@ -184,28 +258,36 @@ const Store = (() => {
     return run;
   }
 
+  /** The open wallet as a way out takes it: everything it has to be of one moment with, the text, the ring and the file. */
+  const _now = () => ({ at: rev, text: WalletFile.serialize(data), ring: sealing, handle, stamp, name: source.name, opens });
+  /** What goes out for it: the text, sealed where the wallet is. A refusal of the sealing is thrown, and nothing has gone out. */
+  const _out = async (now) => now.ring ? Crypt.seal(now.ring, now.text) : now.text;
+
   async function _save({ force = false } = {}) {
     if(!canSaveInPlace()) { if(unsaved()) _setStatus("dirty"); return false; }
     if(!unsaved() && status === "saved") return true;
     if(status === "conflict" && !force) return false;
-    const at = rev, text = WalletFile.serialize(data), h = handle;
+    const now = _now(), h = now.handle;
     try {
       _setStatus("saving");
       if(!(await LocalFile.permit(h, "write"))) {
-        _setStatus("error", new Error("No permission to write the file"));
+        if(h === handle) _setStatus("error", new Error("No permission to write the file"));
         return false;
       }
-      if(!force && stamp && !LocalFile.sameStamp(await LocalFile.stamp(h), stamp)) {
+      const text = await _out(now);
+      const changed = !force && now.stamp && !LocalFile.sameStamp(await LocalFile.stamp(h), now.stamp);
+      if(h === handle && opens !== now.opens) return false; // the file was read again meanwhile: the page holds what it has now
+      if(changed) {
         if(h === handle) _setStatus("conflict");
         return false;
       }
       const written = await LocalFile.write(h, text);
-      if(h !== handle) return false; // another file was opened meanwhile
+      if(h !== handle || opens !== now.opens) return false; // another wallet was opened meanwhile
       if(!written) { _setStatus("error", new Error("No permission to write the file")); return false; }
       stamp = written;
-      savedRev = at;
-      _setStatus(rev === at ? "saved" : "dirty");
-      if(rev !== at) _schedule();
+      savedRev = now.at;
+      _setStatus(rev === now.at ? "saved" : "dirty");
+      if(rev !== now.at) _schedule();
       return true;
     }
     catch(e) {
@@ -214,12 +296,16 @@ const Store = (() => {
     }
   }
 
-  /** Downloads the wallet as a file (the way to save on phones and for the example). */
-  function download() {
-    LocalFile.download(WalletFile.serialize(data), source.name);
-    if(!canSaveInPlace()) {
-      savedRev = rev;
-      _setStatus("saved");
+  /**
+   * Downloads the wallet as a file (the way to save on phones and for the example), sealed where the wallet is. A refusal of the
+   * sealing is thrown, and nothing is downloaded.
+   */
+  async function download() {
+    const now = _now();
+    LocalFile.download(await _out(now), now.name);
+    if(opens === now.opens && !canSaveInPlace()) {
+      savedRev = now.at;
+      _setStatus(rev === savedRev ? "saved" : "dirty");
     }
   }
 
@@ -228,21 +314,24 @@ const Store = (() => {
    * itself; where the browser has no such picker the file is downloaded (see `LocalFile.saveAs`), which counts as saved. A
    * project which is in no file yet (source "new") is a local file after either, named as the file is, and one saved by a
    * download has no handle to write into: it is unsaved again at the next change, as a file the page cannot write is. A
-   * "Save as" which is given up changes nothing.
+   * "Save as" which is given up changes nothing. The wallet is sealed, where it is, before the picker opens, so that a refusal
+   * of the sealing leaves no file behind; sealing with a ring takes no password and far less than the moment a browser
+   * gives after a click to open its picker.
    * @returns {Promise<boolean>} saved
    */
   async function saveAsLocal() {
     clearTimeout(timer);
-    const at = rev;
-    const res = await LocalFile.saveAs(WalletFile.serialize(data), source.name);
+    const now = _now();
+    const res = await LocalFile.saveAs(await _out(now), now.name);
     if(!res) return false;
+    if(opens !== now.opens) return true; // another wallet was opened meanwhile: the file made is not its file
     if(res.handle) {
       source = { kind: "local", name: res.name };
       handle = res.handle;
       stamp = res.stamp || null;
     }
     else if(source.kind === "new") source = { kind: "local", name: res.name };
-    if(res.handle || !canSaveInPlace()) savedRev = at;
+    if(res.handle || !canSaveInPlace()) savedRev = now.at;
     _setStatus(rev === savedRev ? "saved" : "dirty");
     if(rev !== savedRev) _schedule();
     return true;
@@ -251,6 +340,7 @@ const Store = (() => {
   return {
     get, state, onChange, unsaved,
     openExample, openNew, openLocal, openRemembered, reloadFromDisk, fileHandle,
+    unlockWith, sealWith, unseal, ring,
     changed, save, download, saveAsLocal,
   };
 })();

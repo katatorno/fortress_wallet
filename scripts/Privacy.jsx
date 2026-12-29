@@ -123,6 +123,7 @@ const _CAPS = [
   { key: "rates", name: "browser_rates_name", means: "browser_rates_means" },
   { key: "prices", name: "browser_prices_name", means: "browser_prices_means" },
   { key: "remember", name: "browser_remember_name", means: "browser_remember_means" },
+  { key: "crypto", name: "browser_crypto_name", means: "browser_crypto_means" },
 ];
 
 /** What this browser can do (`Browser.can`): a row for each of those things, whether it can and what that means for the person. */

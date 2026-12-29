@@ -36,6 +36,7 @@ const NEEDS = [
   { key: "rates", pattern: /\bAbortSignal\.timeout\b/, why: "every request to a service is given up after a while (online.js)", sample: "AbortSignal.timeout(30000);" },
   { key: "prices", pattern: /\bAbortSignal\.any\b/, why: "a download of prices ends on its time limit or when it is stopped (online.js)", sample: "AbortSignal.any([a, b]);" },
   { key: "remember", pattern: /\bindexedDB\b/, why: "the link to the file is kept in IndexedDB when it is asked for (remember.js)", sample: "indexedDB.open(\"x\", 1);" },
+  { key: "crypto", pattern: /\.subtle\b/, why: "a file is sealed with a password, and opened, with the WebCrypto (crypt.js)", sample: "crypto.subtle.deriveKey(a, b, c, false, []);" },
 ];
 
 /**

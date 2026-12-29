@@ -65,7 +65,7 @@ const { example } = helpers(loaded);
     "local-file.js": [],
     "online.js": ["Config", "Dates", "Listings", "PriceHistory", "Rates", "Xtb"],
     "remember.js": [],
-    "store.js": ["LocalFile", "WalletFile", "WalletHistory"],
+    "store.js": ["Browser", "Crypt", "LocalFile", "Rules", "WalletFile", "WalletHistory"],
   };
   // three layers, each reaching its own and the ones below: the plain ones, the wallet logic
   // (wallet/), and what reaches outside the wallet: the browser's files and storage, the services

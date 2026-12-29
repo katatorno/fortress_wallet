@@ -85,6 +85,7 @@ function browser({ lacks = [], language = "en-US", body = true, navigator: nav, 
     AbortSignal: Object.assign(function () {}, { timeout() {}, any() {} }), AbortController: function () {},
     DecompressionStream: function (format) { if(!deflateRaw && format === "deflate-raw") throw new TypeError("not a format"); },
     indexedDB: {}, showOpenFilePicker: function () {}, CSSLayerBlockRule: function () {},
+    crypto: { subtle: { deriveKey() {} }, getRandomValues() {} },
     CSS: { supports: (...args) => {
       const text = args.join(" ");
       const key = /light-dark/.test(text) ? "lightDark" : /color-mix/.test(text) ? "colorMix" : /:has\(/.test(text) ? "hasSelector" : /container-type/.test(text) ? "container" : null;
@@ -104,6 +105,7 @@ function browser({ lacks = [], language = "en-US", body = true, navigator: nav, 
     rates: () => delete context.AbortSignal.timeout,
     prices: () => delete context.AbortSignal.any,
     remember: () => delete context.indexedDB,
+    crypto: () => delete context.crypto.subtle,
     layers: () => delete context.CSSLayerBlockRule,
   };
   for(const key of lacks) if(remove[key]) remove[key]();
@@ -137,7 +139,7 @@ ok("the list has every key once, the core before the extras, a name which the me
   && list.slice(0, core.length).every(t => t.core) && list.every(t => typeof t.label === "string" && t.label && t.v.length === 3
     && t.v.every(v => v === null || (typeof v === "number" && v > 0))) && core.every(t => t.v.every(v => typeof v === "number")));
 ok("the made-up browser can lack each thing of the list and nothing which is not in it",
-  keys.slice().sort().join() === [...SYNTAX, "finally", "hasOwn", "at", "replaceChildren", "lists", "resize", "blob", ...CSS_KEYS, "files", "xtb", "rates", "prices", "remember"].sort().join());
+  keys.slice().sort().join() === [...SYNTAX, "finally", "hasOwn", "at", "replaceChildren", "lists", "resize", "blob", ...CSS_KEYS, "files", "xtb", "rates", "prices", "remember", "crypto"].sort().join());
 
 // ---------------------------------------------------------------- a browser which lacks a thing
 const alone = (key) => browser({ lacks: [key] });

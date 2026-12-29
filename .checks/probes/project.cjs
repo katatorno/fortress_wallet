@@ -395,7 +395,7 @@ async function storeSection() {
       checks += 4;
     }
     else {
-      S.download();
+      await S.download(); // the sealing may take its moment: a download is awaited
       st = S.state();
       want(w.downloads.length === 1 && w.downloads[0].text === w.WalletFile.serialize(S.get()) && st.status === "saved" && !st.unsaved && !st.canSaveInPlace, "a download hands the wallet over and it counts as saved", brief(st));
       w.Cash.open(S.get(), { name: "Druga", role: "other", currency: "EUR", amount: 5 });

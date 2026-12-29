@@ -45,8 +45,11 @@ The versions are the lowest which have the thing, from the compatibility data of
 | `rates` | a request with a time limit (`AbortSignal.timeout`) | extra | 103 | 100 | 16 |
 | `prices` | a download which can be stopped (`AbortSignal.any`, and the limit) | extra | 116 | 124 | 17.4 |
 | `remember` | remembering the file (`indexedDB`, and the picker which gives the file) | extra | 86 | none | none |
+| `crypto` | a file sealed with a password (the WebCrypto: `crypto.subtle` with keys derived by PBKDF2 and HKDF) | extra | 41 | 34 | 11 |
 
 `AbortSignal.timeout` in Chrome and Edge 103 to 123 ends a request on time but names the wrong error (an abort, not a time out); the page does not read the name, so the version is 103. The format `deflate-raw` is what a zip's deflated parts are in, and the other formats of the decompression stream came to Chrome and Edge in 80, so `DecompressionStream` alone is no proof. The code asks `indexedDB` and the file picker together for `remember`, as a link to a file is given by the picker and kept in IndexedDB.
+
+`crypto` is also a matter of where the page comes from: since Chrome 60, Firefox 75 and Safari 15 `crypto.subtle` exists only in a secure context, which a page served over HTTPS or from the computer itself is, and one served by plain HTTP from another computer is not (MDN's `SubtleCrypto` and `Crypto`, the same release of the data).
 
 ## What the page does without an extra
 
@@ -57,6 +60,7 @@ The versions are the lowest which have the thing, from the compatibility data of
 | `rates` | the **ECB rates** button is off, with a sentence which says why; the rates are typed; the form of a purchase has no button of the price of a day or of the rate, a sentence says so, and both are typed |
 | `prices` | the price window says at once that downloading needs a newer browser, and its **Download** button is off, and the search for a paper is replaced by a sentence; **ECB rates** and the buttons of the form of a purchase are a matter of `rates` alone |
 | `remember` | **Data & privacy** says that the browser cannot remember a file |
+| `crypto` | an encrypted file is refused with a sentence, and the wallet which was open stays open; **Data & privacy** says no |
 
 No extra is asked for by the wallet logic: it runs in Node, which has them all. A view asks `Browser.can` for what it draws, and no path calls what the check found missing: each view which asks the network (the search, the close of a day, a rate, the ECB rates, a download) asks it for what the question needs, the time limit of a request (`rates`), and for a download the means to stop it (`prices`), and `browser.test` fails for a view which does not.
 

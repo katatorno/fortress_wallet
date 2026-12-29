@@ -24,7 +24,7 @@ async function boot() {
     let opened = false;
     if(known) {
       try { opened = await Store.openRemembered(known); }
-      catch(e) { problem = { name: known.name, error: e.message }; }
+      catch(e) { problem = { name: known.name, error: problemText((key, vars) => I18N.t(lang, key, vars), e) }; }
     }
     if(!opened) await Store.openExample(lang);
   }
