@@ -55,10 +55,12 @@ function _priceReason(app, question, reason, message) {
 function _priceCame(app, { question, result, reason, message }) {
   const { T, L } = app;
   if(!result) return _priceReason(app, question, reason, message);
-  // the days which came, and from when to when
-  const came = (count) => count
-    ? T("prices_came_days", { count, first: Dates.dayMonthYear(result.oldest), date: Dates.dayMonthYear(result.newest) })
-    : T("prices_came_none");
+  // the days which came, and from when to when; one day alone is said by its date, not as a span from it to itself
+  const came = (count) => {
+    if(!count) return T("prices_came_none");
+    const [first, date] = [result.oldest, result.newest].map(day => Dates.dayMonthYear(day));
+    return result.oldest === result.newest ? T("prices_came_day", { count, date }) : T("prices_came_days", { count, first, date });
+  };
   const skipped = (text) => result.bad ? text : null;
   if(question.kind === "rates") {
     return [
@@ -371,7 +373,7 @@ const pricesButton = (app, category) => (
  * What a history chart says under it where some of its days have no worth (`value` null: an instrument held, none of whose
  * stored quotes is from that day or before): from which day to which quotes are missing, said as it is, that they are not in
  * the wallet and where they are downloaded (the service may not reach so far back: nothing is promised), and the way to the
- * price window; nothing where no day lacks one.
+ * price window; one day which lacks them is said by its date alone; nothing where no day lacks one.
  * @param {object} app
  * @param {string} category  the one the price window asks about first
  * @param {Array<{date:string, value:?number}>} days  what `WalletHistory.portfolio` or `Bonds.history` gives
@@ -381,5 +383,6 @@ function missingQuotesNote(app, category, days) {
   const lacking = days.filter(d => d.value === null);
   if(!lacking.length) return null;
   const [from, to] = [lacking[0].date, lacking[lacking.length - 1].date].map(day => Dates.dayMonthYear(day));
-  return <stack gap="xs"><small tone="note">{app.T("gap_quotes", { from, to })}</small>{pricesButton(app, category)}</stack>;
+  const said = lacking.length === 1 ? app.T("gap_quotes_day", { date: from }) : app.T("gap_quotes", { from, to });
+  return <stack gap="xs"><small tone="note">{said}</small>{pricesButton(app, category)}</stack>;
 }

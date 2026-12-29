@@ -131,10 +131,13 @@ module.exports = async function walk(h) {
   check("3. in three months, begun a few days after the sale, the share sold out draws nothing: no point at 0 is carried into the range", gone.path === 0 && gone.dots === 0, gone);
   await click("range('range_all')");
   const dmy = (d) => d.slice(8, 10) + "." + d.slice(5, 7) + "." + d.slice(0, 4);
-  const gap = await T("gap_quotes", { from: dmy(ago(300)), to: dmy(ago(300)) });
+  const gap = await T("gap_quotes_day", { date: dmy(ago(300)) });
   const holed = await js("(() => ({ sum: lines().filter(l => l.cls === 's-ct').map(l => [l.dash, l.runs.length]), notes: notes(), legend: [...box().querySelectorAll('.chart-legend:not(.chart-toggles) > *')].map(x => x.textContent.trim()) }))()");
   check("3. where Beta was held with no quote yet, the sum is broken, its estimate is drawn dashed and named over the chart, and a sentence says which day lacks quotes",
     q(holed.sum) === q([[false, 2], [true, 1]]) && holed.legend.join() === await T("legend_estimate") && holed.notes.includes(gap), holed);
+  const span = await T("gap_quotes", { from: dmy(ago(300)), to: dmy(ago(300)) });
+  check("3. one day without quotes is said once, by its date, and not as a span from that day to itself",
+    holed.notes.filter(n => n.includes(dmy(ago(300)))).length === 1 && holed.notes.find(n => n.includes(dmy(ago(300)))).split(dmy(ago(300))).length === 2 && !holed.notes.includes(span), holed.notes);
   await press("Beta");
   const whole = await js("(() => ({ sum: lines().filter(l => l.cls === 's-ct').map(l => [l.dash, l.runs.length]), notes: notes(), legend: box().querySelectorAll('.chart-legend:not(.chart-toggles)').length }))()");
   check("3. without Beta the sum is whole, with no estimate and no word of quotes: what is lacking is of those chosen", q(whole.sum) === q([[false, 1]]) && whole.legend === 0 && !whole.notes.includes(gap), whole);
