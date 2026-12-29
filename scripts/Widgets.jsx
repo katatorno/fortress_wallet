@@ -17,6 +17,12 @@ const CATEGORY_LOOKS = {
 };
 const catCls = (c) => Object.hasOwn(CATEGORY_LOOKS, c) ? CATEGORY_LOOKS[c].cls : "cn";
 
+/** The colour class of the cash accounts of the plan: one of their own (olive), the same in the bars of the plan, the map of the portfolio and its legend, and the chart of the calculator. */
+const ACCOUNT_CLS = "c7";
+
+/** The colour class of a row of the plan (`Valuation.planRows`): an account's own, or its category's. */
+const planCls = (row) => row.kind === "account" ? ACCOUNT_CLS : catCls(row.id);
+
 /** The key of the text of each state of the open file (`Store.state().status`). */
 const STATUS_KEYS = { saved: "status_saved", dirty: "status_dirty", saving: "status_saving", conflict: "status_conflict", error: "status_error" };
 

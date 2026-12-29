@@ -161,7 +161,7 @@ const Settings = (() => {
    * The settings view: budget values, the category table, the plan of investing and, when given, the bucket table. A category row with
    * `held: false` takes the wallet's category out, with its buckets, when no instrument is of it or stands in them; of a category the
    * wallet lacks such a row says nothing. With `held: true` a row brings a known category the wallet lacks, as its last one, in the plan
-   * with a target of 0 and bought as the app knows it, with a bucket of the category's name in the wallet's language unless it then has a
+   * with a target of 0 (the first of them, where `plan` is not given and no item of the plan has a target, the whole 100: `newTarget`) and bought as the app knows it, with a bucket of the category's name in the wallet's language unless it then has a
    * bucket or the name is taken. The rows say nothing of targets or of buying: `plan` does, as `savePlan` takes it, held to the wallet the
    * save leaves (a category it brings is an item of it, one it takes out is none), and then the targets of its rows in the plan add up to
    * 100. Without `plan` a category which goes with a target above 0 brings the targets of what is left back to 100 (`levelTargets`); with
@@ -192,7 +192,8 @@ const Settings = (() => {
       if(!here && !(r.held === true && Categories.ids.includes(r.category))) {
         throw new Rules.RuleError("err_value_choice", { field: Texts.tr(data, "col_category") });
       }
-      if(!here) added.push({ target_pct: 0, buy: Categories.defaults()[r.category].buy, in_plan: true, category: r.category });
+      // with no plan given, the first to come takes the whole 100 where no item of the plan has a target (`newTarget`), so that the plan still adds up
+      if(!here) added.push({ target_pct: plan === null && !added.length ? newTarget(data) : 0, buy: Categories.defaults()[r.category].buy, in_plan: true, category: r.category });
     }
 
     // the categories and buckets the save leaves, which the plan and the bucket table are held to

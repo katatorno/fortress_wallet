@@ -320,7 +320,19 @@ const round = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, Ma
     x.buckets[Buckets.of(x, "bonds")[0]].max_pct_in_category = 50;
     const notes = Plan.contribution(x, 400, false, 0).notes;
     const bucket = Buckets.of(x, "bonds")[0];
-    return notes.length === 2 && notes[0].includes("“" + bucket + "”") && notes[0].includes("50%") && notes[1].includes("“sandbox”") && notes[1].includes(Texts.money(x, 0)) && notes[1].includes("5%");
+    const room = (name, amount, limit) => Texts.tr(x, "note_bucket_room", { bucket: name, room: Texts.money(x, amount), limit: Texts.num(x, limit) });
+    return notes.length === 2 && notes[0] === room(bucket, 0, 50) && notes[1] === room("sandbox", 0, 5);
+  })());
+  ok("a bucket which gets purchases of this plan is counted after them too: of 400 put into a bucket at half of its category, the room of a limit of 50% is 50% of the 1000 which equities are then, less the 400, which is 100 (before the purchases it would be 500)", (() => {
+    const x = made();
+    x.categories.bonds.buy = false; x.cash[0].in_plan = false; // the whole 400 goes into the equities
+    x.buckets[Buckets.of(x, "equities")[0]].target_pct_in_category = 50;
+    x.buckets.fresh = { category: "equities", target_pct_in_category: 50, max_pct_in_category: 50 };
+    x.assets.push(WalletFile.instrument({ id: "fresh", name: "FRESH", category: "equities", bucket: "fresh", currency: "EUR", price: 10, opening_quantity: 0, target_in_bucket: 100 }));
+    const p = Plan.contribution(x, 400, false, 0);
+    const into = p.lines.filter(l => l.kind === "buy" && l.asset_id === "fresh").reduce((a, l) => a + l.base, 0);
+    const said = Texts.tr(x, "note_bucket_room", { bucket: "fresh", room: Texts.money(x, 100), limit: Texts.num(x, 50) });
+    return near(into, 400, 1e-6) && p.notes.filter(n => n === said).length === 1 && p.notes.length === 2; // the other note says the first bucket waits
   })());
 
   // the order: the emergency fund, the prepayment pot, then the plan

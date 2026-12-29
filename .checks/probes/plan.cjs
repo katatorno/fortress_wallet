@@ -242,7 +242,7 @@ function sharesAfter(w, lines) {
 }
 
 // ---------------------------------------------------------------- the run
-const off = { worth: [], preview: [], typed: [], rows: [], outside: [], whole: [], level: [], save: [], kept: [], close: [], file: [], before: [], split: [], where: [], levels: [], outsideGot: [], shares: [], purchases: [] };
+const off = { note: [], worth: [], preview: [], typed: [], rows: [], outside: [], whole: [], level: [], save: [], kept: [], close: [], file: [], before: [], split: [], where: [], levels: [], outsideGot: [], shares: [], purchases: [] };
 const seen = {};
 let asked = 0, compared = 0, levelled = 0, saves = 0, closes = 0, files = 0, against = 0, splits = 0, buys = 0;
 for(let i = 0; i < RUNS; i++) {
@@ -417,11 +417,16 @@ for(let i = 0; i < RUNS; i++) {
 
   // the tree before: the same file gives it the same numbers
   if(OLD) {
+    // the one text which differs on purpose: the note that no category is bought sent the reader to the settings, and sends him to the panel "My plan" now;
+    // it is named here and put to one marker in both trees, so that everything else is held to the sign
+    const NOTE = "note_no_buy_categories", MARK = "<no category is bought>";
+    const named = (c, x, p) => ({ ...p, notes: p.notes.map(n => n === c.Texts.tr(x, NOTE) ? MARK : n) });
     const was = OLD.WalletFile.parse(text19), copy = (c, x) => ({
-      summary: c.Valuation.summary(x), hints: c.Advice.recommendations(x, "2026-12-29"), plan: c.Plan.contribution(x, 500, true), again: c.Plan.contribution(x, 120.5, false, 30),
-      alone: Object.keys(x.categories).filter(k => Number(x.categories[k].target_pct) > 0).map(k => c.Plan.purchases(x, k, 250)),
+      summary: c.Valuation.summary(x), hints: c.Advice.recommendations(x, "2026-12-29"), plan: named(c, x, c.Plan.contribution(x, 500, true)), again: named(c, x, c.Plan.contribution(x, 120.5, false, 30)),
+      alone: Object.keys(x.categories).filter(k => Number(x.categories[k].target_pct) > 0).map(k => named(c, x, c.Plan.purchases(x, k, 250))),
       portfolio: c.WalletHistory.portfolio(x, null) });
     const a = copy(OLD, was), b = copy(core, opened);
+    if(OLD.Texts.tr(was, NOTE) === core.Texts.tr(opened, NOTE) || !core.Texts.tr(opened, NOTE).includes(core.Texts.tr(opened, "plan_title"))) off.note.push(`run ${i}: the note of no category bought reads ${core.Texts.tr(opened, NOTE)}, before it ${OLD.Texts.tr(was, NOTE)}`);
     const allocation = (was.categories && OLD.Valuation.allocation(was)).map(r => ({ id: r.category, value: r.value, share: r.share, target: r.target, buy: r.buy }));
     against++;
     if(JSON.stringify(a) !== JSON.stringify(b)) off.before.push(`run ${i}: ${Object.keys(a).filter(k => JSON.stringify(a[k]) !== JSON.stringify(b[k])).join(", ")} differ`);
@@ -460,5 +465,6 @@ say(!off.outsideGot.length && splits > 0, "nothing outside the plan gets anythin
 say(!off.levels.length && splits > 0, "nobody above the level gets before someone below: every item which gets stands at one level in the end, and none which gets nothing stands below it, counted from the lines and what each held" + show(off.levels));
 say(!off.shares.length && splits > 0, "the shares before and after are those of the plan by my count, by the key of the item: what the purchases add to the categories, what the cash lines put on the accounts, the categories only an instrument names in the sum" + show(off.shares));
 say(!off.purchases.length && buys > 0, `the plan of one category puts the whole amount into it when it is bought, nothing when it is not or the wallet lacks it, and no line for an account, the fund or the pot (${buys} plans)` + show(off.purchases));
-if(OLD) say(!off.before.length && against > 0, `the tree before and this one give a file of version 19 the same summary, hints, plans for an amount, history and allocation (${against} files)` + show(off.before));
+if(OLD) say(!off.note.length && against > 0, `the one text which differs from the tree before, the note that no category is bought, is another there (it sent to the settings) and names the panel "My plan" here (${against} files)` + show(off.note));
+if(OLD) say(!off.before.length && against > 0, `the tree before and this one give a file of version 19 the same summary, hints, plans for an amount (but for the note named above), history and allocation (${against} files)` + show(off.before));
 done();

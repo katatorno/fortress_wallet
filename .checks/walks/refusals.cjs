@@ -94,8 +94,8 @@ module.exports = async function walk(h) {
   await said("A", "mortgage, a prepayment of more than is owed", await js("press(t('btn_book_prepayment'))"));
 
   await tab("t('tab_settings')");
-  await js("(() => { const g = document.querySelector('.view .edit-grid'); return type(numbers(g)[0], '500'); })()");
-  await said("A", "settings, a category's target of 500", await js("press(t('btn_save_settings'))"));
+  await js("type(numbers(gridOf(t('settings_buckets_title')))[0], '500')");
+  await said("A", "settings, a bucket's share of 500", await js("press(t('btn_save_settings'))"));
   const madeA = levels.length;
   const closing = levels.filter(l => /^cash, an account|^market, a currency something/.test(l.name));
   const lost = Object.fromEntries((await js("Store.get().cash.map(a => [a.role, [a.name, a.amount, a.currency]])")));
@@ -125,7 +125,7 @@ module.exports = async function walk(h) {
   const stood = await js(`(() => { window.refuse = null; const out = [];
     for(const [name, mod, fn] of [['Bonds', Bonds, 'save'], ['Bonds', Bonds, 'add'], ['Bonds', Bonds, 'addGeneric'], ['Holdings', Holdings, 'save'], ['Buckets', Buckets, 'saveTargets'], ['Buckets', Buckets, 'save'], ['Plan', Plan, 'apply'],
       ['Cash', Cash, 'save'], ['Cash', Cash, 'record'], ['Cash', Cash, 'open'], ['Instruments', Instruments, 'save'], ['Purchases', Purchases, 'record'], ['Purchases', Purchases, 'hold'], ['Instruments', Instruments, 'saveOpening'], ['Rates', Rates, 'add'], ['Rates', Rates, 'remove'], ['Mortgage', Mortgage, 'save'],
-      ['Mortgage', Mortgage, 'bookPayment'], ['Mortgage', Mortgage, 'bookPrepayment'], ['Settings', Settings, 'saveKey'], ['Settings', Settings, 'save'], ['Rates', Rates, 'save'],
+      ['Mortgage', Mortgage, 'bookPayment'], ['Mortgage', Mortgage, 'bookPrepayment'], ['Settings', Settings, 'saveKey'], ['Settings', Settings, 'save'], ['Settings', Settings, 'savePlan'], ['Rates', Rates, 'save'],
       ['Transactions', Transactions, 'record'], ['Transactions', Transactions, 'remove']]) {
       const real = mod[fn];
       if(typeof real !== 'function') { out.push('no ' + name + '.' + fn); continue; }
@@ -160,6 +160,7 @@ module.exports = async function walk(h) {
     ["t('tab_mortgage')", "a payment booked", "Mortgage.bookPayment", "press(t('btn_book_payment'))"],
     ["t('tab_mortgage')", "the parameters of the loan", "Mortgage.save", "press(t('btn_save_params'), fold(t('mortgage_params_title')))"],
     ["t('tab_settings')", "the settings", "Settings.save", "press(t('btn_save_settings'))"],
+    ["t('tab_dashboard')", "the plan of investing, in the panel My plan", "Settings.savePlan", "(() => { button(t('plan_change'), panelOf(t('plan_title'))).click(); return press(t('btn_save'), panelOf(t('plan_title'))); })()"],
   ];
   const startB = await wallet();
   last = startB;

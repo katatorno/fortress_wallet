@@ -1155,14 +1155,14 @@ pl = "Poduszka nadal niepełna – brakuje {missing}. Do tego czasu nie inwestuj
 pt = "Fundo de emergência ainda incompleto – faltam {missing}. Não invista até estar completo."
 
 [note_no_buy_categories]
-en = "No category is marked for buying (Settings → targets)."
-pl = "Żadna kategoria nie jest oznaczona do kupowania (Ustawienia → cele)."
-pt = "Nenhuma categoria está marcada para compra (Definições → objetivos)."
+en = "No category is marked for buying (mark it in “My plan” on the dashboard)."
+pl = "Żadna kategoria nie jest oznaczona do kupowania (zaznaczysz to w panelu „Mój plan” na pulpicie)."
+pt = "Nenhuma categoria está marcada para compra (marque-a em «O meu plano», no Painel)."
 
 [note_plan_nobody]
-en = "Nothing in the plan takes part: no category is marked for buying and no account in the plan has a target (Settings → targets)."
-pl = "Nic w planie nie bierze udziału: żadna kategoria nie jest oznaczona do kupowania i żadne konto w planie nie ma celu (Ustawienia → cele)."
-pt = "Nada no plano participa: nenhuma categoria está marcada para compra e nenhuma conta do plano tem objetivo (Definições → objetivos)."
+en = "Nothing in the plan takes part: no category is marked for buying and no account in the plan has a target (set them in “My plan” on the dashboard)."
+pl = "Nic w planie nie bierze udziału: żadna kategoria nie jest oznaczona do kupowania i żadne konto w planie nie ma celu (ustawisz to w panelu „Mój plan” na pulpicie)."
+pt = "Nada no plano participa: nenhuma categoria está marcada para compra e nenhuma conta do plano tem objetivo (defina-os em «O meu plano», no Painel)."
 
 [note_bucket_room]
 en = "“{bucket}” limit: you can add about {room} more without exceeding {limit}% of the category."
@@ -1901,10 +1901,10 @@ en = "Prices are stale after (days)"
 pl = "Ceny nieaktualne po (dniach)"
 pt = "Preços desatualizados após (dias)"
 
-[settings_targets_title]
-en = "Investment allocation targets (excluding cash and home)"
-pl = "Cele alokacji inwestycji (bez gotówki i domu)"
-pt = "Objetivos de alocação (sem dinheiro nem casa)"
+[settings_categories_title]
+en = "Categories of the project"
+pl = "Kategorie projektu"
+pt = "Categorias do projeto"
 
 [col_target_pct]
 en = "Target %"
@@ -1926,10 +1926,15 @@ en = "Saved unticked, a category leaves the wallet with its buckets, which it ca
 pl = "Kategoria zapisana bez zaznaczenia wychodzi z portfela razem ze swoimi koszykami; nie wyjdzie, dopóki są w niej instrumenty, także wyprzedane. Kategoria zapisana z zaznaczeniem wchodzi do portfela z koszykiem o swojej nazwie, chyba że ma już koszyk albo nazwa jest zajęta."
 pt = "Guardada sem marca, a categoria sai da carteira com os seus grupos, o que não pode enquanto tiver instrumentos, incluindo os já vendidos. Guardada com marca, entra na carteira com um grupo com o seu nome, a não ser que já tenha um ou que o nome esteja ocupado."
 
-[settings_targets_help]
-en = "Categories not marked “Buying” are frozen: you don't buy or sell, and new contributions lower their share."
-pl = "Kategorie bez „Dokupuję” są zamrożone: nie kupujesz i nie sprzedajesz, nowe wpłaty obniżają ich udział."
-pt = "As categorias sem “A comprar” ficam congeladas: não compra nem vende, e os novos reforços reduzem o seu peso."
+[settings_plan_help]
+en = "Which of them are in the plan of investing, their targets and which are bought, you set in the panel “{plan}” on the dashboard."
+pl = "Które z nich są w planie inwestowania, ich cele i to, co dokupujesz, ustawisz w panelu „{plan}” na pulpicie."
+pt = "Quais fazem parte do plano de investimento, os seus objetivos e o que compra, define-se no painel «{plan}» do Painel."
+
+[settings_plan_button]
+en = "Set the plan"
+pl = "Ustaw plan"
+pt = "Definir o plano"
 
 [settings_buckets_title]
 en = "Buckets"
@@ -4525,9 +4530,9 @@ pl = "Dodano część „{part}”: jej zakładka jest już na pasku."
 pt = "Parte «{part}» juntada: o separador já está na barra."
 
 [flash_category_added]
-en = "{category} added with a target of {target}%. Set the target in {settings}."
-pl = "Dodano kategorię {category} z celem {target}%. Cel ustawisz w zakładce „{settings}”."
-pt = "Categoria {category} juntada com um objetivo de {target}%. Defina o objetivo em «{settings}»."
+en = "{category} added with a target of {target}%. Set the target in “{plan}”, in the {dashboard} tab."
+pl = "Dodano kategorię {category} z celem {target}%. Cel ustawisz w panelu „{plan}” w zakładce „{dashboard}”."
+pt = "Categoria {category} juntada com um objetivo de {target}%. Defina o objetivo em «{plan}», no separador «{dashboard}»."
 
 [settings_parts_title]
 en = "What the project keeps"
@@ -4565,9 +4570,9 @@ pl = "Projekt nie trzyma jeszcze części „{part}”: ten import ją dodaje, d
 pt = "O projeto ainda não tem a parte «{part}»: esta importação junta-a, para a conta XTB."
 
 [add_category_note]
-en = "A kind of assets joins last, with a target of {target} %, so the other targets stay as they are and all add up to 100. Set its target in {settings}."
-pl = "Rodzaj majątku dochodzi na końcu, z celem {target} %, więc pozostałe cele zostają, jakie były, i nadal dają razem 100. Cel ustawisz w zakładce „{settings}”."
-pt = "Um tipo de ativos entra no fim, com um objetivo de {target} %, por isso os outros objetivos ficam como estão e continuam a somar 100. Defina o objetivo em «{settings}»."
+en = "A kind of assets joins last, with a target of {target} %, so the other targets stay as they are and all add up to 100. Set its target in “{plan}”, in the {dashboard} tab."
+pl = "Rodzaj majątku dochodzi na końcu, z celem {target} %, więc pozostałe cele zostają, jakie były, i nadal dają razem 100. Cel ustawisz w panelu „{plan}” w zakładce „{dashboard}”."
+pt = "Um tipo de ativos entra no fim, com um objetivo de {target} %, por isso os outros objetivos ficam como estão e continuam a somar 100. Defina o objetivo em «{plan}», no separador «{dashboard}»."
 
 [buy_title]
 en = "Add to the wallet"
@@ -5123,6 +5128,11 @@ pt = "Nada está marcado: o plano ficará vazio."
 en = "Level to 100%"
 pl = "Wyrównaj do 100%"
 pt = "Acertar para 100%"
+
+[plan_buy_help]
+en = "Categories not marked “Buying” are frozen: you don't buy or sell, and new contributions lower their share."
+pl = "Kategorie bez „Dokupuję” są zamrożone: nie kupujesz i nie sprzedajesz, nowe wpłaty obniżają ich udział."
+pt = "As categorias sem “A comprar” ficam congeladas: não compra nem vende, e os novos reforços reduzem o seu peso."
 
 [flash_plan_saved]
 en = "Plan saved."

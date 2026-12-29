@@ -954,7 +954,7 @@ module.exports = async function walk(h) {
     window.tickIn = (key) => [...panel(key).querySelectorAll('label.checkbox')].map(l => [l.querySelector('.checkbox-label')?.textContent.trim(), l.querySelector('input').checked]);
     window.untickIn = (key, label, on) => { const l = [...panel(key).querySelectorAll('label.checkbox')].find(l => l.querySelector('.checkbox-label')?.textContent.trim() === label); if(!l) return 'no box'; const i = l.querySelector('input'); if(i.checked !== on) i.click(); return i.checked; };
     true`);
-  const [tPlus, tSettings] = [await T("add_part_title"), await T("tab_settings")];
+  const [tPlus, tSettings, tPlan, tDash] = [await T("add_part_title"), await T("tab_settings"), await T("plan_title"), await T("tab_dashboard")];
   await openProject();
   await inProject("btn_new_project");
   if(await js("!!question()")) await press("answer(true)", 900);
@@ -1000,7 +1000,7 @@ module.exports = async function walk(h) {
   see("17. the window of the plus", { rows: w1.rows, heads: w1.heads });
   check("17. the plus opens the window Add to the project, which lists only what the project lacks, the metals and the bonds under the heading of the kinds, the home and the loan under that of the rest, each with its line, the shares and the accounts, which it keeps, not among them; and it says beforehand with what target a kind comes in",
     w1.title.includes(tPlus) && JSON.stringify(w1.rows) === q([ME, BO, LOAN]) && JSON.stringify(w1.heads) === q([await T("new_kinds_heading"), await T("new_parts_heading")])
-    && [await T("add_part_help"), await T("cat_help_metals"), await T("cat_help_bonds"), await T("part_loan_help"), await T("add_category_note", { target: 0, settings: tSettings })].every(x => w1.text.includes(x)), w1);
+    && [await T("add_part_help"), await T("cat_help_metals"), await T("cat_help_bonds"), await T("part_loan_help"), await T("add_category_note", { target: 0, plan: tPlan, dashboard: tDash })].every(x => w1.text.includes(x)), w1);
   await press(`lackAdd(${q(LOAN)})`, 1300);
   const said36 = await toasts();
   const s36 = await js(`({ parts: Store.get().parts, rail: rail(), win: !!dlg(), kind: st().kind })`);
@@ -1021,14 +1021,14 @@ module.exports = async function walk(h) {
   const said37 = await toasts();
   const s37 = await js(`({ cats: Object.keys(Store.get().categories), targets: Object.values(Store.get().categories).map(c => c.target_pct), buckets: Object.keys(Store.get().buckets), rail: rail(), opens: WalletFile.check(Store.get()).length })`);
   check("17. Add on the metals brings them in last, said in green with the target: the shares keep their 100 %, the metals come with 0 %, a bucket of their name and a tab of their own; the plus stays, for the bonds; the file opens",
-    said37.length === 1 && said37[0] === "ok | " + await T("flash_category_added", { category: ME, target: 0, settings: tSettings }) && JSON.stringify(s37.cats) === q(["equities", "metals"]) && JSON.stringify(s37.targets) === "[100,0]"
+    said37.length === 1 && said37[0] === "ok | " + await T("flash_category_added", { category: ME, target: 0, plan: tPlan, dashboard: tDash }) && JSON.stringify(s37.cats) === q(["equities", "metals"]) && JSON.stringify(s37.targets) === "[100,0]"
     && s37.buckets.includes(ME) && s37.rail.includes(ME) && s37.rail.at(-1) === tPlus && s37.opens === 0 && await stepIs(4, 7, await T("new_accounts_title")), [said37, s37]);
   await press("plusButton().click()", 800);
   await press(`lackAdd(${q(BO)})`, 1300);
   const said38 = await toasts();
   const s38 = await js(`({ cats: Object.keys(Store.get().categories), targets: Object.values(Store.get().categories).map(c => c.target_pct), rail: rail(), plus: !!plusButton(), lacks: Start.lacks(Store.get()) })`);
   check("17. Add on the bonds brings in the last of what the app knows, and the plus goes: the project lacks nothing, the rail ends with the privacy and the targets are 100, 0 and 0",
-    said38.length === 1 && said38[0] === "ok | " + await T("flash_category_added", { category: BO, target: 0, settings: tSettings }) && JSON.stringify(s38.cats) === q(["equities", "metals", "bonds"]) && JSON.stringify(s38.targets) === "[100,0,0]"
+    said38.length === 1 && said38[0] === "ok | " + await T("flash_category_added", { category: BO, target: 0, plan: tPlan, dashboard: tDash }) && JSON.stringify(s38.cats) === q(["equities", "metals", "bonds"]) && JSON.stringify(s38.targets) === "[100,0,0]"
     && !s38.plus && s38.rail.at(-1) === await T("tab_privacy") && s38.lacks.categories.length === 0 && s38.lacks.parts.length === 0 && await stepIs(5, 8, await T("new_accounts_title")), [said38, s38]);
 
   // ---------------------------------------------------------------- 18. the parts in the settings: a part goes only while it holds nothing
@@ -1171,7 +1171,7 @@ module.exports = async function walk(h) {
   const said47 = await toasts();
   const s47 = await kept20(), t47 = await tk();
   check("20. the metals the plus brings in next are ticked as well, and the shares still are: the wallet has the metals alone, with the target of a first kind, and the step is at its place",
-    said47.length === 1 && said47[0] === "ok | " + await T("flash_category_added", { category: ME, target: 100, settings: tSettings }) && JSON.stringify(s47.cats) === q(["metals"])
+    said47.length === 1 && said47[0] === "ok | " + await T("flash_category_added", { category: ME, target: 100, plan: tPlan, dashboard: tDash }) && JSON.stringify(s47.cats) === q(["metals"])
     && t47 === ticks20(true, true, false, true, true, true) && await stepIs(1, 6, HELLO), [said47, s47, t47, await step()]);
   await next();
   const s48 = await kept20();

@@ -64,10 +64,22 @@ const Plan = (() => {
     return out;
   }
 
-  /** What the buckets with a limit have room for once the purchases are made: a note for each. */
-  function _roomNotes(data, catsAfter, buckets) {
+  /** What the categories and the buckets hold once the purchases among the lines are made, each by its name (the base currency). */
+  function _afterPurchases(lines, byId, cats, buckets) {
+    const catsAfter = { ...cats }, bucketsAfter = { ...buckets };
+    for(const ln of lines) {
+      if(ln.kind !== "buy") continue;
+      const p = byId[ln.asset_id];
+      catsAfter[p.category] = (catsAfter[p.category] || 0) + ln.base;
+      bucketsAfter[p.bucket] = (bucketsAfter[p.bucket] || 0) + ln.base;
+    }
+    return { catsAfter, bucketsAfter };
+  }
+
+  /** What the buckets with a limit have room for once the purchases are made (the bucket and its category both counted after them): a note for each. */
+  function _roomNotes(data, catsAfter, bucketsAfter) {
     return Object.entries(data.buckets).filter(([, cfg]) => cfg.max_pct_in_category).map(([b, cfg]) => {
-      const room = Math.max(0, Number(cfg.max_pct_in_category) / 100 * (catsAfter[cfg.category] || 0) - (buckets[b] || 0));
+      const room = Math.max(0, Number(cfg.max_pct_in_category) / 100 * (catsAfter[cfg.category] || 0) - (bucketsAfter[b] || 0));
       return Texts.tr(data, "note_bucket_room", { bucket: b, room: Texts.money(data, room), limit: Texts.num(data, cfg.max_pct_in_category) });
     });
   }
@@ -166,14 +178,8 @@ const Plan = (() => {
       }
     }
 
-    const catsAfter = { ...cats };
-    for(const ln of lines) {
-      if(ln.kind === "buy") {
-        const c = byId[ln.asset_id].category;
-        catsAfter[c] = (catsAfter[c] || 0) + ln.base;
-      }
-    }
-    notes.push(..._roomNotes(data, catsAfter, buckets));
+    const { catsAfter, bucketsAfter } = _afterPurchases(lines, byId, cats, buckets);
+    notes.push(..._roomNotes(data, catsAfter, bucketsAfter));
     return { amount: Number(amount), lines, notes, before_pct: Valuation.planShares(data, cats), after_pct: Valuation.planShares(data, catsAfter, _booked(lines)) };
   }
 
