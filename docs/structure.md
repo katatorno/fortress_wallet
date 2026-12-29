@@ -138,7 +138,8 @@ fortress_wallet/
 │   ├── .cache/               #   Babel and `jsx.js`, which the page takes from the network in development mode (`--fetch-libs` fetches them; git ignores it)
 │   ├── harness.cjs           #   what a walk stands on: the page served on 127.0.0.1, a headless Edge or Chrome over the DevTools protocol, both services stood in for
 │   ├── world.cjs             #   the world of the walks: today, the sessions before it, the made-up answers of the two services
-│   ├── buy-page.cjs          #   what the walks of the form of a purchase ask of the page, written once: its panel, its rows by their labels, its toggle, its search, the papers found
+│   ├── buy-page.cjs          #   what the walks of the form of a purchase ask of the page, written once: its panel, its rows by their labels, its toggle, its search, the papers found; and what the parts of `buy` stand on
+│   ├── project-page.cjs      #   what the parts of the walk of a new project stand on, written once: the functions of the page, the browser's files stood in, the broker's export, the moves through the steps
 │   ├── walk.cjs              #   one walk in one language, in a process of its own
 │   ├── probe.cjs             #   what a random probe stands on: its options, a generator with a seed, the lines it prints
 │   ├── layer.cjs             #   runs the walks, the probes and the breakages (or a part of them, `--shard K/N`), several at a time, and says what came of each
@@ -147,7 +148,12 @@ fortress_wallet/
 │   │   ├── tabs.cjs          #     the tabs of the categories and the settings (a table of categories with no targets) which take a category in or out, and the plus of the rail with what it offers, and a click of the mouse on every box of every tab
 │   │   ├── invested.cjs      #     the purchase cost against the worth in every category, in steps, the money put in from outside on the dashboard, and the days with no worth
 │   │   ├── xtb.cjs           #     the XTB import in the page
-│   │   ├── project.cjs       #     a new project: the window, the steps, the save, the theme it keeps, the base currency chosen once (the zloty) and its list inactive after, the parts (the loan left out, the plus and its window, the settings, the import which brings the accounts in)
+│   │   ├── project-start.cjs #     a new project (part): the window of a first visit, the window Project, the base currency chosen once (the zloty) and its list inactive after, the emergency fund alone
+│   │   ├── project-steps.cjs #     a new project (part): the first step and its theme, the steps to the end, back to the first, a copy downloaded, saved as a file and written by itself after
+│   │   ├── project-again.cjs #     a new project (part): a second project over a saved one, New project and Open the example over unsaved changes, the folded forms in the tabs, saved by a download
+│   │   ├── project-parts.cjs #     a new project (part): what a project keeps, the plus and its window, the settings which take a part out, the import which brings the accounts in
+│   │   ├── project-fund.cjs  #     a new project (part): the plus and the settings while the first step is open, the loan filled and emptied, the emergency fund taken out and brought in
+│   │   ├── project-prices.cjs #    a new project (part): the price window from the steps, what a download brings to their tables, the last step and its prices, no bar over the steps
 │   │   ├── base.cjs          #     the example counted in dollars: the sign of the dollar in the amounts and on the axes of the charts, none of the euro, the settings' line
 │   │   ├── bonds.cjs         #     the bonds' tab: kinds, rates, the form, the chart (steps, days with no worth), a click of the mouse on Show details
 │   │   ├── dashboard.cjs     #     the order of the dashboard's panels, the line of the home in its history, the legend of the composition, the panel of the money to put in, the buckets no longer on it, the record and the way to the calculator
@@ -156,7 +162,9 @@ fortress_wallet/
 │   │   ├── removals.cjs      #     an account closed and a currency removed, with the refusals
 │   │   ├── browser.cjs       #     a browser which lacks a thing: the message in place of the app, the panels drawn without an extra, the table of Data & privacy
 │   │   ├── transactions.cjs  #     a transaction in another currency: the form, the table, what was put in, the hint, the currency held, the money of a sale
-│   │   ├── buy.cjs           #     the form of a purchase with the mouse: the search, the choice, the figures, a purchase from an account in another currency, a refusal which keeps the fields, the price of a day, a currency the wallet lacks, a metal in grams, no key, every refusal in words, a late answer, what is held for long, the column of the quotes and its window, the money of a purchase in the transactions, the form on a phone
+│   │   ├── buy-form.cjs      #     the form of a purchase with the mouse (part): the search, the choice, the figures, a purchase from an account, a refusal, the price of a day, a currency the wallet lacks, a metal in grams, no account
+│   │   ├── buy-answers.cjs   #     the form of a purchase (part): no key, every refusal in words, a late answer and a thrown one, the form on a phone in both themes, the figures' places, what it offers and sends
+│   │   ├── buy-held.cjs      #     the form of a purchase (part): what is held for long, the column of the quotes and its window, a purchase and a sale in the transactions, a paper typed by hand, one held already
 │   │   ├── buykeys.cjs       #     the same purchase with the keyboard alone: Enter searches, the papers found are buttons, the cursor on the day, the arrows choose a currency and an account, Enter adds; the window of the quotes by keys, Escape
 │   │   ├── plan.cjs          #     the panel *My plan* of the dashboard and what follows it: what it shows, its table (an account ticked, the gold not, the sum as typed, the levelling, the refusal, the buying, the names of its fields, the save read back, the focus), an empty plan, a project with no accounts and no home, a phone of 390 px, the map of the portfolio with the group of cash, the lines and the chart of an amount to put in, the way from the settings
 │   │   ├── loan.cjs          #     the loan with a fixed period: the line of the periods, the new figures, the refusals, the mark and the note in the chart, the fee which follows the day, the simulator, a narrow screen
