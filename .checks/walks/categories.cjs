@@ -6,6 +6,7 @@
 
 const fs = require("node:fs");
 const path = require("node:path");
+const { BUY_PAGE } = require("../buy-page.cjs");
 
 module.exports = async function walk(h) {
   const { lang, core, js, quiet, check, see } = h;
@@ -57,7 +58,7 @@ module.exports = async function walk(h) {
     window.downloads = 0; window.picked = 'file';
     LocalFile.download = () => { downloads++; };
     LocalFile.saveAs = async (text, name) => { if(picked === 'cancel') return null; disk.text = text; disk.modified++; return { name: 'made.json', handle: { name: 'made.json' }, stamp: { modified: disk.modified, size: disk.text.length } }; };
-  })()`;
+  })(); ${BUY_PAGE}`;
 
 
   /** The number a tick of an axis says, from its text: a unit of k or M, the marks of the language. */
@@ -264,30 +265,29 @@ module.exports = async function walk(h) {
       const INST = T("instruments_title");
       const sequence = await js(`[...view().firstElementChild.children].map(c => c.classList.contains('panel') ? 'P:' + c.querySelector('.panel-title').textContent : c.tagName === 'DETAILS' ? 'D:' + c.querySelector('summary').textContent.trim() : c.tagName)`);
       const tail = (x) => x.replace(/^[a-z_]+/, "");
-      check("the metals' tab: the way to the price window, the chart of what was put in, the one table, the folded form, the folded buckets, the rates", sequence[0] !== undefined && !sequence[0].startsWith("P:") && !sequence[0].startsWith("D:")
-        && sequence.indexOf("P:" + INST) < sequence.indexOf(sequence.find(x => x.endsWith(T("add_instrument_title"))))
-        && sequence.filter(x => x.startsWith("P:")).map(x => x.slice(2)).join("|").startsWith([T("market_history_title"), INST].join("|")) && sequence.some(x => x.startsWith("D:") && x.endsWith(T("add_instrument_title")))
-        && sequence.some(x => x.startsWith("D:") && x.endsWith(T("bucket_panels_title"))) && sequence.at(-1).startsWith("P:") && sequence.indexOf(sequence.find(x => x.endsWith(T("bucket_panels_title")))) > sequence.indexOf(sequence.find(x => x.endsWith(T("add_instrument_title")))),
+      check("the metals' tab: the way to the price window, the form of a purchase (a panel, open), the chart of what was put in, the one table, the folded buckets, the rates", sequence[0] !== undefined && !sequence[0].startsWith("P:") && !sequence[0].startsWith("D:")
+        && sequence.filter(x => x.startsWith("P:")).map(x => x.slice(2)).join("|").startsWith([T("buy_title"), T("market_history_title"), INST].join("|"))
+        && sequence.some(x => x.startsWith("D:") && x.endsWith(T("bucket_panels_title"))) && sequence.at(-1).startsWith("P:") && !sequence.some(x => x.startsWith("D:") && x.endsWith(T("buy_title"))),
       sequence.join(" | "));
       const titles = await js("titles()");
       check("no separate panel of the opening stock, and one table of the instruments, not two", !titles.includes(T("stock_title")) && titles.filter(x => x === INST).length === 1, titles.join(" | "));
-      check("the form of a new instrument and the buckets are folded", await js(`!exp(${q(T("add_instrument_title"))}).open && !exp(${q(T("bucket_panels_title"))}).open`));
+      check("the buckets are folded and the form of a purchase is a panel, open, at the top of the tab", await js(`!exp(${q(T("bucket_panels_title"))}).open && !!document.querySelector('.view > stack > .panel.buy, .view .panel.buy')`));
       check("the panels of the buckets are inside the folded section: a panel for each bucket which holds something", await js(`exp(${q(T("bucket_panels_title"))}).querySelectorAll('.panel').length === 2`));
       const h = await js(`heads(${q(INST)})`);
       const expected = [T("col_name"), T("col_quantity"), T("col_unit"), T("col_bought"), T("col_paid_amount"), T("col_paid_currency"), T("col_paid_base"), T("col_price"), T("col_currency"), T("col_value_base"), T("col_cost"), T("col_gain"),
-        T("col_bucket"), T("col_ticker"), T("col_price_symbol"), T("col_alert"), T("col_price_date"), T("col_delete")];
-      check("the columns: what is read first (name, quantity, unit, the day, the amount, the currency of the purchase, in euros, price, currency, worth, cost, gain), then bucket, ticker, symbol, sell alert, the day of the price, delete", JSON.stringify(h) === JSON.stringify(expected), h.join("|"));
+        T("col_bucket"), T("col_quote"), T("col_alert"), T("col_price_date"), T("col_delete")];
+      check("the columns: what is read first (name, quantity, unit, the day, the amount, the currency of the purchase, in euros, price, currency, worth, cost, gain), then bucket, the quotes, sell alert, the day of the price, delete", JSON.stringify(h) === JSON.stringify(expected), h.join("|"));
       let rows = await js(`cells(${q(INST)})`);
       check("the rows go bucket by bucket: silver and gold of the first, platinum of the second", rows.map(r => r[0]).join() === "Silver,Gold,Platinum", rows.map(r => r[0]).join());
       const iS = 0, iG = 1, iP = 2;
       const colOf = (key) => h.indexOf(T(key));
-      check("a row of an instrument without transactions: name, bucket, ticker, symbol, unit, price, currency, sell alert and delete are fields; the amount in euros, the worth and the day of the price are read",
-        await js(`${JSON.stringify(["col_name", "col_bucket", "col_ticker", "col_price_symbol", "col_unit", "col_price", "col_currency", "col_alert", "col_delete"].map(colOf))}.every(c => cellIsField(${q(INST)}, 1, c))`)
+      check("a row of an instrument without transactions: name, bucket, unit, price, currency, sell alert and delete are fields; the amount in euros, the worth and the day of the price are read",
+        await js(`${JSON.stringify(["col_name", "col_bucket", "col_unit", "col_price", "col_currency", "col_alert", "col_delete"].map(colOf))}.every(c => cellIsField(${q(INST)}, 1, c))`)
         && await js(`${JSON.stringify(["col_paid_base", "col_value_base", "col_cost", "col_gain", "col_price_date"].map(colOf))}.every(c => !cellIsField(${q(INST)}, 1, c))`));
       check("the cost and the gain are read where the history of the category has a first day (the metals of this wallet have transactions): the cost is an amount in euros, the gain has its percent of the cost in brackets, and neither is a dash",
         rows.every(r => /[0-9]/.test(r[colOf("col_cost")]) && /\([^)]*%\)\s*$/.test(r[colOf("col_gain")])), rows.map(r => [r[colOf("col_cost")], r[colOf("col_gain")]].join(" / ")).join(" | "));
       const text = await js("view().textContent");
-      check("under the table the sentences of the start, of the amount, of the sell alerts, of moving and of the price symbol", ["holdings_start_help", "holdings_paid_help", "alert_help", "move_help", "price_symbol_help"].every(k => text.includes(T(k))), ["holdings_start_help", "holdings_paid_help", "alert_help", "move_help", "price_symbol_help"].filter(k => !text.includes(T(k))).join());
+      check("under the table the sentences of the start, of the amount, of the sell alerts, of moving and of the quotes", ["holdings_start_help", "holdings_paid_help", "alert_help", "move_help", "quotes_help"].every(k => text.includes(T(k))), ["holdings_start_help", "holdings_paid_help", "alert_help", "move_help", "price_symbol_help"].filter(k => !text.includes(T(k))).join());
       // what the quantity says of the start: only where there was something else at the start
       const held = (quantity, units) => js(`_heldText({ L: Texts.lang(Store.get()), T: t }, { quantity: ${quantity}, units: ${units} })`);
       const num = (v) => w.M.I18N.number(language, v, 4);
@@ -363,75 +363,72 @@ module.exports = async function walk(h) {
       await js("Alert.clear()");
 
       // a new instrument, a rename and a move, a deletion
-      await js(`exp(${q(T("add_instrument_title"))}).open = true`);
-      // the form of the metals begins with the list the app knows: gold and silver give the name, the ticker and the currency (the last two locked) and the units to choose from, the ounce first; "other" is typed
-      const FORM = `exp(${q(T("add_instrument_title"))})`;
-      const formNow = () => js(`(() => { const f = ${FORM}; const c = [...f.querySelectorAll('input:not([type=file]):not([type=checkbox]), select')];
-        return { c: c.map(x => [x.value, x.disabled]), list: [...c[0].options].map(o => [o.value, o.textContent.trim()]), kind: c[6]?.tagName, units: c[6]?.options ? [...c[6].options].map(o => [o.value, o.textContent.trim()]) : null, text: f.textContent, labels: [...f.querySelectorAll('row > strong')].map(s => s.textContent.trim()) }; })()`);
-      const pickMetal = (v) => js(`fill(${FORM}, [${q(v)}])`);
-      const f0 = await formNow();
-      check("the form of the metals begins with the list (gold, silver, the one typed by hand), gold chosen, and has eight fields: the list, name, ticker, bucket, currency, quantity, unit, price",
-        f0.c.length === 8 && JSON.stringify(f0.list) === JSON.stringify([["XAU", T("metal_gold")], ["XAG", T("metal_silver")], ["", T("metal_other")]]) && f0.c[0][0] === "XAU"
-        && JSON.stringify(f0.labels) === JSON.stringify([T("field_metal"), T("col_name"), T("field_ticker_descr"), T("col_bucket"), T("field_opening_quantity"), T("field_unit_price")]), JSON.stringify(f0));
-      check("gold gives its name in the wallet's language (to be changed), the ticker XAU and dollars, the last two locked, and the choice of the troy ounce (first, chosen) or the gram for its unit; the bucket, the quantity, the unit and the price are free",
-        f0.c[1][0] === T("metal_gold") && !f0.c[1][1] && f0.c[2][0] === "XAU" && f0.c[2][1] && f0.c[4][0] === "USD" && f0.c[4][1] && f0.c[6][0] === "oz" && !f0.c[6][1]
-        && f0.kind === "SELECT" && JSON.stringify(f0.units) === JSON.stringify([["oz", T("unit_troy_ounce")], ["g", T("unit_gram")]])
-        && !f0.c[3][1] && !f0.c[5][1] && !f0.c[7][1], JSON.stringify([f0.c, f0.units]));
-      check("the form of the metals has neither the example of a ticker, nor the line of the symbol, nor the note of a metal of one's own, nor the note of the dollars, nor the line of the gram, and no field of the symbol",
-        [T("field_ticker_example"), T("add_metal_other_note"), T("add_metal_usd_note"), T("add_metal_gram_note"), T("add_symbol_none"), T("col_price_symbol")].every(x => !f0.text.includes(x)), f0.text);
-      await pickMetal("XAG"); const f1 = await formNow();
-      check("silver gives its name and XAG, the ticker still locked, and the same choice of units, the ounce chosen", f1.c[1][0] === T("metal_silver") && f1.c[2][0] === "XAG" && f1.c[2][1] && f1.c[6][0] === "oz" && !f1.c[6][1] && f1.kind === "SELECT"
-        && JSON.stringify(f1.units) === JSON.stringify(f0.units) && f1.c[4][0] === "USD" && f1.c[4][1], JSON.stringify(f1.c));
-      await pickMetal(""); const f2 = await formNow();
-      check("a metal typed by hand empties the name and the ticker, unlocks the ticker and the currency, has the unit typed as text (the ounce to begin with, no choice, no line of the gram) and says in one line that the service has no prices for it",
-        f2.c[1][0] === "" && f2.c[2][0] === "" && f2.c.slice(1).every(([, d]) => !d) && f2.c[6][0] === "oz" && f2.kind === "INPUT" && f2.units === null && f2.c[4][0] === "EUR" && f2.text.includes(T("add_metal_other_note"))
-        && !f2.text.includes(T("add_metal_gram_note")), JSON.stringify([f2.c, f2.kind]));
-      await js(`fill(${FORM}, ['', 'Rhodium', 'RH', 'metals2', 'EUR', '3', null, '100'])`);
-      await js(`press('btn_add', ${FORM})`); await quiet();
-      check("an instrument added from the form is in the table, in its bucket", await js(`asset('plat') && Store.get().assets.some(a => a.name === 'Rhodium' && a.bucket === 'metals2') && cells(${q(INST)}).some(r => r[0] === 'Rhodium' && r[${colOf("col_bucket")}] === 'metals2')`));
-      check("a metal typed by hand is added with the ticker typed, no symbol (the service has none for it), the ounce and the currency chosen",
-        await js(`(() => { const a = Store.get().assets.find(x => x.name === 'Rhodium'); return !!a && a.ticker === 'RH' && a.price_symbol === '' && a.unit === 'oz' && a.quote_units === 1 && a.currency === 'EUR' && a.category === 'metals' && a.price === 100 && a.opening_quantity === 3; })()`));
+      // the form of a purchase of the metals (the tab has two buckets): the list the app knows, the unit to choose, the bucket to choose; a paper typed by hand folded
+      const metalForm = () => js(`(() => { const c = buyCtrls(t('field_metal')); return { metals: [...c[0].options].map(o => [o.value, o.textContent.trim()]), metal: c[0].value, units: [...c[1].options].map(o => [o.value, o.textContent.trim()]), unit: c[1].value,
+        buckets: (buyCtrls(t('col_bucket'))[0] ? [...buyCtrls(t('col_bucket'))[0].options].map(o => o.value) : null), have: buyP().querySelector('.have')?.textContent ?? null, state: buyState() }; })()`);
+      const f0 = await metalForm();
+      check("the form of the metals begins with the list (gold, silver), gold chosen, the troy ounce first and chosen with the gram to choose for its unit, no choice of the bucket (the gold in ounces is in the wallet already, in the first of the three, and a line says so), the mode 'bought', and the paper typed by hand folded",
+        f0.state.mode === T("buy_mode_bought") && JSON.stringify(f0.metals) === JSON.stringify([["XAU", T("metal_gold")], ["XAG", T("metal_silver")]]) && f0.metal === "XAU" && f0.unit === "oz"
+        && JSON.stringify(f0.units) === JSON.stringify([["oz", T("unit_troy_ounce")], ["g", T("unit_gram")]]) && f0.buckets === null && f0.have === T("buy_have", { bucket: "metals" }) && await js("buyP().querySelector('details')?.open === false"), JSON.stringify(f0));
+      check("the form of the metals has neither the example of a ticker, nor the sentence of a search, nor the note of a metal of one's own, nor the line of the gram, and no field of a ticker or of a symbol",
+        [T("col_ticker"), T("col_price_symbol"), T("search_need_key"), T("btn_search"), T("buy_gram_note")].every(x => !f0.state.text.includes(x)), f0.state.text);
+      await js("buyFill(t('field_metal'), [null, 'g'])"); await quiet(); const fg = await metalForm();
+      check("gold in grams is no instrument of the wallet yet: the choice of the bucket is there, with the three buckets of the tab, and no line says it is held", fg.buckets?.join() === "metals,metals2,metals3" && fg.have === null, JSON.stringify([fg.buckets, fg.have]));
+      await js("buyFill(t('field_metal'), [null, 'oz'])"); await quiet();
+      await js("buyFill(t('field_metal'), ['XAG'])"); await quiet(); const f1 = await metalForm();
+      check("silver chosen keeps the units and the ounce chosen", f1.metal === "XAG" && f1.unit === "oz" && JSON.stringify(f1.units) === JSON.stringify(f0.units), JSON.stringify([f1.metal, f1.unit]));
+      // Rhodium: typed by hand and held for long, in the second bucket; its price typed in the table
+      await js("buyMode('buy_mode_held')"); await quiet();
+      await js("buyManual('Rhodium', 'EUR', 'oz')"); await quiet();
+      const f2 = await js("buyState()");
+      check("a metal typed by hand becomes the paper chosen, with its name and currency in a line and the way back, and says before (in the fold) that it has no quotes",
+        !!f2.line && f2.line.includes("Rhodium") && f2.line.includes("EUR") && f2.buttons.some(b => b.endsWith(T("btn_change_paper"))) && f2.mode === T("buy_mode_held"), JSON.stringify(f2));
+      await js("buyFill(t('buy_how_many'), ['3'])"); await js("buyFill(t('col_bucket'), ['metals2'])");
+      await js("buyBtn(t('btn_add')).click()"); await quiet();
+      await js(`setCell(${q(INST)}, rowOf(${q(INST)}, 'Rhodium'), ${colOf("col_price")}, '100')`);
+      await js(`press('btn_save_instruments', panel(${q(INST)}))`); await quiet();
+      check("a paper typed by hand and held for long is in the table, in the bucket chosen", await js(`asset('plat') && Store.get().assets.some(a => a.name === 'Rhodium' && a.bucket === 'metals2') && cells(${q(INST)}).some(r => r[0] === 'Rhodium' && r[${colOf("col_bucket")}] === 'metals2')`));
+      check("a metal typed by hand is held with no ticker, no symbol (it has no quotes), the unit typed (the ounce), the currency chosen, the quantity held at the start and the price typed in the table",
+        await js(`(() => { const a = Store.get().assets.find(x => x.name === 'Rhodium'); return !!a && a.ticker === '' && a.price_symbol === '' && a.unit === 'oz' && a.quote_units === 1 && a.currency === 'EUR' && a.category === 'metals' && a.price === 100 && a.opening_quantity === 3; })()`));
       await js("Alert.clear()");
-      await js(`exp(${q(T("add_instrument_title"))}).open = true`);
-      await pickMetal("");
-      await js(`fill(${FORM}, ['', 'Palladium', 'XPD', 'metals2', 'EUR', '2', 'g', '40'])`);
-      await js(`press('btn_add', ${FORM})`); await quiet();
-      check("a metal typed by hand with the unit typed as grams is held in grams as a label: the unit g, and 1 unit for the price which is typed, as nothing says the service gives it",
-        await js(`(() => { const a = Store.get().assets.find(x => x.name === 'Palladium'); return !!a && a.ticker === 'XPD' && a.unit === 'g' && a.quote_units === 1 && a.price === 40 && a.opening_quantity === 2; })()`));
+      // Palladium: typed by hand with the unit typed as grams, bought for 80 euros in all (40 a gram) in the second bucket
+      await js("buyManual('Palladium', 'EUR', 'g')"); await quiet();
+      await js("buyFill(t('buy_how_many'), ['2'])"); await js("buyFill(t('buy_how_much'), ['80'])"); await js("buyFill(t('col_bucket'), ['metals2'])");
+      await js("buyBtn(t('btn_buy_add')).click()"); await quiet();
+      check("a metal typed by hand with the unit typed as grams is held in grams as a label: the unit g, and 1 unit for the price, as nothing says the service gives it; bought, it has its transaction at the price of one unit (40)",
+        await js(`(() => { const a = Store.get().assets.find(x => x.name === 'Palladium'); return !!a && a.ticker === '' && a.unit === 'g' && a.quote_units === 1 && a.bucket === 'metals2' && Store.get().transactions.some(t => t.asset_id === a.id && t.type === 'buy' && t.quantity === 2 && t.price === 40); })()`));
       await js("Alert.clear()");
-      await js(`exp(${q(T("add_instrument_title"))}).open = true`);
-      await js(`fill(${FORM}, ['XAU', 'Gold coin', null, null, null, '1', null, '2000'])`);
-      await js(`press('btn_add', ${FORM})`); await quiet();
-      check("gold of the list is added under the name typed over the one it gave, with its ticker, in dollars, in ounces and with no symbol of its own, and the table says the same",
-        await js(`(() => { const a = Store.get().assets.find(x => x.name === 'Gold coin'); return !!a && a.ticker === 'XAU' && a.price_symbol === '' && a.unit === 'oz' && a.quote_units === 1 && a.currency === 'USD' && a.category === 'metals' && a.price === 2000 && a.opening_quantity === 1; })()`)
-        && await js(`cells(${q(INST)}).some(r => r[0] === 'Gold coin' && r[${colOf("col_ticker")}] === 'XAU' && r[${colOf("col_price_symbol")}] === '' && r[${colOf("col_unit")}] === 'oz' && r[${colOf("col_currency")}] === 'USD')`));
+      // gold of the list, bought: it is the gold the wallet holds already (one instrument of its ticker, unit and currency), so no second one is made
+      const nAssets = await js("Store.get().assets.length"), symbolBefore = await js("asset('gold').price_symbol");
+      await js("buyFill(t('field_metal'), ['XAU'])"); await js("buyFill(t('buy_how_many'), ['1'])"); await js("buyFill(t('buy_how_much'), ['2000'])");
+      await js("buyBtn(t('btn_buy_add')).click()"); await quiet();
+      check("gold of the list, bought, is added to the gold the wallet holds (its ticker, in dollars, in ounces, the symbol it had) and makes no second instrument; the purchase is its transaction",
+        (await js("Store.get().assets.length")) === nAssets && await js(`(() => { const a = Store.get().assets.find(x => x.id === 'gold'); return !!a && a.ticker === 'XAU' && a.price_symbol === ${q(symbolBefore)} && a.unit === 'oz' && a.currency === 'USD' && Store.get().transactions.some(t => t.asset_id === 'gold' && t.type === 'buy' && t.quantity === 1 && t.price === 2000); })()`));
       await js("Alert.clear()");
       // ---- gold held in grams: the choice, the line which says the price is of a gram, and what a download of ounce prices makes of it
-      await js(`exp(${q(T("add_instrument_title"))}).open = true`);
-      await pickMetal("XAU");
-      const g0 = await formNow();
-      await js(`fill(${FORM}, [null, null, null, null, null, null, 'g', null])`);
-      const g1 = await formNow();
-      check("the gram chosen for gold: the line says the price is the price of a gram and that the app divides what it downloads, it was not there for the ounce, and the name, the ticker and the currency are as they were",
-        !g0.text.includes(T("add_metal_gram_note")) && g1.text.includes(T("add_metal_gram_note")) && g1.c[6][0] === "g" && g1.c[1][0] === T("metal_gold") && g1.c[2][0] === "XAU" && g1.c[4][0] === "USD"
-        && g1.kind === "SELECT" && !g1.c[6][1], JSON.stringify([g1.c, g1.text]));
-      await js(`fill(${FORM}, [null, null, null, null, null, null, 'oz', null])`);
-      const g2 = await formNow();
-      check("the ounce chosen again takes the line away", !g2.text.includes(T("add_metal_gram_note")) && g2.c[6][0] === "oz", JSON.stringify([g2.c, g2.text]));
-      await js(`fill(${FORM}, [null, 'Gold in grams', null, null, null, '10', 'g', '75'])`);
-      await js(`press('btn_add', ${FORM})`); await quiet();
-      check("gold added in grams has the unit g, the number of grams in an ounce as its quotation, the price typed (of a gram) and the quantity typed (of grams); the table says so",
-        await js(`(() => { const a = Store.get().assets.find(x => x.name === 'Gold in grams'); return !!a && a.ticker === 'XAU' && a.price_symbol === '' && a.unit === 'g' && a.quote_units === 31.1034768 && a.currency === 'USD' && a.category === 'metals' && a.price === 75 && a.opening_quantity === 10; })()`)
-        && await js(`cells(${q(INST)}).some(r => r[0] === 'Gold in grams' && r[${colOf("col_unit")}] === 'g' && r[${colOf("col_ticker")}] === 'XAU')`) && await js("!WalletFile.check(Store.get()).length"));
+      await js("buyFill(t('field_metal'), ['XAU'])"); await quiet();
+      const g0 = await metalForm();
+      await js("buyFill(t('field_metal'), [null, 'g'])"); await quiet();
+      const g1 = await metalForm();
+      check("the gram chosen for gold: the line says the price is the price of a gram and that the app divides what it downloads, it was not there for the ounce, and the metal is as it was",
+        !g0.state.text.includes(T("buy_gram_note")) && g1.state.text.includes(T("buy_gram_note")) && g1.unit === "g" && g1.metal === "XAU", JSON.stringify([g1.metal, g1.unit]));
+      await js("buyFill(t('field_metal'), [null, 'oz'])"); await quiet();
+      const g2 = await metalForm();
+      check("the ounce chosen again takes the line away", !g2.state.text.includes(T("buy_gram_note")) && g2.unit === "oz", JSON.stringify([g2.unit]));
+      await js("buyFill(t('field_metal'), [null, 'g'])"); await js("buyFill(t('buy_how_many'), ['10'])"); await js("buyFill(t('buy_how_much'), ['750'])");
+      await js("buyBtn(t('btn_buy_add')).click()"); await quiet();
+      check("gold bought in grams has the unit g, the number of grams in an ounce as its quotation, and the transaction of ten grams at the price of a gram (75); the table says so",
+        await js(`(() => { const a = Store.get().assets.find(x => x.ticker === 'XAU' && x.unit === 'g'); return !!a && a.price_symbol === '' && a.quote_units === 31.1034768 && a.currency === 'USD' && a.category === 'metals' && Store.get().transactions.some(t => t.asset_id === a.id && t.quantity === 10 && t.price === 75); })()`)
+        && await js(`cells(${q(INST)}).some(r => r[${colOf("col_unit")}] === 'g' && r[0] === ${q(T("metal_gold"))})`) && await js("!WalletFile.check(Store.get()).length"));
       await js("Alert.clear()");
       // a made-up answer of the service, in dollars for an ounce: the wallet takes it as the price of a gram, in one place
-      const gid = await js("Store.get().assets.find(x => x.name === 'Gold in grams').id");
+      const gid = await js("Store.get().assets.find(x => x.ticker === 'XAU' && x.unit === 'g').id");
       // the answer of two sessions (weekdays, whatever the day of the walk), for the question the logic asks of a metal
       // the price was typed some days ago, so that the newest close is later than its day
       await js(`(() => { Store.get().assets.find(x => x.id === ${q(gid)}).price_updated = ${q(sessions.at(-10))}; PriceHistory.takePrices(Store.get(), { asset_id: ${q(gid)}, kind: 'days', metal: true, symbol: 'XAUUSD.FOREX', since: ${q(sessions.at(-5))}, until: ${q(lastSession)} }, [[${q(sessions.at(-2))}, null, '2345.678'], [${q(lastSession)}, null, '3000.127']]); })()`);
       await tab("bonds"); await tab("metals");
       const gram = await js(`(() => { const a = Store.get().assets.find(x => x.id === ${q(gid)}), p = Valuation.positions(Store.get()).find(x => x.id === a.id); return { price: a.price, value: p.value_base, stored: Object.values(Store.get().prices[a.id]).map(x => x[1]), rate: Store.get().settings.fx.USD }; })()`);
-      const gramRow = await js(`cells(${q(INST)}).find(r => r[0] === 'Gold in grams')`);
+      const gramRow = await js(`cells(${q(INST)}).find(r => r[${colOf("col_unit")}] === 'g' && r[0] === ${q(T("metal_gold"))})`);
       const per = Math.round(3000.13 / 31.1034768 * 1e6) / 1e6;
       check("after the download the price of the gram is the ounce price in cents divided by 31.1034768 (96.456419), the older one too (75.415363), and the table counts the grams at it: ten grams, not ten ounces",
         gram.price === per && per === 96.456419 && JSON.stringify(gram.stored) === JSON.stringify([75.415363, 96.456419]) && Math.abs(gram.value - 10 * per / gram.rate) < 1e-9
@@ -461,34 +458,26 @@ module.exports = async function walk(h) {
       await js(`go(t('tab_market'))`); await quiet();
       const mt = await js("titles()");
       check("the equities' tab has its table of the opening stock and its table of the instruments, as it had", mt.includes(T("stock_title")) && mt.includes(INST));
-      // the form of the shares: the ticker with its example and, as it is typed, the line of the symbol; no field of the symbol and none of the unit
-      await js(`exp(${q(T("add_instrument_title"))}).open = true`);
-      const sharesNow = () => js(`(() => { const f = ${FORM}; const c = [...f.querySelectorAll('input:not([type=file]):not([type=checkbox]), select')];
-        return { n: c.length, text: f.textContent, labels: [...f.querySelectorAll('row > strong')].map(s => s.textContent.trim()) }; })()`);
-      const typeTicker = async (v) => { await js(`fill(${FORM}, [null, ${q(v)}])`); return (await sharesNow()).text; };
-      const liveOf = (symbol) => T("add_symbol_live", { symbol }), none = T("add_symbol_none");
-      const s0 = await sharesNow();
-      check("the form of the shares has six fields (name, ticker, bucket, currency, quantity, price) under five labels: no unit, no symbol; the ticker is called just so",
-        s0.n === 6 && JSON.stringify(s0.labels) === JSON.stringify([T("col_name"), T("field_ticker_descr"), T("col_bucket"), T("field_opening_quantity"), T("field_unit_price")])
-        && !s0.labels.some(x => x === T("col_unit") || x === T("col_price_symbol")), JSON.stringify(s0));
-      check("under the ticker stands its example, and no line of the symbol while nothing is typed", s0.text.includes(T("field_ticker_example")) && !s0.text.includes(none) && !s0.text.includes(liveOf("")), s0.text);
-      const typed = {};
-      for(const [ticker, said] of [["NYSE:NKE", liveOf("NKE.US")], ["nke.us", liveOf("NKE.US")], ["NKE", liveOf("NKE.US")], ["WEBN.DE", liveOf("WEBN.XETRA")], ["GALP.PT", liveOf("GALP.LS")], ["SWX:WEBG", none], ["VOD.L", none], ["", ""]]) {
-        typed[ticker] = await typeTicker(ticker);
-        const others = [none, liveOf("NKE.US"), liveOf("WEBN.XETRA"), liveOf("GALP.LS")].filter(x => x !== said);
-        check(`the ticker ${q(ticker)} says at once ${said ? q(said) : "nothing"}`, (!said || typed[ticker].includes(said)) && others.every(x => !typed[ticker].includes(x)), typed[ticker]);
-      }
-      await js(`fill(${FORM}, ['Nike Two', 'NYSE:NKE', null, 'USD', '2', '100'])`);
-      await js(`press('btn_add', ${FORM})`); await quiet();
-      await js(`exp(${q(T("add_instrument_title"))}).open = true`);
-      await js(`fill(${FORM}, ['Swiss One', 'SWX:WEBG', null, 'EUR', '1', '50'])`);
-      await js(`press('btn_add', ${FORM})`); await quiet();
-      check("a share added with the ticker NYSE:NKE has the symbol NKE.US and the unit pcs, and one added with SWX:WEBG has no symbol: both are in the table with them",
-        await js(`(() => { const x = Store.get().assets.find(a => a.name === 'Nike Two'), y = Store.get().assets.find(a => a.name === 'Swiss One'); return !!x && !!y && x.ticker === 'NYSE:NKE' && x.price_symbol === 'NKE.US' && x.unit === 'pcs' && x.category === 'equities' && y.ticker === 'SWX:WEBG' && y.price_symbol === '' && y.unit === 'pcs'; })()`)
-        && await js(`(() => { const hs = heads(${q(INST)}), rs = cells(${q(INST)}), s = hs.indexOf(${q(T("col_price_symbol"))}), t = hs.indexOf(${q(T("col_ticker"))}); const a = rs.find(r => r[0] === 'Nike Two'), b = rs.find(r => r[0] === 'Swiss One'); return !!a && !!b && a[t] === 'NYSE:NKE' && a[s] === 'NKE.US' && b[t] === 'SWX:WEBG' && b[s] === ''; })()`));
+      // the form of the shares: the form of a purchase, with no key on the page of the walk, so no search: the sentence and the way to the price window stand in its place
+      const sh0 = await js("buyState()");
+      check("the form of the shares is the form of a purchase: no key and so no search (the sentence which says a key is needed and the way to the price window stand in its place), a choice among the papers the wallet holds, the paper typed by hand folded, and no field of a ticker, of a symbol or of a unit",
+        sh0.mode === T("buy_mode_bought") && sh0.text.includes(T("search_need_key")) && sh0.buttons.some(b => b.endsWith(T("btn_prices"))) && sh0.labels.includes(T("buy_held_pick"))
+        && ![T("col_ticker"), T("col_price_symbol"), T("col_unit")].some(x => sh0.labels.includes(x) || sh0.text.includes(x)), JSON.stringify(sh0));
+      // two shares typed by hand and held for long; the symbol of the quotes of one typed in the window of its row, the prices typed in the table, which saves them
+      await js("buyMode('buy_mode_held')"); await js("buyManual('Nike Two', 'USD')"); await js("buyFill(t('buy_how_many'), ['2'])"); await js("buyBtn(t('btn_add')).click()"); await quiet();
+      await js("buyMode('buy_mode_held')"); await js("buyManual('Swiss One', 'EUR')"); await js("buyFill(t('buy_how_many'), ['1'])"); await js("buyBtn(t('btn_add')).click()"); await quiet();
+      await js(`window.typeSymbol = (name, text) => { panel(${q(INST)}).querySelectorAll('.edit-grid tbody tr')[rowOf(${q(INST)}, name)].querySelector('.quote-cell').click(); const d = dlg();
+        const i = d.querySelector('input[aria-label="' + t('quotes_symbol_field') + '"]'); i.value = text; i.dispatchEvent(new Event('input', { bubbles: true })); button(t('btn_use'), d).click(); }; true`);
+      await js("typeSymbol('Nike Two', 'nke.us')");
+      const priceAt = (await js(`heads(${q(INST)})`)).indexOf(T("col_price"));
+      await js(`setCell(${q(INST)}, rowOf(${q(INST)}, 'Nike Two'), ${priceAt}, '100')`); await js(`setCell(${q(INST)}, rowOf(${q(INST)}, 'Swiss One'), ${priceAt}, '50')`);
+      await js(`press('btn_save_instruments', panel(${q(INST)}))`); await quiet();
+      check("a share typed by hand and held for long has no ticker and the unit pcs, the symbol typed in the window of its quotes in capitals (NKE.US) or none; the cell of the quotes of the first names the paper and the second's says there are none",
+        await js(`(() => { const x = Store.get().assets.find(a => a.name === 'Nike Two'), y = Store.get().assets.find(a => a.name === 'Swiss One'); return !!x && !!y && x.ticker === '' && x.price_symbol === 'NKE.US' && x.unit === 'pcs' && x.category === 'equities' && x.price === 100 && y.ticker === '' && y.price_symbol === '' && y.unit === 'pcs' && y.price === 50; })()`)
+        && await js(`(() => { const hs = heads(${q(INST)}), rs = cells(${q(INST)}), k = hs.indexOf(${q(T("col_quote"))}); const a = rs.find(r => r[0] === 'Nike Two'), b = rs.find(r => r[0] === 'Swiss One'); return !!a && !!b && a[k] !== ${q(T("quotes_none"))} && a[k].includes('NKE') && b[k] === ${q(T("quotes_none"))}; })()`));
       const mh = await js(`heads(${q(INST)})`);
-      check("the table of the shares has no column of the unit and keeps the ticker and the price symbol, with the sentence of the symbol below it",
-        !mh.includes(T("col_unit")) && mh.includes(T("col_ticker")) && mh.includes(T("col_price_symbol")) && (await js("view().textContent")).includes(T("price_symbol_help")) && !(await js("view().textContent")).includes(T("metal_unit_help")), mh.join("|"));
+      check("the table of the shares has no column of the unit, one column of the quotes in place of the ticker and the symbol, and the sentence of the quotes below it",
+        !mh.includes(T("col_unit")) && mh.includes(T("col_quote")) && !mh.includes(T("col_ticker")) && !mh.includes(T("col_price_symbol")) && (await js("view().textContent")).includes(T("quotes_help")) && !(await js("view().textContent")).includes(T("metal_unit_help")), mh.join("|"));
       await js("Alert.clear()");
       await tab("bonds");
       check("the bonds' tab has its own table", (await js("titles()")).includes(TABLE));
@@ -505,11 +494,11 @@ module.exports = async function walk(h) {
         const artHeads = await js(`heads(${q(T("instruments_title"))})`);
         const artRows = await js(`cells(${q(T("instruments_title"))})`);
         check("a category of the wallet's own has the one table: no bucket choice (one bucket), the amount in euros, the sell alerts; its instrument is in it", artHeads.includes(T("col_paid_base")) && artHeads.includes(T("col_alert")) && !artHeads.includes(T("col_bucket")) && artRows.length === 1 && artRows[0][0] === "Painting", artHeads.join("|"));
-        // a category the app does not know has a unit: its table has the column and its form the field, as the metals', but no list of metals
-        const artForm = await js(`(() => { const f = ${FORM}; const c = [...f.querySelectorAll('input:not([type=file]):not([type=checkbox]), select')]; return { n: c.length, labels: [...f.querySelectorAll('row > strong')].map(s => s.textContent.trim()), text: f.textContent }; })()`);
-        check("a category of the wallet's own has the unit in its table (a column) and in its form (a field), and its form has no list of metals", artHeads.includes(T("col_unit")) && artForm.n === 7
-          && artForm.labels.includes(T("field_opening_quantity")) && !artForm.labels.includes(T("field_metal")) && !artForm.text.includes(T("metal_gold")), JSON.stringify([artHeads, artForm]));
-        check("and its table has no note of the unit of the metals, nor its form the line of the gram", !(await js("view().textContent")).includes(T("metal_unit_help")) && !artForm.text.includes(T("add_metal_gram_note")));
+        // a category the app does not know has a unit: its table has the column and the paper typed by hand in the form of a purchase has the field, as the metals', but no list of metals
+        const artForm = await js(`(() => { const p = buyP(), d = p && p.querySelector('details'); return { texts: d ? d.querySelectorAll('input[type=text]').length : 0, labels: [...p.querySelectorAll('row > strong')].map(s => s.textContent.trim()), text: p.textContent }; })()`);
+        check("a category of the wallet's own has the unit in its table (a column) and in the form of a purchase (a field beside the name, in the paper typed by hand), and its form has no list of metals", artHeads.includes(T("col_unit")) && artForm.texts === 2
+          && !artForm.labels.includes(T("field_metal")) && !artForm.text.includes(T("metal_gold")), JSON.stringify([artHeads, artForm]));
+        check("and its table has no note of the unit of the metals, nor its form the line of the gram", !(await js("view().textContent")).includes(T("metal_unit_help")) && !artForm.text.includes(T("buy_gram_note")));
         await w.start(own(language)); await w.choose(language); await js(PAGE);
       }
       // ---- a wallet with no dollars: gold and silver come in dollars, so the form of the metals lets the currency be chosen, and says why
@@ -519,21 +508,15 @@ module.exports = async function walk(h) {
         for(const a of eur.assets) if(a.currency === "USD") a.currency = "EUR";
         await w.start(JSON.stringify(eur)); await w.choose(language); await js(PAGE);
         await tab("metals");
-        await js(`exp(${q(T("add_instrument_title"))}).open = true`);
-        const d0 = await formNow();
-        const currencies = await js(`(() => { const c = [...${FORM}.querySelectorAll('select')]; return [...c[2].options].map(o => o.value); })()`);
-        check("with no dollars in the wallet gold has its name, its ticker and the ounce as before, the ticker locked and the unit a choice, but the currency is free to choose among those the wallet has, and one line says that the service gives dollars",
-          d0.c[0][0] === "XAU" && d0.c[1][0] === T("metal_gold") && d0.c[2][0] === "XAU" && d0.c[2][1] && d0.c[6][0] === "oz" && !d0.c[6][1] && d0.kind === "SELECT" && !d0.c[4][1] && !currencies.includes("USD")
-          && d0.text.includes(T("add_metal_usd_note")), JSON.stringify([d0.c, currencies]));
-        await js(`fill(${FORM}, [null, 'Gold bar', null, null, 'PLN', '1', null, '8000'])`);
-        await js(`press('btn_add', ${FORM})`); await quiet();
-        check("gold added to such a wallet has the currency which was chosen, the ticker XAU and no symbol",
-          await js(`(() => { const a = Store.get().assets.find(x => x.name === 'Gold bar'); return !!a && a.currency === 'PLN' && a.ticker === 'XAU' && a.price_symbol === '' && a.unit === 'oz'; })()`) && await js("!WalletFile.check(Store.get()).length"));
+        const d0 = await js(`(() => { const c = buyCtrls(t('buy_how_much')); return { currency: c[1].value, options: [...c[1].options].map(o => o.value), rate: !!buyRowOf(t('buy_rate_field', { currency: 'USD' })), text: buyP().textContent }; })()`);
+        check("with no dollars in the wallet gold (quoted in dollars) is bought in dollars all the same: the currency of the purchase is the dollar, offered beside the wallet's own, a row asks for the rate of the dollar, and one sentence says why",
+          d0.currency === "USD" && d0.options.includes("USD") && d0.rate && d0.text.includes(T("buy_rate_help", { currency: "USD" })), JSON.stringify(d0));
+        await js("buyFill(t('buy_how_many'), ['1'])"); await js("buyFill(t('buy_how_much'), ['2000'])"); await js(`buyFill(t('buy_rate_field', { currency: 'USD' }), ['1.25'])`);
+        await js("buyBtn(t('btn_buy_add')).click()"); await quiet();
+        check("gold bought in such a wallet adds the dollar with the rate typed (1.25 to the euro) and holds the gold as dollars: the instrument has the ticker XAU, no symbol and the ounce, and the message says the currency was added",
+          await js(`(() => { const a = Store.get().assets.find(x => x.ticker === 'XAU' && x.currency === 'USD'); return Store.get().settings.fx.USD === 1.25 && !!a && a.currency === 'USD' && a.price_symbol === '' && a.unit === 'oz'; })()`) && await js("!WalletFile.check(Store.get()).length")
+          && (await js("alertsNow()")).some(a => a[0] === "ok" && a[1].includes(T("flash_buy_currency", { code: "USD" }))));
         await js("Alert.clear()");
-        await js(`exp(${q(T("add_instrument_title"))}).open = true`);
-        await pickMetal("");
-        const d1 = await formNow();
-        check("a metal typed by hand has the note of the dollars no more, in a wallet with no dollars as in any other", !d1.text.includes(T("add_metal_usd_note")) && d1.text.includes(T("add_metal_other_note")) && d1.c.slice(1).every(([, d]) => !d), JSON.stringify(d1.c));
         await w.start(own(language)); await w.choose(language); await js(PAGE);
       }
 
@@ -550,27 +533,25 @@ module.exports = async function walk(h) {
       await tickBox(T("tab_mortgage")); // a new project keeps the accounts and the emergency fund and not the loan at first: the steps counted below (eight: the first, three categories, the accounts, the fund, the loan, the end) are those with it
       await js(`press('btn_next')`); await quiet();
       const stepOf = (step, total) => T("new_step_of", { step, total });
-      await js(`fill(exp(${q(T("add_instrument_title"))}), ['Share one', 'S1', null, 'EUR', '4', '10'])`);
-      await js(`press('btn_add', exp(${q(T("add_instrument_title"))}))`); await quiet();
+      await js("buyManual('Share one', 'EUR')"); await js("buyFill(t('buy_how_many'), ['4'])"); await js("buyBtn(t('btn_add')).click()"); await quiet();
       check("the first category's step is the shares': their instrument table and the table of the opening stock, as it was", await js(`view().textContent.includes(${q(stepOf(2, 8))}) && [...view().querySelectorAll('.panel-title')].some(p => p.textContent === ${q(T("stock_title"))})
         && [...view().querySelectorAll('.panel-title')].some(p => p.textContent === ${q(INST)})`).catch(() => false), JSON.stringify(await js("titles()")));
       await js(`press('btn_next')`); await quiet();
       const mstep = await js(`({ text: view().textContent, titles: [...view().querySelectorAll('.panel-title')].map(p => p.textContent), forms: [...view().querySelectorAll('details.expander')].map(d => [d.querySelector('summary').textContent.trim(), d.open]) })`);
-      check("the metals' step: the form of a new instrument, open, and the one table; no opening stock", mstep.text.includes(stepOf(3, 8)) && mstep.forms.some(([t, open]) => t.endsWith(T("add_instrument_title")) && open)
-        && !mstep.titles.includes(T("stock_title")), JSON.stringify(mstep.titles));
-      check("the table of the step says there is nothing in it yet, and the form is above it", mstep.text.includes(T("bucket_empty")) && await js(`!!(exp(${q(T("add_instrument_title"))}).compareDocumentPosition(panel(${q(INST)})) & Node.DOCUMENT_POSITION_FOLLOWING)`));
-      await js(`fill(exp(${q(T("add_instrument_title"))}), [null, 'Gold coin', null, null, null, '3', null, '1900'])`);
-      await js("Alert.clear()");
-      await js(`press('btn_add', exp(${q(T("add_instrument_title"))}))`); await quiet();
-      check("an instrument is entered by the form and is in the table of the step", await js(`cells(${q(INST)}).some(r => r[0] === 'Gold coin')`));
+      check("the metals' step: the form of a purchase, open (a panel, in its mode 'held for long'), and the one table; no opening stock", mstep.text.includes(stepOf(3, 8)) && mstep.titles.includes(T("buy_title")) && mstep.forms.some(([t, open]) => t.endsWith(T("buy_manual_title")) && !open)
+        && !mstep.titles.includes(T("stock_title")), JSON.stringify([mstep.titles, mstep.forms]));
+      check("the table of the step says there is nothing in it yet, and the form is above it", mstep.text.includes(T("bucket_empty")) && await js(`!!(buyP().compareDocumentPosition(panel(${q(INST)})) & Node.DOCUMENT_POSITION_FOLLOWING)`));
+      await js("buyFill(t('buy_how_many'), ['3'])"); await js("Alert.clear()");
+      await js("buyBtn(t('btn_add')).click()"); await quiet();
+      check("a paper is entered by the form (gold of the list, held for long) and is in the table of the step", await js(`cells(${q(INST)}).some(r => r[0] === ${q(T("metal_gold"))})`));
       await js(`setCell(${q(INST)}, 0, ${(await js(`heads(${q(INST)})`)).indexOf(T("col_bought"))}, '2021-09-14')`);
       const cols = await js(`heads(${q(INST)})`);
-      check("a category with one bucket has no choice of bucket in its table and no sentence about moving", !cols.includes(T("col_bucket")) && cols[0] === T("col_name") && cols[1] === T("col_quantity") && cols.length === 17
+      check("a category with one bucket has no choice of bucket in its table and no sentence about moving", !cols.includes(T("col_bucket")) && cols[0] === T("col_name") && cols[1] === T("col_quantity") && cols.length === 16
         && !(await js("view().textContent")).includes(T("move_help")), cols.join("|"));
       await js(`setCell(${q(INST)}, 0, ${cols.indexOf(T("col_paid_amount"))}, '15000')`);
       await js(`setCell(${q(INST)}, 0, ${cols.indexOf(T("col_paid_currency"))}, 'PLN')`);
       await js(`press('btn_save_instruments', panel(${q(INST)}))`); await quiet();
-      check("the day, the amount and the currency of the purchase are entered in the step, as in the tab, and saved", await js(`Store.get().assets.some(a => a.name === 'Gold coin' && a.bought === '2021-09-14' && a.paid === 5000 && a.paid_currency === 'PLN')`));
+      check("the day, the amount and the currency of the purchase are entered in the step, as in the tab, and saved", await js(`Store.get().assets.some(a => a.ticker === 'XAU' && a.bought === '2021-09-14' && a.paid === 5000 && a.paid_currency === 'PLN')`));
       await js(`press('btn_next')`); await quiet();
       const bstep = await js(`({ text: view().textContent, titles: [...view().querySelectorAll('.panel-title')].map(p => p.textContent) })`);
       check("the bonds' step: the form of a new bond, open, and the table of the bonds, not the table of the instruments", bstep.text.includes(stepOf(4, 8)) && bstep.titles.includes(T("bonds_title")) && !bstep.titles.includes(INST) && await js(`exp(${q(T("add_bond_title"))}).open`), JSON.stringify(bstep.titles));

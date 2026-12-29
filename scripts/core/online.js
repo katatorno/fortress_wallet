@@ -113,6 +113,27 @@ const Online = (() => {
   }
 
   /**
+   * Today's rate of one currency, units of it for 1 EUR, asked once of the rate service at a click: what a purchase of a paper in a
+   * currency the wallet lacks adds the currency with (`Purchases.record`'s `rate`). Nothing is kept or written to a wallet. A refusal is
+   * `{refused}`: `code` (the text is no currency code, or the euro), `stopped`, `service` (it answered with no rate it may be taken for,
+   * `Rates.isQuote`) or `failed`.
+   * @param {string} code
+   * @param {{signal?: AbortSignal}} [options]  `signal` gives the question up
+   * @returns {Promise<{rate:number, date:string} | {refused:string}>}
+   */
+  async function rateOf(code, { signal } = {}) {
+    if(!Rates.isCode(code) || code === "EUR") return { refused: "code" };
+    try {
+      const res = await fetch(`${FX_URL}/latest?${new URLSearchParams({ base: "EUR", symbols: code })}`, _options(signal));
+      if(!res.ok) return { refused: "service" };
+      const body = await res.json().catch(() => null);
+      const rate = body?.rates?.[code];
+      return Rates.isQuote(rate) ? { rate: Number(rate), date: Dates.isDay(body?.date) ? body.date : Dates.today() } : { refused: "service" };
+    }
+    catch(e) { return { refused: signal?.aborted ? "stopped" : "failed" }; }
+  }
+
+  /**
    * The rows of a price answer, `[day, opening or null, close]` as they come: the `date`, the `open` and the `close` of each row
    * of the list the go-between gives, and nothing else of it (an adjusted close is not the price of the day); null when it is no list.
    */
@@ -138,8 +159,14 @@ const Online = (() => {
     return { ...PAST_CACHE, signal: stop ? AbortSignal.any([late, stop]) : late };
   }
 
-  /** Whether a price question may be sent: there is a go-between, its symbol is one (`PriceHistory.isSymbol`) and it has a day to ask from. */
-  const _sendable = (question) => proxy().address !== "" && PriceHistory.isSymbol(question.symbol) && Dates.isDay(question.since);
+  /** Whether a text holds the key, in any case: a key pasted into a place which goes into an address must not be sent there. */
+  const _holds = (text, key) => { const k = typeof key === "string" ? key.trim().toLowerCase() : ""; return k !== "" && String(text).toLowerCase().includes(k); };
+
+  /**
+   * Whether a price question may be sent: there is a go-between, its symbol is one (`PriceHistory.isSymbol`) which is not the key (a key
+   * typed into the symbol of an instrument would go into the address) and it has a day to ask from.
+   */
+  const _sendable = (question, key = "") => proxy().address !== "" && PriceHistory.isSymbol(question.symbol) && !_holds(question.symbol, key) && Dates.isDay(question.since);
 
   /** The codes a rates question sends; none without a code, or without a day to ask from. */
   const _sent = ({ currencies, since }) => Dates.isDay(since) ? currencies.filter(Rates.isCode) : [];
@@ -150,12 +177,13 @@ const Online = (() => {
    * the key beside them; of its rates question the currency codes and the first day. What a run would not
    * send is not here, and a service which would be asked nothing is null.
    * @param {object[]} list  of `PriceHistory.gaps` or `questions`
+   * @param {string} [key]  the key of the price service, whose symbols which hold it are not among those sent
    * @returns {{prices: ?{host:string, via:string, symbols:string[], since:string},
    *   rates: ?{host:string, currencies:string[], since:string}}}
    */
-  function outline(list) {
+  function outline(list, key = "") {
     const asked = list.filter(q => !q.skip);
-    const prices = asked.filter(q => q.kind !== "rates" && _sendable(q));
+    const prices = asked.filter(q => q.kind !== "rates" && _sendable(q, key));
     const rates = asked.find(q => q.kind === "rates" && _sent(q).length);
     return {
       prices: prices.length ? { host: services.prices.host, via: proxy().host,
@@ -205,7 +233,7 @@ const Online = (() => {
   async function _askPrice(question, run) {
     const { key, cache } = run;
     // the rule of what may be sent holds here too, whoever made the list
-    if(!_sendable(question)) return { unsent: true };
+    if(!_sendable(question, key)) return { unsent: true };
     const params = { symbol: question.symbol, from: question.since };
     const stored = cache?.get(params);
     if(stored != null) {
@@ -424,9 +452,6 @@ const Online = (() => {
     return TEXT.test(s) && WORD.test(s) && !s.includes("..") ? s : null;
   }
 
-  /** Whether a text holds the key, in any case: a key pasted into a place which goes into an address must not be sent there. */
-  const _holds = (text, key) => { const k = typeof key === "string" ? key.trim().toLowerCase() : ""; return k !== "" && String(text).toLowerCase().includes(k); };
-
   /** What a click's question gives when it fails before an answer: the run's words, with the stop and a failure among them. */
   const _outcome = (got) => got === STOPPED ? { refused: "stopped" } : got;
 
@@ -496,6 +521,16 @@ const Online = (() => {
   }
 
   /**
+   * Why the last close is of an earlier day than the one asked: a Saturday or a Sunday had no session; today and yesterday, a weekday, may
+   * not be closed yet where the service has its close later; any earlier weekday had no session (a holiday of the exchange).
+   * @returns {"weekend"|"not_yet"|"no_session"}
+   */
+  function _gap(asked, today) {
+    if([0, 6].includes(Dates.weekday(asked))) return "weekend";
+    return asked >= Dates.addDays(today, -1) ? "not_yet" : "no_session";
+  }
+
+  /**
    * The close of a paper on a day, for a purchase on a day past: of that day, else of the last session before it (the day
    * itself may have had none), with the day it is from. One question, one of the day's, asking from `CLOSE_LOOKBACK` days
    * before. A metal's close goes through `PriceHistory.keptPrice` as every price does: in cents first, then divided by `units`.
@@ -507,23 +542,24 @@ const Online = (() => {
    * @param {object} options  as `search`'s, and:
    * @param {boolean} [options.metal]
    * @param {number} [options.units]  the instrument's `quote_units`
-   * @returns {Promise<{close:number, day:string} | {refused:string, first?:?string, message?:string}>}
+   * @param {string} [options.on]  the day which is today (the real one by default)
+   * @returns {Promise<{close:number, day:string, why?:string} | {refused:string, first?:?string, message?:string}>}
+   *   of the day asked, or `why` it is not: `weekend`, `not_yet` (today or yesterday, a weekday) or `no_session` (see `_gap`)
    */
-  async function closeOn(symbol, day, { key, signal, pause, onWait, metal = false, units = 1 } = {}) {
+  async function closeOn(symbol, day, { key, signal, pause, onWait, metal = false, units = 1, on = null } = {}) {
     const question = { symbol, since: Dates.isDay(day) ? Dates.addDays(day, -CLOSE_LOOKBACK) : "" };
-    if(!_sendable(question)) return { refused: "unsent" };
+    if(!_sendable(question, key)) return { refused: "unsent" };
     if(!key) return { refused: "key" };
-    if(_holds(symbol, key)) return { refused: "unsent" };
     const got = await _once(question, _send, { key, signal, pause, onWait });
     if(got.refused) return got;
     const rows = _rows(got.body, key);
     if(!rows) return { refused: "service" };
     const closes = rows.map(([d, , c]) => [d, PriceHistory.keptPrice(c, metal, units)])
-      .filter(([d, c]) => Dates.isDay(d) && PriceHistory.isPrice(c)).sort((a, b) => a[0] < b[0] ? -1 : 1);
+      .filter(([d, c]) => Dates.isDay(d) && ![0, 6].includes(Dates.weekday(d)) && PriceHistory.isPrice(c)).sort((a, b) => a[0] < b[0] ? -1 : 1);
     const last = closes.filter(([d]) => d <= day).at(-1);
     if(!last) return { refused: "none", first: closes[0]?.[0] ?? null };
-    return { close: last[1], day: last[0] };
+    return last[0] === day ? { close: last[1], day: last[0] } : { close: last[1], day: last[0], why: _gap(day, on ?? Dates.today()) };
   }
 
-  return { services, proxy, outline, fetchFx, download, fetchPrices, search, closeOn };
+  return { services, proxy, outline, fetchFx, rateOf, download, fetchPrices, search, closeOn };
 })();

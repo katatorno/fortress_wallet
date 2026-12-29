@@ -11,6 +11,9 @@
 // as it was to the byte; and what was put in from outside (`WalletHistory.contributed` of the first snapshot): unmoved by a purchase from an account,
 // up by what the purchase cost in the base currency when it came from outside, as long as the day is no later than the snapshot's.
 // Quantities, prices, fees and rates are quarters and powers of two, so that every sum is exact and compared exactly (but for the cents of an account).
+// Then, by the same counting from the plain numbers: what a form shows while it is filled (`Purchases.figures`: the price of an amount, the amount of a price, none
+// where the quantity or the pair is wrong) and a paper held for long (`Purchases.hold`: one new instrument with its quantity, day and what was paid for a unit,
+// no transaction, account or log moved, every refusal as counted, the same paper twice refused as held already).
 // usage: node .checks/probes/purchases.cjs [--runs N] [--seed S] [--app <tree>]
 
 "use strict";
@@ -249,6 +252,67 @@ for(let i = 0; i < RUNS; i++) {
   } catch(e) { off.crash.push(`run ${i}: ${String(e.stack || e).slice(0, 300)}`); }
 }
 
+// What the form of a purchase shows while it is filled (`Purchases.figures`), and what the owner has held for long (`Purchases.hold`): both counted
+// here from the plain numbers, as above. Quantities, prices and amounts are powers of two, so that every figure is exact.
+const FIG = [0.25, 0.5, 1, 2, 4, 8, 0, -1, "", "x", null, undefined, "2"];
+const FIGP = [0.25, 0.5, 1, 4, 16, 0, -2, "", "x", null, undefined, "0.5"];
+const wrongFigures = [], wrongHold = [], heldBack = [], keptHold = [];
+let figured = 0, figuredNone = 0, held = 0, heldRefused = 0, heldTwice = 0;
+const pos = (v) => (typeof v === "number" || (typeof v === "string" && v.trim() !== "" && !isNaN(Number(v)))) && Number(v) > 0 ? Number(v) : null;
+for(let i = 0; i < RUNS; i++) {
+  try {
+    const spec = { quantity: pick(FIG), price: pick(FIGP), amount: pick(FIGP) };
+    const q = pos(spec.quantity), p = pos(spec.price), a = pos(spec.amount);
+    const want = q === null || (p === null) === (a === null) ? null : p !== null ? { price: p, amount: p * q } : { price: a / q, amount: a };
+    const got = core.Purchases.figures(spec);
+    figured++;
+    if(!want) figuredNone++;
+    if(JSON.stringify(got) !== JSON.stringify(want)) wrongFigures.push(`run ${i}: ${JSON.stringify(spec)}: got ${JSON.stringify(got)}, mine ${JSON.stringify(want)}`);
+
+    // a paper held for long: new, in a currency of the wallet or one it lacks, with a day, a price or an amount, or neither
+    const w = wallet();
+    const franc = rnd() < 0.2;
+    const paper = { name: `Long ${i}`, ticker: "T", symbol: null, currency: franc ? "CHF" : pick(["EUR", "USD", "PLN"]), bucket: "fortress" };
+    [paper.symbol, paper.ticker] = franc ? ["NESN.SW", "NESN.CH"] : pick(SYMBOLS);
+    const wished = pick([null, null, null, null, null, "future", "both", "zeroprice", "zeroqty", "negative", "rate"]);
+    const quantity = wished === "zeroqty" ? 0 : wished === "negative" ? -1 : pick([0.25, 1, 2, 8]);
+    const kindOfPrice = pick(["price", "amount", "none"]);
+    const unit = pick([0.25, 0.5, 1, 4, 100.25]);
+    const day = wished === "future" ? plusDays(TODAY, 1 + upTo(3)) : pick([...DAYS, "", null]);
+    const s = { paper, quantity, bought: day, current: pick([null, "", 5, 12.5]), rate: franc && wished !== "rate" ? pick(RATES) : null };
+    if(kindOfPrice === "price") s.price = unit; else if(kindOfPrice === "amount") s.amount = unit * Math.max(quantity, 0.25);
+    if(wished === "both") { s.price = unit; s.amount = unit; }
+    if(wished === "zeroprice" && kindOfPrice !== "none") { delete s.price; delete s.amount; s[kindOfPrice] = 0; }
+    const was = JSON.stringify(w);
+    const key = wished === "future" ? "err_day_future" : wished === "zeroqty" ? "warn_quantity_zero" : wished === "negative" ? "warn_quantity_positive"
+      : wished === "both" ? "warn_purchase_price_or_amount" : wished === "zeroprice" && kindOfPrice !== "none" ? "warn_purchase_above_zero" : franc && wished === "rate" ? "err_purchase_rate_needed" : null;
+    let got2 = null, thrown = null;
+    held++;
+    try { got2 = core.Purchases.hold(w, s, TODAY); } catch(e) { thrown = e.key; }
+    if(key || thrown) {
+      heldRefused++;
+      if(thrown !== key) wrongHold.push(`run ${i}: asked for ${wished}: code ${thrown}, mine ${key}`);
+      if(JSON.stringify(w) !== was) keptHold.push(`run ${i}: refused (${thrown}), yet the wallet changed`);
+      continue;
+    }
+    const before = JSON.parse(was), asset = w.assets.find(x => x.id === got2.assetId);
+    const paid = kindOfPrice === "price" ? unit : kindOfPrice === "amount" ? Number((unit * Math.max(quantity, 0.25) / quantity).toPrecision(12)) : null;
+    if(!asset || asset.opening_quantity !== quantity || (asset.bought ?? null) !== (day || null) || (asset.paid ?? null) !== paid || got2.paid !== paid || got2.quantity !== quantity) {
+      wrongHold.push(`run ${i}: ${JSON.stringify(asset)} for ${quantity} on ${JSON.stringify(day)}, ${kindOfPrice} ${unit}: result ${JSON.stringify(got2)}, mine paid ${paid}`);
+    }
+    if(!got2.added || w.assets.length !== before.assets.length + 1 || (!blank(s.current) && asset.price !== s.current)) wrongHold.push(`run ${i}: a new paper is one new instrument, priced by what was found`);
+    if(JSON.stringify([w.transactions, w.cash, w.cash_log]) !== JSON.stringify([before.transactions, before.cash, before.cash_log])) heldBack.push(`run ${i}: a paper held for long moved a transaction, an account or the log`);
+    if(franc && w.settings.fx.CHF !== s.rate) wrongHold.push(`run ${i}: CHF at ${s.rate}: the wallet holds ${w.settings.fx.CHF}`);
+    // the same paper again is held already: refused, the wallet as it was
+    const after = JSON.stringify(w);
+    heldTwice++;
+    let twice = null;
+    try { core.Purchases.hold(w, { ...s, quantity: 1 }, TODAY); } catch(e) { twice = e.key; }
+    if(twice !== "warn_hold_already") wrongHold.push(`run ${i}: the same paper twice: code ${twice}, mine warn_hold_already`);
+    if(JSON.stringify(w) !== after) keptHold.push(`run ${i}: refused as held already, yet the wallet changed`);
+  } catch(e) { off.crash.push(`run ${i}: hold or figures: ${String(e.stack || e).slice(0, 300)}`); }
+}
+
 console.log(`${RUNS} wallets made, ${purchases} purchases (${booked} from an account, ${outside} from outside, ${refusals} refused), ${added} new instruments, ${twins} of a paper held already, ${currencies} currencies added, ${putChecked} counted in what was put in`);
 list(seen);
 const min = Math.max(1, Math.floor(RUNS / 100));
@@ -268,4 +332,7 @@ say(!off.saved.length && !off.price.length, "the transaction is the one asked fo
 say(!off.paper.length && added > 0 && twins > 0, `a new paper is one new instrument with what it came with, a paper the wallet holds already is that one, a paper held is bought by its id (${added} added, ${twins} found)` + show(off.paper));
 say(!off.currency.length && currencies > 0, `a currency the wallet lacks is added with the rate given, and no other rate changes (${currencies} added)` + show(off.currency));
 say(!off.put.length && putChecked > 0, `what was put in: unmoved by a purchase from an account, up by its cost from outside (${putChecked} purchases)` + show(off.put));
+say(!wrongFigures.length && figured > 0 && figuredNone > 0 && figured > figuredNone, `what the form shows is the other of the price and the amount, counted as a purchase counts, and none where the quantity or the pair is wrong (${figured} sets, ${figuredNone} of them none)` + show(wrongFigures));
+say(!wrongHold.length && held > 0 && heldRefused > 0 && heldTwice > 0, `a paper held for long is one new instrument with its quantity, its day and what was paid for a unit, every refusal is the one I count on, the same paper again is held already (${held} papers, ${heldRefused} refused, ${heldTwice} twice)` + show(wrongHold));
+say(!heldBack.length && !keptHold.length, "a paper held for long moves no transaction, account or log, and a refusal leaves the wallet as it was, to the byte" + show([...heldBack, ...keptHold]));
 done();

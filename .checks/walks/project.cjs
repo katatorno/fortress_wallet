@@ -16,6 +16,7 @@ const os = require("node:os");
 const path = require("node:path");
 // the repo's export maker (.tests/export.cjs), in the shape this walk is written in
 const { zip, workbook: book, xtbSheets } = require("../../.tests/export.cjs");
+const { BUY_PAGE } = require("../buy-page.cjs");
 const exportOf = (spec) => xtbSheets({ day: spec.report,
   names: Object.fromEntries(spec.lots.map(l => [l.ticker, l.name])),
   lots: spec.lots.map(l => ({ id: l.id, ticker: l.ticker, volume: l.volume, openPrice: l.open, openDay: l.day, price: l.price, side: l.side })),
@@ -157,11 +158,46 @@ module.exports = async function walk(h) {
       LocalFile.stamp = async () => stampNow();
       LocalFile.write = async (h, text) => { disk.writes.push(text); disk.file = text; disk.modified++; return stampNow(); }; })();
     true`);
+  await js(BUY_PAGE);
+  // the table of a category as the steps have it: a cell of a row typed, the symbol of the quotes typed in the window of the row, and the table saved
+  await js(`window.setCell = (name, key, v) => { const r = gridRow(panel('instruments_title'), name); const g = r.closest('.edit-grid');
+      const i = [...g.querySelectorAll('thead th')].findIndex(x => x.textContent.trim() === t(key)); const inp = r.children[i].querySelector('input'); inp.value = v; inp.dispatchEvent(new Event('input', { bubbles: true })); return inp.value; };
+    window.saveTable = () => [...document.querySelectorAll('.view button')].find(b => b.textContent.trim().endsWith(t('btn_save_instruments'))).click();
+    window.typeSymbol = (name, text) => { gridRow(panel('instruments_title'), name).querySelector('.quote-cell').click(); const d = dlg();
+      const i = d.querySelector('input[aria-label="' + t('quotes_symbol_field') + '"]'); i.value = text; i.dispatchEvent(new Event('input', { bubbles: true })); button(t('btn_use'), d).click(); };
+    true`);
   const T = async (key, vars) => js(`t(${q(key)}${vars ? ", " + q(vars) : ""})`);
   const N = async (v) => js(`num(${v})`);
   const tab = async (label) => { const ok = await js(`openTab(${q(label)})`); await quiet(); if(!ok) throw new Error("no tab " + label); };
   const toasts = async () => { await quiet(); const list = await js("shownToasts()"); await js("(() => { for(const a of [...document.querySelectorAll('.alert')]) if(!a.querySelector('.alert-confirm')) a.querySelector('.alert-close')?.click(); })()"); await quiet(); return list; };
   const press = async (code) => { const r = await js(code); await quiet(); return r; };
+  /**
+   * A paper put in by the form of a purchase in its mode "held for long", typed in by hand (no search is asked): the name, the currency, how many; then, where given, the
+   * price and the symbol of the quotes typed in the table of the category (the symbol in the window of the row), and the table saved. Gives what the form said.
+   */
+  const addPaper = async (name, { currency = "EUR", quantity = "1", price = "", symbol = "" } = {}) => {
+    await js(`(() => { if(buyState().mode !== t('buy_mode_held')) buyMode('buy_mode_held'); return true; })()`);
+    await js(`buyManual(${q(name)}, ${q(currency)})`);
+    await js(`buyFill(t('buy_how_many'), [${q(quantity)}])`);
+    await press("buyBtn(t('btn_add')).click()");
+    const said = await toasts();
+    if(price !== "" || symbol) {
+      if(price !== "") await js(`setCell(${q(name)}, 'col_price', ${q(price)})`);
+      if(symbol) await js(`typeSymbol(${q(name)}, ${q(symbol)})`);
+      await press("saveTable()"); await toasts();
+    }
+    return said;
+  };
+  /** A metal of the list put in by the same form (held for long): the metal chosen by its ticker, the unit if given, how many; the price, where given, typed in the table. */
+  const addMetal = async (ticker, quantity, { unit = null, price = "" } = {}) => {
+    await js(`(() => { if(buyState().mode !== t('buy_mode_held')) buyMode('buy_mode_held'); return true; })()`);
+    await js(`buyFill(t('field_metal'), [${q(ticker)}${unit ? ", " + q(unit) : ""}])`);
+    await js(`buyFill(t('buy_how_many'), [${q(quantity)}])`);
+    await press("buyBtn(t('btn_add')).click()");
+    const said = await toasts();
+    if(price !== "") { await js(`setCell(gridNames(panel('instruments_title'))[0], 'col_price', ${q(price)})`); await press("saveTable()"); await toasts(); }
+    return said;
+  };
   const view = "document.querySelector('.view')";
   const next = () => press(`(() => { const b = button(t('btn_next'), ${view}); if(!b) return false; b.click(); return true; })()`, 750);
   const back = () => press(`(() => { const b = button(t('btn_back'), ${view}); if(!b) return false; b.click(); return true; })()`, 600);
@@ -321,9 +357,9 @@ module.exports = async function walk(h) {
   // ---------------------------------------------------------------- 5. the step of the shares
   const s5 = await js(`({ text: ${view}.innerText, order: order(), zone: !!zone(), stock: !!panel('stock_title') })`);
   see("5. the step of the shares", s5.order);
-  check("5. it asks about an account at XTB, saying that all the export brings goes among the shares and ETFs, with the import panel open, then 'or enter by hand' with the form of a new instrument open; no table of what is held while there is nothing",
+  check("5. it asks about an account at XTB, saying that all the export brings goes among the shares and ETFs, with the import panel open, then 'or enter by hand' with the form of a purchase open; no table of what is held while there is nothing",
     s5.text.includes(await T("new_xtb_question")) && s5.text.includes(await T("new_xtb_help")) && s5.text.includes(await T("new_by_hand")) && s5.text.indexOf(await T("new_xtb_question")) < s5.text.indexOf(await T("new_by_hand"))
-    && JSON.stringify(s5.order) === q([`${await T("import_title")} (open)`, `${await T("import_steps_title")} (folded)`, `${await T("add_instrument_title")} (open)`, await T("instruments_title")]) && s5.zone && !s5.stock && JSON.stringify(await js("gridNames(panel('instruments_title'))")) === "[]", s5);
+    && JSON.stringify(s5.order) === q([`${await T("import_title")} (open)`, `${await T("import_steps_title")} (folded)`, await T("buy_title"), `${await T("buy_manual_title")} (folded)`, await T("instruments_title")]) && s5.zone && !s5.stock && JSON.stringify(await js("gridNames(panel('instruments_title'))")) === "[]", s5);
   // the steps of the download are in this step as in the market's tab: folded, above the field, seven steps in the order of the texts and two notes
   const dl_steps = await js(`(() => { const d = fold('import_steps_title'); if(!d) return null; const was = d.open; if(!was) d.querySelector('summary').click();
     const r = { was, inside: imp().contains(d), above: !!(d.compareDocumentPosition(zone()) & Node.DOCUMENT_POSITION_FOLLOWING), items: [...d.querySelectorAll('ol > li')].map(li => li.textContent.trim()), notes: [...d.querySelectorAll('small')].map(x => x.textContent.trim()) };
@@ -356,30 +392,23 @@ module.exports = async function walk(h) {
   see("5. the step after the import", s5b);
   // the step lists what the category holds in the tab's own table, so what the import brought is seen
   check("5. the step is drawn again and stays the shares' (2 of 7): the panel open and empty, and under the form the instruments' table lists the four instruments the import brought which are held, the fund of bonds among them",
-    await stepIs(2, 7, EQ) && s5b.st === "new" && !s5b.table && JSON.stringify(s5b.order) === q([`${await T("import_title")} (open)`, `${await T("import_steps_title")} (folded)`, `${await T("add_instrument_title")} (open)`, await T("instruments_title")])
+    await stepIs(2, 7, EQ) && s5b.st === "new" && !s5b.table && JSON.stringify(s5b.order) === q([`${await T("import_title")} (open)`, `${await T("import_steps_title")} (folded)`, await T("buy_title"), `${await T("buy_manual_title")} (folded)`, await T("instruments_title")])
     && s5b.stock === null && JSON.stringify([...(s5b.held || [])].sort()) === q(["Euro Bond Fund", "New Fund", "Nike Inc", "Prime All Country World"]), s5b);
   // an instrument by hand
-  const form = "fold('add_instrument_title')";
-  const formsNow = () => js(`(() => { const f = ${form}; const c = [...f.querySelectorAll('input:not([type=file]):not([type=checkbox]), select')];
-    return { n: c.length, text: f.textContent, open: f.open, labels: [...f.querySelectorAll('row > strong')].map(s => s.textContent.trim()), list: c.length === 8 ? [...c[0].options].map(o => [o.value, o.textContent.trim()]) : null, kind: c[6]?.tagName, units: c.length === 8 && c[6].options ? [...c[6].options].map(o => [o.value, o.textContent.trim()]) : null, c: c.map(x => [x.value, x.disabled]) }; })()`);
-  const liveOf = async (symbol) => await T("add_symbol_live", { symbol }), none = await T("add_symbol_none");
-  const f5 = await formsNow();
-  check("5. the form of the shares in the step is open, with six fields (name, ticker, bucket, currency, quantity, price) under five labels, the ticker called just so with its example under it, no unit, no symbol and no line of the symbol yet",
-    f5.open && f5.n === 6 && JSON.stringify(f5.labels) === q([await T("col_name"), await T("field_ticker_descr"), await T("col_bucket"), await T("field_opening_quantity"), await T("field_unit_price")])
-    && f5.text.includes(await T("field_ticker_example")) && !f5.text.includes(none) && !f5.text.includes(await liveOf("")), f5);
-  const liveSaid = [];
-  for(const ticker of ["NYSE:NKE", "SWX:WEBG", "GALP.PT"]) { await js(`fill(${form}, t('field_ticker_descr'), [${q(ticker)}])`); liveSaid.push((await formsNow()).text); }
-  check("5. the line under the ticker follows what is typed: NYSE:NKE is asked as NKE.US, SWX:WEBG has no prices, GALP.PT is GALP.LS",
-    liveSaid[0].includes(await liveOf("NKE.US")) && !liveSaid[0].includes(none) && liveSaid[1].includes(none) && !liveSaid[1].includes(await liveOf("NKE.US")) && liveSaid[2].includes(await liveOf("GALP.LS")) && !liveSaid[2].includes(none), liveSaid);
-  await js(`fill(${form}, t('field_ticker_descr'), ['NYSE:NKE'])`);
-  const typed = [await js(`fill(${form}, t('col_name'), ['Hand Fund'])`), await js(`fill(${form}, t('col_bucket'), [${q(EQ)}, 'EUR'])`), await js(`fill(${form}, t('field_opening_quantity'), ['3'])`), await js(`fill(${form}, t('field_unit_price'), ['10'])`)];
-  await press(`button(t('btn_add'), ${form}).click()`);
-  const said5c = await toasts();
+  // an instrument by hand: the form of a purchase in its mode "held for long" (the steps begin so), the paper typed in the folded part
+  const f5 = await js("buyState()"), tPrices0 = await T("btn_prices");
+  check("5. the form of the shares in the step is the form of a purchase in its mode 'held for long' (that one chosen in the toggle), with no key and so no search: in its place the sentence which says a key is needed and the way to the price window, and the paper typed by hand folded; no ticker and no symbol to type",
+    f5.mode === await T("buy_mode_held") && f5.labels.includes(await T("buy_what")) && f5.text.includes(await T("search_need_key")) && f5.buttons.some(b => b.endsWith(tPrices0)) && f5.found.length === 0
+    && ![await T("col_ticker"), await T("col_price_symbol")].some(x => f5.text.includes(x)) && await js("buyP().querySelector('details')?.open === false"), f5);
+  const said5c = await addPaper("Hand Fund", { quantity: "3", price: "10", symbol: "nke.us" });
   const hand = await js("(() => { const a = Store.get().assets.find(x => x.name === 'Hand Fund'); return a ? [a.category, a.bucket, a.currency, a.opening_quantity, a.price] : null; })()");
-  see("5. an instrument typed by hand", [typed, said5c, hand]);
-  check("5. an instrument typed into the form is added (said in green) and the step stays", said5c.length === 1 && said5c[0].startsWith("ok | " + await T("flash_instrument_added", { name: "Hand Fund" }))
+  see("5. an instrument typed by hand", [said5c, hand]);
+  check("5. a paper typed into the form is added (said in green: how many of what are held) and the step stays; its price and its symbol are typed in the table of the shares afterwards",
+    said5c.length === 1 && said5c[0].startsWith("ok | " + await T("flash_hold_done", { quantity: await js("Texts.count(Store.get(), 3)"), name: "Hand Fund" }))
+    && said5c[0].includes(" 3 × Hand Fund")
     && JSON.stringify(hand) === q(["equities", EQ, "EUR", 3, 10]) && await stepIs(2, 7, EQ) && JSON.stringify(await js("gridNames(panel('stock_title'))")) === q(["Hand Fund"]), [said5c, hand]);
-  check("5. the share typed by hand has the ticker typed, the symbol which follows it (NKE.US) and the unit pcs", await js("(() => { const a = Store.get().assets.find(x => x.name === 'Hand Fund'); return !!a && a.ticker === 'NYSE:NKE' && a.price_symbol === 'NKE.US' && a.unit === 'pcs'; })()"));
+  check("5. the share typed by hand has no ticker, the symbol typed in the window of its quotes (NKE.US, in capitals) and the unit pcs; its cell of quotes names the paper", await js("(() => { const a = Store.get().assets.find(x => x.name === 'Hand Fund'); return !!a && a.ticker === '' && a.price_symbol === 'NKE.US' && a.unit === 'pcs'; })()")
+    && !(await js("gridRow(panel('instruments_title'), 'Hand Fund').querySelector('.quote-cell').textContent")).includes(await T("quotes_none")));
   // its day and price, in the table of what is held
   const dayTyped = await js(`(() => { const r = gridRow(panel('stock_title'), 'Hand Fund'); if(!r) return 'no row'; const d = r.querySelector('input[type=date]'); const n = [...r.querySelectorAll('input[type=number]')]; setVal(d, '2025-03-03'); setVal(n[n.length - 1], '9.5'); return [d.value, n.length]; })()`);
   await press("button(t('btn_save'), panel('stock_title')).click()");
@@ -583,7 +612,7 @@ module.exports = async function walk(h) {
     s8.saves === 2 && s8.keep.buttons.length === 2 && s8.keep.buttons[0].endsWith(await T("btn_save_as_file")) && s8.keep.buttons[1].endsWith(await T("btn_download_copy")) && s8.keep.primary[0] && !s8.keep.primary[1]
     && JSON.stringify(s8.keep.sentences) === q([await T("new_save_help")]) && s8.back && !s8.next && !s8.text.includes(await T("tab_mortgage")), s8);
   check("8. the step says what the prices lack in a panel of its own, with one way to the price window; it is not a sentence under the net worth", s8.prices !== null && s8.prices.buttons.length === 1 && s8.prices.buttons[0].endsWith(await T("btn_prices")), s8.prices);
-  check("8. every instrument held has a price (the export brought them, the one typed has its own), so the panel says nothing of a price missing, and says that prices can be downloaded for 3 of them: the three which have a symbol (Prime All Country World, Nike and the Hand Fund typed as NYSE:NKE)",
+  check("8. every instrument held has a price (the export brought them, the one typed has its own), so the panel says nothing of a price missing, and says that prices can be downloaded for 3 of them: the three which have a symbol (Prime All Country World, Nike and the Hand Fund typed with the symbol NKE.US)",
     symbols8.length === 6 && symbols8.every(([, price]) => price > 0) && symbols8.filter(([, , symbol]) => symbol !== "").length === 3 && JSON.stringify(s8.prices.sentences) === q([await T("new_prices_ask", { count: 3 })]), [symbols8, s8.prices.sentences]);
   check("8. no bar over the last step says the changes are only in this tab, and no bar of information stands in it (the sentence which sent the reader to a tab for the prices is gone)", s8.banner === "" && !s8.text.includes(await T("banner_download_needed")) && s8.notes === 0, [s8.banner, s8.notes]);
   await shot(`new23-done-${LG}.png`);
@@ -688,46 +717,47 @@ module.exports = async function walk(h) {
   await js(`tick(${q(ME)}, true)`); await js(`tick(${q(LOAN)}, true)`);
   await next();
   const s15 = await js(`({ order: order(), zone: !!zone(), bonds: !!panel('bonds_title'), same: bare(WalletFile.serialize(Store.get())) === bare(freshText(['metals'])) })`);
-  check("12. with the metals alone the project has six steps, and the metals' has the form of a new instrument and the instruments' table, and nothing of the shares or the bonds", await stepIs(2, 6, ME) && s15.same && JSON.stringify(s15.order) === q([`${await T("add_instrument_title")} (open)`, await T("instruments_title")]) && !s15.zone && !s15.bonds, [await step(), s15]);
-  const mf = await formsNow();
-  check("12. the form of the metals in the step begins with the list (gold, silver, the one typed by hand), gold chosen, its name in the wallet's language, its ticker XAU and dollars, both locked, and the troy ounce or the gram to choose for its unit, the ounce chosen; it has no symbol, no example of a ticker, no line of the gram",
-    mf.open && mf.n === 8 && JSON.stringify(mf.list) === q([["XAU", await T("metal_gold")], ["XAG", await T("metal_silver")], ["", await T("metal_other")]]) && mf.c[0][0] === "XAU" && mf.c[1][0] === await T("metal_gold") && !mf.c[1][1]
-    && mf.c[2][0] === "XAU" && mf.c[2][1] && mf.c[4][0] === "USD" && mf.c[4][1] && mf.c[6][0] === "oz" && !mf.c[6][1] && mf.kind === "SELECT"
-    && JSON.stringify(mf.units) === q([["oz", await T("unit_troy_ounce")], ["g", await T("unit_gram")]]) && !mf.c[3][1] && !mf.c[5][1] && !mf.c[7][1]
-    && ![await T("field_ticker_example"), await T("col_price_symbol"), await T("add_metal_other_note"), await T("add_metal_gram_note")].some(x => mf.text.includes(x)), mf);
-  await js(`fill(${form}, t('field_metal'), [''])`);
-  const mo = await formsNow();
-  check("12. choosing the metal typed by hand empties the name and the ticker, unlocks them and the currency, has the unit as text (the ounce to begin with, no choice) and says in a line that the service has no prices for it",
-    mo.c[1][0] === "" && mo.c[2][0] === "" && mo.c.slice(1).every(([, d]) => !d) && mo.c[6][0] === "oz" && mo.kind === "INPUT" && mo.units === null && mo.text.includes(await T("add_metal_other_note")), mo);
-  await js(`fill(${form}, t('field_metal'), ['XAG'])`);
-  const ms = await formsNow();
-  check("12. silver gives its name and XAG, the ticker and the currency locked again, the unit a choice with the ounce chosen, and the note of a metal of one's own is gone", ms.c[1][0] === await T("metal_silver") && ms.c[2][0] === "XAG" && ms.c[2][1] && ms.c[4][1] && ms.c[6][0] === "oz" && !ms.c[6][1] && ms.kind === "SELECT" && !ms.text.includes(await T("add_metal_other_note")), ms);
-  // gold in grams: the gram chosen in the form says the price is of a gram; added, the instrument is held in grams, and a download of ounce prices becomes the price of a gram
-  await js(`fill(${form}, t('field_metal'), ['XAU'])`);
-  await js(`fill(${form}, t('field_opening_quantity'), ['10', 'g'])`);
-  const gf = await formsNow();
-  check("12. the gram chosen in the step's form for gold shows the line which says the price is the price of a gram, and the line was not there for the ounce", gf.text.includes(await T("add_metal_gram_note")) && gf.c[6][0] === "g" && gf.c[1][0] === await T("metal_gold") && gf.c[2][0] === "XAU", gf);
-  await js(`fill(${form}, t('col_name'), ['Gold in grams'])`); await js(`fill(${form}, t('field_unit_price'), ['75'])`);
-  await press(`button(t('btn_add'), ${form}).click()`);
+  const GOLD = await T("metal_gold"), SILVER = await T("metal_silver"), tChange = await T("btn_change_paper");
+  check("12. with the metals alone the project has six steps, and the metals' has the form of a purchase and the instruments' table, and nothing of the shares or the bonds", await stepIs(2, 6, ME) && s15.same && JSON.stringify(s15.order) === q([await T("buy_title"), `${await T("buy_manual_title")} (folded)`, await T("instruments_title")]) && !s15.zone && !s15.bonds, [await step(), s15]);
+  const metalForm = async () => js(`(() => { const c = buyCtrls(t('field_metal')); return { metals: [...c[0].options].map(o => [o.value, o.textContent.trim()]), metal: c[0].value, units: [...c[1].options].map(o => [o.value, o.textContent.trim()]), unit: c[1].value, state: buyState() }; })()`);
+  const mf = await metalForm();
+  check("12. the form of the metals in the step begins with the list of the metals (gold, silver), gold chosen, and the troy ounce or the gram to choose for its unit, the ounce chosen; the paper typed by hand is folded under it, and there is no search, no ticker, no symbol and no line of the gram",
+    mf.state.mode === await T("buy_mode_held") && q(mf.metals) === q([["XAU", GOLD], ["XAG", SILVER]]) && mf.metal === "XAU" && q(mf.units) === q([["oz", await T("unit_troy_ounce")], ["g", await T("unit_gram")]]) && mf.unit === "oz"
+    && ![await T("col_ticker"), await T("col_price_symbol"), await T("buy_gram_note"), await T("search_need_key"), await T("btn_search")].some(x => mf.state.text.includes(x)) && await js("buyP().querySelector('details')?.open === false"), mf);
+  const handNote = await js("buyP().textContent.includes(t('buy_manual_help'))");
+  await js("buyManual('Platinum bar', 'USD', 'oz')"); await quiet();
+  const mo = await js("buyState()");
+  check("12. a metal typed by hand, in the folded part, becomes the paper chosen: its name and currency in a line with the way to change it, no choice of a metal left, and the fold said before that such a paper has no quotes",
+    handNote && !!mo.line && mo.line.includes("Platinum bar") && mo.line.includes("USD") && mo.buttons.some(b => b.endsWith(tChange)) && (await js("buyCtrls(t('field_metal')).length")) === 0, mo);
+  await js(`[...buyP().querySelectorAll('button')].find(b => b.textContent.trim().endsWith(${q(tChange)})).click()`); await quiet();
+  const ms = await metalForm();
+  check("12. the way back from it gives the list of the metals again, gold chosen and the ounce", ms.metal === "XAU" && ms.unit === "oz" && ms.state.line === null, ms);
+  await js("buyFill(t('field_metal'), ['XAG'])"); await quiet();
+  const ms2 = await metalForm();
+  check("12. silver chosen keeps the ounce as its unit and the form as it is, with no line of the gram", ms2.metal === "XAG" && ms2.unit === "oz" && !ms2.state.text.includes(await T("buy_gram_note")), ms2);
+  // gold in grams: the gram chosen in the form says the price is the price of a gram; added, the instrument is held in grams, and a download of ounce prices becomes the price of a gram
+  await js("buyFill(t('field_metal'), ['XAU', 'g'])"); await quiet();
+  const gf = await metalForm();
+  check("12. the gram chosen in the step's form for gold shows the line which says the price is the price of a gram, and the line was not there for the ounce", gf.state.text.includes(await T("buy_gram_note")) && gf.unit === "g" && gf.metal === "XAU", gf);
+  await js("buyFill(t('buy_how_many'), ['10'])");
+  await press("buyBtn(t('btn_add')).click()");
   const saidG = await toasts();
-  check("12. gold added in grams is held in grams: the unit g, the number of grams in an ounce as the quotation, the quantity and the price typed, and the wallet opens",
-    saidG.length === 1 && saidG[0].startsWith("ok | ") && await js("(() => { const a = Store.get().assets.find(x => x.name === 'Gold in grams'); return !!a && a.ticker === 'XAU' && a.unit === 'g' && a.quote_units === 31.1034768 && a.price === 75 && a.opening_quantity === 10 && a.currency === 'USD' && a.price_symbol === ''; })()")
+  await js(`setCell(${q(GOLD)}, 'col_price', '75')`); await press("saveTable()"); await toasts();
+  check("12. gold added in grams is held in grams: the unit g, the number of grams in an ounce as the quotation, the quantity typed and the price typed in the table; the wallet opens",
+    saidG.length === 1 && saidG[0].startsWith("ok | ") && await js("(() => { const a = Store.get().assets.find(x => x.ticker === 'XAU'); return !!a && a.name === " + q(GOLD) + " && a.unit === 'g' && a.quote_units === 31.1034768 && a.price === 75 && a.opening_quantity === 10 && a.currency === 'USD' && a.price_symbol === ''; })()")
     && await js("!WalletFile.check(Store.get()).length"), saidG);
-  await js(`(() => { const a = Store.get().assets.find(x => x.name === 'Gold in grams'); a.price_updated = ${JSON.stringify(h.SESSIONS.at(-10))}; PriceHistory.takePrices(Store.get(), { asset_id: a.id, kind: 'days', metal: true, symbol: 'XAUUSD.FOREX', since: ${JSON.stringify(h.SESSIONS.at(-5))}, until: ${JSON.stringify(h.L)} }, [[${JSON.stringify(h.SESSIONS.at(-2))}, null, '2345.678'], [${JSON.stringify(h.L)}, null, '3000.127']]); })()`);
-  const gramed = await js("(() => { const a = Store.get().assets.find(x => x.name === 'Gold in grams'), p = Valuation.positions(Store.get()).find(x => x.id === a.id); return { price: a.price, value: p.value_base, rate: Store.get().settings.fx.USD, stored: Object.values(Store.get().prices[a.id]).map(x => x[1]) }; })()");
+  await js(`(() => { const a = Store.get().assets.find(x => x.ticker === 'XAU'); a.price_updated = ${JSON.stringify(h.SESSIONS.at(-10))}; PriceHistory.takePrices(Store.get(), { asset_id: a.id, kind: 'days', metal: true, symbol: 'XAUUSD.FOREX', since: ${JSON.stringify(h.SESSIONS.at(-5))}, until: ${JSON.stringify(h.L)} }, [[${JSON.stringify(h.SESSIONS.at(-2))}, null, '2345.678'], [${JSON.stringify(h.L)}, null, '3000.127']]); })()`);
+  const gramed = await js("(() => { const a = Store.get().assets.find(x => x.ticker === 'XAU'), p = Valuation.positions(Store.get()).find(x => x.id === a.id); return { price: a.price, value: p.value_base, rate: Store.get().settings.fx.USD, stored: Object.values(Store.get().prices[a.id]).map(x => x[1]) }; })()");
   check("12. after a made-up download the price of the gram is the ounce's, in cents (3000.13), divided by 31.1034768, 96.456419, the older close 75.415363, and ten grams are worth ten times it",
     gramed.price === 96.456419 && JSON.stringify(gramed.stored) === q([75.415363, 96.456419]) && Math.abs(gramed.value - 10 * 96.456419 / gramed.rate) < 1e-9, gramed);
-  check("12. the table of the step names the gold in grams", JSON.stringify(await js("gridNames(panel('instruments_title'))")) === q(["Gold in grams"]), await js("gridNames(panel('instruments_title'))"));
+  check("12. the table of the step names the gold in grams", JSON.stringify(await js("gridNames(panel('instruments_title'))")) === q([GOLD]), await js("gridNames(panel('instruments_title'))"));
   // taken out again (by the logic, as a table would), and the step drawn anew: the rest of the walk is as it was
-  await js("(() => { const d = Store.get(); Instruments.save(d, [{ id: d.assets.find(x => x.name === 'Gold in grams').id, delete: true }]); })()");
+  await js("(() => { const d = Store.get(); Instruments.save(d, [{ id: d.assets.find(x => x.ticker === 'XAU').id, delete: true }]); })()");
   await back(); await next();
   check("12. the gold in grams is gone, the step is the metals' again with its form", await stepIs(2, 6, ME) && !(await js("Store.get().assets.length")), await step());
-  await js(`fill(${form}, t('field_metal'), ['XAU'])`);
-  await js(`fill(${form}, t('col_name'), ['Gold coin'])`); await js(`fill(${form}, t('col_bucket'), [${q(ME)}, 'USD'])`); await js(`fill(${form}, t('field_opening_quantity'), ['2', 'oz'])`); await js(`fill(${form}, t('field_unit_price'), ['3000'])`);
-  await press(`button(t('btn_add'), ${form}).click()`);
-  const said15 = await toasts();
-  check("12. a metal typed by hand is added, and the table of what is held appears with it", said15.length === 1 && said15[0].startsWith("ok | ") && JSON.stringify(await js("gridNames(panel('instruments_title'))")) === q(["Gold coin"]) && !(await js("!!panel('stock_title')")) && await stepIs(2, 6, ME), said15);
-  check("12. gold of the list is added under the name typed, with the ticker XAU, dollars, the ounce, one unit of the quotation and no price symbol", await js("(() => { const a = Store.get().assets.find(x => x.name === 'Gold coin'); return !!a && a.ticker === 'XAU' && a.price_symbol === '' && a.unit === 'oz' && a.quote_units === 1 && a.currency === 'USD'; })()"));
+  const said15 = await addMetal("XAU", "2", { price: "3000" });
+  check("12. a metal of the list is added, and the table of what is held appears with it", said15.length === 1 && said15[0].startsWith("ok | ") && JSON.stringify(await js("gridNames(panel('instruments_title'))")) === q([GOLD]) && !(await js("!!panel('stock_title')")) && await stepIs(2, 6, ME), said15);
+  check("12. gold of the list is added under its own name, with the ticker XAU, dollars, the ounce, one unit of the quotation and no price symbol", await js("(() => { const a = Store.get().assets.find(x => x.ticker === 'XAU'); return !!a && a.name === " + q(GOLD) + " && a.price_symbol === '' && a.unit === 'oz' && a.quote_units === 1 && a.currency === 'USD'; })()"));
   const withGold = await wallet();
   await back();
   await js(`tick(${q(EQ)}, true)`);
@@ -735,7 +765,7 @@ module.exports = async function walk(h) {
   const s16 = await js(`({ ask: question(), cats: Object.keys(Store.get().categories), st: st(), assets: Store.get().assets.map(a => a.name), rail: rail() })`);
   see("12. another choice taken", s16);
   check("12. the shares ticked beside the metals come into the project, which keeps its gold coin: no question, still new, at the step of the shares (2 of 7)",
-    s16.ask === null && JSON.stringify(s16.cats) === q(["equities", "metals"]) && JSON.stringify(s16.assets) === q(["Gold coin"]) && s16.st.kind === "new" && s16.st.unsaved && await stepIs(2, 7, EQ) && s16.rail.includes(await T("tab_market")) && s16.rail.includes(ME)
+    s16.ask === null && JSON.stringify(s16.cats) === q(["equities", "metals"]) && JSON.stringify(s16.assets) === q([GOLD]) && s16.st.kind === "new" && s16.st.unsaved && await stepIs(2, 7, EQ) && s16.rail.includes(await T("tab_market")) && s16.rail.includes(ME)
     && restOf(await wallet()) === restOf(withGold), [s16, await step()]);
   // the export with a bond fund, into a project which keeps no bonds: the fund is a share, so it is previewed in the shares' bucket and nothing is refused
   const before17 = await wallet();
@@ -854,9 +884,8 @@ module.exports = async function walk(h) {
     s27.ask === null && s27.same && s27.base === "PLN" && s27.fx.PLN === 4.3 && s27.opens === 0 && s27.st === "new" && await stepIs(2, 6, EQ), s27);
   steps16.push(await js(`${view}.innerText`));
   // an instrument in dollars is counted in zlotys: 4 of them at 25 dollars, over the rate of the dollar and times that of the zloty
-  await js(`fill(${form}, t('col_name'), ['Dollar Fund'])`); await js(`fill(${form}, t('col_bucket'), [${q(EQ)}, 'USD'])`); await js(`fill(${form}, t('field_opening_quantity'), ['4'])`); await js(`fill(${form}, t('field_unit_price'), ['25'])`);
-  await press(`button(t('btn_add'), ${form}).click()`);
-  const said28 = await toasts();
+  const added28 = await addPaper("Dollar Fund", { currency: "USD", quantity: "4", price: "25" });
+  const said28 = added28;
   const fx28 = await js("Store.get().settings.fx");
   const worth28 = 4 * 25 / fx28.USD * fx28.PLN;
   const row28 = await js(`(() => { const p = panel('instruments_title'), r = p ? gridRow(p, 'Dollar Fund') : null; return { row: r ? r.innerText : null, heading: p ? p.querySelector('thead').innerText : null }; })()`);
@@ -1457,7 +1486,8 @@ module.exports = async function walk(h) {
     window.saveTable = () => [...document.querySelectorAll('.view button')].find(b => b.textContent.trim().endsWith(t('btn_save_instruments'))).click();
     true`);
   const bannerNow = () => js("document.querySelector('.banner-slot').textContent");
-  const priceButtons = () => js(`[...${view}.querySelectorAll('button')].filter(b => b.textContent.trim().endsWith(t('btn_prices'))).length`);
+  // the step's own button; the form of a purchase has one more of its own where the wallet has no key (it stands in place of the search)
+  const priceButtons = () => js(`[...${view}.querySelectorAll('button')].filter(b => !b.closest('.buy') && b.textContent.trim().endsWith(t('btn_prices'))).length`);
   const openPrices = async (code) => { await press(code); await waitFor("!!dlg()"); await quiet(); };
   const downloadAll = async () => {
     await js("button(t('btn_prices_download'), dlg()).click()");
@@ -1465,15 +1495,9 @@ module.exports = async function walk(h) {
     await quiet();
   };
   const closeWin = async () => { await js("dlg() && button(t('btn_close'), dlg()) && button(t('btn_close'), dlg()).click()"); await quiet(); };
-  const addShare = async (name, ticker, quantity, price) => {
-    await js(`fill(${form}, t('col_name'), [${q(name)}])`);
-    await js(`fill(${form}, t('col_bucket'), [${q(EQ)}, 'EUR'])`);
-    await js(`fill(${form}, t('field_ticker_descr'), [${q(ticker)}])`);
-    await js(`fill(${form}, t('field_opening_quantity'), [${q(quantity)}])`);
-    await js(`fill(${form}, t('field_unit_price'), [${q(price)}])`);
-    await press(`button(t('btn_add'), ${form}).click()`);
-    return toasts();
-  };
+  // a share as the old form added it: the name, a ticker of the broker's from which the symbol of its quotes followed (typed now in the window of the quotes), how many and the price
+  const SYMBOL_OF = { "NYSE:NKE": "NKE.US", "NYSE:GPC": "GPC.US" };
+  const addShare = (name, ticker, quantity, price) => addPaper(name, { quantity, price, symbol: SYMBOL_OF[ticker] || "" });
   /** The wallet as `text` is, with the answers of the stand-in (those which `only` lets through) taken as the logic takes them. */
   function logicOf24(text, only = () => true) {
     const d = core.WalletFile.parse(text);
@@ -1508,9 +1532,7 @@ module.exports = async function walk(h) {
   banners24.push(await bannerNow());
   const text24b = await js(`${view}.innerText`);
   check("24. the step of the metals opens with the same button, one, above its sentence", await stepIs(3, 7, ME) && await priceButtons() === 1 && text24b.indexOf(tBtnPrices) < text24b.indexOf(await T("new_category_help", { category: ME })), text24b.slice(0, 300));
-  await js(`fill(${form}, t('field_metal'), ['XAU'])`); await js(`fill(${form}, t('field_opening_quantity'), ['2', null])`); await js(`fill(${form}, t('field_unit_price'), [''])`);
-  await press(`button(t('btn_add'), ${form}).click()`);
-  const gold24 = await toasts();
+  const gold24 = await addMetal("XAU", "2");
   const gold24Name = await js("Store.get().assets.find(a => a.ticker === 'XAU').name");
   check("24. gold is added in the metals' step with no price", gold24.length === 1 && gold24[0].startsWith("ok | ") && await js("Store.get().assets.filter(a => a.category === 'metals').map(a => [a.ticker, a.opening_quantity, a.price].join('|')).join()") === "XAU|2|0", gold24);
   await next();
@@ -1659,8 +1681,7 @@ module.exports = async function walk(h) {
   await next();
   await addShare("Bare", "SWX:WEBG", "2", "");
   await next();
-  await js(`fill(${form}, t('field_metal'), ['XAU'])`); await js(`fill(${form}, t('field_opening_quantity'), ['1', null])`); await js(`fill(${form}, t('field_unit_price'), [''])`);
-  await press(`button(t('btn_add'), ${form}).click()`); await toasts();
+  await addMetal("XAU", "1");
   await next();
   const metals24 = await lastStep();
   await openPrices("panel('new_prices_title').querySelector('button').click()");

@@ -80,10 +80,13 @@ const Dates = (() => {
     return Math.round((ms(b) - ms(a)) / 86400000);
   }
 
+  /** The weekday of a day "YYYY-MM-DD": 0 for Sunday to 6 for Saturday; null for what is no day of the calendar. */
+  const weekday = (day) => isDay(day) ? new Date(Date.UTC(+day.slice(0, 4), +day.slice(5, 7) - 1, +day.slice(8, 10))).getUTCDay() : null;
+
   /** A date as "MM.YYYY", a dash for none. */
   const monthYear = (date) => date ? `${date.slice(5, 7)}.${date.slice(0, 4)}` : "–";
   /** A date as "DD.MM.YYYY", a dash for none. */
   const dayMonthYear = (date) => date ? `${date.slice(8, 10)}.${date.slice(5, 7)}.${date.slice(0, 4)}` : "–";
 
-  return { iso, today, isDate, isDay, parse, addDays, countDays, addMonths, daysBetween, monthYear, dayMonthYear };
+  return { iso, today, isDate, isDay, parse, addDays, countDays, addMonths, daysBetween, weekday, monthYear, dayMonthYear };
 })();

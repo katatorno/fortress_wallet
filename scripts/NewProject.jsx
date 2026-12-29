@@ -37,7 +37,7 @@ const _STEP_EXTRAS = {
       importPanel(app, true),
       <strong>{app.T("new_by_hand")}</strong>,
     ],
-    panels: (app, category) => [addInstrumentPanel(app, [category], true), instrumentTable(app, [category]), openingPanel(app, category)],
+    panels: (app, category) => [buyPanel(app, [category], "held"), instrumentTable(app, [category]), openingPanel(app, category)],
   },
   bonds: { panels: (app, category) => [addBondPanel(app, category, true), bondsPanel(app, category), bondDetailsPanel(app)], help: "new_bonds_help", prices: false },
 };
@@ -177,7 +177,7 @@ function _categoryStep(app, category) {
       {extra.help ? <small tone="note">{T(extra.help)}</small> : null}
       {extra.before ? extra.before(app) : null}
       {extra.panels ? extra.panels(app, category)
-        : [addInstrumentPanel(app, [category], true), holdingsPanel(app, category)]}
+        : [buyPanel(app, [category], "held"), holdingsPanel(app, category)]}
     </stack>
   );
 }

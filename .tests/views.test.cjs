@@ -409,27 +409,26 @@ function accountForms(texts) {
 const _bare = (text) => text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|\s)\/\/.*$/gm, "$1");
 
 /**
- * The faults of the form which adds an instrument and of the tables of the instruments, in the texts of the views: a table has the column of the
- * unit only behind `withUnit ?`, which is `Categories.hasUnit`'s; the form has the field of the unit only where the category has one, takes the metals from
- * `Categories.metalList` and has no field of the symbol; the line under the ticker is `PriceHistory.symbolFor`'s and works out nothing itself
- * (no case, no split, no market or ending of its own); and no view names a metal, its ticker or its name at the price service (the list of the
- * metals is the logic's).
+ * The faults of the form which adds a paper (Buy.jsx) and of the tables of the instruments, in the texts of the views: a table has the column of the
+ * unit only behind `withUnit ?`, which is `Categories.hasUnit`'s; the form has the field of the unit of a paper typed by hand only where the category has one, takes the
+ * metals from `Categories.metalList` and has no field of the symbol (a paper comes with its symbol, from the search or from the table of the metals); the
+ * quote in a few words, `quoteLabel`, is `Listings.parts`' and works out nothing itself (no case, no split, no market or ending of its own); and no view
+ * names a metal, its ticker or its name at the price service (the list of the metals is the logic's).
  */
 function instrumentForms(texts) {
-  const wrong = [], instruments = _bare(texts["scripts/Instruments.jsx"] ?? "");
-  const form = declText(instruments, "addInstrumentPanel"), live = declText(instruments, "_showSymbol");
+  const wrong = [], buy = _bare(texts["scripts/Buy.jsx"] ?? "");
+  const manual = declText(buy, "_manualChoice"), panel = declText(buy, "buyPanel"), label = declText(_bare(texts["scripts/Search.jsx"] ?? ""), "quoteLabel");
   for(const file of ["scripts/Instruments.jsx", "scripts/Holdings.jsx"]) {
     const code = _bare(texts[file] ?? ""), columns = code.match(/key:\s*"unit"/g)?.length ?? 0, guarded = code.match(/\(withUnit \? \[\{ key: "unit"/g)?.length ?? 0;
     if(!columns) wrong.push(`${file}: the table has no column of the unit at all`);
     if(columns !== guarded) wrong.push(`${file}: a column of the unit is not shown only where the category has a unit (withUnit)`);
     if(!/const withUnit = [^;\n]*\bCategories\.hasUnit\(/.test(code)) wrong.push(`${file}: withUnit is not Categories.hasUnit's`);
   }
-  if(!/\bunit: [^\n]*\bCategories\.hasUnit\(/.test(form)) wrong.push("Instruments.jsx: the form has the field of the unit without asking Categories.hasUnit");
-  if(!/\bCategories\.metalList\(/.test(form)) wrong.push("Instruments.jsx: the form does not take the metals from Categories.metalList");
-  if(/(?:^|[\s{,])\w*symbol\w*\s*:\s*<(?:Input|NumberInput|Select)\b|\bf\.\w*symbol|col_price_symbol/i.test(form)) wrong.push("Instruments.jsx: the form has a field of the symbol: it follows the ticker");
-  if(!/\b_showSymbol\(/.test(form)) wrong.push("Instruments.jsx: the ticker of the form does not show the symbol it comes to");
-  if(!/\bPriceHistory\.symbolFor\(/.test(live)) wrong.push("Instruments.jsx: _showSymbol does not ask PriceHistory.symbolFor");
-  if(/\.(?:toUpperCase|toLowerCase|split|replace|slice|startsWith|endsWith|includes|match|indexOf)\(|\b(?:NYSE|NASDAQ|AMEX|BATS)\b|\.(?:US|DE|PT|LIS|DEX)\b/.test(live)) wrong.push("Instruments.jsx: _showSymbol works the symbol out itself");
+  if(!/\bconst unit = [^\n]*\bCategories\.hasUnit\(/.test(manual)) wrong.push("Buy.jsx: the form has the field of the unit without asking Categories.hasUnit");
+  if(!/\blist: [^\n]*\bCategories\.metalList\(/.test(panel)) wrong.push("Buy.jsx: the form does not take the metals from Categories.metalList");
+  if(/(?:^|[\s{,])\w*symbol\w*\s*:\s*<(?:Input|NumberInput|Select)\b|\bf\.\w*symbol|col_price_symbol/i.test(buy)) wrong.push("Buy.jsx: the form has a field of the symbol: a paper comes with it");
+  if(!/\bListings\.parts\(/.test(label)) wrong.push("Search.jsx: quoteLabel does not ask Listings.parts");
+  if(/\.(?:toUpperCase|toLowerCase|split|replace|slice|startsWith|endsWith|includes|match|indexOf|lastIndexOf)\(|\b(?:NYSE|NASDAQ|AMEX|BATS)\b|\.(?:US|DE|PT|LIS|DEX)\b/.test(label)) wrong.push("Search.jsx: quoteLabel works the symbol out itself");
   for(const [file, text] of Object.entries(texts)) {
     const code = _bare(text), named = code.match(/\b(?:XAU|XAG)\b|["'`](?:GOLD|SILVER)["'`]|["']metal_(?:gold|silver)["']/g);
     if(named) wrong.push(`${file}: names a metal itself (${[...new Set(named)].join(", ")}): the list is Categories.metalList's`);
@@ -440,26 +439,26 @@ function instrumentForms(texts) {
 /**
  * The faults of the choice of the unit of a metal, in the texts of the views: the units offered are those of the metal chosen, each named by
  * the key the list gives it (`m.units`, `u.name`); the line of the gram stands only for a metal of the list whose unit chosen is not the ounce
- * (the number of the unit in an ounce, `in_ounce`, is read from the list, in one place); the choice is a field only where there are metals and
- * stands only for a metal of the list; the note under the table of a category stands only where the category has a list of metals; and no view
- * writes the code of a unit of a metal, nor the number of grams in an ounce or its inverse (the table of the metals is the logic's).
+ * (the number of the unit in an ounce, `in_ounce`, is read from the list, in one place, `_gramNote`); the choice is a field only where there are
+ * metals; the note under the table of a category stands only where the category has a list of metals; and no view writes the code of a unit
+ * of a metal, nor the number of grams in an ounce or its inverse (the table of the metals is the logic's).
  */
 function unitChoice(texts) {
-  const wrong = [], instruments = _bare(texts["scripts/Instruments.jsx"] ?? "");
-  const settle = declText(instruments, "_settleMetal"), rows = declText(instruments, "_instrumentRows"), per = declText(instruments, "_perOunce"), form = declText(instruments, "addInstrumentPanel");
-  if(!/\bm\.units\.map\(/.test(settle) || !/\bu\.name\b/.test(settle)) wrong.push("Instruments.jsx: the units offered are not those of the metal chosen, each named by its own key");
-  if(!/\bm\.units\.find\(/.test(per) || !/\.in_ounce\b/.test(per)) wrong.push("Instruments.jsx: _perOunce does not read the number of the unit from the metal's list");
-  if(!/\bunits: metals\.length \?/.test(form)) wrong.push("Instruments.jsx: the choice of the units is a field where there are no metals");
-  if(!/\bm \? f\.units : f\.unit\b/.test(rows)) wrong.push("Instruments.jsx: the choice of the unit is not shown for a metal of the list only");
-  if(!/\bm && _perOunce\(f, m\) !== 1 \? _formLine\(T\("add_metal_gram_note"\)\)/.test(rows)) wrong.push("Instruments.jsx: the line of the gram is not shown for a metal of the list whose unit is not the ounce, only");
+  const wrong = [], buy = _bare(texts["scripts/Buy.jsx"] ?? "");
+  const choice = declText(buy, "_metalChoice"), gram = declText(buy, "_gramNote"), what = declText(buy, "_whatRows");
+  if(!/\bm\.units\.map\(/.test(choice) || !/\bu\.name\b/.test(choice)) wrong.push("Buy.jsx: the units offered are not those of the metal chosen, each named by its own key");
+  if(!/\bm\.units\.find\(/.test(gram) || !/\.in_ounce\b/.test(gram)) wrong.push("Buy.jsx: _gramNote does not read the number of the unit from the metal's list");
+  if(!/\bif\(b\.list\.length\) return \[_metalChoice\(b\)/.test(what)) wrong.push("Buy.jsx: the choice of a metal is a field where there are no metals");
+  if(!/\bb\.paper\?\.kind === "metal" \? b\.list\.find\(/.test(gram)) wrong.push("Buy.jsx: the line of the gram is not for a metal of the list only");
+  if(!/\bm && per !== undefined && per !== 1 \? formNote\(<small tone="note">\{b\.T\("buy_gram_note"\)\}/.test(gram)) wrong.push("Buy.jsx: the line of the gram is not shown for a metal of the list whose unit is not the ounce, only");
   if(!/Categories\.metalList\(category\)\.length \? <small tone="note">\{T\("metal_unit_help"\)\}/.test(_bare(texts["scripts/Holdings.jsx"] ?? ""))) wrong.push("Holdings.jsx: the note of the unit is not under the table of a category with a list of metals only");
   for(const [file, text] of Object.entries(texts)) {
     const code = _bare(text);
     const own = code.match(/["'`](?:oz|g|gram|grams|ounce|kg|t)["'`]|(?<![\w.])31\.10\d*|(?<![\w.])0\.0321\d*/g);
     if(own) wrong.push(`${file}: writes a unit of a metal or the grams in an ounce itself (${[...new Set(own)].join(", ")}): the table of the metals is Categories'`);
-    if(file !== "scripts/Instruments.jsx" && /\bin_ounce\b/.test(code)) wrong.push(`${file}: reads the number of a unit in an ounce: only _perOunce of Instruments.jsx does`);
+    if(file !== "scripts/Buy.jsx" && /\bin_ounce\b/.test(code)) wrong.push(`${file}: reads the number of a unit in an ounce: only _gramNote of Buy.jsx does`);
   }
-  if((instruments.match(/\bin_ounce\b/g) ?? []).length > 1) wrong.push("Instruments.jsx: reads the number of a unit in an ounce in more than one place");
+  if((buy.match(/\bin_ounce\b/g) ?? []).length > 1) wrong.push("Buy.jsx: reads the number of a unit in an ounce in more than one place");
   return wrong;
 }
 
@@ -515,39 +514,40 @@ function callsOf(code, name) {
 
 /**
  * The faults of the move of an instrument from the bonds' tab to the equities, in the texts of the views: the table of the instruments takes the
- * categories it may move an instrument to as one argument, `moveTo`, and asks the one function `_bucketOptions` for the buckets of them, which
+ * categories it may move an instrument to as one argument, `moveTo`, and asks the one function `bucketOptions` for the buckets of them, which
  * says the category of each bucket when there are several; only the folded table of the bonds' tab (`Category.jsx`) is given one, and the form
- * which adds an instrument is not; `instrumentChange` says where an instrument went from the `moved` the save gives, naming the category by
+ * which adds a paper is not; `instrumentChange` says where an instrument went from the `moved` the save gives, naming the category by
  * `Texts.categoryLabel`, and compares no list of its own before and after; the table writes no category and no list of buckets of its own.
  */
 function instrumentMove(texts) {
-  const wrong = [], ins = _bare(texts["scripts/Instruments.jsx"] ?? ""), cat = _bare(texts["scripts/Category.jsx"] ?? "");
-  const table = declText(ins, "instrumentTable"), change = declText(ins, "instrumentChange"), options = declText(ins, "_bucketOptions"), panels = declText(ins, "instrumentPanels"), form = declText(ins, "addInstrumentPanel");
+  const wrong = [], ins = _bare(texts["scripts/Instruments.jsx"] ?? ""), cat = _bare(texts["scripts/Category.jsx"] ?? ""), buy = _bare(texts["scripts/Buy.jsx"] ?? "");
+  const table = declText(ins, "instrumentTable"), change = declText(ins, "instrumentChange"), options = declText(ins, "bucketOptions");
   if(!/^function instrumentTable\(app, categories, only = \(\) => true, moveTo = \[\]\)/.test(table)) wrong.push("Instruments.jsx: instrumentTable does not take moveTo as its fourth argument, empty by default");
-  if((table.match(/\bmoveTo\b/g) ?? []).length !== 2 || !/options: _bucketOptions\(app, categories, moveTo\)/.test(table)) wrong.push("Instruments.jsx: the column of the bucket does not take the buckets it may move to from _bucketOptions(app, categories, moveTo), the one place");
+  if((table.match(/\bmoveTo\b/g) ?? []).length !== 2 || !/options: bucketOptions\(app, categories, moveTo\)/.test(table)) wrong.push("Instruments.jsx: the column of the bucket does not take the buckets it may move to from bucketOptions(app, categories, moveTo), the one place");
   const own = KNOWN_IDS.filter(id => table.includes(`"${id}"`));
   if(own.length) wrong.push(`Instruments.jsx: instrumentTable writes a category of its own (${own.join(", ")}): the categories to move to are given`);
   if(/\bBuckets\.of\([^)]*moveTo|\bmoveTo\.(?:flatMap|map)\(/.test(table)) wrong.push("Instruments.jsx: instrumentTable lists the buckets to move to itself");
-  if(!/function _bucketOptions\(app, categories, more = \[\]\)/.test(options) || !/const all = \[...categories, ...more\.filter\(c => [\s\S]*?Buckets\.of\(data, c\)\.length\)/.test(options)
+  if(!/function bucketOptions\(app, categories, more = \[\]\)/.test(options) || !/const all = \[...categories, ...more\.filter\(c => [\s\S]*?Buckets\.of\(data, c\)\.length\)/.test(options)
     || !/const several = all\.length > 1;/.test(options) || !/Texts\.categoryLabel\(data, data\.buckets\[b\]\.category\)/.test(options)) {
-    wrong.push("Instruments.jsx: _bucketOptions does not offer the buckets of the categories to move to after the others, only where the wallet has some, each saying its category where there are several");
+    wrong.push("Instruments.jsx: bucketOptions does not offer the buckets of the categories to move to after the others, only where the wallet has some, each saying its category where there are several");
   }
-  const options2 = callsOf(ins, "_bucketOptions").filter(a => a.length);
-  if(options2.length !== 2 || options2.filter(a => a.length === 3).length !== 1 || options2.filter(a => a.length === 2).length !== 1) wrong.push("Instruments.jsx: _bucketOptions is not asked for with the categories to move to by the table alone (the form asks for the buckets of its own categories)");
-  if(!/instrumentTable\(app, categories, only, moveTo\)/.test(panels) || !/addInstrumentPanel\(app, categories\)/.test(panels) || /moveTo/.test(form)) wrong.push("Instruments.jsx: instrumentPanels does not give moveTo to the table alone");
+  const mine = callsOf(ins, "bucketOptions").filter(a => a.length);
+  if(mine.length !== 1 || mine[0].length !== 3) wrong.push("Instruments.jsx: bucketOptions is not asked for with the categories to move to by the table alone");
+  const forms = callsOf(buy, "bucketOptions").filter(a => a.length);
+  if(!forms.length || forms.some(a => a.length !== 2) || /\bmoveTo\b/.test(buy)) wrong.push("Buy.jsx: the form asks for the buckets of its own categories alone (bucketOptions with two arguments, no moveTo)");
   if(!/const \{ buckets, cleared = \[\], moved = \[\] \} = done;/.test(change) || !/moved\.map\(m => T\("flash_instrument_moved", \{ name: m\.name, category: Texts\.categoryLabel\(data, m\.category\) \}\)\)/.test(change)) {
     wrong.push("Instruments.jsx: instrumentChange does not say where an instrument went from the moved of the result, the category by Texts.categoryLabel");
   }
   if(/\bValuation\b|\bdata\.assets\b|\.positions\(|\.category\s*[!=]==?/.test(change)) wrong.push("Instruments.jsx: instrumentChange compares lists or categories itself: what moved is the logic's to say");
   for(const [file, text] of Object.entries(texts)) {
     if(file === "scripts/Instruments.jsx") continue;
-    for(const args of [...callsOf(_bare(text), "instrumentTable"), ...callsOf(_bare(text), "instrumentPanels")]) {
+    for(const args of callsOf(_bare(text), "instrumentTable")) {
       if(args.length > 3 && file !== "scripts/Category.jsx") wrong.push(`${file}: gives the categories to move to to a table of instruments: only the folded table of the bonds' tab has them`);
     }
   }
-  const mine = [...callsOf(cat, "instrumentTable"), ...callsOf(cat, "instrumentPanels")];
-  if(mine.length !== 1 || mine[0].length !== 4 || !/^\[\w+\]$/.test(mine[0][3])) wrong.push("Category.jsx: the folded table of the bonds' tab is not given the one category to move to, as an array");
-  if(/\baddInstrumentPanel\([^)]*\bshares\b/.test(cat)) wrong.push("Category.jsx: the form which adds an instrument is given the categories to move to");
+  const tables = callsOf(cat, "instrumentTable");
+  if(tables.length !== 1 || tables[0].length !== 4 || !/^\[\w+\]$/.test(tables[0][3])) wrong.push("Category.jsx: the folded table of the bonds' tab is not given the one category to move to, as an array");
+  if(/\bbuyPanel\([^)]*\bshares\b/.test(cat)) wrong.push("Category.jsx: the form which adds a paper is given the categories to move to");
   return wrong;
 }
 
@@ -892,38 +892,39 @@ ok("the search for the form of a new account finds a form which takes no part, r
   && formFaults("scripts/NewProject.jsx", "addAccountPanel(app, \"cash\", true)", "addAccountPanel(app, true)") === 1
   && accountForms({}).length >= 5);
 const goodInstrumentTexts = {
-  "scripts/Instruments.jsx": "function instrumentTable(app, categories) {\n  const withUnit = categories.some(c => Categories.hasUnit(c));\n  return columns = [...(withUnit ? [{ key: \"unit\", label: 1 }] : []), { key: \"price\" }];\n}\n\n"
-    + "function _showSymbol(app, ticker, line) {\n  const symbol = PriceHistory.symbolFor(ticker.value);\n  line.textContent = symbol ? app.T(\"a\", { symbol }) : app.T(\"b\");\n}\n\n"
-    + "function addInstrumentPanel(app, categories, open = false) {\n  const metals = Categories.metalList(categories[0]);\n  const f = {\n    ticker: <Input onChange={() => _showSymbol(app, f.ticker, live)} />,\n    unit: categories.some(c => Categories.hasUnit(c)) ? <Input /> : null,\n  };\n  return f;\n}\n",
-  "scripts/Holdings.jsx": "function holdingsPanel(app, category) {\n  const withUnit = Categories.hasUnit(category);\n  return [...(withUnit ? [{ key: \"unit\" }] : []), { key: \"price_symbol\", label: 1 }];\n}\n",
+  "scripts/Instruments.jsx": "function instrumentTable(app, categories) {\n  const withUnit = categories.some(c => Categories.hasUnit(c));\n  return columns = [...(withUnit ? [{ key: \"unit\", label: 1 }] : []), { key: \"price\" }];\n}\n",
+  "scripts/Buy.jsx": "function _manualChoice(b) {\n  const unit = b.categories.some(c => Categories.hasUnit(c)) ? <Input /> : null;\n  return unit;\n}\n\n"
+    + "function buyPanel(app, categories, mode = \"bought\") {\n  const b = { list: categories.length === 1 ? Categories.metalList(categories[0]) : [], mode };\n  return b;\n}\n",
+  "scripts/Search.jsx": "function quoteLabel(app, symbol) {\n  const parts = Listings.parts(symbol);\n  return parts ? `${parts.code} · ${parts.ending}` : \"\";\n}\n",
+  "scripts/Holdings.jsx": "function holdingsPanel(app, category) {\n  const withUnit = Categories.hasUnit(category);\n  return [...(withUnit ? [{ key: \"unit\" }] : []), quoteColumn(app, category)];\n}\n",
   "scripts/Widgets.jsx": "// the net worth (gold, purple) and the metal_gold of a comment, XAU too\nconst W = 1;\n",
 };
-/** How many faults the rule of the instrument form finds in the made-up texts with `from` of `file` changed to `to`. */
+/** How many faults the rule of the form of a paper finds in the made-up texts with `from` of `file` changed to `to`. */
 const instrumentFaults = (file, from, to) => instrumentForms({ ...goodInstrumentTexts, [file]: goodInstrumentTexts[file].replace(from, to) }).length;
-ok("the search for the form of an instrument and its tables finds a unit column which is always there, a unit which is not asked of the category, a field of the symbol, a symbol worked out in the view, metals taken from the form's own list or written in any view, and spares the right ones and a comment",
+ok("the search for the form of a paper and its tables finds a unit column which is always there, a unit which is not asked of the category, a field of the symbol, a quote worked out in the view, metals taken from the form's own list or written in any view, and spares the right ones and a comment",
   !instrumentForms(goodInstrumentTexts).length
   && instrumentFaults("scripts/Instruments.jsx", "...(withUnit ? [{ key: \"unit\", label: 1 }] : [])", "{ key: \"unit\", label: 1 }") === 1
   && instrumentFaults("scripts/Holdings.jsx", "...(withUnit ? [{ key: \"unit\" }] : [])", "{ key: \"unit\" }") === 1
   && instrumentFaults("scripts/Holdings.jsx", "Categories.hasUnit(category)", "true") === 1
   && instrumentFaults("scripts/Instruments.jsx", "const withUnit = categories.some(c => Categories.hasUnit(c))", "const withUnit = true") === 1
-  && instrumentFaults("scripts/Instruments.jsx", "unit: categories.some(c => Categories.hasUnit(c)) ? <Input /> : null", "unit: <Input />") === 1
-  && instrumentFaults("scripts/Instruments.jsx", "Categories.metalList(categories[0])", "[{ ticker: \"X\" }]") === 1
-  && instrumentFaults("scripts/Instruments.jsx", "    unit: categories", "    symbol: <Input />,\n    unit: categories") === 1
-  && instrumentFaults("scripts/Instruments.jsx", "    unit: categories", "    price_symbol: <Input />,\n    unit: categories") === 1
-  && instrumentFaults("scripts/Instruments.jsx", "onChange={() => _showSymbol(app, f.ticker, live)}", "") === 1
-  && instrumentFaults("scripts/Instruments.jsx", "PriceHistory.symbolFor(ticker.value)", "ticker.value") === 1
-  && instrumentFaults("scripts/Instruments.jsx", "PriceHistory.symbolFor(ticker.value)", "PriceHistory.symbolFor(ticker.value.toUpperCase())") === 1
-  && instrumentFaults("scripts/Instruments.jsx", "PriceHistory.symbolFor(ticker.value)", "PriceHistory.symbolFor(ticker.value) || ticker.value.split(\":\").pop()") === 1
-  && instrumentFaults("scripts/Instruments.jsx", "PriceHistory.symbolFor(ticker.value)", "PriceHistory.symbolFor(ticker.value) || (ticker.value.endsWith(\".US\") ? 1 : 0)") === 1
+  && instrumentFaults("scripts/Buy.jsx", "const unit = b.categories.some(c => Categories.hasUnit(c)) ? <Input /> : null", "const unit = <Input />") === 1
+  && instrumentFaults("scripts/Buy.jsx", "Categories.metalList(categories[0])", "[{ ticker: \"X\" }]") === 1
+  && instrumentFaults("scripts/Buy.jsx", "const b = { list:", "const b = { symbol: <Input />, list:") === 1
+  && instrumentFaults("scripts/Buy.jsx", "const b = { list:", "const f = { price_symbol: <Input /> }, b = { list:") === 1
+  && instrumentFaults("scripts/Buy.jsx", "const b = { list:", "const t = T(\"col_price_symbol\"), b = { list:") === 1
+  && instrumentFaults("scripts/Search.jsx", "Listings.parts(symbol)", "symbol") === 1
+  && instrumentFaults("scripts/Search.jsx", "Listings.parts(symbol)", "Listings.parts(symbol.toUpperCase())") === 1
+  && instrumentFaults("scripts/Search.jsx", "const parts = Listings.parts(symbol);", "const parts = Listings.parts(symbol) || { code: symbol.split(\":\").pop() };") === 1
+  && instrumentFaults("scripts/Search.jsx", "const parts = Listings.parts(symbol);", "const parts = Listings.parts(symbol) || (symbol.endsWith(\".US\") ? 1 : 0);") === 1
   && instrumentFaults("scripts/Holdings.jsx", "return [", "const gold = \"XAU\";\n  return [") === 1
   && instrumentFaults("scripts/Holdings.jsx", "return [", "const metals = [\"GOLD\", \"SILVER\"];\n  return [") === 1
-  && instrumentFaults("scripts/Instruments.jsx", "const metals =", "const names = [\"metal_gold\"], metals =") === 1
+  && instrumentFaults("scripts/Buy.jsx", "const b =", "const names = [\"metal_gold\"], b =") === 1
   && instrumentForms({}).length >= 6);
 const goodUnitTexts = {
-  "scripts/Instruments.jsx": "const _perOunce = (f, m) => m.units.find(u => u.unit === f.units.value)?.in_ounce ?? 1;\n\n"
-    + "function _settleMetal(app, f, metals) {\n  f.units.replaceChildren(...options(m.units.map(u => [u.unit, Texts.tr(app.data, u.name)])));\n}\n\n"
-    + "function _instrumentRows(app, f, metals, live) {\n  return [\n    formRow(T(\"a\"), f.qty, m ? f.units : f.unit),\n    m && _perOunce(f, m) !== 1 ? _formLine(T(\"add_metal_gram_note\")) : null,\n  ];\n}\n\n"
-    + "function addInstrumentPanel(app, categories, open = false) {\n  const f = {\n    units: metals.length ? <Select onChange={() => redraw()}></Select> : null,\n  };\n  return f;\n}\n",
+  "scripts/Buy.jsx": "function _metalChoice(b) {\n  b.units.replaceChildren(...options(m.units.map(u => [u.unit, Texts.tr(data, u.name)])));\n  return formRow(T(\"a\"), b.metal, b.units);\n}\n\n"
+    + "function _gramNote(b) {\n  const m = b.paper?.kind === \"metal\" ? b.list.find(x => x.ticker === b.paper.ticker) : null;\n  const per = m && m.units.find(u => u.unit === b.paper.unit)?.in_ounce;\n"
+    + "  return m && per !== undefined && per !== 1 ? formNote(<small tone=\"note\">{b.T(\"buy_gram_note\")}</small>) : null;\n}\n\n"
+    + "function _whatRows(b) {\n  if(b.list.length) return [_metalChoice(b), formNote(1)];\n  return [];\n}\n",
   "scripts/Holdings.jsx": "function holdingsPanel(app, category) {\n  return <stack>{Categories.metalList(category).length ? <small tone=\"note\">{T(\"metal_unit_help\")}</small> : null}</stack>;\n}\n",
   "scripts/Widgets.jsx": "// the gram (\"g\") of a comment, 31.1034768 of an ounce, and a note (gram)\nconst W = 1;\n",
 };
@@ -931,17 +932,16 @@ const goodUnitTexts = {
 const unitFaults = (file, from, to) => unitChoice({ ...goodUnitTexts, [file]: goodUnitTexts[file].replace(from, to) }).length;
 ok("the search for the choice of the unit of a metal finds units of the view's own, a number of grams in an ounce written in a view, units not of the metal chosen, the choice for another than a metal of the list or where there are none, a line of the gram for the ounce or for any, a number read in a second place, a note under every table, and spares the right ones and a comment",
   !unitChoice(goodUnitTexts).length
-  && unitFaults("scripts/Instruments.jsx", "m.units.map(u => [u.unit,", "[[\"oz\", 1], [\"g\", 2]].map(u => [u[0],") === 2
-  && unitFaults("scripts/Instruments.jsx", "m.units.map(u => [u.unit, Texts.tr(app.data, u.name)])", "m.units.map(u => [u.unit, u.unit])") === 1
-  && unitFaults("scripts/Instruments.jsx", "m.units.find(u => u.unit === f.units.value)?.in_ounce ?? 1", "f.units.value === 1 ? 31.1035 : 1") === 2
-  && unitFaults("scripts/Instruments.jsx", "m.units.find(u => u.unit === f.units.value)?.in_ounce ?? 1", "f.units.value === \"g\" ? 31.1034768 : 1") === 2
-  && unitFaults("scripts/Instruments.jsx", "m.units.find(u => u.unit === f.units.value)?.in_ounce ?? 1", "m.units.find(u => u.unit === f.units.value).in_ounce") === 0
-  && unitFaults("scripts/Instruments.jsx", "units: metals.length ?", "units: true ?") === 1
-  && unitFaults("scripts/Instruments.jsx", "m ? f.units : f.unit", "f.units") === 1
-  && unitFaults("scripts/Instruments.jsx", "m && _perOunce(f, m) !== 1 ?", "m ?") === 1
-  && unitFaults("scripts/Instruments.jsx", "m && _perOunce(f, m) !== 1 ?", "_perOunce(f, m) !== 1 ?") === 1
-  && unitFaults("scripts/Instruments.jsx", "m && _perOunce(f, m) !== 1 ?", "m && f.units.value === \"g\" ?") === 2
-  && unitFaults("scripts/Instruments.jsx", "    m && _perOunce", "    f.units.value.in_ounce, m && _perOunce") === 1
+  && unitFaults("scripts/Buy.jsx", "m.units.map(u => [u.unit,", "[[\"oz\", 1], [\"g\", 2]].map(u => [u[0],") === 2
+  && unitFaults("scripts/Buy.jsx", "m.units.map(u => [u.unit, Texts.tr(data, u.name)])", "m.units.map(u => [u.unit, u.unit])") === 1
+  && unitFaults("scripts/Buy.jsx", "m.units.find(u => u.unit === b.paper.unit)?.in_ounce", "b.paper.unit === 1 ? 31.1035 : 1") === 2
+  && unitFaults("scripts/Buy.jsx", "m.units.find(u => u.unit === b.paper.unit)?.in_ounce", "b.paper.unit === \"g\" ? 31.1034768 : 1") === 2
+  && unitFaults("scripts/Buy.jsx", "if(b.list.length) return", "if(true) return") === 1
+  && unitFaults("scripts/Buy.jsx", "b.paper?.kind === \"metal\" ? b.list.find(", "true ? b.list.find(") === 1
+  && unitFaults("scripts/Buy.jsx", "m && per !== undefined && per !== 1 ?", "m ?") === 1
+  && unitFaults("scripts/Buy.jsx", "m && per !== undefined && per !== 1 ?", "per !== undefined && per !== 1 ?") === 1
+  && unitFaults("scripts/Buy.jsx", "m && per !== undefined && per !== 1 ?", "m && b.paper.unit === \"g\" ?") === 2
+  && unitFaults("scripts/Buy.jsx", "  return m && per", "  const x = m.in_ounce;\n  return m && per") === 1
   && unitFaults("scripts/Holdings.jsx", "Categories.metalList(category).length ?", "true ?") === 1
   && unitFaults("scripts/Holdings.jsx", "<stack>", "<stack>{x.in_ounce}") === 1
   && unitFaults("scripts/Widgets.jsx", "const W = 1;", "const W = 1.5, X = 0.0321507, Y = \"kg\";") === 1
@@ -995,30 +995,28 @@ ok("the search for the form of a new bond finds types of the view's own, a list 
   && bondForm({}, goodContentCss).length >= 8 && bondForm({}, "").length >= 9);
 const goodMoveTexts = {
   "scripts/Instruments.jsx": "function instrumentChange(app, make, message) {\n  const { data, T } = app;\n  const { buckets, cleared = [], moved = [] } = done;\n  app.commit([message, buckets.length ? 1 : null,\n    ...moved.map(m => T(\"flash_instrument_moved\", { name: m.name, category: Texts.categoryLabel(data, m.category) })),\n    cleared.length ? 2 : null].filter(Boolean));\n}\n\n"
-    + "function _bucketOptions(app, categories, more = []) {\n  const { data } = app;\n  const all = [...categories, ...more.filter(c => !categories.includes(c) && Buckets.of(data, c).length)];\n  const several = all.length > 1;\n  return all.flatMap(c => Buckets.of(data, c)).map(b => [b, several ? `${b} (${Texts.categoryLabel(data, data.buckets[b].category)})` : b]);\n}\n\n"
-    + "function instrumentTable(app, categories, only = () => true, moveTo = []) {\n  const bucketNames = categories.flatMap(c => Buckets.of(data, c));\n  return [{ key: \"bucket\", options: _bucketOptions(app, categories, moveTo) }];\n}\n\n"
-    + "function addInstrumentPanel(app, categories, open = false) {\n  const f = { bucket: options(_bucketOptions(app, categories)) };\n  return f;\n}\n\n"
-    + "function instrumentPanels(app, categories, only, moveTo) {\n  return [instrumentTable(app, categories, only, moveTo), addInstrumentPanel(app, categories)];\n}\n",
-  "scripts/Category.jsx": "function _bondsTab(app, category) {\n  const shares = \"equities\";\n  return [instrumentPanels(app, [category], (p) => p.kind === null, [shares])];\n}\n",
-  "scripts/Market.jsx": "const MarketView = (app) => <stack>{instrumentPanels(app, [\"equities\"])}</stack>;\n",
-  "scripts/NewProject.jsx": "const steps = { equities: { panels: (app, category) => [addInstrumentPanel(app, [category], true), instrumentTable(app, [category]), openingPanel(app, category)] } };\n",
+    + "function bucketOptions(app, categories, more = []) {\n  const { data } = app;\n  const all = [...categories, ...more.filter(c => !categories.includes(c) && Buckets.of(data, c).length)];\n  const several = all.length > 1;\n  return all.flatMap(c => Buckets.of(data, c)).map(b => [b, several ? `${b} (${Texts.categoryLabel(data, data.buckets[b].category)})` : b]);\n}\n\n"
+    + "function instrumentTable(app, categories, only = () => true, moveTo = []) {\n  const bucketNames = categories.flatMap(c => Buckets.of(data, c));\n  return [{ key: \"bucket\", options: bucketOptions(app, categories, moveTo) }];\n}\n",
+  "scripts/Buy.jsx": "function _buyFields(b) {\n  Object.assign(b, { bucket: <Select>{options(bucketOptions(app, b.categories))}</Select> });\n}\n",
+  "scripts/Category.jsx": "function _bondsTab(app, category) {\n  const shares = \"equities\";\n  return [buyPanel(app, [category]), instrumentTable(app, [category], (p) => p.kind === null, [shares])];\n}\n",
+  "scripts/Market.jsx": "const MarketView = (app) => <stack>{buyPanel(app, [\"equities\"])}{instrumentTable(app, [\"equities\"])}</stack>;\n",
+  "scripts/NewProject.jsx": "const steps = { equities: { panels: (app, category) => [buyPanel(app, [category], \"held\"), instrumentTable(app, [category]), openingPanel(app, category)] } };\n",
 };
 /** How many faults the rule of the move finds in the made-up texts with `from` of `file` changed to `to`. */
 const moveFaults = (file, from, to) => instrumentMove({ ...goodMoveTexts, [file]: goodMoveTexts[file].replace(from, to) }).length;
-ok("the search for the move of an instrument finds a table which does not take moveTo, one with a list of buckets or a category of its own, a column which does not ask the one function or a function which does not say the category of each bucket or does not offer them after the others, a form or a table of another view given the categories to move to, a message which compares lists itself or does not read the result, and spares the right one",
+ok("the search for the move of an instrument finds a table which does not take moveTo, one with a list of buckets or a category of its own, a column which does not ask the one function or a function which does not say the category of each bucket or does not offer them after the others, a form or a table of another view given the categories to move to, a message which compares lists itself or does not read the result, and spares the right ones",
   !instrumentMove(goodMoveTexts).length
   && moveFaults("scripts/Instruments.jsx", "only = () => true, moveTo = []", "only = () => true") >= 1
-  && moveFaults("scripts/Instruments.jsx", "options: _bucketOptions(app, categories, moveTo)", "options: _bucketOptions(app, categories)") >= 1
-  && moveFaults("scripts/Instruments.jsx", "options: _bucketOptions(app, categories, moveTo)", "options: _bucketOptions(app, categories, [\"equities\"])") >= 1
-  && moveFaults("scripts/Instruments.jsx", "options: _bucketOptions(app, categories, moveTo)", "options: [..._bucketOptions(app, categories), ...moveTo.flatMap(c => Buckets.of(data, c))]") >= 1
+  && moveFaults("scripts/Instruments.jsx", "options: bucketOptions(app, categories, moveTo)", "options: bucketOptions(app, categories)") >= 1
+  && moveFaults("scripts/Instruments.jsx", "options: bucketOptions(app, categories, moveTo)", "options: bucketOptions(app, categories, [\"equities\"])") >= 1
+  && moveFaults("scripts/Instruments.jsx", "options: bucketOptions(app, categories, moveTo)", "options: [...bucketOptions(app, categories), ...moveTo.flatMap(c => Buckets.of(data, c))]") >= 1
   && moveFaults("scripts/Instruments.jsx", "const bucketNames", "const here = [\"equities\"], bucketNames") >= 1
   && moveFaults("scripts/Instruments.jsx", "const several = all.length > 1;", "const several = categories.length > 1;") === 1
   && moveFaults("scripts/Instruments.jsx", "Texts.categoryLabel(data, data.buckets[b].category)", "data.buckets[b].category") === 1
   && moveFaults("scripts/Instruments.jsx", "more.filter(c => !categories.includes(c) && Buckets.of(data, c).length)", "more") === 1
   && moveFaults("scripts/Instruments.jsx", "const all = [...categories, ...more.filter", "const all = [...more, ...categories].filter(() => true || more.filter") >= 1
-  && moveFaults("scripts/Instruments.jsx", "addInstrumentPanel(app, categories)];", "addInstrumentPanel(app, categories, moveTo)];") >= 1
-  && moveFaults("scripts/Instruments.jsx", "instrumentTable(app, categories, only, moveTo), addInstrumentPanel", "instrumentTable(app, categories, only), addInstrumentPanel") === 1
-  && moveFaults("scripts/Instruments.jsx", "const f = { bucket: options(_bucketOptions(app, categories)) };", "const f = { bucket: options(_bucketOptions(app, categories, moveTo)) };") >= 1
+  && moveFaults("scripts/Buy.jsx", "bucketOptions(app, b.categories)", "bucketOptions(app, b.categories, moveTo)") >= 1
+  && moveFaults("scripts/Buy.jsx", "bucketOptions(app, b.categories)", "bucketOptions(app, b.categories, [\"equities\"])") >= 1
   && moveFaults("scripts/Instruments.jsx", "moved = [] } = done;", "} = done;") >= 1
   && moveFaults("scripts/Instruments.jsx", "...moved.map(m =>", "...[].map(m =>") >= 1
   && moveFaults("scripts/Instruments.jsx", "category: Texts.categoryLabel(data, m.category)", "category: m.category") >= 1
@@ -1026,15 +1024,16 @@ ok("the search for the move of an instrument finds a table which does not take m
   && moveFaults("scripts/Instruments.jsx", "cleared.length ? 2 : null", "data.assets.length ? 2 : null") === 1
   && moveFaults("scripts/Category.jsx", "[shares])]", "[shares], 3)]") >= 1
   && moveFaults("scripts/Category.jsx", "(p) => p.kind === null, [shares])", "(p) => p.kind === null)") >= 1
-  && moveFaults("scripts/Category.jsx", "[shares]", "shares") >= 1
-  && moveFaults("scripts/Market.jsx", "instrumentPanels(app, [\"equities\"])", "instrumentPanels(app, [\"equities\"], undefined, [\"bonds\"])") === 1
+  && moveFaults("scripts/Category.jsx", "[shares])]", "shares)]") >= 1
+  && moveFaults("scripts/Category.jsx", "buyPanel(app, [category])", "buyPanel(app, [category], shares)") >= 1
+  && moveFaults("scripts/Market.jsx", "instrumentTable(app, [\"equities\"])", "instrumentTable(app, [\"equities\"], undefined, [\"bonds\"])") === 1
   && moveFaults("scripts/NewProject.jsx", "instrumentTable(app, [category])", "instrumentTable(app, [category], undefined, [\"bonds\"])") === 1
   && instrumentMove({}).length >= 5);
 const goodStepTexts = {
   "scripts/NewProject.jsx": [
     "const _STEP_EXTRAS = {",
     "  equities: {",
-    "    panels: (app, category) => [addInstrumentPanel(app, [category], true)],",
+    "    panels: (app, category) => [buyPanel(app, [category], \"held\")],",
     "  },",
     "  bonds: { panels: (app, category) => [addBondPanel(app, category, true)], help: \"new_bonds_help\", prices: false },",
     "};",

@@ -3,7 +3,7 @@
 // The one table of a category's instruments, for a category which has no view of its own (the metals, any other): first what
 // is read (the name, what is held and how it began: the quantity, the unit where the category has one, the day it was bought, what was paid for it in the
 // currency the owner paid in, and that in the base currency at the rate of that day; its price, its currency and what it is worth), then
-// what is changed seldom (the bucket, the ticker, the price symbol, the sell alert where the category is sold, the day of the
+// what is changed seldom (the bucket, the quotes, the sell alert where the category is sold, the day of the
 // price) and deleting it. Under it a note says that the unit of a metal is chosen when it is added. What it shows and saves is `Holdings`'.
 
 /**
@@ -61,8 +61,7 @@ function holdingsPanel(app, category) {
       { key: "cost_base", label: T("col_cost"), type: "readonly", align: "right", fmt: (v, row) => row.cost_known ? money(v, 2) : "–" },
       { key: "gain_base", label: T("col_gain"), type: "readonly", align: "right", wrap: "6.5rem", fmt: (v, row) => row.cost_known ? _holdingGain(app, v, row.cost_base) : "–" },
       ...(buckets.length > 1 ? [{ key: "bucket", label: T("col_bucket"), type: "select", options: buckets.map(b => [b, b]) }] : []),
-      { key: "ticker", label: T("col_ticker"), width: "7rem" },
-      { key: "price_symbol", label: T("col_price_symbol"), width: "7rem" },
+      quoteColumn(app, category),
       ...(alerts ? [{ key: "alert_price", label: T("col_alert"), type: "number", width: "6rem" }] : []),
       { key: "price_updated", label: T("col_price_date"), type: "readonly", fmt: (v) => v ? Dates.dayMonthYear(v) : "–" },
       { key: "delete", label: T("col_delete"), type: "check" },
@@ -82,7 +81,7 @@ function holdingsPanel(app, category) {
         }}>{T("btn_save_instruments")}</Button></row>
         {alerts ? <small tone="note">{T("alert_help")}</small> : null}
         {buckets.length > 1 ? <small tone="note">{T("move_help")}</small> : null}
-        <small tone="note">{T("price_symbol_help")}</small>
+        <small tone="note">{T("quotes_help")}</small>
         {Categories.metalList(category).length ? <small tone="note">{T("metal_unit_help")}</small> : null}
       </stack>
     </Panel>

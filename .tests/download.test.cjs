@@ -188,6 +188,11 @@ const failing = (message) => () => Promise.reject(new Error(message));
       { kind: "rates", currencies: ["my savings"], since: "2026-03-02" }]);
     ok("nor of an entry which asks nothing, or of what may not be sent", same(hand, { prices: null, rates: null })
       && s.Online.outline([{ kind: "rates", currencies: ["USD"], since: "soon" }]).rates === null, JSON.stringify(hand));
+    const mine = "5ba84ea974ab42.45160048", held = asks("one", mine.toUpperCase(), "2026-03-02");
+    const withKey = s.Online.outline([held, asks("two", "TWO.US", "2026-03-04")], mine);
+    ok("a symbol which is the key, in any case, is not among those a window says it would send, the others are; without the key it was",
+      same(withKey.prices.symbols, ["TWO.US"]) && same(s.Online.outline([held]).prices.symbols, [mine.toUpperCase()])
+      && s.Online.outline([held], mine).prices === null, JSON.stringify(withKey));
     const first = s.Online.outline([asks("one", "ONE.US", "2026-03-09"), asks("two", "TWO.US", "2026-03-04")]);
     ok("the first day it names is the earliest of the questions", first.prices.since === "2026-03-04" && first.rates === null, JSON.stringify(first));
     const example = s.WalletFile.parse(readFileSync(path.join(APP, "data", "wallet.example.json"), "utf8"));
@@ -211,6 +216,17 @@ const failing = (message) => () => Promise.reject(new Error(message));
     ok("nor are they sent: they are told as unsent, and the rates go on", s.sent.map(r => r.name).join() === "rates" && run.result.requests === 0
       && run.result.answers.map(gave).join(" ") === "one:unsent two:unsent au:unsent rates:taken" && !run.result.ended && run.result.changed,
       run.result.answers.map(gave).join(" "));
+  }
+
+  // -------------------------------------------------------------- a key typed into a symbol
+  {
+    const mine = "5ba84ea974ab42.45160048", s = service();
+    const d = wallet(s.WalletFile, { key: mine });
+    const held = asks("one", mine.toUpperCase(), "2026-03-02");
+    const run = await ran(s, { d, list: [held, asks("two", "TWO.US", "2026-03-02")] });
+    ok("a symbol which is the key is told as unsent and asked of nobody: the key is in no address of the run",
+      run.result.answers.map(gave).join(" ") === "one:unsent two:taken" && s.sent.length === 1
+      && s.sent.every(r => !r.url.toLowerCase().includes(mine)) && run.result.requests === 1, run.result.answers.map(gave).join(" ") + " " + s.sent.map(r => r.url).join(" "));
   }
 
   // -------------------------------------------------------------- a series which is another instrument's

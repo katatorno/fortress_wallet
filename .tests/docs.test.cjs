@@ -4,13 +4,14 @@
 // characters); every relative link of the README and of docs/ leads to a file which is there, and every anchor to a heading
 // of that file, written as GitHub writes it; every file of docs/ opens with a title and one sentence, and the README links
 // to each; the table of suites in docs/tests.md has a row of at most 200 characters for every suite of .tests; and every
-// suite opens with its path, an empty comment line, what it holds and how to run it. Each rule is a function of sources,
-// shown to find a breach made up for it.
+// suite opens with its path, an empty comment line, what it holds and how to run it; and the button of the price of a day
+// is called in the docs and the views what the page calls it. Each rule is a function of sources, shown to find a breach
+// made up for it.
 // Run: tonka test fortress_wallet   (or: node .tests/docs.test.cjs)
 
 const fs = require("node:fs");
 const path = require("node:path");
-const { APP } = require("../tools/wallet.cjs");
+const { APP, loadScripts } = require("../tools/wallet.cjs");
 const { ok, done } = require("./check.cjs");
 
 const MAX_LINES = 200, MAX_WIDTH = 300, MAX_ROW = 200;
@@ -97,6 +98,10 @@ const suiteOpening = (sources) => Object.entries(sources).flatMap(([file, text])
   return good ? [] : [`${file}: does not open with its path, an empty comment line, what it holds and how to run it`];
 });
 
+/** The places which call the button of the price of a day by another name than `name` (the one the page writes), as "Take the price of that day". */
+const misnamed = (sources, name) => Object.entries(sources).flatMap(([file, text]) => [...text.matchAll(/\b(?:Take|Get|Use|Fetch|Download) the price of (?:that|a|the) day\b/g)]
+  .filter(m => m[0] !== name).map(m => `${file}: "${m[0]}" is not "${name}"`));
+
 // ---------------------------------------------------------------- the project's own files
 
 const read = (file) => fs.readFileSync(path.join(APP, file), "utf8");
@@ -105,6 +110,10 @@ const docsFiles = fs.readdirSync(path.join(APP, "docs")).filter(f => f.endsWith(
 const sources = Object.fromEntries(["README.md", ...docsFiles].map(f => [f, read(f)]));
 const suites = fs.readdirSync(path.join(APP, ".tests")).filter(f => f.endsWith(".test.cjs")).sort();
 const suiteTexts = Object.fromEntries(suites.map(f => [`.tests/${f}`, read(`.tests/${f}`)]));
+
+const I18N = loadScripts(["i18n.js"]).run("I18N");
+const buttonName = I18N.parseToml(read("locales/translations.toml")).btn_price_of_day.en;
+const viewTexts = Object.fromEntries(fs.readdirSync(path.join(APP, "scripts")).filter(f => f.endsWith(".jsx")).sort().map(f => [`scripts/${f}`, read(`scripts/${f}`)]));
 
 // ---- the README is short
 ok("the README is at most 200 lines, none of them over 300 characters", !tooLong(sources["README.md"]).length, tooLong(sources["README.md"]).slice(0, 5).join(" | "));
@@ -156,5 +165,10 @@ const opened = suiteOpening({ ".tests/a.test.cjs": `// .tests/a.test.cjs\n//\n//
   ".tests/c.test.cjs": `// .tests/c.test.cjs\n// held\n${run}\n`, ".tests/d.test.cjs": `// .tests/d.test.cjs\n//\n//\n${run}\n`, ".tests/e.test.cjs": "// .tests/e.test.cjs\n//\n// held\n\ncode" });
 ok("the search for a suite which opens otherwise finds one with another path, one with no empty line, one with nothing said and one with no way to run it",
   has(opened, ".tests/b.test.cjs", ".tests/c.test.cjs", ".tests/d.test.cjs", ".tests/e.test.cjs") && opened.length === 4);
+
+// ---- the button of the price of a day is called what the page calls it
+ok("the docs and the views call the button of the price of a day by the name the page gives it", buttonName === "Get the price of that day" && !misnamed({ ...sources, ...viewTexts }, buttonName).length, misnamed({ ...sources, ...viewTexts }, buttonName).slice(0, 5).join(" | "));
+const named = misnamed({ "a.md": "Click **Take the price of that day**, or Get the price of that day.", "b.jsx": "// Use the price of a day: fetch", "c.md": "Get the price of that day only." }, "Get the price of that day");
+ok("the search for another name of the button finds one in a text and one in a comment, and lets the name of the page be", has(named, "a.md: \"Take the price of that day\"", "b.jsx: \"Use the price of a day\"") && named.length === 2);
 
 done();

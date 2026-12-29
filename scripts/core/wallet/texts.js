@@ -22,6 +22,13 @@ const Texts = (() => {
     return text === "–" ? text : `${text} ${currency}`;
   }
 
+  /** The price of one unit in a currency: two places, more only where the price has them (up to four): "25,00 €", "0,1234 €". */
+  const price = (data, x, currency = base(data)) => amount(data, x, currency, I18N.places(x, 2, 4));
+  /** A quantity with no zero at the end it does not need (up to four places): "2", "0,5", "2,25". */
+  const count = (data, x) => num(data, x, I18N.places(x, 0, 4));
+  /** A quantity as a message writes it: `count`, and after it the unit where the paper is counted in another than the piece ("10 g"). */
+  const quantity = (data, x, unit) => count(data, x) + (unit && unit !== "pcs" ? " " + unit : "");
+
   // the key of the text of each role, repayment mode and transaction type
   const ROLES = { emergency: "role_emergency", prepay: "role_prepay", home: "role_home", other: "role_other" };
   const MODES = { reduce_term: "mode_reduce_term", reduce_payment: "mode_reduce_payment" };
@@ -41,5 +48,5 @@ const Texts = (() => {
   /** The name of a type of transaction in the wallet's language. */
   const txLabel = (data, tx) => _named(data, TYPES, tx);
 
-  return { lang, base, tr, money, num, amount, categoryLabel, roleLabel, modeLabel, txLabel };
+  return { lang, base, tr, money, num, amount, price, count, quantity, categoryLabel, roleLabel, modeLabel, txLabel };
 })();

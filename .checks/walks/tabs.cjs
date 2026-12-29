@@ -5,6 +5,8 @@
 
 "use strict";
 
+const { BUY_PAGE } = require("../buy-page.cjs");
+
 module.exports = async function walk(h) {
   const { js, quiet, shot, check, see, state, errors, inPhase, bare, clear, wallet } = h;
   // The tabs of the categories and the settings which take a category in or out, on the example and on wallets made of
@@ -18,7 +20,9 @@ module.exports = async function walk(h) {
     window.viewText = () => document.querySelector('.view').innerText;
     window.panelOf = (title) => [...document.querySelectorAll('.view .panel')].find(p => p.querySelector('.panel-title')?.textContent.trim() === title);
     window.instrumentNames = () => { const p = panelOf(t('instruments_title')); return p ? [...p.querySelectorAll('.edit-grid tbody tr')].map(r => r.querySelector('input').value) : null; };
-    window.addBuckets = () => { const d = [...document.querySelectorAll('.view details')].find(x => x.querySelector('summary').textContent.trim().endsWith(t('add_instrument_title'))); return d ? [...d.querySelectorAll('select')[0].options].map(o => o.textContent) : null; };
+    window.buyRow = (label) => { const p = panelOf(t('buy_title')); return p ? [...p.querySelectorAll('row')].find(x => buyLabelIs(x.querySelector(':scope > strong')?.textContent.trim() ?? '', label)) || null : null; };
+    window.buyBuckets = () => { const r = buyRow(t('col_bucket')); return r ? [...r.querySelectorAll('select')[0].options].map(o => o.textContent) : null; };
+    window.setIn = (el, v) => { el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); };
     window.columnOf = (grid, label) => [...grid.querySelectorAll('thead th')].findIndex(h => h.textContent.trim() === label);
     window.catGrid = () => panelOf(t('settings_targets_title')).querySelector('.edit-grid');
     window.catRow = (label) => [...catGrid().querySelectorAll('tbody tr')].find(r => r.children[columnOf(catGrid(), t('col_category'))].textContent.trim() === label);
@@ -75,8 +79,12 @@ module.exports = async function walk(h) {
     [tab(TXT.metals).instruments, tab(TXT.bonds).instruments]);
   check("each category's tab has the way to the price window and the exchange rates; no other tab has them", allA.every(v => [TXT.market, TXT.metals, TXT.bonds].includes(v.label) === (v.hasPrices && v.hasRates)
     && (v.hasPrices === v.hasRates)), allA.map(v => [v.label, v.hasPrices, v.hasRates]));
+  await js(BUY_PAGE);
+  await js(`openTab(${JSON.stringify(TXT.market)})`); await quiet();
+  await js("buyManual('Probe paper', 'EUR')"); await quiet();
+  check("a category's tab offers only its own buckets for a new paper (the shares' tab: the buckets of the equities)", JSON.stringify(await js("buyBuckets()")) === JSON.stringify(Object.keys(example.buckets).filter(b => example.buckets[b].category === "equities")), await js("buyBuckets()"));
   await js(`openTab(${JSON.stringify(TXT.bonds)})`); await quiet();
-  check("a category's tab offers only its own buckets for a new instrument", JSON.stringify(await js("addBuckets()")) === JSON.stringify(Object.keys(example.buckets).filter(b => example.buckets[b].category === "bonds")), await js("addBuckets()"));
+  check("the bonds' tab has no form of a purchase (its bonds are added by its own form)", await js("!panelOf(t('buy_title'))"));
   await js("button(t('btn_prices'), document.querySelector('.view')).click()"); await quiet();
   check("the price window opens from there, and opening it sends nothing", !!(await js("dlg() && dlgText().length > 50")) && inPhase("tabs").length === 0, inPhase("tabs").map(bare));
   await js("button(t('btn_close'), dlg()).click()"); await quiet();
@@ -151,16 +159,15 @@ module.exports = async function walk(h) {
   check("each comes with one bucket of its name, which holds nothing but its category", JSON.stringify(afterD.buckets[TXT.bonds]) === JSON.stringify({ category: "bonds" }) && JSON.stringify(afterD.buckets[TXT.metals]) === JSON.stringify({ category: "metals" })
     && Object.values(afterD.buckets).filter(b => b.category !== "equities").length === 2, afterD.buckets);
   await js(`openTab(${JSON.stringify(TXT.bonds)})`); await quiet();
-  const emptyTab = { instruments: await js("instrumentNames()"), buckets: await js("addBuckets()"), broke: (await js("viewText()")).includes(TXT.errView) };
-  await js(`(() => { const d = [...document.querySelectorAll('.view details')].find(x => x.querySelector('summary').textContent.trim().endsWith(t('add_instrument_title'))); d.open = true;
-    const inputs = d.querySelectorAll('input'); inputs[0].value = 'Test bond'; inputs[0].dispatchEvent(new Event('input', { bubbles: true }));
-    const nums = d.querySelectorAll('input[type=number]'); nums[0].value = 3; nums[0].dispatchEvent(new Event('input', { bubbles: true })); nums[0].dispatchEvent(new Event('change', { bubbles: true }));
-    nums[1].value = 100; nums[1].dispatchEvent(new Event('input', { bubbles: true })); nums[1].dispatchEvent(new Event('change', { bubbles: true }));
-    button(t('btn_add'), d).click(); })()`); await quiet();
-  const added = JSON.parse(await wallet()).assets.find(a => a.name === "Test bond");
-  see("D. the instrument added in the new tab", added ? { category: added.category, bucket: added.bucket, opening_quantity: added.opening_quantity, price: added.price } : (await toastsNow("err")).concat(await toastsNow("wrn")));
-  check("the tab of a category just taken in draws empty, offers its bucket, and takes an instrument", !emptyTab.broke && JSON.stringify(emptyTab.instruments) === "[]" && JSON.stringify(emptyTab.buckets) === JSON.stringify([TXT.bonds])
-    && added?.category === "bonds" && added?.bucket === TXT.bonds && JSON.stringify(await js("instrumentNames()")) === JSON.stringify(["Test bond"]), [emptyTab, added]);
+  const emptyTab = { instruments: await js("instrumentNames()"), broke: (await js("viewText()")).includes(TXT.errView) };
+  // the tab of the metals, taken in again, holds the form of a purchase: one bucket, so no choice of it, and a purchase of a metal of the list lands in it
+  await js(`openTab(${JSON.stringify(TXT.metals)})`); await quiet();
+  const emptyMetals = { instruments: await js("instrumentNames()"), buckets: await js("buyBuckets()"), broke: (await js("viewText()")).includes(TXT.errView), form: !!(await js("panelOf(t('buy_title'))")) };
+  await js(`(() => { const r = buyRow(t('buy_how_many')); setIn(r.querySelector('input'), '2'); setIn(buyRow(t('buy_how_much')).querySelector('input[type=number]'), '100'); button(t('btn_buy_add'), panelOf(t('buy_title'))).click(); })()`); await quiet();
+  const added = JSON.parse(await wallet()).assets.find(a => a.category === "metals");
+  see("D. the metal bought in the new tab", added ? { name: added.name, category: added.category, bucket: added.bucket, bought: added.bought, paid: added.paid } : (await toastsNow("err")).concat(await toastsNow("wrn")));
+  check("the tab of a category just taken in draws empty, holds the form of a purchase with no choice of a bucket (there is one), and takes a purchase", !emptyTab.broke && !emptyMetals.broke && JSON.stringify(emptyTab.instruments) === "[]" && JSON.stringify(emptyMetals.instruments) === "[]"
+    && emptyMetals.form && emptyMetals.buckets === null && added?.category === "metals" && added?.bucket === TXT.metals && JSON.stringify(await js("instrumentNames()")) === JSON.stringify([added.name]), [emptyTab, emptyMetals, added]);
   await clear();
   check("nothing of all this was sent to either service", inPhase("settings").length === 0, inPhase("settings").map(bare));
 
@@ -177,7 +184,7 @@ module.exports = async function walk(h) {
     w.history = [];
     const opened = await js("(async () => { LocalFile.open = async () => ({ text: " + JSON.stringify(JSON.stringify(w)) + ", name: 'set.json' }); const ok = await Store.openLocal(); mountApp(); return ok; })()");
     await quiet(); await clear();
-    if(set === sets[0]) check("a wallet opened while the tab of a category it lacks was open shows the dashboard", wasOpen === TXT.bonds && await js("heading()") === TXT.dashboard, [wasOpen, await js("heading()")]);
+    if(set === sets[0]) check("a wallet opened while the tab of a category it lacks was open shows the dashboard", wasOpen === TXT.metals && await js("heading()") === TXT.dashboard, [wasOpen, await js("heading()")]);
     const railE = await js("rail()");
     // the plus, where the rail has it, opens the window of what the wallet lacks; what it offers is read and the window is closed
     const plusThere = await js(`(() => { const p = [...document.querySelectorAll('.sidebar button')].find(b => b.getAttribute('aria-label') === t('add_part_title')); if(p) p.click(); return !!p; })()`);

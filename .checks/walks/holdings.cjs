@@ -71,18 +71,18 @@ module.exports = async function walk(h) {
   await tab(ME);
   const o1 = await js("order()");
   const at = (text) => o1.indexOf(text);
-  const tTable = await T("instruments_title"), tAdd = `${await T("add_instrument_title")} (folded)`, tBuckets = `${await T("bucket_panels_title")} (folded)`, tFx = await T("fx_title");
+  const tTable = await T("instruments_title"), tBuy = await T("buy_title"), tBuckets = `${await T("bucket_panels_title")} (folded)`, tFx = await T("fx_title");
   const grids = await js("[...document.querySelector('.view').querySelectorAll('.edit-grid')].map(g => !!g.closest('details'))");
   see("1. the tab", [o1, grids]);
-  check("1. the metals' tab has one table to be seen: under the chart of what was put in the table of the instruments, then folded the form of a new instrument and, under one heading, the panels of the buckets, then the rates; no table of the opening stock",
-    metals.length === 2 && at(tTable) >= 0 && at(tAdd) > at(tTable) && at(tBuckets) > at(tAdd) && at(tFx) > at(tBuckets) && await js("!panel('stock_title')") && grids.filter(inFold => !inFold).length === 1 && grids.filter(Boolean).length >= 1, [o1, grids]);
+  check("1. the metals' tab has one table to be seen: the form of a purchase open at the top (above the chart of what was put in), then the table of the instruments and, under one heading, the panels of the buckets, then the rates; no table of the opening stock",
+    metals.length === 2 && at(tTable) >= 0 && at(tBuy) >= 0 && at(tBuy) < at(tTable) && at(tBuckets) > at(tTable) && at(tFx) > at(tBuckets) && await js("!panel('stock_title')") && grids.filter(inFold => !inFold).length === 1 && grids.filter(Boolean).length >= 1, [o1, grids]);
 
   // ---------------------------------------------------------------- 2. the table
   const head = await js("head()");
   const wantHead = [await T("col_name"), await T("col_quantity"), await T("col_unit"), await T("col_bought"), await T("col_paid_amount"), await T("col_paid_currency"), await T("col_paid_base"),
-    await T("col_price"), await T("col_currency"), await T("col_value_base"), await T("col_cost"), await T("col_gain"), await T("col_ticker"), await T("col_price_symbol"), await T("col_alert"), await T("col_price_date"), await T("col_delete")];
+    await T("col_price"), await T("col_currency"), await T("col_value_base"), await T("col_cost"), await T("col_gain"), await T("col_quote"), await T("col_alert"), await T("col_price_date"), await T("col_delete")];
   see("2. the columns", head);
-  check("2. its columns: what is read first (name, quantity, unit, the day bought, paid, paid in, in euros, price, currency, worth in euros, cost, gain), then ticker, price symbol, sell alert, the day of the price, delete (no bucket to choose while there is one)", q(head) === q(wantHead), [head, wantHead]);
+  check("2. its columns: what is read first (name, quantity, unit, the day bought, paid, paid in, in euros, price, currency, worth in euros, cost, gain), then the quotes, sell alert, the day of the price, delete (no bucket to choose while there is one)", q(head) === q(wantHead), [head, wantHead]);
   const K = { name: 0, units: 1, bought: 3, paid: 4, paidIn: 5, eur: 6, price: 7, currency: 8, worth: 9, cost: 10, gain: 11, del: head.length - 1 };
   const rows2 = [await js(`rowState(${q(M1.name)})`), await js(`rowState(${q(M2.name)})`)];
   see("2. the rows", rows2);
@@ -173,16 +173,15 @@ module.exports = async function walk(h) {
   const said8b = await toasts();
   const s8 = await js(`({ gone: !asset(${q(M1.name)}), names: names(), opens: WalletFile.check(Store.get()).length })`);
   check("8. confirmed, it is deleted (said in green) and gone from the table; the wallet opens", said8b.length === 1 && said8b[0].startsWith("ok | ") && s8.gone && q(s8.names) === q([M2.name]) && s8.opens === 0, [said8b, s8]);
-  const form = "fold('add_instrument_title')";
-  await press(`${form}.querySelector(':scope > summary').click()`, 300);
-  const bucket = await js("Buckets.of(Store.get(), 'metals')[0]");
-  await js(`fill(${form}, t('field_metal'), [''])`); await js(`fill(${form}, t('field_ticker_descr'), ['XPT'])`); // a metal of one's own, not gold or silver of the list
-  await js(`fill(${form}, t('col_name'), ['Platinum bar'])`); await js(`fill(${form}, t('col_bucket'), [${q(bucket)}, 'EUR'])`); await js(`fill(${form}, t('field_opening_quantity'), ['2', 'oz'])`); await js(`fill(${form}, t('field_unit_price'), ['900'])`);
-  await press(`button(t('btn_add'), ${form}).click()`);
+  // a metal of one's own, not gold or silver of the list: typed in by hand in the folded part of the form of a purchase, as one held for long
+  const buyP = "panel('buy_title')";
+  await js(`(() => { button(t('buy_mode_held'), ${buyP}).click(); const d = fold('buy_manual_title'); d.open = true; setVal(d.querySelector('input[type=text]'), 'Platinum bar'); setVal(d.querySelectorAll('input[type=text]')[1], 'oz'); button(t('btn_use_paper'), d).click(); })()`); await quiet();
+  await js(`setVal(${buyP}.querySelector('input[type=number]'), '2')`);
+  await press(`button(t('btn_add'), ${buyP}).click()`);
   const said8c = await toasts();
   const s8c = await js("({ names: names(), row: rowState('Platinum bar') })");
-  check("8. an instrument added by the folded form stands in the table at once, its quantity a field and paid in its own currency", said8c.length === 1 && said8c[0].startsWith("ok | ") && s8c.names.includes("Platinum bar") && Number(s8c.row?.[K.units].input) === 2 && s8c.row[K.paidIn].select === "EUR", [said8c, s8c]);
-  check("8. the metal typed by hand has the ticker typed, no price symbol and the ounce", await js("(() => { const a = Store.get().assets.find(x => x.name === 'Platinum bar'); return !!a && a.ticker === 'XPT' && a.price_symbol === '' && a.unit === 'oz' && a.category === 'metals'; })()"));
+  check("8. a metal put in by the form of a purchase (held for long, typed by hand) stands in the table at once, its quantity a field and paid in its own currency", said8c.length === 1 && said8c[0].startsWith("ok | ") && s8c.names.includes("Platinum bar") && Number(s8c.row?.[K.units].input) === 2 && s8c.row[K.paidIn].select === "EUR", [said8c, s8c]);
+  check("8. the metal typed by hand has no ticker and no price symbol (no quotes) and the unit typed", await js("(() => { const a = Store.get().assets.find(x => x.name === 'Platinum bar'); return !!a && a.ticker === '' && a.price_symbol === '' && a.unit === 'oz' && a.category === 'metals'; })()"));
 
   // ---------------------------------------------------------------- 9. instruments with transactions (put into the wallet past the page)
   await js(`(() => { const w = Store.get(); const g = w.assets.find(a => a.name === ${q(M2.name)}), p = w.assets.find(a => a.name === 'Platinum bar');

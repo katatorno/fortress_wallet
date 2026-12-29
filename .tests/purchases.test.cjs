@@ -9,7 +9,7 @@ const { loadCore } = require("../tools/wallet.cjs");
 const { ok, done, helpers } = require("./check.cjs");
 
 const core = loadCore();
-const { Purchases, Transactions, Valuation, WalletFile, WalletHistory } = core;
+const { Instruments, Purchases, Texts, Transactions, Valuation, WalletFile, WalletHistory } = core;
 const { example, asset, opens, refusal } = helpers(core);
 
 const TODAY = "2026-12-28", DAY = "2026-11-20";
@@ -262,6 +262,120 @@ const refused = (spec, start = rated) => refusal(d => buy(d, spec), start);
   ok("a purchase of a paper held is just what the call of the transaction with the account does, nothing more", shape(a) === shape(b) && r.booked === -28.5);
   ok("a wallet which was bought into still opens, and what it holds is what it was plus the quantity", opens(a) && Transactions.heldOn(a, "webg") === Transactions.heldOn(example(), "webg") + 2);
   ok("the wallet's own shape is kept: a file written and read again is the same wallet", (() => { const x = rated(); buy(x, { from: "emergency" }); return WalletFile.parse(WalletFile.serialize(x)).assets.length === x.assets.length; })());
+}
+
+// ---------------------------------------------------------------- what a form shows while it is filled
+{
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  ok("an amount over a quantity is the price of one unit, and the price over it the amount, as the purchase counts them (twelve digits)",
+    same(Purchases.figures({ quantity: 3, amount: 50 }), { price: 16.6666666667, amount: 50 }) && same(Purchases.figures({ quantity: "2.5", price: "20" }), { price: 20, amount: 50 })
+    && same(Purchases.figures({ quantity: 3, price: 0.1 }), { price: 0.1, amount: 0.3 }));
+  ok("a price is written with two places, more only where it has them up to four, in every language and currency; a quantity with none it does not need",
+    ["en", "pl", "pt"].every(lang => {
+      const d = example(); d.settings.language = lang;
+      const dp = lang === "en" ? "." : ",";
+      return Texts.price(d, 25, "USD").includes(`25${dp}00`) && !Texts.price(d, 25, "USD").includes(`25${dp}000`) && Texts.price(d, 0.125, "EUR").includes(`0${dp}125`)
+        && !Texts.price(d, 0.125, "EUR").includes(`0${dp}1250`) && Texts.price(d, 16.6666666667, "PLN").includes(`16${dp}6667`) && Texts.price(d, 25, "EUR") === Texts.amount(d, 25, "EUR", 2)
+        && Texts.count(d, 2) === "2" && Texts.count(d, "2") === "2" && Texts.count(d, 0.5) === `0${dp}5` && Texts.count(d, 2.25) === `2${dp}25` && Texts.count(d, 1234.5) === Texts.num(d, 1234.5, 1);
+    }) && Texts.price(example(), NaN, "PLN") === "–" && Texts.count(example(), "x") === "–");
+  ok("a quantity in a message names its unit where the paper is counted in another than the piece (10 g, 0.5 oz), and is the count alone for the piece, for no unit and for an empty one",
+    ["en", "pl", "pt"].every(lang => {
+      const d = example(); d.settings.language = lang;
+      const dp = lang === "en" ? "." : ",";
+      return Texts.quantity(d, 10, "g") === "10 g" && Texts.quantity(d, 0.5, "oz") === `0${dp}5 oz` && Texts.quantity(d, 2, "pcs") === "2" && Texts.quantity(d, 2) === "2" && Texts.quantity(d, 2, "") === "2" && Texts.quantity(d, 2, null) === "2";
+    }));
+  ok("it is what a purchase books: the price of the one is the price the other makes", Purchases.figures({ quantity: 3, amount: 50 }).price === buy(rated(), { quantity: 3, amount: 50, from: "emergency" }).price);
+  ok("it is none while the quantity is missing, no number or not above 0", [undefined, null, "", "x", 0, -1].every(q => Purchases.figures({ quantity: q, amount: 50 }) === null));
+  ok("it is none while neither is given, both are, or the one given is not above 0 or no number", Purchases.figures({ quantity: 2 }) === null && Purchases.figures({ quantity: 2, price: 5, amount: 10 }) === null
+    && [0, -5, "x", NaN].every(v => Purchases.figures({ quantity: 2, amount: v }) === null && Purchases.figures({ quantity: 2, price: v }) === null)
+    && same(Purchases.figures({ quantity: 2, price: "", amount: 10 }), { price: 5, amount: 10 }) && same(Purchases.figures({ quantity: 2, price: null, amount: 10 }), { price: 5, amount: 10 }));
+}
+
+// ---------------------------------------------------------------- what is held for long: the opening stock, no transaction, no account
+{
+  const held = (spec) => Purchases.hold(rated(), { paper: ORLEN, quantity: 4, ...spec }, TODAY);
+  const d = rated();
+  const accounts = JSON.stringify(d.cash), log = d.cash_log.length;
+  const r = Purchases.hold(d, { paper: ORLEN, quantity: 4, bought: "2024-05-06", amount: 200, current: 90 }, TODAY);
+  const a = asset(d, r.assetId);
+  ok("Orlen held for long: one instrument is added, with the symbol, the ticker and the currency of the search, and 4 units as its opening stock",
+    r.added === true && d.assets.at(-1) === a && a.name === "Orlen" && a.price_symbol === "PKN.WAR" && a.ticker === "PKN.PL" && a.currency === "PLN" && a.opening_quantity === 4);
+  ok("the day it was bought and what was paid for a unit are kept as the opening table keeps them: 200 over 4 is 50", a.bought === "2024-05-06" && a.paid === 50 && r.paid === 50 && r.day === "2024-05-06");
+  ok("no transaction is made and no account is touched: nothing in the log, the balances as they were", !d.transactions.length && JSON.stringify(d.cash) === accounts && d.cash_log.length === log);
+  ok("the price of the new instrument is the one now, which the search found, and the wallet opens, holding exactly the 4", a.price === 90 && opens(d) && Transactions.heldOn(d, a.id) === 4);
+  const bare = held({});
+  ok("with no day and no amount, neither is kept, and the price is left as an instrument is made (0)", bare.paid === null && bare.day === null);
+  const x = rated();
+  const y = Purchases.hold(x, { paper: ORLEN, quantity: 4 }, TODAY);
+  ok("what is not given is kept as null, not as 0 or the empty text", asset(x, y.assetId).paid === null && asset(x, y.assetId).bought === null && asset(x, y.assetId).price === 0);
+  const per = rated(), pr = Purchases.hold(per, { paper: ORLEN, quantity: 3, price: 16.5 }, TODAY);
+  ok("a price of one unit is kept as it is, an amount over the quantity is a price of twelve digits (50 over 3)", asset(per, pr.assetId).paid === 16.5 && held({ quantity: 3, amount: 50 }).paid === 16.6666666667);
+  ok("a price and an amount together are refused, as in a purchase", refusal(e => Purchases.hold(e, { paper: ORLEN, quantity: 4, price: 5, amount: 20 }, TODAY), rated) === "warn_purchase_price_or_amount");
+  ok("a price or an amount of 0 or below, or one which is no number, is refused", refusal(e => Purchases.hold(e, { paper: ORLEN, quantity: 4, amount: 0 }, TODAY), rated) === "warn_purchase_above_zero"
+    && refusal(e => Purchases.hold(e, { paper: ORLEN, quantity: 4, price: -1 }, TODAY), rated) === "warn_purchase_above_zero"
+    && refusal(e => Purchases.hold(e, { paper: ORLEN, quantity: 4, amount: "x" }, TODAY), rated) === "err_value_number");
+  ok("a quantity of 0, below 0 or no number is refused, and a day after today is refused", refusal(e => Purchases.hold(e, { paper: ORLEN, quantity: 0 }, TODAY), rated) === "warn_quantity_zero"
+    && refusal(e => Purchases.hold(e, { paper: ORLEN, quantity: -2 }, TODAY), rated) === "warn_quantity_positive"
+    && refusal(e => Purchases.hold(e, { paper: ORLEN, quantity: "x" }, TODAY), rated) === "warn_quantity_zero"
+    && refusal(e => Purchases.hold(e, { paper: ORLEN, quantity: 2, bought: "2027-01-01" }, TODAY), rated) === "err_day_future");
+  ok("today is the day the call is given, not the clock's: a day after it is refused though the clock is past it", refusal(e => Purchases.hold(e, { paper: ORLEN, quantity: 2, bought: "2026-12-20" }, "2026-12-10"), rated) === "err_day_future");
+  ok("a paper in a currency the wallet lacks needs its rate, which adds the currency; with it the currency is added, and the wallet opens",
+    refusal(e => Purchases.hold(e, { paper: NESTLE, quantity: 2 }, TODAY), rated) === "err_purchase_rate_needed" && (() => {
+      const e = rated(), res = Purchases.hold(e, { paper: NESTLE, quantity: 2, rate: 0.95 }, TODAY);
+      return res.currency === "CHF" && e.settings.fx.CHF === 0.95 && opens(e);
+    })());
+  ok("a paper which has a quantity already is refused, by name, and the wallet is as it was", refusal(e => Purchases.hold(e, { paper: "webg", quantity: 2 }, TODAY), rated) === "warn_hold_already");
+  const twice = rated();
+  Purchases.hold(twice, { paper: ORLEN, quantity: 4 }, TODAY);
+  const afterOne = JSON.stringify(twice);
+  let again = null;
+  try { Purchases.hold(twice, { paper: ORLEN, quantity: 1 }, TODAY); } catch(e) { again = e; }
+  ok("the same paper held twice is the one instrument: refused by name, nothing changed", again?.key === "warn_hold_already" && again.vars?.name === "Orlen" && JSON.stringify(twice) === afterOne && twice.assets.filter(q => q.price_symbol === "PKN.WAR").length === 1);
+  const bought = rated();
+  buy(bought, {});
+  ok("a paper which was bought in the app is refused too: more of it is a purchase", (() => { try { Purchases.hold(bought, { paper: ORLEN, quantity: 1 }, TODAY); return null; } catch(e) { return e.key; } })() === "warn_hold_already");
+  const empty = rated();
+  empty.assets.push(WalletFile.instrument({ id: "bare", name: "Bare", category: "equities", bucket: "fortress", currency: "EUR", opening_quantity: 0 }));
+  asset(empty, "bare").price = 3;
+  const filled = Purchases.hold(empty, { paper: "bare", quantity: 6, bought: DAY, price: 10, current: 99 }, TODAY);
+  ok("an instrument of the wallet with no quantity and no transaction is given one, and is not added", filled.added === false && asset(empty, "bare").opening_quantity === 6 && asset(empty, "bare").paid === 10 && empty.assets.filter(q => q.id === "bare").length === 1);
+  ok("the price now of a paper the wallet has already is not changed by a search's: only an instrument made here is priced by it", asset(empty, "bare").price === 3);
+  ok("a price now which is no number is refused after the instrument was made, and nothing of it is left: the steps run on a copy first",
+    refusal(e => Purchases.hold(e, { paper: NESTLE, quantity: 2, rate: 0.95, current: "x" }, TODAY), rated) === "err_value_number"
+    && refusal(e => Purchases.hold(e, { paper: ORLEN, quantity: 2, current: -3 }, TODAY), rated) !== null);
+  ok("a paper which is none, and a bucket which is none, are refused as in a purchase", refusal(e => Purchases.hold(e, { paper: "nope", quantity: 1 }, TODAY), rated) === "err_value_choice"
+    && refusal(e => Purchases.hold(e, { paper: { ...ORLEN, bucket: "nope" }, quantity: 1 }, TODAY), rated) === "warn_bucket_required");
+  const metal = rated(), gold = Purchases.hold(metal, { paper: { name: "Gold", ticker: "XAU", symbol: "XAUUSD.FOREX", currency: "USD", bucket: "metals", unit: "g" }, quantity: 10 }, TODAY);
+  ok("a metal is held in the unit it is given in", asset(metal, gold.assetId).unit === "g" && asset(metal, gold.assetId).opening_quantity === 10, JSON.stringify(asset(metal, gold.assetId)));
+}
+
+// ---------------------------------------------------------------- the instrument a paper already is, before it is booked
+{
+  const paper = { name: "Orlen", ticker: "PKN.PL", symbol: "PKN.WAR", currency: "PLN" };
+  const d = rated();
+  ok("a paper the wallet does not hold is no instrument yet", Purchases.existing(d, paper, ["equities"]) === undefined);
+  const r = buy(d, {});
+  const a = asset(d, r.assetId);
+  ok("once bought, it is the instrument the purchase made: the one a second purchase takes (no second instrument), the bucket and all", Purchases.existing(d, paper, ["equities"]) === a && buy(d, {}).assetId === a.id
+    && d.assets.filter(x => x.price_symbol === "PKN.WAR").length === 1);
+  ok("the symbol and the currency are read as a purchase reads them: trimmed and in capitals, and the ticker's own where no symbol is given",
+    Purchases.existing(d, { ...paper, symbol: "  pkn.war ", currency: "pln" }, ["equities"]) === a && Purchases.existing(d, { name: "Orlen", ticker: "PKN.PL", currency: "PLN" }, ["equities"]) === a);
+  ok("another currency, another symbol or another category is another instrument", Purchases.existing(d, { ...paper, currency: "EUR" }, ["equities"]) === undefined
+    && Purchases.existing(d, { ...paper, symbol: "PKN.XETRA" }, ["equities"]) === undefined && Purchases.existing(d, paper, ["metals"]) === undefined && Purchases.existing(d, paper, []) === undefined);
+  ok("more than one category is searched, in their order: the instrument is found in the second one", Purchases.existing(d, paper, ["metals", "equities"]) === a && Purchases.existing(d, paper, ["equities", "metals"]) === a);
+  ok("a paper of no symbol is never an instrument already (a paper typed by hand is new each time)", Purchases.existing(d, { name: "Hand", ticker: "", symbol: "", currency: "PLN" }, ["equities"]) === undefined);
+  ok("the id of an instrument the wallet holds is that instrument, one it does not hold is none, and what is no paper is none", Purchases.existing(d, a.id, ["metals"]) === a && Purchases.existing(d, "nothing", ["equities"]) === undefined
+    && Purchases.existing(d, null, ["equities"]) === undefined && Purchases.existing(d, 5, ["equities"]) === undefined);
+  const gold = (unit) => ({ name: "Gold", ticker: "XAU", symbol: "", currency: "USD", unit });
+  const m = rated();
+  Purchases.record(m, { paper: { ...gold("g"), bucket: "metals" }, quantity: 5, amount: 300, currency: "USD", date: DAY }, TODAY);
+  ok("a metal of the list is the instrument with its ticker, its unit and its currency: gold in grams is not gold in ounces (the example holds the ounces, the purchase the grams) nor gold in kilograms", Purchases.existing(m, gold("g"), ["metals"])?.unit === "g" && Purchases.existing(m, gold("oz"), ["metals"])?.unit === "oz" && Purchases.existing(m, gold("kg"), ["metals"]) === undefined
+    && Purchases.existing(m, { ...gold("g"), currency: "EUR" }, ["metals"]) === undefined);
+  const bare = rated();
+  Instruments.add(bare, { name: "Bare", bucket: "fortress", currency: "EUR" });
+  ok("an instrument has a quantity once it began with one or has a transaction, and an instrument made without either has none (what `hold` refuses and what it takes)",
+    Purchases.holds(d, a) === true && Purchases.holds(rated(), asset(rated(), "webg")) === true && Purchases.holds(bare, bare.assets.at(-1)) === false
+    && (() => { const h = rated(), x = Purchases.hold(h, { paper: ORLEN, quantity: 3 }, TODAY); return Purchases.holds(h, asset(h, x.assetId)); })() === true);
 }
 
 done();

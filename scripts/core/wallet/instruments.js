@@ -179,5 +179,14 @@ const Instruments = (() => {
     }
   }
 
-  return { add, save, soldOut, opening, saveOpening };
+  /**
+   * What a price symbol typed is as the table saves it (trimmed, in capitals), where it is empty or a symbol (`PriceHistory.isSymbol`): the
+   * refusal of the save, `err_price_symbol` naming `row`, for a form which says it before the save.
+   * @param {*} value
+   * @param {string} row
+   * @returns {string}
+   */
+  const checkSymbol = (value, row) => _symbol(value, undefined, row);
+
+  return { add, save, soldOut, opening, saveOpening, checkSymbol };
 })();

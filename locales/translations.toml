@@ -223,11 +223,6 @@ en = "Price service key removed from the wallet."
 pl = "Usunięto z portfela klucz serwisu cen."
 pt = "Chave do serviço de preços removida da carteira."
 
-[flash_instrument_added]
-en = "Added: {name}"
-pl = "Dodano: {name}"
-pt = "Adicionado: {name}"
-
 [flash_instrument_moved]
 en = "{name} moved to {category}."
 pl = "{name} przeniesiono do kategorii {category}."
@@ -237,7 +232,6 @@ pt = "{name} passou para a categoria {category}."
 en = "Accounts saved."
 pl = "Konta zapisane."
 pt = "Contas guardadas."
-
 
 [flash_transaction]
 en = "{type}: {name} × {quantity}"
@@ -692,11 +686,6 @@ en = "“Sell alert” reminds you when the price reaches it (e.g. for precious 
 pl = "„Próg sprzedaży” – aplikacja przypomni, gdy cena go osiągnie (np. dla kruszców)."
 pt = "O “Alerta de venda” avisa quando o preço o atingir (p. ex. metais preciosos)."
 
-[price_symbol_help]
-en = "The price symbol is the name EODHD knows an instrument by, CODE.EXCHANGE (NKE.US, PKN.WAR, WEBN.XETRA): it comes from the ticker when you add an instrument, and its prices are downloaded under it (gold and silver are asked by their ticker, XAU or XAG). Replacing or clearing a symbol deletes the instrument's stored prices."
-pl = "Symbol notowań to nazwa, pod którą EODHD zna instrument, KOD.GIEŁDA (NKE.US, PKN.WAR, WEBN.XETRA): przy dodawaniu bierze się z tickera, a ceny pobiera się pod nim (o złoto i srebro pyta się po tickerze, XAU lub XAG). Zmiana albo wyczyszczenie symbolu usuwa zapisane ceny instrumentu."
-pt = "O símbolo de preço é o nome pelo qual a EODHD conhece um instrumento, CÓDIGO.BOLSA (NKE.US, PKN.WAR, WEBN.XETRA): vem do ticker quando se adiciona o instrumento, e os preços são descarregados com ele (o ouro e a prata são pedidos pelo ticker, XAU ou XAG). Mudar ou limpar o símbolo apaga os preços guardados do instrumento."
-
 [metal_unit_help]
 en = "Gold and silver are held in troy ounces or in grams, chosen when you add them; the price in this table is the price of that unit. Editing the unit text here only changes the label: to hold the same metal in the other unit, add it again."
 pl = "Złoto i srebro trzyma się w uncjach trojańskich albo w gramach, co wybiera się przy dodawaniu; cena w tej tabeli to cena tej jednostki. Zmiana tekstu jednostki tutaj zmienia tylko podpis: żeby trzymać ten sam kruszec w drugiej jednostce, dodaj go jeszcze raz."
@@ -852,31 +841,6 @@ en = "{currency} removed from the wallet."
 pl = "Usunięto walutę {currency} z portfela."
 pt = "A moeda {currency} foi removida da carteira."
 
-[add_instrument_title]
-en = "Add a new instrument"
-pl = "Dodaj nowy instrument"
-pt = "Adicionar novo instrumento"
-
-[field_ticker_descr]
-en = "Ticker"
-pl = "Ticker"
-pt = "Ticker"
-
-[field_ticker_example]
-en = "The market, a colon and the ticker, with no space: NYSE:NKE. You can leave the market out: NKE."
-pl = "Rynek, dwukropek i ticker, bez spacji: NYSE:NKE. Rynek możesz pominąć: NKE."
-pt = "O mercado, dois pontos e o ticker, sem espaço: NYSE:NKE. Pode deixar o mercado de fora: NKE."
-
-[add_symbol_live]
-en = "Prices are asked for as {symbol}."
-pl = "Ceny pobiera się pod symbolem {symbol}."
-pt = "Os preços são pedidos como {symbol}."
-
-[add_symbol_none]
-en = "No prices will be downloaded for this ticker: you can give a symbol in the table later."
-pl = "Dla tego tickera nie będą pobierane ceny: symbol możesz podać później w tabeli."
-pt = "Para este ticker não serão descarregados preços: pode indicar um símbolo mais tarde, na tabela."
-
 [field_metal]
 en = "Metal"
 pl = "Kruszec"
@@ -892,11 +856,6 @@ en = "Silver"
 pl = "Srebro"
 pt = "Prata"
 
-[metal_other]
-en = "Other (type your own)"
-pl = "Inny (wpisz sam)"
-pt = "Outro (escreva)"
-
 [unit_troy_ounce]
 en = "Troy ounce (oz)"
 pl = "Uncja trojańska (oz)"
@@ -906,21 +865,6 @@ pt = "Onça troy (oz)"
 en = "Gram (g)"
 pl = "Gram (g)"
 pt = "Grama (g)"
-
-[add_metal_other_note]
-en = "A metal of your own has no prices from the service: type its ticker and its price, and keep the price up to date yourself."
-pl = "Własny kruszec nie ma cen z serwisu: wpisz jego ticker i cenę, a cenę aktualizuj ręcznie."
-pt = "Um metal próprio não tem preços do serviço: escreva o ticker e o preço e mantenha o preço atualizado à mão."
-
-[add_metal_usd_note]
-en = "The price service gives gold and silver in dollars (USD), which this wallet does not have: choose the currency yourself."
-pl = "Serwis cen podaje złoto i srebro w dolarach (USD), których ten portfel nie ma: wybierz walutę samodzielnie."
-pt = "O serviço de preços dá o ouro e a prata em dólares (USD), que esta carteira não tem: escolha a moeda."
-
-[add_metal_gram_note]
-en = "The price is the price of one gram. The service gives prices per troy ounce (31.1035 g), so the app divides what it downloads."
-pl = "Cena to cena jednego grama. Serwis podaje ceny za uncję trojańską (31,1035 g), więc aplikacja dzieli to, co pobiera."
-pt = "O preço é o preço de um grama. O serviço dá os preços por onça troy (31,1035 g), por isso a aplicação divide o que descarrega."
 
 [field_opening_quantity]
 en = "Opening quantity"
@@ -2483,24 +2427,24 @@ pl = "Co się dzieje"
 pt = "O que acontece"
 
 [privacy_net_when_fx]
-en = "Only after clicking the ECB rates button, or confirming a download in the price window"
-pl = "Tylko po kliknięciu przycisku kursów EBC albo po potwierdzeniu pobrania w oknie notowań"
-pt = "Só ao clicar no botão das taxas do BCE, ou ao confirmar uma descarga na janela das cotações"
+en = "Only after clicking the ECB rates button, or Get the rate in the form of a purchase, or confirming a download in the price window"
+pl = "Tylko po kliknięciu przycisku kursów EBC albo „Pobierz kurs” w formularzu zakupu, albo po potwierdzeniu pobrania w oknie notowań"
+pt = "Só ao clicar no botão das taxas do BCE, ou em Obter a taxa no formulário de uma compra, ou ao confirmar uma descarga na janela das cotações"
 
 [privacy_net_fx]
-en = "Receives the three-letter codes of your currencies and the address of this page, in a price download the first day of the period too, and returns exchange rates."
-pl = "Dostaje trzyliterowe kody Twoich walut i adres tej strony, a przy pobieraniu notowań także pierwszy dzień okresu; odsyła kursy."
-pt = "Recebe os códigos de três letras das suas moedas e o endereço desta página, numa descarga de cotações também o primeiro dia do período, e devolve as taxas."
+en = "Receives the three-letter codes of your currencies and the address of this page, in a price download the first day of the period too (Get the rate sends one code), and returns exchange rates."
+pl = "Dostaje trzyliterowe kody Twoich walut i adres tej strony, a przy pobieraniu notowań także pierwszy dzień okresu („Pobierz kurs” wysyła jeden kod); odsyła kursy."
+pt = "Recebe os códigos de três letras das suas moedas e o endereço desta página, numa descarga de cotações também o primeiro dia do período (Obter a taxa envia um código), e devolve as taxas."
 
 [privacy_net_when_prices]
-en = "Only after confirming a download in the price window"
-pl = "Dopiero po potwierdzeniu pobrania w oknie notowań"
-pt = "Só depois de confirmar uma descarga na janela das cotações"
+en = "Only after confirming a download in the price window, or clicking Search or Get the price of that day in the form of a purchase"
+pl = "Dopiero po potwierdzeniu pobrania w oknie notowań albo po kliknięciu „Szukaj” lub „Pobierz cenę z tego dnia” w formularzu zakupu"
+pt = "Só depois de confirmar uma descarga na janela das cotações, ou de clicar em Procurar ou em Obter o preço desse dia no formulário de uma compra"
 
 [privacy_net_prices]
-en = "Receives your key (in a header) and the symbols of instruments you hold with the first day, sees the address of this page too, passes them to EODHD ({eodhd}) and returns their prices. It keeps nothing. EODHD sees the key, the symbols and the day, and the go-between's address, not yours."
-pl = "Dostaje Twój klucz (w nagłówku) i symbole trzymanych instrumentów z pierwszym dniem, widzi też adres tej strony, przekazuje je do EODHD ({eodhd}) i odsyła ceny. Niczego nie zapisuje. EODHD widzi klucz, symbole i dzień oraz adres pośrednika, nie Twój."
-pt = "Recebe a sua chave (num cabeçalho) e os símbolos dos instrumentos que detém com o primeiro dia, vê também o endereço desta página, passa-os à EODHD ({eodhd}) e devolve os preços. Não guarda nada. A EODHD vê a chave, os símbolos e o dia, e o endereço do intermediário, não o seu."
+en = "Receives your key (in a header) and the symbols of instruments you hold with the first day (in a search the text you typed, for the price of a day the symbol and the day), sees the address of this page too, passes them to EODHD ({eodhd}) and returns their prices. It keeps nothing. EODHD sees the key, the symbols and the day, and the go-between's address, not yours."
+pl = "Dostaje Twój klucz (w nagłówku) i symbole trzymanych instrumentów z pierwszym dniem (przy szukaniu wpisany tekst, przy cenie z dnia symbol i dzień), widzi też adres tej strony, przekazuje je do EODHD ({eodhd}) i odsyła ceny. Niczego nie zapisuje. EODHD widzi klucz, symbole i dzień oraz adres pośrednika, nie Twój."
+pt = "Recebe a sua chave (num cabeçalho) e os símbolos dos instrumentos que detém com o primeiro dia (numa procura o texto escrito, no preço de um dia o símbolo e o dia), vê também o endereço desta página, passa-os à EODHD ({eodhd}) e devolve os preços. Não guarda nada. A EODHD vê a chave, os símbolos e o dia, e o endereço do intermediário, não o seu."
 
 [privacy_net_note]
 en = "Each connection shows the other side your IP address and browser. The app sends amounts and transactions nowhere."
@@ -2798,6 +2742,11 @@ en = "The wallet has no exchange rate for {currency}: give one with the purchase
 pl = "Portfel nie ma kursu dla waluty {currency}: podaj go przy zakupie."
 pt = "A carteira não tem taxa de câmbio para {currency}: indique uma na compra."
 
+[warn_hold_already]
+en = "{name} is in the wallet already, with a quantity. What you buy more of it is a purchase; what is wrong in its table, change there."
+pl = "{name} jest już w portfelu, z ilością. To, co dokupisz, dodaj jako zakup, a to, co się nie zgadza, popraw w jego tabeli."
+pt = "{name} já está na carteira, com uma quantidade. O que comprar a mais é uma compra; o que estiver errado corrija na sua tabela."
+
 [listing_us]
 en = "USA"
 pl = "USA"
@@ -2982,20 +2931,10 @@ en = "To EODHD ({host}), through the go-between {via}: your key, these symbols, 
 pl = "Do EODHD ({host}), przez pośrednika {via}: Twój klucz, te symbole, po jednym na pytanie: {symbols}, i pierwszy dzień, {date}."
 pt = "Para a EODHD ({host}), através do intermediário {via}: a sua chave, estes símbolos, um em cada pergunta: {symbols}, e o primeiro dia, {date}."
 
-[prices_sent_no_prices]
-en = "To EODHD ({host}): nothing."
-pl = "Do EODHD ({host}): nic."
-pt = "Para a EODHD ({host}): nada."
-
 [prices_sent_rates]
-en = "To the exchange rate service ({host}, rates of the European Central Bank): the currency codes {codes} and the first day, {date}."
-pl = "Do serwisu kursów ({host}, kursy Europejskiego Banku Centralnego): kody walut {codes} i pierwszy dzień, {date}."
-pt = "Para o serviço de taxas de câmbio ({host}, taxas do Banco Central Europeu): os códigos de moeda {codes} e o primeiro dia, {date}."
-
-[prices_sent_no_rates]
-en = "To the exchange rate service ({host}): nothing."
-pl = "Do serwisu kursów ({host}): nic."
-pt = "Para o serviço de taxas de câmbio ({host}): nada."
+en = "To the exchange rate service ({host}, rates of the European Central Bank), to convert currencies: the currency codes {codes} and the first day, {date}."
+pl = "Do serwisu kursów ({host}, kursy Europejskiego Banku Centralnego), żeby przeliczać waluty: kody walut {codes} i pierwszy dzień, {date}."
+pt = "Para o serviço de taxas de câmbio ({host}, taxas do Banco Central Europeu), para converter moedas: os códigos de moeda {codes} e o primeiro dia, {date}."
 
 [prices_sent_seen]
 en = "A service asked also sees your IP address, your browser and the address of this page. The go-between sees the key in passing and keeps nothing."
@@ -3642,9 +3581,9 @@ pl = "Instrumenty bez rodzaju serii"
 pt = "Instrumentos sem tipo de série"
 
 [bond_other_help]
-en = "These have no kind of series, so no price counted from rates: you enter the price, or it comes from a price symbol. An ETF which holds bonds is a share: choose a bucket of {category} in the Bucket column and save, and it moves to the {tab} tab."
-pl = "Te nie mają rodzaju serii, więc nie mają ceny liczonej ze stóp: cenę się wpisuje albo przychodzi z symbolu cen. ETF, który trzyma obligacje, jest akcją: wybierz w kolumnie Koszyk koszyk kategorii {category} i zapisz, a przejdzie do zakładki „{tab}”."
-pt = "Estes não têm tipo de série, por isso não têm um preço calculado pelas taxas: o preço indica-se à mão ou vem de um símbolo de preços. Um ETF que contém obrigações é uma ação: escolha na coluna Grupo um grupo de {category}, guarde, e ele passa para o separador «{tab}»."
+en = "These have no kind of series, so no price counted from rates: you enter the price, or it comes from its quotes. An ETF which holds bonds is a share: choose a bucket of {category} in the Bucket column and save, and it moves to the {tab} tab."
+pl = "Te nie mają rodzaju serii, więc nie mają ceny liczonej ze stóp: cenę się wpisuje albo przychodzi z notowań. ETF, który trzyma obligacje, jest akcją: wybierz w kolumnie Koszyk koszyk kategorii {category} i zapisz, a przejdzie do zakładki „{tab}”."
+pt = "Estes não têm tipo de série, por isso não têm um preço calculado pelas taxas: o preço indica-se à mão ou vem das cotações. Um ETF que contém obrigações é uma ação: escolha na coluna Grupo um grupo de {category}, guarde, e ele passa para o separador «{tab}»."
 
 [bond_kind_ots]
 en = "OTS · 3 months"
@@ -3877,9 +3816,9 @@ pl = "Z tym importem aplikacja nie otworzyłaby portfela, więc niczego nie zaim
 pt = "Com esta importação a aplicação não conseguiria abrir a carteira, por isso nada foi importado. A corrigir: {problems}"
 
 [err_xtb_quantity]
-en = "{ticker}: {now} held after the import, the export holds {expected}."
-pl = "{ticker}: po imporcie {now}, a eksport ma {expected}."
-pt = "{ticker}: {now} depois da importação, a exportação tem {expected}."
+en = "{name} ({ticker}): {now} held after the import, the export holds {expected}. If you entered this purchase by hand, delete it in the Transactions tab first, then import again."
+pl = "{name} ({ticker}): po imporcie {now}, a eksport ma {expected}. Jeśli ten zakup wpisano ręcznie, usuń go najpierw w zakładce Transakcje i zaimportuj jeszcze raz."
+pt = "{name} ({ticker}): {now} depois da importação, a exportação tem {expected}. Se esta compra foi registada à mão, apague-a primeiro no separador Transações e importe de novo."
 
 [import_title]
 en = "Import an XTB export"
@@ -4609,3 +4548,473 @@ pt = "O projeto ainda não tem a parte «{part}»: esta importação junta-a, pa
 en = "A kind of assets joins last, with a target of {target} %, so the other targets stay as they are and all add up to 100. Set its target in {settings}."
 pl = "Rodzaj majątku dochodzi na końcu, z celem {target} %, więc pozostałe cele zostają, jakie były, i nadal dają razem 100. Cel ustawisz w zakładce „{settings}”."
 pt = "Um tipo de ativos entra no fim, com um objetivo de {target} %, por isso os outros objetivos ficam como estão e continuam a somar 100. Defina o objetivo em «{settings}»."
+
+[buy_title]
+en = "Add to the wallet"
+pl = "Dodaj do portfela"
+pt = "Adicionar à carteira"
+
+[buy_mode_bought]
+en = "I bought"
+pl = "Zakup"
+pt = "Comprei"
+
+[buy_mode_held]
+en = "Held for long"
+pl = "Mam od dawna"
+pt = "Tenho há muito"
+
+[buy_help_bought]
+en = "A purchase made on a day: how many, for how much, and where the money came from."
+pl = "Zakup z konkretnego dnia: ile sztuk, za ile i skąd poszły pieniądze."
+pt = "Uma compra de um dia: quantas, por quanto e de onde veio o dinheiro."
+
+[buy_help_held]
+en = "What you hold today: how many is enough. The day and the amount paid you give if you know them; no account is touched."
+pl = "To, co masz dziś: wystarczy ile sztuk. Dzień zakupu i zapłaconą kwotę podajesz, jeśli je znasz; żadne konto nie jest ruszane."
+pt = "O que tem hoje: basta dizer quantas. O dia e o valor pago indica se os souber; nenhuma conta é mexida."
+
+[buy_what]
+en = "What"
+pl = "Co"
+pt = "O quê"
+
+[buy_when]
+en = "When"
+pl = "Kiedy"
+pt = "Quando"
+
+[buy_when_held]
+en = "Bought on (if you know)"
+pl = "Kupione dnia (jeśli wiesz)"
+pt = "Comprado em (se souber)"
+
+[buy_how_many]
+en = "How many"
+pl = "Ile sztuk"
+pt = "Quantas"
+
+[buy_how_many_unit]
+en = "How many ({unit})"
+pl = "Ile ({unit})"
+pt = "Quantas ({unit})"
+
+[buy_how_much]
+en = "For how much"
+pl = "Za ile"
+pt = "Por quanto"
+
+[buy_how_much_held]
+en = "Paid (if you know)"
+pl = "Zapłacone (jeśli wiesz)"
+pt = "Pago (se souber)"
+
+[buy_for_all]
+en = "for all"
+pl = "za wszystko"
+pt = "pelo total"
+
+[buy_per_unit]
+en = "per unit"
+pl = "za sztukę"
+pt = "por unidade"
+
+[buy_per_unit_of]
+en = "per 1 {unit}"
+pl = "za 1 {unit}"
+pt = "por 1 {unit}"
+
+[buy_second_each]
+en = "that is {price} per unit"
+pl = "to {price} za sztukę"
+pt = "são {price} por unidade"
+
+[buy_second_each_unit]
+en = "that is {price} per 1 {unit}"
+pl = "to {price} za 1 {unit}"
+pt = "são {price} por 1 {unit}"
+
+[buy_second_all]
+en = "that is {amount} for all"
+pl = "to {amount} za wszystko"
+pt = "são {amount} no total"
+
+[btn_price_of_day]
+en = "Get the price of that day"
+pl = "Pobierz cenę z tego dnia"
+pt = "Obter o preço desse dia"
+
+[buy_price_day]
+en = "Close of {day} ({weekday})"
+pl = "Zamknięcie z {day} ({weekday})"
+pt = "Fecho de {day} ({weekday})"
+
+[buy_price_earlier]
+en = "There was no session on {asked}; this is the close of {day} ({weekday})."
+pl = "W dniu {asked} nie było sesji; to zamknięcie z {day} ({weekday})."
+pt = "Não houve sessão em {asked}; este é o fecho de {day} ({weekday})."
+
+[buy_price_pending]
+en = "The close of {asked} is not there yet; this is the close of {day} ({weekday})."
+pl = "Zamknięcia z {asked} jeszcze nie ma; to zamknięcie z {day} ({weekday})."
+pt = "O fecho de {asked} ainda não existe; este é o fecho de {day} ({weekday})."
+
+[search_cost]
+en = "Uses 1 of {perDay} questions a day."
+pl = "Zużywa 1 z {perDay} pytań dziennie."
+pt = "Usa 1 das {perDay} perguntas por dia."
+
+[field_source]
+en = "Where the money comes from"
+pl = "Skąd pieniądze"
+pt = "De onde vem o dinheiro"
+
+[source_outside]
+en = "From outside the app"
+pl = "Spoza aplikacji"
+pt = "De fora da aplicação"
+
+[source_account]
+en = "{name}: {balance}"
+pl = "{name}: {balance}"
+pt = "{name}: {balance}"
+
+[source_help]
+en = "An account pays the purchase from its balance; from outside the app, no account is touched."
+pl = "Konto pokrywa zakup ze swojego salda; spoza aplikacji żadne konto nie jest ruszane."
+pt = "Uma conta paga a compra com o seu saldo; de fora da aplicação, nenhuma conta é mexida."
+
+[buy_more]
+en = "More"
+pl = "Więcej"
+pt = "Mais"
+
+[buy_held_pick]
+en = "Or one you already have in the wallet"
+pl = "Albo to, co już jest w portfelu"
+pt = "Ou um que já está na carteira"
+
+[buy_held_none]
+en = "choose from the wallet"
+pl = "wybierz z portfela"
+pt = "escolher da carteira"
+
+[buy_manual_title]
+en = "Not on the list? Type it in"
+pl = "Nie ma na liście? Wpisz ręcznie"
+pt = "Não está na lista? Escreva à mão"
+
+[buy_manual_help]
+en = "A paper typed in by hand has no quotes: its price has to be kept up to date by hand."
+pl = "Papier wpisany ręcznie nie ma notowań: jego cenę trzeba aktualizować ręcznie."
+pt = "Um título escrito à mão não tem cotações: o seu preço tem de ser atualizado à mão."
+
+[buy_manual_name]
+en = "Name"
+pl = "Nazwa"
+pt = "Nome"
+
+[btn_use_paper]
+en = "Use this"
+pl = "Użyj tego"
+pt = "Usar este"
+
+[btn_change_paper]
+en = "Change"
+pl = "Zmień"
+pt = "Mudar"
+
+[buy_gram_note]
+en = "The price is the price of one gram. The service gives prices per troy ounce (31.1035 g), so the app divides what it downloads."
+pl = "Cena to cena jednego grama. Serwis podaje ceny za uncję trojańską (31,1035 g), więc aplikacja dzieli to, co pobiera."
+pt = "O preço é o preço de um grama. O serviço dá os preços por onça troy (31,1035 g), por isso a aplicação divide o que descarrega."
+
+[buy_have]
+en = "You have it in the wallet already (bucket {bucket}): a purchase adds to it."
+pl = "Masz go już w portfelu (koszyk {bucket}): zakup go powiększy."
+pt = "Já o tem na carteira (grupo {bucket}): a compra aumenta-o."
+
+[buy_have_held_refused]
+en = "You have it in the wallet already (bucket {bucket}), with a quantity: this mode will not add it a second time."
+pl = "Masz go już w portfelu (koszyk {bucket}), z ilością: ten tryb nie dopisze go drugi raz."
+pt = "Já o tem na carteira (grupo {bucket}), com uma quantidade: este modo não o acrescenta segunda vez."
+
+[buy_have_held_empty]
+en = "You have it in the wallet already (bucket {bucket}), with no quantity: what you enter is put in it."
+pl = "Masz go już w portfelu (koszyk {bucket}), bez ilości: to, co wpiszesz, trafi do niego."
+pt = "Já o tem na carteira (grupo {bucket}), sem quantidade: o que indicar fica nele."
+
+[buy_rate_field]
+en = "Rate of {currency}"
+pl = "Kurs {currency}"
+pt = "Taxa de {currency}"
+
+[buy_rate_help]
+en = "The wallet does not count in {currency} yet: give today's rate, how many {currency} are 1 EUR, or get it."
+pl = "Portfel nie liczy jeszcze w {currency}: podaj dzisiejszy kurs, ile {currency} to 1 EUR, albo go pobierz."
+pt = "A carteira ainda não conta em {currency}: indique a taxa de hoje, quantas {currency} são 1 EUR, ou obtenha-a."
+
+[buy_rate_account]
+en = "The amount taken from the account is counted at this rate too."
+pl = "Po tym kursie policzymy też kwotę z konta."
+pt = "A esse câmbio contamos também o valor tirado da conta."
+
+[btn_rate_fetch]
+en = "Get the rate"
+pl = "Pobierz kurs"
+pt = "Obter a taxa"
+
+[buy_rate_from]
+en = "Rate of {date}: {rate}."
+pl = "Kurs z dnia {date}: {rate}."
+pt = "Taxa de {date}: {rate}."
+
+[btn_buy_add]
+en = "Add the purchase"
+pl = "Dodaj zakup"
+pt = "Adicionar a compra"
+
+[flash_buy_done]
+en = "Added: {quantity} × {name} for {amount}, bought {day}."
+pl = "Dodano: {quantity} × {name} za {amount}, kupione {day}."
+pt = "Adicionado: {quantity} × {name} por {amount}, comprado em {day}."
+
+[flash_buy_from]
+en = "{account}: {taken} taken, {left} left."
+pl = "{account}: zeszło {taken}, zostało {left}."
+pt = "{account}: saíram {taken}, ficam {left}."
+
+[flash_buy_currency]
+en = "The currency {code} is now among the wallet's."
+pl = "Waluta {code} jest teraz w portfelu."
+pt = "A moeda {code} passou a estar na carteira."
+
+[flash_buy_broker]
+en = "If you load the XTB file with this purchase later, first delete this entry in the Transactions tab: the import would count the quantity twice and refuse it."
+pl = "Jeśli później wczytasz plik z XTB z tym zakupem, najpierw usuń ten wpis w zakładce Transakcje: import policzyłby ilość dwa razy i by odmówił."
+pt = "Se mais tarde carregar o ficheiro da XTB com esta compra, apague primeiro esta entrada no separador Transações: a importação contaria a quantidade duas vezes e recusaria."
+
+[flash_hold_done]
+en = "Added to the wallet: {quantity} × {name}."
+pl = "Dodano do portfela: {quantity} × {name}."
+pt = "Adicionado à carteira: {quantity} × {name}."
+
+[search_placeholder]
+en = "Name of a company or fund, e.g. Orlen"
+pl = "Nazwa spółki lub funduszu, np. Orlen"
+pt = "Nome de uma empresa ou fundo, p. ex. Orlen"
+
+[btn_search]
+en = "Search"
+pl = "Szukaj"
+pt = "Procurar"
+
+[search_results]
+en = "Papers found"
+pl = "Znalezione papiery"
+pt = "Títulos encontrados"
+
+[search_last]
+en = "last {price} on {day}"
+pl = "ostatnio {price} z dnia {day}"
+pt = "último {price} em {day}"
+
+[search_etf]
+en = "fund (ETF)"
+pl = "fundusz (ETF)"
+pt = "fundo (ETF)"
+
+[search_receipt]
+en = "depositary receipt"
+pl = "kwit depozytowy"
+pt = "recibo de depósito"
+
+[search_none]
+en = "Nothing found. Try the name another way, or type the paper in by hand."
+pl = "Nic nie znaleziono. Spróbuj innej pisowni nazwy albo wpisz papier ręcznie."
+pt = "Nada encontrado. Tente o nome de outra maneira ou escreva o título à mão."
+
+[search_skipped]
+en = "{count} more on exchanges this app does not know are left out."
+pl = "Pominięto jeszcze {count} z giełd, których aplikacja nie zna."
+pt = "Foram deixados de fora mais {count} de bolsas que a aplicação não conhece."
+
+[search_off]
+en = "This page has no go-between for prices, so it cannot search. Type the paper in by hand below."
+pl = "Ta strona nie ma pośrednika do cen, więc nie może szukać. Wpisz papier ręcznie poniżej."
+pt = "Esta página não tem intermediário de preços, por isso não pode procurar. Escreva o título à mão abaixo."
+
+[search_need_key]
+en = "Searching asks the price service, which needs your key: save it in the price window. Or type the paper in by hand below."
+pl = "Szukanie pyta serwis cen, który potrzebuje Twojego klucza: zapisz go w oknie cen. Albo wpisz papier ręcznie poniżej."
+pt = "Procurar pergunta ao serviço de preços, que precisa da sua chave: guarde-a na janela de preços. Ou escreva o título à mão abaixo."
+
+[quotes_none]
+en = "no quotes"
+pl = "brak notowań"
+pt = "sem cotações"
+
+[col_quote]
+en = "Quotes"
+pl = "Notowanie"
+pt = "Cotação"
+
+[col_quote_help]
+en = "Where the prices of this instrument are downloaded from. Click it to change."
+pl = "Skąd pobierane są ceny tego instrumentu. Kliknij, żeby zmienić."
+pt = "De onde se descarregam os preços deste instrumento. Clique para mudar."
+
+[quotes_change_title]
+en = "Change the quotes"
+pl = "Zmień notowanie"
+pt = "Mudar a cotação"
+
+[quotes_metal_title]
+en = "The quotes of this metal are its own: they are not changed"
+pl = "Notowanie tego kruszcu jest własne: nie zmienia się go"
+pt = "A cotação deste metal é a sua: não se muda"
+
+[quotes_title]
+en = "Quotes of {name}"
+pl = "Notowanie: {name}"
+pt = "Cotação de {name}"
+
+[quotes_now]
+en = "Now: {quote}"
+pl = "Teraz: {quote}"
+pt = "Agora: {quote}"
+
+[quotes_clears]
+en = "Choosing another paper deletes the prices stored for {name}: they are downloaded again for the new one."
+pl = "Wybór innego papieru usuwa zapisane ceny instrumentu {name}: zostaną pobrane na nowo dla nowego."
+pt = "Escolher outro título apaga os preços guardados de {name}: serão descarregados de novo para o novo."
+
+[quotes_other_currency]
+en = "Quoted in {currency}; this instrument is counted in {own}: change its currency in the table first."
+pl = "Notowany w {currency}, a ten instrument liczy się w {own}: najpierw zmień jego walutę w tabeli."
+pt = "Cotado em {currency}; este instrumento conta-se em {own}: mude primeiro a sua moeda na tabela."
+
+[btn_no_quotes]
+en = "No quotes"
+pl = "Bez notowań"
+pt = "Sem cotações"
+
+[quotes_symbol_title]
+en = "Type a symbol"
+pl = "Wpisz symbol"
+pt = "Escrever um símbolo"
+
+[quotes_symbol_help]
+en = "For a paper the search does not find: the symbol of the price service, for example NKE.US, PKN.WAR, WEBN.XETRA."
+pl = "Dla papieru, którego szukanie nie znajduje: symbol serwisu cen, na przykład NKE.US, PKN.WAR, WEBN.XETRA."
+pt = "Para um título que a pesquisa não encontra: o símbolo do serviço de preços, por exemplo NKE.US, PKN.WAR, WEBN.XETRA."
+
+[quotes_symbol_field]
+en = "Symbol, e.g. PKN.WAR"
+pl = "Symbol, np. PKN.WAR"
+pt = "Símbolo, p. ex. PKN.WAR"
+
+[btn_use]
+en = "Use"
+pl = "Użyj"
+pt = "Usar"
+
+[quotes_help]
+en = "The column Quotes says what the prices are asked for. Click it to search for another paper, to take the quotes away or to type a symbol; the change is saved with the table."
+pl = "Kolumna Notowanie mówi, o co pytamy, gdy pobieramy ceny. Kliknij ją, żeby poszukać innego papieru, odebrać notowania albo wpisać symbol; zmiana zapisze się razem z tabelą."
+pt = "A coluna Cotação diz o que se pergunta ao descarregar os preços. Clique para procurar outro título, tirar as cotações ou escrever um símbolo; a mudança guarda-se com a tabela."
+
+[ask_refused_text]
+en = "Type a name or a ticker: 1 to 40 letters, digits, spaces, dots, ampersands and hyphens."
+pl = "Wpisz nazwę lub oznaczenie: od 1 do 40 liter, cyfr, spacji, kropek, znaków & i myślników."
+pt = "Escreva um nome ou código: de 1 a 40 letras, algarismos, espaços, pontos, e comerciais e hífenes."
+
+[ask_refused_unsent]
+en = "Nothing was asked: this page has no go-between for prices, or the text or the day may not be sent. You can type it in by hand."
+pl = "Niczego nie zapytano: ta strona nie ma pośrednika do cen albo tekstu lub dnia nie wolno wysłać. Możesz wpisać ręcznie."
+pt = "Não se perguntou nada: esta página não tem intermediário de preços, ou o texto ou o dia não podem ser enviados. Pode escrever à mão."
+
+[ask_refused_key]
+en = "The key of the price service is missing or wrong. Save it in the price window, or type it in by hand."
+pl = "Brakuje klucza serwisu cen albo jest zły. Zapisz go w oknie cen albo wpisz ręcznie."
+pt = "A chave do serviço de preços falta ou está errada. Guarde-a na janela de preços, ou escreva à mão."
+
+[ask_refused_none]
+en = "The service has no price of this paper up to that day. Type the price in yourself."
+pl = "Serwis nie ma ceny tego papieru do tego dnia. Wpisz cenę ręcznie."
+pt = "O serviço não tem preço deste título até esse dia. Escreva o preço à mão."
+
+[ask_refused_none_first]
+en = "The service has prices of this paper only from {first}. Type the price in yourself, or take a later day."
+pl = "Serwis ma ceny tego papieru dopiero od {first}. Wpisz cenę ręcznie albo wybierz późniejszy dzień."
+pt = "O serviço só tem preços deste título a partir de {first}. Escreva o preço à mão, ou escolha um dia posterior."
+
+[ask_refused_failed]
+en = "The question did not go through. Check the connection and try again."
+pl = "Pytanie nie doszło. Sprawdź połączenie i spróbuj jeszcze raz."
+pt = "A pergunta não chegou. Verifique a ligação e tente de novo."
+
+[ask_refused_limit]
+en = "The {perDay} questions of today are used. Ask again tomorrow, or type it in by hand."
+pl = "{perDay} pytań na dziś wykorzystane. Zapytaj jutro albo wpisz ręcznie."
+pt = "As {perDay} perguntas de hoje foram usadas. Pergunte amanhã, ou escreva à mão."
+
+[ask_refused_plan]
+en = "The plan of your key does not cover this. Use another key, or type it in by hand."
+pl = "Plan Twojego klucza tego nie obejmuje. Użyj innego klucza albo wpisz ręcznie."
+pt = "O plano da sua chave não cobre isto. Use outra chave, ou escreva à mão."
+
+[ask_refused_service]
+en = "The service did not answer in a way this app can use. Try again in a while."
+pl = "Serwis nie odpowiedział tak, żeby aplikacja mogła to wykorzystać. Spróbuj za jakiś czas."
+pt = "O serviço não respondeu de forma que a aplicação possa usar. Tente de novo daqui a pouco."
+
+[ask_refused_origin]
+en = "The go-between does not know the address of this page. It has to be in its list."
+pl = "Pośrednik nie zna adresu tej strony. Musi być na jego liście."
+pt = "O intermediário não conhece o endereço desta página. Tem de estar na sua lista."
+
+[ask_refused_pace]
+en = "Too many questions in a minute. Try again in a while."
+pl = "Za dużo pytań na minutę. Spróbuj za jakiś czas."
+pt = "Perguntas a mais por minuto. Tente de novo daqui a pouco."
+
+[ask_refused_symbol]
+en = "The service does not know this symbol. Choose another paper, or type it in by hand."
+pl = "Serwis nie zna tego symbolu. Wybierz inny papier albo wpisz ręcznie."
+pt = "O serviço não conhece este símbolo. Escolha outro título, ou escreva à mão."
+
+[weekday_sun]
+en = "Sunday"
+pl = "niedziela"
+pt = "domingo"
+
+[weekday_mon]
+en = "Monday"
+pl = "poniedziałek"
+pt = "segunda-feira"
+
+[weekday_tue]
+en = "Tuesday"
+pl = "wtorek"
+pt = "terça-feira"
+
+[weekday_wed]
+en = "Wednesday"
+pl = "środa"
+pt = "quarta-feira"
+
+[weekday_thu]
+en = "Thursday"
+pl = "czwartek"
+pt = "quinta-feira"
+
+[weekday_fri]
+en = "Friday"
+pl = "piątek"
+pt = "sexta-feira"
+
+[weekday_sat]
+en = "Saturday"
+pl = "sobota"
+pt = "sábado"

@@ -65,6 +65,17 @@ const PriceHistory = (() => {
     return isSymbol(asset.price_symbol) ? { symbol: asset.price_symbol, metal: false } : null;
   }
 
+  /**
+   * What the close of a day is asked with, of an instrument or a paper not yet one (`category`, `ticker`, `unit`, `price_symbol`): the
+   * symbol, whether it is a metal's, and how many of its units the service's price covers, as `Online.closeOn` takes them (the price of a
+   * gram is the ounce's over 31.1035). Null for one with no series.
+   * @returns {?{symbol:string, metal:boolean, units:number}}
+   */
+  function closeQuestion(asset) {
+    const found = series(asset);
+    return found ? { ...found, units: Categories.quoteUnits(asset.category, asset.ticker, asset.unit) } : null;
+  }
+
   const _isMap = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
   const _isPrice = (v) => Number.isFinite(v) && v > 0 && v <= MAX_PRICE;
   /** Whether a value is a price: a number above 0 and at most 1e12 (a larger one is none). What `Online` takes of a search's and of a close's. */
@@ -551,5 +562,5 @@ const PriceHistory = (() => {
     return { results, changed: JSON.stringify(data) !== before };
   }
 
-  return { isSymbol, symbolFor, isPrice, keptPrice, series, startDay, questions, gaps, takePrices, takeRates, takeAll, finish };
+  return { isSymbol, symbolFor, isPrice, keptPrice, series, closeQuestion, startDay, questions, gaps, takePrices, takeRates, takeAll, finish };
 })();

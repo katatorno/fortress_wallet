@@ -16,6 +16,7 @@ module.exports = async function walk(h) {
   await js(`window.rail = () => [...document.querySelectorAll('.sidebar button')].map(b => b.getAttribute('aria-label'));
     window.openTab = (label) => { const b = [...document.querySelectorAll('.sidebar button')].find(b => b.getAttribute('aria-label') === label); if(!b) return false; b.click(); return true; };
     window.panelOf = (title) => [...document.querySelectorAll('.view .panel')].find(p => p.querySelector('.panel-title')?.textContent.trim() === title);
+    window.chooseManual = (name = 'Test paper') => { const d = fold(t('buy_manual_title')); d.open = true; type(d.querySelector('input[type=text]'), name); button(t('btn_use_paper'), d).click(); return 'chosen'; };
     window.fold = (title) => [...document.querySelectorAll('.view details')].find(d => d.querySelector('summary').textContent.trim().endsWith(title));
     window.numbers = (root) => [...root.querySelectorAll('input[type=number]')];
     window.type = (input, value) => { if(!input) return 'no input'; input.value = value; input.dispatchEvent(new Event('input', { bubbles: true })); input.dispatchEvent(new Event('change', { bubbles: true })); return input.value; };
@@ -65,7 +66,7 @@ module.exports = async function walk(h) {
 
   await tab("t('tab_market')");
   await said("A", "market, a bucket added with no name", await js("press(t('btn_add'), fold(t('add_bucket_title')))"));
-  await said("A", "market, an instrument added with no name", await js("press(t('btn_add'), fold(t('add_instrument_title')))"));
+  await said("A", "market, a paper typed in with no name", await js("press(t('btn_use_paper'), panelOf(t('buy_title')))"));
   await js("gridOf(t('instruments_title')).querySelector('tbody tr input[type=checkbox]').click()");
   await said("A", "market, an instrument marked for deletion and not confirmed", await js("press(t('btn_save_instruments'))"));
   await js("gridOf(t('instruments_title')).querySelector('tbody tr input[type=checkbox]').click()");
@@ -123,7 +124,7 @@ module.exports = async function walk(h) {
   await js("mountApp()"); await quiet(); await clear();
   const stood = await js(`(() => { window.refuse = null; const out = [];
     for(const [name, mod, fn] of [['Bonds', Bonds, 'save'], ['Bonds', Bonds, 'add'], ['Bonds', Bonds, 'addGeneric'], ['Holdings', Holdings, 'save'], ['Buckets', Buckets, 'saveTargets'], ['Buckets', Buckets, 'save'], ['Plan', Plan, 'apply'],
-      ['Cash', Cash, 'save'], ['Cash', Cash, 'record'], ['Cash', Cash, 'open'], ['Instruments', Instruments, 'save'], ['Instruments', Instruments, 'add'], ['Instruments', Instruments, 'saveOpening'], ['Rates', Rates, 'add'], ['Rates', Rates, 'remove'], ['Mortgage', Mortgage, 'save'],
+      ['Cash', Cash, 'save'], ['Cash', Cash, 'record'], ['Cash', Cash, 'open'], ['Instruments', Instruments, 'save'], ['Purchases', Purchases, 'record'], ['Purchases', Purchases, 'hold'], ['Instruments', Instruments, 'saveOpening'], ['Rates', Rates, 'add'], ['Rates', Rates, 'remove'], ['Mortgage', Mortgage, 'save'],
       ['Mortgage', Mortgage, 'bookPayment'], ['Mortgage', Mortgage, 'bookPrepayment'], ['Settings', Settings, 'saveKey'], ['Settings', Settings, 'save'], ['Rates', Rates, 'save'],
       ['Transactions', Transactions, 'record'], ['Transactions', Transactions, 'remove']]) {
       const real = mod[fn];
@@ -145,6 +146,8 @@ module.exports = async function walk(h) {
     ["t('tab_market')", "the exchange rates", "Rates.save", "press(t('btn_save_fx'))"],
     ["t('tab_market')", "the form of a new currency", "Rates.add", "press(t('btn_add'), fold(t('add_currency_title')))"],
     ["t('tab_market')", "the removal of a currency", "Rates.remove", "removeCurrency('USD')"],
+    ["t('tab_market')", "the form of a purchase", "Purchases.record", "(() => { chooseManual(); return press(t('btn_buy_add'), panelOf(t('buy_title'))); })()"],
+    ["t('tab_market')", "the form of what is held for long", "Purchases.hold", "(() => { button(t('buy_mode_held'), panelOf(t('buy_title'))).click(); chooseManual(); return press(t('btn_add'), panelOf(t('buy_title'))); })()"],
     ["t('tab_market')", "the opening stock", "Instruments.saveOpening", "press(t('btn_save'), panelOf(t('stock_title')))"],
     ["t('tab_market')", "the key of the price window", "Settings.saveKey", "(() => { button(t('btn_prices')).click(); return 'opened'; })()", "(() => { typeKey('ABCDEFGH12345678'); return press(t('btn_save_key'), dlg()); })()"],
     ["t('tab_cash')", "the table of cash accounts", "Cash.save", "press(t('btn_save_accounts'))"],
