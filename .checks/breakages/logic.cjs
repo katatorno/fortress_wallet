@@ -25,6 +25,7 @@ const CATEGORIES = "scripts/core/wallet/categories.js";
 const CATEGORY_JSX = "scripts/Category.jsx";
 const CHART_MATH = "scripts/core/chart-math.js";
 const CHARTS_JSX = "scripts/Charts.jsx";
+const CRYPT = "scripts/core/wallet/crypt.js";
 const DASHBOARD_JSX = "scripts/Dashboard.jsx";
 const DOCS_PRICES = "docs/prices.md";
 const DOCS_TESTS = "docs/tests.md";
@@ -1826,4 +1827,45 @@ module.exports = [
   ["plan: the purchases of the plan are not added to their bucket", PLAN, "bucketsAfter[p.bucket] = (bucketsAfter[p.bucket] || 0) + ln.base;", "bucketsAfter[p.bucket] = (bucketsAfter[p.bucket] || 0);", {"suite":"plan"}],
   ["plan: the purchases of the plan are not added to their category", PLAN, "catsAfter[p.category] = (catsAfter[p.category] || 0) + ln.base;", "catsAfter[p.category] = (catsAfter[p.category] || 0);", {"suite":"plan"}],
   ["advice: the drift inside the buckets is told of a category which is not bought", ADVICE, "data.categories[c]?.buy && data.categories[c].in_plan !== false", "data.categories[c]?.in_plan !== false", {"suite":"advice"}],
+  ["crypt: the key of the data is short of luck (8 bytes of it, the rest zero)", CRYPT, "const dek = random(DEK), code = random(CODE);", "const dek = random(DEK).fill(0, 8), code = random(CODE);", {"suite":"crypt"}],
+  ["crypt: the recovery code is short of luck (10 bytes of it, the rest zero)", CRYPT, "const dek = random(DEK), code = random(CODE);", "const dek = random(DEK), code = random(CODE).fill(0, 10);", {"suite":"crypt"}],
+  ["crypt: the salt of the password wrapper is short of luck", CRYPT, "iterations: inner?.iterations || ITERATIONS, salt: toBase64(random(SALT)),", "iterations: inner?.iterations || ITERATIONS, salt: toBase64(random(SALT).fill(0, 4)),", {"suite":"crypt"}],
+  ["crypt: the salt of the password wrapper is always the same", CRYPT, "iterations: inner?.iterations || ITERATIONS, salt: toBase64(random(SALT)),", "iterations: inner?.iterations || ITERATIONS, salt: toBase64(new Uint8Array(SALT)),", {"suite":"crypt"}],
+  ["crypt: the salt of the recovery wrapper is always the same", CRYPT, ": { kind, kdf: RECOVERY_KDF, salt: toBase64(random(SALT)),", ": { kind, kdf: RECOVERY_KDF, salt: toBase64(new Uint8Array(SALT)),", {"suite":"crypt"}],
+  ["crypt: the iv of a save is short of luck", CRYPT, "const iv = toBase64(random(IV));", "const iv = toBase64(random(IV).fill(0, 6));", {"suite":"crypt"}],
+  ["crypt: the iv of a save is always the same", CRYPT, "const iv = toBase64(random(IV));", "const iv = toBase64(new Uint8Array(IV));", {"suite":"crypt"}],
+  ["crypt: the first five letters of a generated password are always the same", CRYPT, "const letters = [...random(20)].map(b =>", "const letters = [...random(20).fill(7, 0, 5)].map(b =>", {"suite":"crypt"}],
+  ["crypt: a generated password is made with Math.random", CRYPT, "const letters = [...random(20)].map(b =>", "const letters = Array.from({ length: 20 }, () => Math.floor(Math.random() * 256)).map(b =>", {"suite":"crypt"}],
+  ["crypt: a generated password takes half of the alphabet", CRYPT, "\"0123456789abcdefghjkmnpqrstvwxyz\"[b & 31]", "\"0123456789abcdefghjkmnpqrstvwxyz\"[b & 15]", {"suite":"crypt"}],
+  ["crypt: the bytes of a password or a code are not zeroed after the key is made", CRYPT, "finally { bytes.fill(0); }", "finally { /* kept */ }", {"suite":"crypt"}],
+  ["crypt: the key of the data is not zeroed after an opening", CRYPT, "return { text: await decryptData(env, rings.get(ring).key), ring };\n    }\n    finally { dek.fill(0); }", "return { text: await decryptData(env, rings.get(ring).key), ring };\n    }\n    finally { /* kept */ }", {"suite":"crypt"}],
+  ["crypt: the key of the data is not zeroed after a new sealing", CRYPT, "finally { dek.fill(0); code.fill(0); }", "finally { code.fill(0); }", {"suite":"crypt"}],
+  ["crypt: the code is not zeroed after a new sealing", CRYPT, "finally { dek.fill(0); code.fill(0); }", "finally { dek.fill(0); }", {"suite":"crypt"}],
+  ["crypt: the key of the data is not zeroed after a change of the password", CRYPT, "wraps.find(w => w.kind === \"recovery\")]);\n    }\n    finally { dek.fill(0); }", "wraps.find(w => w.kind === \"recovery\")]);\n    }\n    finally { /* kept */ }", {"suite":"crypt"}],
+  ["crypt: the key of the data is not zeroed after the proof of a password", CRYPT, "(await dekOf(ring, proof)).fill(0);", "await dekOf(ring, proof);", {"suite":"crypt"}],
+  ["crypt: the key of the data is not zeroed when its proof as the ring's key is refused", CRYPT, "catch(e) { dek.fill(0); throw e; }", "catch(e) { throw e; }", {"suite":"crypt"}],
+  ["crypt: a wrapper which holds another key than the ring's is taken for the ring's", CRYPT, "      const probe = random(16), iv = random(IV);\n      const test = await subtle().importKey(\"raw\", dek, \"AES-GCM\", false, [\"decrypt\"]);\n      await unlock(test, iv, NOTHING, await lock(key, iv, NOTHING, probe));\n", "", {"suite":"crypt"}],
+  ["crypt: the key of the data may be exported", CRYPT, "const key = await subtle().importKey(\"raw\", dek, \"AES-GCM\", false, [\"encrypt\", \"decrypt\"]);", "const key = await subtle().importKey(\"raw\", dek, \"AES-GCM\", true, [\"encrypt\", \"decrypt\"]);", {"suite":"crypt"}],
+  ["crypt: the key made of a password may be exported", CRYPT, "iterations: w.iterations }, base, AES, false, [\"encrypt\", \"decrypt\"]);", "iterations: w.iterations }, base, AES, true, [\"encrypt\", \"decrypt\"]);", {"suite":"crypt"}],
+  ["crypt: the key made of a code may be exported", CRYPT, "info: utf8(HKDF_INFO) }, base, AES, false, [\"encrypt\", \"decrypt\"]);", "info: utf8(HKDF_INFO) }, base, AES, true, [\"encrypt\", \"decrypt\"]);", {"suite":"crypt"}],
+  ["crypt: the password is imported as a key which may be exported", CRYPT, "importKey(\"raw\", bytes, \"PBKDF2\", false, [\"deriveKey\"]);", "importKey(\"raw\", bytes, \"PBKDF2\", true, [\"deriveKey\"]);", {"suite":"crypt"}],
+  ["crypt: a wrapper authenticates nothing", CRYPT, "const wrapperAad = (head, w) => utf8(JSON.stringify([\"wrapper\", head.format, head.version, head.cipher, w.kind, w.kdf, w.iterations ?? null, w.salt, w.iv]));", "const wrapperAad = () => NOTHING;", {"suite":"crypt"}],
+  ["crypt: a wrapper does not authenticate its number of rounds", CRYPT, "head.cipher, w.kind, w.kdf, w.iterations ?? null, w.salt, w.iv]));", "head.cipher, w.kind, w.kdf, w.salt, w.iv]));", {"suite":"crypt"}],
+  ["crypt: the data authenticate nothing", CRYPT, "const contentAad = (head, keys, iv) => utf8(JSON.stringify([\"content\", head.format, head.version, head.cipher,\n    keys.map(w => [w.kind, w.kdf, w.iterations ?? null, w.salt, w.iv, w.key]), iv]));", "const contentAad = () => NOTHING;", {"suite":"crypt"}],
+  ["crypt: the data do not authenticate the wrappers", CRYPT, "keys.map(w => [w.kind, w.kdf, w.iterations ?? null, w.salt, w.iv, w.key]), iv]));", "[], iv]));", {"suite":"crypt"}],
+  ["crypt: the data do not authenticate their iv", CRYPT, "keys.map(w => [w.kind, w.kdf, w.iterations ?? null, w.salt, w.iv, w.key]), iv]));", "keys.map(w => [w.kind, w.kdf, w.iterations ?? null, w.salt, w.iv, w.key])]));", {"suite":"crypt"}],
+  ["crypt: the password is not put through NFKC", CRYPT, "String(password).normalize(\"NFKC\")", "String(password)", {"suite":"crypt"}],
+  ["crypt: the code is made into a key with no info", CRYPT, "info: utf8(HKDF_INFO) }", "info: NOTHING }", {"suite":"crypt"}],
+  ["crypt: the number of rounds of a file is not the one used", CRYPT, "iterations: w.iterations }, base", "iterations: ITERATIONS }, base", {"suite":"crypt"}],
+  ["crypt: a number of rounds below the least is read", CRYPT, "w.iterations >= floor &&", "w.iterations >= 1 &&", {"suite":"crypt"}],
+  ["crypt: a number of rounds above the most is read", CRYPT, "w.iterations <= MOST_ITERATIONS)) throw newer();", "true)) throw newer();", {"suite":"crypt"}],
+  ["crypt: a save is not read back", CRYPT, "    if(back !== text) throw rule(\"err_crypt_selfcheck\");\n", "", {"suite":"crypt"}],
+  ["crypt: a change of the password drops the recovery wrapper's key", CRYPT, "[password, stateOf(ring).wraps.find(w => w.kind === \"recovery\")]", "[password, await wrap(paramsOf(\"recovery\", inner), random(CODE), dek)]", {"suite":"crypt"}],
+  ["crypt: a file of a kind not known is told as a wrong password", CRYPT, "const newer = () => rule(\"err_crypt_newer\");", "const newer = () => rule(\"err_crypt_wrong\");", {"suite":"crypt"}],
+  ["crypt: a password of 8 characters is good", CRYPT, "const MIN_PASSWORD = 16;", "const MIN_PASSWORD = 8;", {"suite":"crypt"}],
+  ["crypt: a password of one group repeated is good", CRYPT, "    if(repeated(chars)) return \"err_crypt_repeat\";\n", "", {"suite":"crypt"}],
+  ["crypt: a password of consecutive characters is good", CRYPT, "    if(consecutive(chars)) return \"err_crypt_sequence\";\n", "", {"suite":"crypt"}],
+  ["crypt: the name of the file is a good password", CRYPT, "    if(isName(chars.join(\"\"), name)) return \"err_crypt_name\";\n", "", {"suite":"crypt"}],
+  ["tools: a tool reads a sealed file as a wallet", "tools/wallet.cjs", "const open = (file) => WalletFile.parse(Crypt.requirePlain(fs.readFileSync(file, \"utf8\")));", "const open = (file) => WalletFile.parse(fs.readFileSync(file, \"utf8\"));", {"suite":"tools"}],
+  ["tools: a tool copies and writes over a sealed file", "tools/wallet.cjs", "  Crypt.requirePlain(fs.readFileSync(file, \"utf8\")); // a sealed file is neither copied nor written over\n", "", {"suite":"tools"}],
 ];

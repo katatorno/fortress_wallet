@@ -7,14 +7,15 @@
 //
 // In detail, what it holds: The copies the tools keep, what git ignores, the price cache's names, the import tool end to
 // end on an export made up here (what it prints, what it writes, a refusal printed in the language of the wallet with
-// exit code 1, a zip), and the day `fetch-prices` starts from (the tool run on a wallet which holds nothing).
+// exit code 1, a zip), a file sealed with a password (every tool says one sentence, ends with 1, writes and copies nothing),
+// and the day `fetch-prices` starts from (the tool run on a wallet which holds nothing).
 // Run: tonka test fortress_wallet   (or: node .tests/tools.test.cjs)
 
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
-const { APP, Texts, WalletFile, Xtb, save, backupName } = require("../tools/wallet.cjs");
+const { APP, Rules, Texts, WalletFile, Xtb, open, save, backupName } = require("../tools/wallet.cjs");
 const { cachePath } = require("../tools/fetch-prices.cjs");
 
 const { ok, done } = require("./check.cjs");
@@ -113,6 +114,22 @@ try {
   }
   ok("with no file or no wallet it says how to run it, and a wallet which is not there is no refusal of the import",
     run().status === 1 && run().stdout.startsWith("node tools/import-xtb.cjs") && run(exported).status === 1);
+
+  // -------------------------------------------------------------- a file sealed with a password
+  const sealedFile = put("sealed.json", JSON.stringify({ format: "fortress-wallet-sealed", version: 1, cipher: "aes-256-gcm", keys: [], iv: "AAAAAAAAAAAAAAAA", data: "AAAAAAAAAAAAAAAAAAAAAAAA" }, null, 2) + "\n");
+  const sealedBytes = fs.readFileSync(sealedFile), inFolder = fs.readdirSync(tmp).sort().join();
+  const sentence = text("en", "err_crypt_tool");
+  const prices = spawnSync(process.execPath, [path.join(APP, "tools", "fetch-prices.cjs"), sealedFile], { encoding: "utf8" });
+  const tried = [run(exported, sealedFile), run(exported, sealedFile, "--dry-run"), prices];
+  ok("the import, its dry run and the download of prices, given a file sealed with a password, say the one sentence for tools, on one line, and end with 1",
+    tried.every(r => r.status === 1 && r.stdout.trim() === sentence && !r.stderr.trim()) && sentence.split("\n").length === 1, tried.map(r => r.stdout + r.stderr).join("|"));
+  ok("the sentence says the file is encrypted, that the tool does not read it, and to turn the encryption off in the app", /is encrypted/.test(sentence) && /does not read/.test(sentence) && /turn the encryption off in the app/.test(sentence));
+  ok("none of them writes anything or makes a copy: the file is as it was and nothing new lies in its folder", fs.readFileSync(sealedFile).equals(sealedBytes) && fs.readdirSync(tmp).sort().join() === inFolder);
+  const refusalKey = (fn) => { try { fn(); return null; } catch(e) { return e instanceof Rules.RuleError ? e.key : `not a refusal: ${e.message}`; } };
+  ok("the shared reader refuses a sealed file with the same refusal, and the shared save does not copy it or write over it, though it is handed a wallet to write",
+    refusalKey(() => open(sealedFile)) === "err_crypt_tool" && refusalKey(() => save(sealedFile, WalletFile.parse(example))) === "err_crypt_tool"
+    && fs.readFileSync(sealedFile).equals(sealedBytes) && fs.readdirSync(tmp).sort().join() === inFolder);
+  ok("a plain wallet is read as before by the same reader", WalletFile.serialize(open(target)) === WalletFile.serialize(WalletFile.parse(fs.readFileSync(target, "utf8"))));
 }
 finally {
   fs.rmSync(tmp, { recursive: true, force: true });

@@ -14,6 +14,7 @@ fortress_wallet/
 ├── docs/                     # what the README leaves out, a file a subject; the first sentence of each says what it holds
 │   ├── features.md           #   every view of the app and what it does
 │   ├── privacy.md            #   where the wallet lives, what the browser remembers, how the page is kept safe
+│   ├── encryption.md         #   the wallet file sealed with a password: what it protects, the envelope, the algorithms and why, the recovery code
 │   ├── browsers.md           #   what the page needs of a browser, the check which finds it out, and what is drawn without an extra
 │   ├── new-project.md        #   a project begun in the page, step by step, and the logic under it
 │   ├── prices.md             #   the XTB import and the prices: in the page and from the command line
@@ -46,6 +47,7 @@ fortress_wallet/
 │   │   ├── wallet/           # the wallet logic, a module a file; touches no DOM
 │   │   │   ├── texts.js      #   texts, numbers and amounts in the wallet's language
 │   │   │   ├── rules.js      #   the refusal of a change and its level, checks of typed numbers and dates
+│   │   │   ├── crypt.js      #   a wallet file sealed with a password: the envelope, the keys (AES-256-GCM, PBKDF2-HMAC-SHA-512, HKDF), the recovery code, the rules for a password, the ring a person holds, the refusals
 │   │   │   ├── categories.js #   the categories the app knows: their order, the key of their names and of a line of what each is, the targets of a new file, which are sold, which have a unit, the metals it knows (gold, silver) with the units each is held in and their number in a troy ounce
 │   │   │   ├── parts.js      #   the parts a project keeps besides its categories, the cash accounts, the emergency fund and the home with its loan: the list, the one table of the parts
 │   │   │   │                 #     an account's role needs, what a part holds, adding one, taking one out only while it holds nothing, the refusal of an entry into one the project does not keep
@@ -185,6 +187,7 @@ fortress_wallet/
 │   │   ├── proceeds.cjs      #     the money of a sale booked on an account: the amount at the rates of the day, the movement, the refusals, the net worth
 │   │   ├── purchases.cjs     #     purchases in one step in random wallets: the account, the quantity, the currencies, what was put in before and after, a refusal changing nothing
 │   │   ├── settings.cjs      #     the settings which take a category in or out
+│   │   ├── crypt.cjs         #     random texts and passwords (Unicode too) through the sealing, the codes and the changes of the password: the text always the same, no piece of the wallet in the envelope, a count of the keys apart
 │   │   └── plan.cjs          #     the plan of investing: its rows and what is outside it, the targets brought to 100, its save, the closing of an account, the split of an amount among its items, what the plan holds and the sum typed, a file of version 19 against the tree before
 │   └── breakages/            #   faults made on purpose, `[what is broken, file, from, to, options]`
 │       ├── places.cjs        #     the shape of an entry and the reading of its places, shared by the tool and by `checks.test.cjs`
@@ -234,8 +237,9 @@ fortress_wallet/
     ├── download.test.cjs     #   the page's download
     ├── links.test.cjs        #   which links in the notes keep their address
     ├── remember.test.cjs     #   what the app keeps in the browser
+    ├── crypt.test.cjs        #   the sealing of the file: both ways in, Node's own crypto both ways, every bit changed, the shapes refused, the recovery code, the password's rules, no secret in a refusal
     ├── privacy.test.cjs      #   a lint of the sources, and the page's policy
-    ├── tools.test.cjs        #   the copies the tools keep, the import tool end to end, the date `fetch-prices` starts from
+    ├── tools.test.cjs        #   the copies the tools keep, the import tool end to end, a sealed file refused by every tool, the date `fetch-prices` starts from
     ├── translations.test.cjs #   the keys, their languages, and their use in the code
     ├── views.test.cjs        #   what can be read off the text of the views, and the ten colours of the lines of single papers off the styles
     └── build.test.cjs        #   the built index.html

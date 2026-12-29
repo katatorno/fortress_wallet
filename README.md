@@ -156,6 +156,7 @@ Any static hosting works: your own server, Cloudflare, GitHub Pages. Serve it ov
 | [docs/features.md](docs/features.md) | Every view of the app and what it does, in full. |
 | [docs/browsers.md](docs/browsers.md) | What the page needs of a browser, how it checks, and what it does where something is missing. |
 | [docs/privacy.md](docs/privacy.md) | Where your data lives, what the browser remembers, and how the page is kept safe. |
+| [docs/encryption.md](docs/encryption.md) | Sealing the wallet file with a password: what it protects, the recovery code, the algorithms. |
 | [docs/new-project.md](docs/new-project.md) | How a project is begun in the page, step by step, and the logic under it. |
 | [docs/prices.md](docs/prices.md) | The XTB import and the prices: how they come into a wallet, in the page and from the command line. |
 | [docs/calculations.md](docs/calculations.md) | How the app counts: cash, the calculator, the mortgage, bonds, costs and charts. |

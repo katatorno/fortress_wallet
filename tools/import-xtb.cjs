@@ -10,13 +10,13 @@
 //   node tools/import-xtb.cjs <export.xlsx> <wallet.json> [--dry-run]
 
 const fs = require("node:fs");
-const { Rules, Texts, WalletFile, Xlsx, Xtb, open, save } = require("./wallet.cjs");
+const { Rules, Texts, WalletFile, Xlsx, Xtb, openOrStop, save } = require("./wallet.cjs");
 
 async function main() {
   const [source, target] = process.argv.slice(2).filter(a => !a.startsWith("--"));
   if(!source || !target) { console.log("node tools/import-xtb.cjs <export.xlsx> <wallet.json> [--dry-run]"); process.exit(1); }
   const dry = process.argv.includes("--dry-run");
-  const data = open(target);
+  const data = openOrStop(target);
   let done;
   try {
     const x = Xtb.read(await Xlsx.read(new Uint8Array(fs.readFileSync(source))));

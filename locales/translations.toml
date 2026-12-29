@@ -2918,6 +2918,60 @@ pl = "Zmieniona nazwa zabiera ze sobą instrumenty koszyka. Koszyk z instrumenta
 pt = "Um nome alterado leva consigo os instrumentos do grupo. Um grupo com instrumentos mantém a categoria; um vazio pode ser removido. Um instrumento pertence sempre à categoria do seu grupo."
 
 # -----------------------------------------------------------------------------
+#  A file sealed with a password: what Crypt refuses with (scripts/core/wallet/crypt.js)
+# -----------------------------------------------------------------------------
+
+[err_crypt_wrong]
+en = "The password or the recovery code is wrong, or the file is damaged."
+pl = "Hasło albo kod zapasowy jest zły, albo plik jest uszkodzony."
+pt = "A palavra-passe ou o código de recuperação está errado, ou o ficheiro está danificado."
+
+[err_crypt_newer]
+en = "This encrypted file is of a kind this version of the app does not know: a newer version may have saved it."
+pl = "Ten zaszyfrowany plik jest rodzaju, którego ta wersja aplikacji nie zna: mogła go zapisać nowsza wersja."
+pt = "Este ficheiro cifrado é de um tipo que esta versão da aplicação não conhece: pode ter sido guardado por uma versão mais recente."
+
+[err_crypt_short]
+en = "The password needs at least {min} characters."
+pl = "Hasło musi mieć co najmniej {min} znaków."
+pt = "A palavra-passe tem de ter pelo menos {min} caracteres."
+
+[err_crypt_repeat]
+en = "The password is one short group of characters repeated: choose another."
+pl = "Hasło to jedna krótka grupa znaków powtórzona kilka razy: trzeba wybrać inne."
+pt = "A palavra-passe é um grupo curto de caracteres repetido: escolha outra."
+
+[err_crypt_sequence]
+en = "The password is a run of consecutive characters or digits: choose another."
+pl = "Hasło to ciąg kolejnych znaków albo cyfr: trzeba wybrać inne."
+pt = "A palavra-passe é uma sequência de caracteres ou dígitos seguidos: escolha outra."
+
+[err_crypt_name]
+en = "The password is the name of the file: choose another."
+pl = "Hasło jest nazwą pliku: trzeba wybrać inne."
+pt = "A palavra-passe é o nome do ficheiro: escolha outra."
+
+[err_crypt_differ]
+en = "The two passwords are not the same."
+pl = "Oba hasła muszą być takie same."
+pt = "As duas palavras-passe não são iguais."
+
+[err_crypt_selfcheck]
+en = "The encrypted copy did not read back as the same wallet, so nothing was written."
+pl = "Zaszyfrowana kopia po odczytaniu nie jest tym samym portfelem, więc nic nie zapisano."
+pt = "A cópia cifrada, lida de volta, não é a mesma carteira, por isso nada foi escrito."
+
+[err_crypt_unavailable]
+en = "This browser cannot encrypt a file."
+pl = "Ta przeglądarka nie potrafi szyfrować pliku."
+pt = "Este navegador não consegue cifrar um ficheiro."
+
+[err_crypt_tool]
+en = "This file is encrypted, and this tool does not read encrypted files: turn the encryption off in the app, then run the tool again."
+pl = "Ten plik jest zaszyfrowany, a to narzędzie nie czyta zaszyfrowanych plików: wyłącz szyfrowanie w aplikacji i uruchom narzędzie jeszcze raz."
+pt = "Este ficheiro está cifrado e esta ferramenta não lê ficheiros cifrados: desligue a cifragem na aplicação e execute a ferramenta de novo."
+
+# -----------------------------------------------------------------------------
 #  The price window
 # -----------------------------------------------------------------------------
 

@@ -19,7 +19,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
-const { loadCore, open, save } = require("./wallet.cjs");
+const { loadCore, openOrStop, save } = require("./wallet.cjs");
 
 // the go-between as this process's own: a computer's own address, which `Online` may send the key to, and the page it names itself by
 const HERE = "http://localhost", PAGE = "http://localhost";
@@ -96,7 +96,7 @@ async function main() {
   if(!file) { console.log("node tools/fetch-prices.cjs <wallet.json> [--since=YYYY-MM-DD]"); process.exit(1); }
   if(args.includes("--daily")) console.log("--daily is no longer needed: the daily prices are what is always asked.");
 
-  const data = open(file);
+  const data = openOrStop(file);
   const key = data.settings.price_api_key;
   if(!key) { console.log("the wallet has no settings.price_api_key"); process.exit(1); }
   const since = args.find(a => a.startsWith("--since="))?.slice(8) ?? PriceHistory.startDay(data);
