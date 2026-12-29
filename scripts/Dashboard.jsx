@@ -91,7 +91,7 @@ const DashboardView = (app) => {
   const history = (
     <Panel title={T("chart_history")} icon="show_chart">
       {hist.length >= 2
-        ? <RangeChart app={app} id="worth" series={[
+        ? <RangeChart app={app} id="worth" toggles series={[
           { name: T("net_worth"), cls: "c1", points: line("net_worth") },
           { name: T("investments"), cls: "c2", points: line("investments") },
           ...(contributed.some(d => d.contributed !== 0)

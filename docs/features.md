@@ -22,6 +22,8 @@ Every view of the app and what it does, in full; the README gives one sentence f
 | **+** (the bottom of the rail, named *Add to the project*) | There while the project lacks something the app knows: a window lists the kinds of assets and the parts not yet in it, each with a line of what it gives and a button *Add*; what is added gets a tab of its own, a kind of assets with a target of 0 % beside targets which are there (100 % where none is) |
 | **Data & privacy** | How the app works in plain words, remembering the wallet file (off by default), what the browser holds now with a button that removes it, what this browser can do (the table of the things a feature of the page needs of it) and whom the page talks to |
 
+The legend of the history of the net worth, on the dashboard, is buttons: a click (Enter and the space too) hides a line and shows it again, and each button says whether its line is shown. A hidden line is left out of the chart, of the read-out under the pointer and of the scale of the axis; with every line hidden a sentence stands in place of the chart. The choice stays over the ranges, the tabs and the languages for as long as the page is open, and is not written into the wallet file. The other charts have a legend which is only read.
+
 ## Adding a paper
 
 The form **Add to the wallet** is a panel high in the tab of the shares and of every other category counted in units, above the tables, and in the steps of a new project; the bonds have the form of a bond of their own. Its first choice is **I bought** (a purchase, in the tabs) or **Held for long** (what you hold today, in the steps).

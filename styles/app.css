@@ -159,6 +159,13 @@ select.cell-input { min-width: 8.5rem; border-color: var(--border); cursor: poin
 .chart-tip[hidden] { display: none; }
 .chart-key { display: inline-block; width: 10px; height: 10px; border-radius: 2px; }
 
+/* ---------------------------------------------------------------- a legend of buttons: a line shown is as in a legend, a hidden one is struck through and faded */
+.chart-toggles .btn.active { color: var(--text2); background: transparent; border-color: var(--border); }
+.chart-toggles .btn.active:hover { background: var(--surface2); color: var(--text); }
+.chart-toggles .btn:not(.active) { color: var(--text4); border-color: transparent; text-decoration: line-through; }
+.chart-toggles .btn:not(.active) .chart-swatch { opacity: 0.35; }
+.chart-toggles .btn-label { display: inline-flex; align-items: center; gap: var(--space-xs); }
+
 /* ---------------------------------------------------------------- target bars */
 .tbar { display: flex; flex-direction: column; gap: 4px; }
 .tbar-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px var(--space-md); font-size: var(--text-sm); }
