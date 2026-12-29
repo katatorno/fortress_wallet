@@ -4,11 +4,15 @@
 // none, accounts with a negative balance, an instrument of a category the wallet lacks), held to a count of their own: the rows of the plan
 // and what is outside it (`Valuation.planRows`, `Valuation.outsidePlan`), the targets brought to 100 (`Settings.levelTargets`), the save of
 // the plan (`Settings.savePlan`: which rows refuse it, the wallet an accepted one leaves, a refusal changes nothing), the closing of an
-// account of the plan (the targets of the rest come back to 100), and a file of version 19 (a wallet with no plan), which must give after
-// its step to version 20 the very numbers it gave before it.
+// account of the plan (the targets of the rest come back to 100), a file of version 19 (a wallet with no plan), which must give after
+// its step to version 20 the very numbers it gave before it, and the split of an amount (`Plan.contribution`, `Plan.purchases`): the
+// fund and the pot, then the items of the plan which take part (a bought category in it, an account in it with a target, the accounts in
+// several currencies) raised to a common level, counted here by sorting them by what each stands at per part of the level and not by
+// narrowing the level down as the code does; the whole amount placed, nothing to what is outside the plan, nobody above the level served
+// before someone below it, the shares before and after by the key of the item, and one category bought whole.
 // usage: node .checks/probes/plan.cjs [--runs N] [--seed S] [--app <tree>] [--before <tree of the tranche before>]
-// `--before` runs every wallet of version 19 through that tree too and holds its summary, allocation, hints, plan for 500 and history to
-// the new tree's: no difference may be (the layer runs without it, as the old tree is a checkout of the commit before).
+// `--before` runs every wallet of version 19 through that tree too and holds its summary, allocation, hints, plans for 500 and for 120.5,
+// the plan of each category with a target (250 into it) and history to the new tree's: no difference may be (the layer runs without it, as the old tree is a checkout of the commit before).
 
 "use strict";
 const path = require("node:path");
@@ -164,10 +168,83 @@ function saveCount(d, rows) {
 const attempt = (fn) => { try { fn(); return null; } catch(e) { if(!(e instanceof core.Rules.RuleError)) throw e; return e.key; } };
 const brief = (rows) => JSON.stringify(rows).slice(0, 260);
 
+// ---------------------------------------------------------------- the split of an amount, by my count
+/** The wallet of a shape as the contribution is asked of it: every bucket and instrument with a target of its own, a fund, a share for the pot. */
+function forContribution(c, w, target, share) {
+  const d = c.WalletFile.normalize(wallet(c, w));
+  for(const b of Object.values(d.buckets)) b.target_pct_in_category = 100;
+  for(const a of d.assets) a.target_in_bucket = 100;
+  d.settings.emergency_target = target; d.settings.prepay_share_pct = share;
+  return d;
+}
+/**
+ * The amount shared between the items which take part, by the level they are raised to: each item `k` of target `t` stands at `t / sum`
+ * of a level L, and gets what lifts it from where it stands to its part of L, no one gets less than 0 and the whole is the amount. Found
+ * by the order of the items by what they stand at per part of the level, not by narrowing L down: the first `n` of them take the
+ * amount when L, which `n` of them make, is not above where the next one stands.
+ */
+function levelSplit(items, amount) {
+  const out = new Map(items.map(i => [i.key, 0]));
+  const live = items.filter(i => i.target > 0);
+  if(!(amount > 0) || !live.length) return out;
+  const weight = live.reduce((a, i) => a + i.target, 0);
+  const order = live.map(i => ({ key: i.key, part: i.target / weight, at: Math.max(0, i.value) })).sort((a, b) => a.at / a.part - b.at / b.part);
+  let held = 0, parts = 0, level = 0;
+  for(let n = 0; n < order.length; n++) {
+    held += order[n].at; parts += order[n].part;
+    level = (amount + held) / parts;
+    if(n === order.length - 1 || level <= order[n + 1].at / order[n + 1].part) break;
+  }
+  for(const o of order) out.set(o.key, Math.max(0, o.part * level - o.at));
+  return out;
+}
+/** What the plan does with an amount by my count: the fund, the pot, and what each item taking part gets of the rest. */
+function mineSplit(w, amount, fill, share, target) {
+  const vals = catValues(w), have = w.cash.filter(a => a.role === "emergency").reduce((a, c) => a + accountBase(c), 0);
+  let left = amount;
+  const out = { fund: null, pot: null, split: new Map(), takers: [], left: 0, placed: 0 };
+  const deficit = Math.max(0, target - have);
+  if(fill && deficit > 0) { const e = Math.min(deficit, left); if(e > 0.005) { out.fund = { account: w.cash.find(a => a.role === "emergency")?.id ?? null, base: e }; left -= e; } }
+  if(left > 0.005 && share > 0 && w.mortgage.amount > 0) {
+    out.pot = { account: w.cash.find(a => a.role === "prepay")?.id ?? null, base: left * share / 100 };
+    left -= out.pot.base;
+  }
+  const put = (id) => (out.fund && out.fund.account === id ? out.fund.base : 0) + (out.pot && out.pot.account === id ? out.pot.base : 0);
+  const items = [
+    ...Object.keys(w.categories).filter(c => w.categories[c].in_plan !== false && w.categories[c].buy).map(c => ({ key: c, kind: "category", target: Number(w.categories[c].target_pct || 0), value: vals[c] })),
+    ...w.cash.filter(a => a.in_plan === true && Number(a.target_pct) > 0).map(a => ({ key: `account:${a.id}`, kind: "account", target: Number(a.target_pct), value: Math.max(0, accountBase(a) + put(a.id)) }))];
+  out.takers = items;
+  out.left = left;
+  out.split = levelSplit(items, left > 0.005 ? left : 0);
+  out.placed = (out.fund ? out.fund.base : 0) + (out.pot ? out.pot.base : 0) + (items.some(i => i.target > 0) && left > 0.005 ? left : 0);
+  out.put = put;
+  return out;
+}
+/** What the lines of a plan give each item of the plan (a category by the purchases, the unplaced and the skipped under it; an account by its cash line). */
+function fromLines(w, lines) {
+  const category = Object.fromEntries(w.assets.map(a => [a.id, a.category])), bucket = Object.fromEntries(Object.entries(w.buckets).map(([b, x]) => [b, x.category]));
+  const got = new Map(), stray = [];
+  const add = (k, x) => got.set(k, (got.get(k) || 0) + x);
+  for(const l of lines) {
+    if(l.kind === "buy" || l.kind === "skip") add(category[l.asset_id], l.base);
+    else if(l.kind === "unassigned") { if(l.bucket && bucket[l.bucket]) add(bucket[l.bucket], l.base); else stray.push(l); }
+  }
+  return { got, stray };
+}
+/** The shares of the plan by key after the lines are booked, by my count: the purchases added to their categories, what the cash lines put on an account added to it. */
+function sharesAfter(w, lines) {
+  const vals = catValues(w), category = Object.fromEntries(w.assets.map(a => [a.id, a.category]));
+  for(const l of lines) if(l.kind === "buy") vals[category[l.asset_id]] += l.base;
+  const keyed = [...Object.keys(vals).filter(c => !has(w.categories, c) || w.categories[c].in_plan !== false).map(c => [c, vals[c]]),
+    ...w.cash.filter(a => a.in_plan === true).map(a => [`account:${a.id}`, Math.max(0, accountBase(a) + lines.filter(l => l.kind === "cash" && l.account_id === a.id).reduce((s, l) => s + l.base, 0))])];
+  const sum = keyed.reduce((a, [, v]) => a + v, 0);
+  return Object.fromEntries(keyed.map(([k, v]) => [k, sum ? v / sum * 100 : 0]));
+}
+
 // ---------------------------------------------------------------- the run
-const off = { rows: [], outside: [], whole: [], level: [], save: [], kept: [], close: [], file: [], before: [] };
+const off = { rows: [], outside: [], whole: [], level: [], save: [], kept: [], close: [], file: [], before: [], split: [], where: [], levels: [], outsideGot: [], shares: [], purchases: [] };
 const seen = {};
-let compared = 0, levelled = 0, saves = 0, closes = 0, files = 0, against = 0;
+let compared = 0, levelled = 0, saves = 0, closes = 0, files = 0, against = 0, splits = 0, buys = 0;
 for(let i = 0; i < RUNS; i++) {
   const w = shape(), d = core.WalletFile.normalize(wallet(core, w)), m = mine(w);
   const sound = !w.strange && !core.WalletFile.check(d).length;
@@ -252,6 +329,59 @@ for(let i = 0; i < RUNS; i++) {
     else bump(seen, "an account outside the plan closed");
   }
 
+  // the split of an amount: by the level, nothing outside the plan, the whole amount placed, the shares before and after
+  if(!core.WalletFile.check(d).length) {
+    const amount = pick([0, 0.004, 0.4, 37.5, 100, 500, 1234.5, 5000, 20000]), fill = rnd() < 0.7, share = pick([0, 20, 30, 50]), goal = pick([0, 100, 800, 5000]);
+    const dc = forContribution(core, w, goal, share), plan = core.Plan.contribution(dc, amount, fill, share), mi = mineSplit(w, amount, fill, share, goal);
+    const cash = plan.lines.filter(l => l.kind === "cash");
+    const labelOf = (role) => core.Texts.roleLabel(dc, role);
+    const fundLine = cash.find(l => l.label === labelOf("emergency")), potLine = cash.find(l => l.label === labelOf("prepay"));
+    const accountLines = cash.filter(l => l !== fundLine && l !== potLine), { got, stray } = fromLines(w, plan.lines);
+    splits++;
+    const tol = 0.005 * (mi.takers.length + Object.keys(w.buckets).length + 2) + 1e-6, spread = plan.lines.reduce((a, l) => a + l.base, 0);
+    const why = [];
+    if(Math.abs(spread - mi.placed) > tol) why.push(`the lines add up to ${spread}, by my count ${mi.placed} are placed`);
+    if(!!fundLine !== !!mi.fund || (fundLine && (fundLine.account_id !== mi.fund.account || !near(fundLine.base, mi.fund.base)))) why.push(`the fund: ${JSON.stringify(fundLine)} against ${JSON.stringify(mi.fund)}`);
+    if(!!potLine !== !!mi.pot || (potLine && (potLine.account_id !== mi.pot.account || !near(potLine.base, mi.pot.base)))) why.push(`the pot: ${JSON.stringify(potLine)} against ${JSON.stringify(mi.pot)}`);
+    if(plan.lines.findIndex(l => l.kind !== "cash") >= 0 && plan.lines.slice(plan.lines.findIndex(l => l.kind !== "cash")).some(l => l.kind === "cash")) why.push("a cash line comes after a purchase");
+    if(accountLines.some((l, k) => k > 0 && w.cash.findIndex(a => a.id === l.account_id) < w.cash.findIndex(a => a.id === accountLines[k - 1].account_id))) why.push("the lines of the accounts are not in the order of the list");
+    for(const t of mi.takers) {
+      const x = mi.split.get(t.key) || 0;
+      const have = t.kind === "account" ? accountLines.filter(l => `account:${l.account_id}` === t.key).reduce((a, l) => a + l.base, 0) : got.get(t.key) || 0;
+      if(Math.abs(have - x) > 0.006) why.push(`${t.key} gets ${have}, by my count ${x}`);
+    }
+    if(stray.length) why.push(`a line of no bucket and no category: ${JSON.stringify(stray[0])}`);
+    if(why.length) off.split.push(`run ${i}: ${why.slice(0, 3).join("; ")}`);
+    // whom the money goes to: only the items taking part, at their level: one which gets stands at the level, one which gets nothing stands at it or above
+    const takes = new Set(mi.takers.filter(t => t.target > 0).map(t => t.key));
+    const outsideGot = [...got.keys()].filter(c => !takes.has(c) && got.get(c) > 0.005).concat(accountLines.filter(l => !takes.has(`account:${l.account_id}`)).map(l => `account:${l.account_id}`));
+    if(outsideGot.length) off.outsideGot.push(`run ${i}: ${outsideGot.join(", ")} get a line, and do not take part`);
+    const total = [...takes].reduce((a, k) => a + mi.takers.find(t => t.key === k).target, 0);
+    const standing = mi.takers.filter(t => takes.has(t.key)).map(t => {
+      const own = t.kind === "account" ? accountLines.filter(l => `account:${l.account_id}` === t.key).reduce((a, l) => a + l.base, 0) : got.get(t.key) || 0;
+      return { key: t.key, part: t.target / total, before: t.value, own };
+    });
+    const gets = standing.filter(s => s.own > 0.01), level = gets.length ? Math.max(...gets.map(s => (s.before + s.own) / s.part)) : null;
+    if(level !== null && (gets.some(s => (s.before + s.own) / s.part < level - 0.03 / s.part) || standing.some(s => s.own <= 0.005 && s.before / s.part < level - 0.03 / s.part))) {
+      off.levels.push(`run ${i}: ${JSON.stringify(standing.map(s => [s.key, s.part, s.before, s.own]))} at level ${level}`);
+    }
+    if(gets.length) bump(seen, "an amount which raises the lowest to a common level");
+    if(accountLines.length) bump(seen, "a plan which puts money on an account");
+    if(accountLines.some(l => w.cash.find(a => a.id === l.account_id).role === "emergency") && fundLine) bump(seen, "the fund account of the plan which takes the plan's money after the fund");
+    if(standing.some(s => s.own <= 0.005) && gets.length) bump(seen, "an item of the plan which gets nothing, standing above the level");
+    if(Object.keys(w.categories).some(c => w.categories[c].in_plan === false && w.categories[c].buy && (catValues(w)[c] || 0) > 0)) bump(seen, "a bought category outside the plan which holds something");
+    if(mi.takers.every(t => !(t.target > 0)) && mi.left > 0.005) bump(seen, "an amount with no one to take it");
+    if(fundLine && potLine) bump(seen, "an amount for the fund, the pot and the plan");
+    // the shares before and after
+    const was = sharesAfter(w, []), now = sharesAfter(w, plan.lines), differs = (a, b) => Object.keys(a).sort().join() !== Object.keys(b).sort().join() || Object.keys(a).some(k => !near(a[k], b[k]));
+    if(differs(plan.before_pct, was) || differs(plan.after_pct, now)) off.shares.push(`run ${i}: before ${brief(plan.before_pct)} against ${brief(was)}, after ${brief(plan.after_pct)} against ${brief(now)}`);
+    // the purchases of one category: the whole amount into it, no account, no fund, no pot
+    const cat = pick([...Object.keys(w.categories), "gems"]), one = core.Plan.purchases(dc, cat, 500), bought = has(w.categories, cat) && w.categories[cat].buy;
+    const here = new Set(w.assets.filter(a => a.category === cat).map(a => a.id)), put = one.lines.reduce((a, l) => a + l.base, 0);
+    buys++;
+    if(one.lines.some(l => l.kind === "cash" || ((l.kind === "buy" || l.kind === "skip") && !here.has(l.asset_id))) || Math.abs(put - (bought ? 500 : 0)) > 0.02) off.purchases.push(`run ${i}: ${cat} (bought: ${!!bought}) ${brief(one.lines)}`);
+  }
+
   // a file of version 19: no plan in it, the numbers it gave
   const text19 = JSON.stringify({ ...wallet(core, w, true), version: 19 });
   const opened = core.WalletFile.parse(text19);
@@ -267,6 +397,7 @@ for(let i = 0; i < RUNS; i++) {
   if(OLD) {
     const was = OLD.WalletFile.parse(text19), copy = (c, x) => ({
       summary: c.Valuation.summary(x), hints: c.Advice.recommendations(x, "2026-12-29"), plan: c.Plan.contribution(x, 500, true), again: c.Plan.contribution(x, 120.5, false, 30),
+      alone: Object.keys(x.categories).filter(k => Number(x.categories[k].target_pct) > 0).map(k => c.Plan.purchases(x, k, 250)),
       portfolio: c.WalletHistory.portfolio(x, null) });
     const a = copy(OLD, was), b = copy(core, opened);
     const allocation = (was.categories && OLD.Valuation.allocation(was)).map(r => ({ id: r.category, value: r.value, share: r.share, target: r.target, buy: r.buy }));
@@ -285,12 +416,14 @@ function mineOld(w) {
 /** The value of the instruments of categories the wallet lacks, which the investments count and the rows do not list. */
 function stray(w) { const vals = catValues(w); return Object.keys(vals).filter(c => !has(w.categories, c)).reduce((a, c) => a + vals[c], 0); }
 
-console.log(`${RUNS} wallets; ${compared} rows compared; ${saves} plan saves, ${closes} closings, ${files} files of version 19${OLD ? `, ${against} against the tree before` : ""}`);
+console.log(`${RUNS} wallets; ${compared} rows compared; ${saves} plan saves, ${closes} closings, ${splits} amounts split, ${buys} purchases of one category, ${files} files of version 19${OLD ? `, ${against} against the tree before` : ""}`);
 console.log("   what came of them:"); list(seen);
 const min = Math.max(1, Math.floor(RUNS / 100));
 const lack = thin(seen, ["an account in the plan", "an account in the plan with a negative balance", "a category outside the plan", "the home among what is outside",
   "an instrument of a category the wallet lacks", "a plan with no target", "a plan save accepted", "a plan save refused: err_category_sum", "a plan save refused: err_value_choice",
-  "an account with a target closed", "an account outside the plan closed"], min);
+  "an account with a target closed", "an account outside the plan closed", "an amount which raises the lowest to a common level", "a plan which puts money on an account",
+  "the fund account of the plan which takes the plan's money after the fund", "an item of the plan which gets nothing, standing above the level", "a bought category outside the plan which holds something",
+  "an amount with no one to take it", "an amount for the fund, the pot and the plan"], min);
 const too = lack.length ? "; TOO FEW: " + lack.join(", ") : "";
 say(!off.rows.length && !off.outside.length && !off.whole.length, `the rows of the plan and what is outside it are as by my count: kinds, ids and order, values, shares, targets over their sum, buying, the home only where the loan is kept, no share where the net worth is 0 or less, and the investments of every category (${compared} lines)${too}` + show([...off.rows, ...off.outside, ...off.whole]));
 say(!off.level.length && levelled > 0, `the targets brought to 100 are the whole numbers nearest in proportion, by the largest remainders, zeros stay, all zeros are shared equally, the rows outside the plan and those given are left alone (${levelled} lists)` + show(off.level));
@@ -298,5 +431,10 @@ say(!off.save.length && saves > 0, `a save of the plan is refused for an item th
 say(!off.kept.length && saves > 0, "a refused save of the plan changes nothing" + show(off.kept));
 say(!off.close.length && closes > 0, `closing an account of the plan with a target brings the targets of the rest back to 100, and one with none or outside the plan changes no target (${closes} closings)` + show(off.close));
 say(!off.file.length && files > 0, `a file of version 19 comes out with every category in the plan, no account, and the numbers the old rule gave (${files} files)` + show(off.file));
+say(!off.split.length && splits > 0, `an amount is split as by my count: the fund and the pot first, then each item of the plan which takes part (a bought category in it, an account in it with a target) gets what raises it to the common level, in an exact count by the order of what they stand at, the whole amount placed, the lines of the accounts after those of the fund and the pot and before the purchases (${splits} amounts)` + show(off.split));
+say(!off.outsideGot.length && splits > 0, "nothing outside the plan gets anything: no category outside it, none which is not bought, no account outside it or with no target, in the purchases or the cash lines of the plan" + show(off.outsideGot));
+say(!off.levels.length && splits > 0, "nobody above the level gets before someone below: every item which gets stands at one level in the end, and none which gets nothing stands below it, counted from the lines and what each held" + show(off.levels));
+say(!off.shares.length && splits > 0, "the shares before and after are those of the plan by my count, by the key of the item: what the purchases add to the categories, what the cash lines put on the accounts, the categories only an instrument names in the sum" + show(off.shares));
+say(!off.purchases.length && buys > 0, `the plan of one category puts the whole amount into it when it is bought, nothing when it is not or the wallet lacks it, and no line for an account, the fund or the pot (${buys} plans)` + show(off.purchases));
 if(OLD) say(!off.before.length && against > 0, `the tree before and this one give a file of version 19 the same summary, hints, plans for an amount, history and allocation (${against} files)` + show(off.before));
 done();

@@ -220,6 +220,45 @@ module.exports = async function walk(h) {
     none6.kept === false && !none6.line && !none6.legend.some(l => l.text === tHome) && none6.legend.length >= 3 && none6.lines === none6.legend.length, none6);
   check("6. and its composition, with no category worth anything, shows the placeholder: no chart and no legend", none6.composition.empty && !none6.composition.legend && !none6.composition.svg, none6.composition);
 
+  // ---------------------------------------------------------------- 7. an account in the plan of investing
+  // Equities worth 600 (target 50), bonds worth 100 (30), an account Savings with 100 (20): by hand, of 400 the account gets 140 and the bonds 260, and the account stands
+  // at 12.5% of the plan against 20%, which the hints say, 7.5 points below.
+  const own7 = await js(`(() => { const d = Start.fresh(lang(), ["equities", "bonds"], "EUR", ["cash"]);
+    for(const b of Object.values(d.buckets)) b.target_pct_in_category = 100;
+    const put = (id, category, quantity) => d.assets.push(WalletFile.instrument({ id, name: id.toUpperCase(), category, bucket: Buckets.of(d, category)[0], currency: "EUR", price: 10, opening_quantity: quantity, target_in_bucket: 100 }));
+    put("world", "equities", 60); put("bondfund", "bonds", 10);
+    d.cash.push({ id: "savings", name: "Savings", role: "other", currency: "EUR", amount: 100, in_plan: true, target_pct: 0 });
+    Settings.savePlan(d, [{ kind: "category", id: "equities", in_plan: true, target_pct: 50, buy: true }, { kind: "category", id: "bonds", in_plan: true, target_pct: 30, buy: true },
+      { kind: "account", id: "savings", in_plan: true, target_pct: 20 }]);
+    return WalletFile.serialize(d); })()`);
+  await js("(async () => { LocalFile.open = async () => ({ text: " + q(own7) + ", name: 'plan-account.json' }); const ok = await Store.openLocal(); mountApp(); return ok; })()");
+  await quiet(); await clear();
+  await tab(CALC);
+  await js("setAmount(panelOf(t('calc_title')), 400)"); await quiet();
+  const calc7 = await js(`(() => ({ rows: [...document.querySelectorAll('.view table tbody tr')].map(r => [...r.children].map(c => c.textContent.trim())),
+    chart: [...document.querySelectorAll('.view svg.chart text')].map(x => x.textContent.trim()),
+    tips: [...document.querySelectorAll('.view svg.chart title')].map(x => x.textContent.trim()),
+    want: ['legend_before', 'legend_after', 'legend_target'].map((k, i) => 'Savings · ' + t(k) + ': ' + I18N.percent(lang(), [12.5, 20, 20][i])) }))()`);
+  see("7. the calculator of a wallet with an account in the plan", calc7);
+  await shot("dashboard-account-calculator-" + (await js("lang()")) + ".png");
+  await resize(390, 900); await quiet();
+  await shot("dashboard-account-calculator-narrow-" + (await js("lang()")) + ".png");
+  await resize(1300, 1050); await quiet();
+  const [kindCash, kindBuy] = [await T("plan_kind_cash"), await T("plan_kind_buy")];
+  check("7. the plan of 400 has a line for the account (set aside, Savings, 140), then the purchase of the bonds (260), and no line for the equities, which are on their target",
+    calc7.rows.length === 2 && calc7.rows[0][0] === kindCash && calc7.rows[0][1] === "Savings" && calc7.rows[0][3] === await money2(140) && calc7.rows[1][0] === kindBuy && calc7.rows[1][1] === "BONDFUND"
+    && calc7.rows[1][3] === await money2(260), calc7.rows);
+  check("7. and its chart of the shares before and after names the account beside the two categories", calc7.chart.includes("Savings") && calc7.chart.includes(await js("Texts.categoryLabel(Store.get(), 'bonds')")), calc7.chart);
+  check("7. the bars of the account say what it holds before, after and as its target: 12.5% of the plan, then 20%, the target of 20%", calc7.want.every(w => calc7.tips.includes(w)), [calc7.want, calc7.tips]);
+  await tab(await T("tab_recommendations"));
+  const hint7 = await js(`(() => { const d = Store.get(), vars = { name: 'Savings', current: Texts.num(d, 12.5, 1), diff: Texts.num(d, 7.5, 1) };
+    return { title: Texts.tr(d, 'rec_acc_below_t', vars), text: Texts.tr(d, 'rec_acc_drift_x', vars), above: Texts.tr(d, 'rec_acc_above_t', vars),
+      notes: [...document.querySelectorAll('.view .note')].map(n => ({ title: n.querySelector('strong')?.textContent.trim() ?? null, text: n.querySelector('span:not(.icon)')?.textContent.trim() ?? null })) }; })()`);
+  see("7. the hints", hint7);
+  await shot("dashboard-account-hints-" + (await js("lang()")) + ".png");
+  check("7. the hints say, once, that the account stands 7.5 points below its target in the plan, in the words of an account, and never that it stands above it",
+    hint7.notes.filter(n => n.title === hint7.title && n.text === hint7.text).length === 1 && hint7.notes.every(n => n.title !== hint7.above), hint7);
+
   check("nothing of this was sent to either service", net.filter(x => x.phase !== "probe").length === 0, net.filter(x => x.phase !== "probe").map(bare));
   check("no error was logged", !errors.length, errors.slice(0, 5));
 };

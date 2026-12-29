@@ -15,17 +15,17 @@ const CalculatorView = (app) => {
 
   function update() {
     plan = Plan.contribution(data, amount.value || 0, fill ? fill.checked : false, share.value);
-    const alloc = Valuation.planRows(data).filter(r => r.kind === "category"); // the categories of the plan: its accounts have no view yet
-    const cats = alloc.map(a => a.id);
+    const items = Valuation.planRows(data); // the items of the plan, its accounts too
+    const label = (r) => r.kind === "account" ? Texts.accountLabel(data, r.id) : Texts.categoryLabel(data, r.id);
     result.replaceChildren(
       ...planResult(app, plan),
       <Panel title={T("chart_before_after")} icon="bar_chart">
-        {cats.length
-          ? <GroupedBars lang={app.L} currency={app.base} cats={cats.map(c => Texts.categoryLabel(data, c))} targetName={T("legend_target")}
-            targets={alloc.map(a => a.target)}
+        {items.length
+          ? <GroupedBars lang={app.L} currency={app.base} cats={items.map(label)} targetName={T("legend_target")}
+            targets={items.map(a => a.target)}
             series={[
-              { name: T("legend_before"), cls: "c1", values: cats.map(c => plan.before_pct[c] || 0) },
-              { name: T("legend_after"), cls: "c2", values: cats.map(c => plan.after_pct[c] || 0) },
+              { name: T("legend_before"), cls: "c1", values: items.map(r => plan.before_pct[Valuation.planKey(r)] || 0) },
+              { name: T("legend_after"), cls: "c2", values: items.map(r => plan.after_pct[Valuation.planKey(r)] || 0) },
             ]} />
           : <Empty icon="bar_chart" />}
       </Panel>,

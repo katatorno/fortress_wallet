@@ -10,7 +10,8 @@
 // with no targets, a target sum of 0); an instrument whose category or bucket is called like something every object has,
 // and a category or a bucket with nothing in it in the sums.
 // The plan of investing: its rows (the categories in it, then the accounts in it, each with value, share, target and buying), the same as the
-// allocation of old where no account is in it, and what is outside it (categories, accounts, the home) against the net worth.
+// allocation of old where no account is in it, and what is outside it (categories, accounts, the home) against the net worth; what a
+// contribution puts on an account counted as held there, the key of an item in a map of shares and the shares by key.
 // Run: tonka test fortress_wallet   (or: node .tests/valuation.test.cjs)
 
 const { loadCore } = require("../tools/wallet.cjs");
@@ -228,6 +229,39 @@ const { example } = helpers(core);
     const e = make(); tick(e, "eur", 0);
     const rows = Valuation.planRows(e, { equities: 10, metals: 30, bonds: 0, gems: 60 });
     return same(rows.map(r => r.value), [10, 30, 0, 30]) && near(rows[0].share, 10 / 130 * 100, 1e-9) && near(rows[3].share, 30 / 130 * 100, 1e-9);
+  })());
+
+  ok("what a contribution puts on an account is counted as held there: the plan as it stands once it is booked, in the base currency, and what is put on an account outside the plan, or on none, counts for nothing", (() => {
+    const e = make(); tick(e, "eur", 20); tick(e, "zl", 20);
+    const rows = Valuation.planRows(e, undefined, { eur: 70, dbt: 5, nowhere: 9 });
+    return same(rows.filter(r => r.kind === "account").map(r => r.value), [100, 20]) && near(rows[0].share, 50 / 210 * 100, 1e-9) && near(rows[3].share, 100 / 210 * 100, 1e-9)
+      && same(Valuation.planRows(e, undefined, {}).map(r => r.value), Valuation.planRows(e).map(r => r.value));
+  })());
+  ok("an account in the plan which is in debt counts as 0 at most, with what is put on it too: -10 and 4 are 0, -10 and 25 are 15", (() => {
+    const e = make(); tick(e, "dbt", 10);
+    const value = (booked) => Valuation.planRows(e, undefined, booked).find(r => r.id === "dbt").value;
+    return value({ dbt: 4 }) === 0 && value({ dbt: 25 }) === 15 && value({}) === 0;
+  })());
+  ok("an account called as a thing every object has is held as any other: with no booking it has its own balance, and a booking is its own", (() => {
+    return ["constructor", "toString", "__proto__"].every(name => {
+      const e = make({ cash: [{ id: name, name: "Odd", role: "other", currency: "EUR", amount: 30, in_plan: true, target_pct: 50 }] });
+      const none = Valuation.planRows(e).find(r => r.id === name), booked = Valuation.planRows(e, undefined, { [name]: 5 }).find(r => r.id === name);
+      return none && none.value === 30 && booked.value === 35;
+    });
+  })());
+  ok("an item of the plan has its key in a map of shares: a category's own id, an account's id after account: so that an account called as a category is another item", (() => {
+    return Valuation.planKey({ kind: "category", id: "equities" }) === "equities" && Valuation.planKey({ kind: "account", id: "equities" }) === "account:equities"
+      && Valuation.planKey({ kind: "account", id: "eur" }) === "account:eur";
+  })());
+  ok("the shares of the plan by key are those of its rows, with a category only an instrument names there by its id, and they make 100; given what is booked, they are the shares once it is put on the accounts", (() => {
+    const e = make(); tick(e, "eur", 20);
+    const sums = { equities: 10, metals: 30, bonds: 0, gems: 60 };
+    const shares = Valuation.planShares(e, sums), rows = Valuation.planRows(e, sums);
+    const booked = Valuation.planShares(e, sums, { eur: 70 });
+    return same(Object.keys(shares), ["equities", "metals", "bonds", "account:eur", "gems"]) && rows.every(r => shares[Valuation.planKey(r)] === r.share)
+      && near(shares.gems, 60 / 130 * 100, 1e-9) && near(Object.values(shares).reduce((a, b) => a + b, 0), 100, 1e-9)
+      && near(booked["account:eur"], 100 / 200 * 100, 1e-9) && near(booked.gems, 60 / 200 * 100, 1e-9)
+      && same(Valuation.planShares(e), Valuation.planShares(e, Valuation.categoryValues(e)));
   })());
 
   // the old rule as a model of its own: every category in the plan and no account in it is the allocation the app counted before the plan

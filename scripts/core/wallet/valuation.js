@@ -190,20 +190,45 @@ const Valuation = (() => {
    * value of the rows and of any category an instrument names which the wallet lacks, as the investments always were counted. The
    * investments (`summary`) are every category, whatever the plan says.
    * @param {Object<string, number>} [values]  the sums by category, see `categoryValues`
+   * @param {Object<string, number>} [booked]  what is to be put on accounts, by account id, in the base currency: the plan as it stands
+   *   once a contribution is booked (the balance counts with it, and an account which is negative still counts as 0 at most)
    * @returns {PlanRow[]}
    */
-  function planRows(data, values = categoryValues(data)) {
+  function planRows(data, values = categoryValues(data), booked = {}) {
+    return _plan(data, values, booked).rows;
+  }
+
+  /** The key of an item of the plan in a map of shares: a category's id, an account's id after `account:`. */
+  const planKey = (item) => item.kind === "account" ? `account:${item.id}` : item.id;
+
+  /**
+   * The share of every item of the plan in the sum of the plan, in percent, by `planKey`, the categories only an instrument names too
+   * (by their ids: they count in the sum and have no row); the same shares as `planRows` gives.
+   * @param {Object<string, number>} [values]  the sums by category, see `categoryValues`
+   * @param {Object<string, number>} [booked]  see `planRows`
+   * @returns {Object<string, number>}
+   */
+  function planShares(data, values = categoryValues(data), booked = {}) {
+    const { rows, strange } = _plan(data, values, booked);
+    return Object.fromEntries([...rows.map(r => [planKey(r), r.share]), ...strange.map(c => [c.id, c.share])]);
+  }
+
+  /** The rows of the plan and the shares of the categories only an instrument names: the one count `planRows` and `planShares` give. */
+  function _plan(data, values, booked) {
     const entries = _entries(data).filter(e => e.item.in_plan);
     const cats = entries.filter(e => e.item.kind === "category"), accounts = entries.filter(e => e.item.kind === "account");
     const strange = Object.keys(values).filter(c => !Object.hasOwn(data.categories, c));
-    const worth = [...cats.map(e => _at(values, e.item.id)), ...strange.map(c => _at(values, c)), ...accounts.map(e => Math.max(0, _held(data, e.account)))];
+    const worth = [...cats.map(e => _at(values, e.item.id)), ...strange.map(c => _at(values, c)), ...accounts.map(e => Math.max(0, _held(data, e.account) + (Object.hasOwn(booked, e.item.id) ? Number(booked[e.item.id]) : 0)))];
     const pct = _percents(worth);
     const targets = _toHundred(entries.map(e => e.item.target_pct));
     const first = cats.length + strange.length; // where the accounts begin among the values
-    return [
-      ...cats.map(({ item }, k) => ({ kind: "category", id: item.id, value: worth[k], share: pct[k], target: targets[k], buy: item.buy })),
-      ...accounts.map(({ item }, k) => ({ kind: "account", id: item.id, value: worth[first + k], share: pct[first + k], target: targets[cats.length + k], buy: false })),
-    ];
+    return {
+      rows: [
+        ...cats.map(({ item }, k) => ({ kind: "category", id: item.id, value: worth[k], share: pct[k], target: targets[k], buy: item.buy })),
+        ...accounts.map(({ item }, k) => ({ kind: "account", id: item.id, value: worth[first + k], share: pct[first + k], target: targets[cats.length + k], buy: false })),
+      ],
+      strange: strange.map((id, k) => ({ id, share: pct[cats.length + k] })),
+    };
   }
 
   /**
@@ -263,5 +288,5 @@ const Valuation = (() => {
     };
   }
 
-  return { positions, categoryValues, bucketValues, cashByRole, emergencyFund, houseState, summary, allocationPct, planRows, outsidePlan, bucketShares, bucketMembers };
+  return { positions, categoryValues, bucketValues, cashByRole, emergencyFund, houseState, summary, allocationPct, planRows, planKey, planShares, outsidePlan, bucketShares, bucketMembers };
 })();

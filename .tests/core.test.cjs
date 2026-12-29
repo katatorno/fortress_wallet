@@ -45,7 +45,7 @@ const { example } = helpers(loaded);
     "wallet/instruments.js": ["Base", "Dates", "Buckets", "Categories", "Transactions", "PriceHistory", "Rates", "Rules", "Texts", "WalletFile"],
     "wallet/mortgage.js": ["Base", "Cash", "Dates", "Parts", "Rates", "Rules", "Texts"],
     "wallet/parts.js": ["Base", "Rules", "Texts"],
-    "wallet/plan.js": ["Base", "Dates", "Parts", "Rates", "Rules", "Texts", "Valuation", "Cash"],
+    "wallet/plan.js": ["Base", "Dates", "Parts", "Rates", "Rules", "Texts", "Valuation", "Cash", "Settings"],
     "wallet/price-history.js": ["Base", "Categories", "Dates", "Listings", "Rates", "Valuation", "WalletHistory", "Xtb"],
     "wallet/purchases.js": ["Base", "Categories", "Dates", "Instruments", "PriceHistory", "Rates", "Rules", "Texts", "Transactions"],
     "wallet/rates.js": ["Base", "Dates", "Rules", "Texts"],

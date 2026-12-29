@@ -850,4 +850,9 @@ module.exports = [
   ["settings: the plan of the table has the categories which go too", SETTINGS_JSX, "plan: targets.rows.filter(r => r.held).map(", "plan: targets.rows.map(", { "walk": "tabs" }],
   ["settings: the targets of the table are not sent to the plan", SETTINGS_JSX, "in_plan: r.in_plan, target_pct: r.target_pct, buy: r.buy }))", "in_plan: r.in_plan, target_pct: 0, buy: r.buy }))", { "walk": "tabs" }],
   ["settings: the buying of the table is not sent to the plan", SETTINGS_JSX, "in_plan: r.in_plan, target_pct: r.target_pct, buy: r.buy }))", "in_plan: r.in_plan, target_pct: r.target_pct }))", { "walk": "tabs" }],
+  ["calculator: the chart of the shares leaves the accounts of the plan out",CALCULATOR_JSX,"const items = Valuation.planRows(data); // the items of the plan, its accounts too","const items = Valuation.planRows(data).filter(r => r.kind === \"category\"); // the items of the plan, its accounts too",{"walk":"dashboard"}],
+  ["calculator: an account in the chart is named by its id and not by its name",CALCULATOR_JSX,"r.kind === \"account\" ? Texts.accountLabel(data, r.id) :","r.kind === \"account\" ? r.id :",{"walk":"dashboard"}],
+  ["calculator: the shares before are looked up by the bare id of the item, so an account has none",CALCULATOR_JSX,"values: items.map(r => plan.before_pct[Valuation.planKey(r)] || 0)","values: items.map(r => plan.before_pct[r.id] || 0)",{"walk":"dashboard"}],
+  ["calculator: the shares after are looked up by the bare id of the item, so an account has none",CALCULATOR_JSX,"values: items.map(r => plan.after_pct[Valuation.planKey(r)] || 0)","values: items.map(r => plan.after_pct[r.id] || 0)",{"walk":"dashboard"}],
+  ["calculator: the targets of the chart are not those of the items of the plan",CALCULATOR_JSX,"targets={items.map(a => a.target)}","targets={items.map(a => 0)}",{"walk":"dashboard"}],
 ];
