@@ -29,11 +29,19 @@ const Advice = (() => {
     })];
   }
 
-  /** Each category's share against its target. */
-  function _categoryTargets({ data, summary }) {
+  /**
+   * The share of each item of the plan of investing against its target: a category's (a bought one, or a frozen one above its target),
+   * an account's (one text of its own). What is outside the plan has no share to speak of.
+   */
+  function _planTargets({ data, summary }) {
     const s = data.settings;
-    return Valuation.planRows(data, summary.categories).filter(r => r.kind === "category").flatMap(({ id: c, value, share, target: tgt, buy }) => {
+    return Valuation.planRows(data, summary.categories).flatMap(({ kind, id: c, value, share, target: tgt, buy }) => {
       const diff = share - tgt;
+      if(kind === "account") {
+        if(!(Math.abs(diff) > Number(s.drift_alert_pp))) return [];
+        return [_hint(data, "info", diff > 0 ? "rec_acc_above_t" : "rec_acc_below_t", "rec_acc_drift_x",
+          { name: Texts.accountLabel(data, c), current: Texts.num(data, share, 1), diff: Texts.num(data, Math.abs(diff), 1) })];
+      }
       const vars = { name: Texts.categoryLabel(data, c), current: Texts.num(data, share, 1), target: Texts.num(data, tgt) };
       if(!buy && diff > Number(s.drift_alert_pp)) {
         const needed = tgt > 0 ? value / (tgt / 100) : null;
@@ -59,9 +67,10 @@ const Advice = (() => {
     });
   }
 
-  /** Drift inside the buckets that are being bought. */
+  /** Drift inside the buckets that are being bought: those of a category which is bought and in the plan. */
   function _bucketDrift({ data, summary }) {
-    return Object.entries(data.buckets).filter(([, cfg]) => data.categories[cfg.category]?.buy).flatMap(([b]) => {
+    const bought = (c) => data.categories[c]?.buy && data.categories[c].in_plan !== false;
+    return Object.entries(data.buckets).filter(([, cfg]) => bought(cfg.category)).flatMap(([b]) => {
       const { targeted, rows } = Valuation.bucketMembers(data, b, summary.positions);
       return !targeted ? [] : rows.flatMap(({ name, share: cur, target: tgt }) => {
         if(!(Math.abs(cur - tgt) > Number(data.settings.drift_alert_pp))) return [];
@@ -173,7 +182,7 @@ const Advice = (() => {
     return [_hint(data, "info", "rec_rates_t", "rec_rates_x", { count: lacking.length, date: Dates.dayMonthYear(since) })];
   }
 
-  const RULES = [_emergencyFund, _categoryTargets, _bucketLimits, _bucketDrift, _sellThresholds, _stalePrices,
+  const RULES = [_emergencyFund, _planTargets, _bucketLimits, _bucketDrift, _sellThresholds, _stalePrices,
     _mortgage, _categoryMismatch, _bondMaturities, _purchaseRates];
   const ORDER = { warn: 0, info: 1, ok: 2 };
 

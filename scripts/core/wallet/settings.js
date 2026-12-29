@@ -56,8 +56,7 @@ const Settings = (() => {
   }
 
   /** What an item of the plan is called in a refusal: the label of a category, the name of an account. */
-  const _label = (data, item) => item.kind === "account"
-    ? String(data.cash.find(a => a.id === item.id)?.name || item.id) : Texts.categoryLabel(data, item.id);
+  const _label = (data, item) => item.kind === "account" ? Texts.accountLabel(data, item.id) : Texts.categoryLabel(data, item.id);
 
   /**
    * The whole numbers, as many as the rows which are in the plan, which come nearest to their targets brought to 100 in proportion, and

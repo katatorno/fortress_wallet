@@ -9,7 +9,9 @@
 // day of maturity (on the day, the day after, sold, with no day), the hint of purchases with no stored rate near their
 // day (the seven days, the currency of an opening quantity with a price paid, a transaction, the oldest day and the
 // count).
-// The hints of the targets speak of the categories of the plan only: none of one outside it, none of an account in it.
+// The hints of the targets speak of the items of the plan only: a category (bought, or frozen above its target), an account in it
+// (in the words of an account, once it stands beyond the drift from its target), none of one outside it; the drift inside a bucket only
+// for a category in the plan which is bought.
 // Run: tonka test fortress_wallet   (or: node .tests/advice.test.cjs)
 
 const { readFileSync } = require("node:fs");
@@ -66,11 +68,45 @@ const sum = (d, bucket) => Buckets.targetSum(d.assets, bucket);
   ok("a category outside the plan is not spoken of in the hints of the targets, however much it is worth: bonds worth three times the equities are above their target in the plan, and not mentioned outside it",
     has(titles(spread(true)), "rec_drift_above_t", { name: bondsName }) && !titles(spread(false)).some(x => x.includes(bondsName))
     && !has(titles(spread(false)), "rec_drift_below_t", { name: Texts.categoryLabel(d, "equities") }) && !has(titles(spread(false)), "rec_drift_above_t", { name: Texts.categoryLabel(d, "equities") }));
-  ok("an account in the plan is no category: the hints of the targets speak of the categories only, and never of the account", (() => {
-    const x = spread(true);
-    x.cash.push({ id: "brokerage", name: "Brokerage", role: "other", currency: "EUR", amount: 100, in_plan: true, target_pct: 20 });
-    const said = Advice.recommendations(x, "2026-11-25").map(r => r.title + " " + r.text);
-    return said.length > 0 && !said.some(s => s.includes("brokerage") || s.includes("Brokerage")) && Advice.recommendations(x, "2026-11-25").some(r => r.title.includes(bondsName));
+  // an account in the plan: bonds 300 and equities 100 at 50 and 50, and the account at 20, so that the targets over 120 are 41.7, 41.7 and 16.7
+  const account = (x, amount, target, more = {}) => {
+    x.cash.push({ id: "brokerage", name: "Brokerage", role: "other", currency: "EUR", amount, in_plan: true, target_pct: target, ...more });
+    return x;
+  };
+  const brokerage = (x) => Advice.recommendations(x, "2026-11-25").filter(r => (r.title + r.text).includes("Brokerage"));
+  ok("an account in the plan above its target is said to be above it, by its name and in the words of an account, never as a category, never as frozen",
+    has(titles(account(spread(true), 100, 20)), "rec_acc_above_t", { name: "Brokerage" }) && brokerage(account(spread(true), 100, 20)).length === 1
+    && !has(titles(account(spread(true), 100, 20)), "rec_drift_above_t", { name: "Brokerage" }) && !has(titles(account(spread(true), 100, 20)), "rec_frozen_t", { name: "Brokerage" }));
+  ok("one below its target is said to be below it", has(titles(account(spread(true), 0, 20)), "rec_acc_below_t", { name: "Brokerage" })
+    && !has(titles(account(spread(true), 0, 20)), "rec_acc_above_t", { name: "Brokerage" }));
+  ok("the share of an account is of the plan, the accounts counted: 100 of 500 is 20%, not 100 of 400", brokerage(account(spread(true), 100, 20))[0].title === "Account Brokerage: 20.0% of the plan (3.3 pp above target)");
+  ok("the distance of an account below its target is told without a sign: 0 of 500 against 16.7, 16.7 pp below", brokerage(account(spread(true), 0, 20))[0].title === "Account Brokerage: 0.0% of the plan (16.7 pp below target)");
+  ok("an account within the drift of its target is not spoken of", brokerage(account(spread(true), 80, 20)).length === 0);
+  ok("an account with no name is spoken of by its id", has(titles(account(spread(true), 100, 20, { name: "" })), "rec_acc_above_t", { name: "brokerage" }));
+  ok("the text of an account's hint says that the calculator treats it like a category", brokerage(account(spread(true), 100, 20))[0].text === t("rec_acc_drift_x"));
+  ok("an account outside the plan, however much it holds, is not spoken of", brokerage(account(spread(true), 9000, 0, { in_plan: false })).length === 0);
+  ok("an account in the plan changes the shares of the categories: bonds are 60% of 500 against a target of 41.7, and not 75% of 400",
+    has(titles(account(spread(true), 100, 20)), "rec_drift_above_t", { name: bondsName }) && titles(account(spread(true), 100, 20)).some(x => x.includes("60.0%")));
+  // what is outside the plan, and what stays whatever the plan says
+  const frozen = (planned) => wallet([{ id: "e", name: "E", category: "equities", bucket: "b", opening_quantity: 1, price: 100 }, { id: "n", name: "N", category: "bonds", bucket: "o", opening_quantity: 3, price: 100 }],
+    { equities: { target_pct: 50, buy: true }, bonds: { target_pct: planned ? 50 : 0, buy: false, ...(planned ? {} : { in_plan: false }) } });
+  ok("a frozen category above its target is said to be frozen, and outside the plan it is not said to be anything",
+    has(titles(frozen(true)), "rec_frozen_t", { name: bondsName }) && !titles(frozen(false)).some(x => x.includes(bondsName)));
+  const drifting = (planned) => {
+    const x = wallet([{ id: "e", name: "E1", category: "equities", bucket: "b", opening_quantity: 1, price: 100, target_in_bucket: 50 },
+      { id: "f", name: "E2", category: "equities", bucket: "b", opening_quantity: 3, price: 100, target_in_bucket: 50 }], both);
+    if(!planned) Object.assign(x.categories.equities, { in_plan: false, target_pct: 0 });
+    return x;
+  };
+  ok("the drift inside the buckets of a bought category is said, and not where the category is outside the plan, which is not bought",
+    has(titles(drifting(true)), "rec_bucket_drift_t", { name: "E2", bucket: "b" }) && !titles(drifting(false)).some(x => x.includes("“b”")));
+  ok("the limit of a bucket, a sell alert, an old price and a bond falling due are the owner's, whatever the plan says of the category", (() => {
+    const x = wallet([{ id: "e", name: "E", category: "equities", bucket: "b", opening_quantity: 1, price: 100, price_updated: "2026-10-01", alert_price: 50 },
+      { id: "x", name: "EDO0127", category: "bonds", bucket: "o", opening_quantity: 1, price: 100 }], both);
+    x.buckets.b.max_pct_in_category = 10;
+    Object.assign(x.categories.equities, { in_plan: false, target_pct: 0 }); Object.assign(x.categories.bonds, { in_plan: false, target_pct: 0 });
+    const said = titles(x);
+    return has(said, "rec_limit_over_t", { bucket: "b" }) && said.includes(t("rec_stale_t", { count: 1 })) && has(said, "rec_bond_t", { name: "EDO0127", date: "01.2027" });
   })());
 
   const old = wallet([{ id: "e", name: "E", category: "equities", bucket: "b", opening_quantity: 1, price: 1, price_updated: "2026-10-01" }], both);

@@ -1,7 +1,8 @@
 // scripts/core/wallet/plan.js
 //
 // The contribution calculator: an amount split without selling (emergency fund,
-// prepayment pot, purchases by target), and recording it.
+// prepayment pot, then what is left by the plan of investing: the bought categories in it and the accounts in it,
+// purchases by target), and recording it.
 
 const Plan = (() => {
   /**
@@ -51,14 +52,33 @@ const Plan = (() => {
    *   `price`, `currency`: a purchase), `skip` (`asset_id`, `ticker`, `label`: an instrument bought nothing of,
    *   and why) or `unassigned` (`label`, `bucket` if there is one: money left to place by hand)
    * @property {string[]} notes  what the lines do not say (an emergency fund still short, a bucket which waits, room left)
-   * @property {Object<string, number>} before_pct  each category's share of the investments before, in percent
-   * @property {Object<string, number>} after_pct  and after the purchases
+   * @property {Object<string, number>} before_pct  the share of each item of the plan in the sum of the plan before, in percent, by
+   *   `Valuation.planKey` (a category's id, an account's id after `account:`)
+   * @property {Object<string, number>} after_pct  and after the plan: the purchases, and the cash lines put on the accounts of the plan
    */
+
+  /** What the cash lines put on each account, by account id, in the base currency (an object with no prototype: an id is any text). */
+  function _booked(lines) {
+    const out = Object.create(null);
+    for(const ln of lines) if(ln.kind === "cash" && ln.account_id) out[ln.account_id] = (out[ln.account_id] || 0) + ln.base;
+    return out;
+  }
+
+  /** What the buckets with a limit have room for once the purchases are made: a note for each. */
+  function _roomNotes(data, catsAfter, buckets) {
+    return Object.entries(data.buckets).filter(([, cfg]) => cfg.max_pct_in_category).map(([b, cfg]) => {
+      const room = Math.max(0, Number(cfg.max_pct_in_category) / 100 * (catsAfter[cfg.category] || 0) - (buckets[b] || 0));
+      return Texts.tr(data, "note_bucket_room", { bucket: b, room: Texts.money(data, room), limit: Texts.num(data, cfg.max_pct_in_category) });
+    });
+  }
 
   /**
    * The plan of an amount of the base currency: `fillEmergency` puts the emergency fund first (a project which does not keep it
    * has none to fill, whatever the flag says), `prepaySharePct` (the settings' by default) is the part of the rest for the
-   * prepayment pot.
+   * prepayment pot. What is left is split by the plan of investing (`Settings.planItems`) among the categories in it which are
+   * bought and the accounts in it which have a target above 0, each by its target and as much below it as it is (`waterfill`): an
+   * account is a cash line, and counts with what the lines before put on it; a category outside the plan, and an account outside it,
+   * get nothing.
    * @returns {Contribution}
    */
   function contribution(data, amount, fillEmergency = true, prepaySharePct = null) {
@@ -92,12 +112,21 @@ const Plan = (() => {
     const byId = Object.fromEntries(pos.map(p => [p.id, p]));
     const cats = Valuation.categoryValues(data, pos);
     const buckets = Valuation.bucketValues(data, pos);
-    const buyTargets = Object.fromEntries(Object.entries(data.categories)
-      .filter(([, cfg]) => cfg.buy).map(([c, cfg]) => [c, Number(cfg.target_pct || 0)]));
-    if(left > 0.005 && !Object.keys(buyTargets).length) notes.push(Texts.tr(data, "note_no_buy_categories"));
-    const catAlloc = left > 0.005 ? waterfill(cats, buyTargets, left) : {};
+    // who takes part: the bought categories of the plan, and the accounts of the plan which have a target
+    const items = Settings.planItems(data).filter(i => i.in_plan && (i.kind === "account" ? i.target_pct > 0 : i.buy));
+    const targets = Object.fromEntries(items.map(i => [Valuation.planKey(i), i.target_pct]));
+    const current = Object.fromEntries(Valuation.planRows(data, cats, _booked(lines)).map(r => [Valuation.planKey(r), r.value]));
+    if(left > 0.005 && !items.length) { // an account in the plan is a taker too: the note says so only where there is one
+      notes.push(Texts.tr(data, Settings.planItems(data).some(i => i.kind === "account" && i.in_plan) ? "note_plan_nobody" : "note_no_buy_categories"));
+    }
+    const alloc = left > 0.005 ? waterfill(current, targets, left) : {};
 
-    for(const [cat, sum] of Object.entries(catAlloc)) {
+    for(const item of items.filter(i => i.kind === "account")) {
+      const sum = alloc[Valuation.planKey(item)] || 0;
+      if(sum > 0.005) lines.push({ kind: "cash", account_id: item.id, label: Texts.accountLabel(data, item.id), base: sum });
+    }
+    for(const { id: cat } of items.filter(i => i.kind === "category")) {
+      const sum = alloc[cat] || 0;
       if(sum <= 0.005) continue;
       const shares = Object.fromEntries(Object.entries(data.buckets)
         .filter(([, cfg]) => cfg.category === cat && Number(cfg.target_pct_in_category || 0) > 0)
@@ -144,23 +173,20 @@ const Plan = (() => {
         catsAfter[c] = (catsAfter[c] || 0) + ln.base;
       }
     }
-    for(const [b, cfg] of Object.entries(data.buckets)) {
-      if(cfg.max_pct_in_category) {
-        const catTotal = catsAfter[cfg.category] || 0;
-        const room = Math.max(0, Number(cfg.max_pct_in_category) / 100 * catTotal - (buckets[b] || 0));
-        notes.push(Texts.tr(data, "note_bucket_room", { bucket: b, room: Texts.money(data, room), limit: Texts.num(data, cfg.max_pct_in_category) }));
-      }
-    }
-    return { amount: Number(amount), lines, notes, before_pct: Valuation.allocationPct(cats), after_pct: Valuation.allocationPct(catsAfter) };
+    notes.push(..._roomNotes(data, catsAfter, buckets));
+    return { amount: Number(amount), lines, notes, before_pct: Valuation.planShares(data, cats), after_pct: Valuation.planShares(data, catsAfter, _booked(lines)) };
   }
 
   /**
    * The plan of an amount which goes whole into the purchases of one category: no emergency fund, no
-   * prepayment pot, no other category bought, as `contribution` plans it for the wallet with that category alone.
+   * prepayment pot, no other category bought and no account, as `contribution` plans it for the wallet with that category alone,
+   * in the plan and with the whole 100 as its target, whatever the plan says of it (one outside the plan is bought too, if it is
+   * bought at all).
    * @returns {Contribution}
    */
   function purchases(data, category, amount) {
-    const alone = { ...data, categories: { [category]: Object.hasOwn(data.categories, category) ? data.categories[category] : { buy: false } } };
+    const own = Object.hasOwn(data.categories, category) ? { ...data.categories[category], in_plan: true, target_pct: 100 } : { buy: false };
+    const alone = { ...data, cash: data.cash.map(a => ({ ...a, in_plan: false })), categories: { [category]: own } };
     return contribution(alone, amount, false, 0);
   }
 

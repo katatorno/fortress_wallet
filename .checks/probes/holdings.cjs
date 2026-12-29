@@ -149,7 +149,10 @@ console.log(`${RUNS} runs, today ${TODAY}`);
     const nine = clone(w); nine.version = 9; for(const a of nine.assets) delete a.paid_currency;
     const now = WalletFile.parse(J(nine));
     opened++;
-    if(now.version !== WalletFile.FORMAT || now.assets.some(a => a.paid_currency !== null) || C(JSON.parse(WalletFile.serialize(now))) !== C(JSON.parse(WalletFile.serialize(WalletFile.parse(WalletFile.serialize(w)))))) off.push(`wallet ${i}: a file of version 9 does not open as the current version with no paid currency and otherwise as it was`);
+    // as it was, but for the step to 19, which gives a metal of the list the symbol of its metal (the prices come from EODHD, which knows it by that name)
+    const symbols = { XAU: "XAUUSD.FOREX", XAG: "XAGUSD.FOREX" }, wanted = clone(w);
+    for(const a of wanted.assets) if(a.category === "metals" && Object.hasOwn(symbols, a.ticker)) a.price_symbol = symbols[a.ticker];
+    if(now.version !== WalletFile.FORMAT || now.assets.some(a => a.paid_currency !== null) || C(JSON.parse(WalletFile.serialize(now))) !== C(JSON.parse(WalletFile.serialize(WalletFile.parse(J(wanted)))))) off.push(`wallet ${i}: a file of version 9 does not open as the current version with no paid currency and otherwise as it was`);
     const full = randomWallet(i);
     if(WalletFile.serialize(WalletFile.parse(WalletFile.serialize(full))) !== WalletFile.serialize(full)) off.push(`wallet ${i}: written and read again, the wallet is another`);
   }

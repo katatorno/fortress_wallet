@@ -41,6 +41,8 @@ const Texts = (() => {
     const key = Categories.nameKey(cat);
     return key ? tr(data, key) : cat;
   }
+  /** The name of a cash account: its own, its id where it has none (or where the wallet has no such account). */
+  const accountLabel = (data, id) => String(data.cash.find(a => a.id === id)?.name || id);
   /** The name of a cash account's role in the wallet's language. */
   const roleLabel = (data, role) => _named(data, ROLES, role);
   /** The name of a way of prepaying in the wallet's language. */
@@ -48,5 +50,5 @@ const Texts = (() => {
   /** The name of a type of transaction in the wallet's language. */
   const txLabel = (data, tx) => _named(data, TYPES, tx);
 
-  return { lang, base, tr, money, num, amount, price, count, quantity, categoryLabel, roleLabel, modeLabel, txLabel };
+  return { lang, base, tr, money, num, amount, price, count, quantity, categoryLabel, accountLabel, roleLabel, modeLabel, txLabel };
 })();

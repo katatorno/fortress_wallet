@@ -5,7 +5,9 @@
 //
 // In detail, what it holds: The contribution calculator (waterfill, emergency fund, prepayment pot, purchases by target,
 // recording the plan, every line checked), the purchases of one category (the market's "what to buy"), what a plan
-// spends, and a bucket which waits.
+// spends, and a bucket which waits, and the accounts of the plan of investing: they take part in the split by their targets
+// as what they hold (the fund and the pot first put on them), a cash line each after the fund's and the pot's, nothing for an item
+// outside the plan, the shares before and after by the key of the item, and the purchases of a category outside the plan.
 // Run: tonka test fortress_wallet   (or: node .tests/plan.test.cjs)
 
 const { loadCore } = require("../tools/wallet.cjs");
@@ -23,6 +25,9 @@ const buyPlan = (d, amount) => Plan.contribution(
   { ...d, categories: { equities: d.categories.equities } }, amount, false, 0);
 const line = (plan, id) => plan.lines.find(l => l.asset_id === id);
 const total = (lines) => lines.reduce((s, l) => s + l.base, 0);
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const has = (o, k) => Object.hasOwn(o, k);
+const round = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, Math.round(v * 1e6) / 1e6]));
 
 // ---------------------------------------------------------------- calculator
 {
@@ -233,6 +238,125 @@ const total = (lines) => lines.reduce((s, l) => s + l.base, 0);
     x.settings.base_currency = "USD";
     return Plan.contribution(x, 100).notes.some(n => n.includes("$") && !n.includes("zł") && !n.includes("€"));
   })());
+}
+
+// ---------------------------------------------------------------- the accounts of the plan of investing
+{
+  const { Start, WalletFile, Settings } = core;
+  /**
+   * The wallet of docs/calculations.md, in euros: equities worth 600 at a target of 50, bonds worth 100 at 30 (both bought), gold worth 300
+   * outside the plan (bought, as far as it goes), and an account Savings with 100 in the plan at 20. Every instrument is the whole of
+   * its category and of its bucket.
+   */
+  const made = () => {
+    const d = Start.fresh("en", ["equities", "bonds", "metals"]);
+    d.settings.prepay_share_pct = 0;
+    d.settings.emergency_target = 0;
+    const put = (id, category, quantity) => d.assets.push(WalletFile.instrument({ id, name: id.toUpperCase(), category, bucket: Buckets.of(d, category)[0], currency: "EUR",
+      price: 10, opening_quantity: quantity, target_in_bucket: 100 }));
+    for(const b of Object.values(d.buckets)) b.target_pct_in_category = 100;
+    put("world", "equities", 60); put("bondfund", "bonds", 10); put("gold", "metals", 30);
+    Object.assign(d.categories.equities, { target_pct: 50, buy: true });
+    Object.assign(d.categories.bonds, { target_pct: 30, buy: true });
+    Object.assign(d.categories.metals, { target_pct: 0, buy: true, in_plan: false });
+    d.cash.push({ id: "savings", name: "Savings", role: "other", currency: "EUR", amount: 100, in_plan: true, target_pct: 20 });
+    return d;
+  };
+  const d = made(), plan = Plan.contribution(d, 400, false, 0);
+  const into = (p, id) => p.lines.filter(l => l.asset_id === id || l.account_id === id).reduce((s, l) => s + l.base, 0);
+  ok("the example of the docs is a wallet which opens, and the plan holds three items: equities, bonds and the account", opens(d)
+    && Settings.planItems(d).filter(i => i.in_plan).map(i => i.id).join() === "equities,bonds,savings");
+  ok("an account in the plan takes part in the split on equal terms with the bought categories: of 400, bonds get 260, the account 140 and equities nothing, and each ends on its target",
+    near(into(plan, "bondfund"), 260, 1e-6) && near(into(plan, "savings"), 140, 1e-6) && into(plan, "world") === 0, JSON.stringify(plan.lines));
+  ok("the account's part is a cash line with its account and its name, before the purchases, and the lines add up to the amount",
+    plan.lines.length === 2 && plan.lines[0].kind === "cash" && plan.lines[0].account_id === "savings" && plan.lines[0].label === "Savings" && plan.lines[1].kind === "buy"
+    && near(total(plan.lines), 400, 1e-6));
+  ok("gold, which is outside the plan, gets nothing though it is bought and has a target given to it in memory", (() => {
+    const x = made();
+    x.categories.metals.target_pct = 30;
+    const p = Plan.contribution(x, 400, false, 0);
+    return into(p, "gold") === 0 && JSON.stringify(p.lines) === JSON.stringify(plan.lines);
+  })());
+  ok("the shares before and after are of the plan, by the keys of its items: 75, 12.5 and 12.5 before, 50, 30 and 20 after; gold is not there",
+    same(plan.before_pct, { equities: 75, bonds: 12.5, "account:savings": 12.5 }) && same(round(plan.after_pct), { equities: 50, bonds: 30, "account:savings": 20 }), JSON.stringify(plan));
+  ok("an account outside the plan gets nothing, nor does one in it with no target",
+    [{ in_plan: false, target_pct: 0 }, { in_plan: true, target_pct: 0 }].every(change => {
+      const x = made(); Object.assign(x.cash[0], change);
+      const p = Plan.contribution(x, 400, false, 0);
+      return !p.lines.some(l => l.kind === "cash") && near(into(p, "bondfund") + into(p, "world"), 400, 1e-6) && into(p, "bondfund") > 260;
+    }));
+  ok("the account counts as much as it holds: one holding 300 gets nothing of 400 (the common level, 1375, is under its 1500), the bonds 312.5 and the equities 87.5",
+    (() => { const x = made(); x.cash[0].amount = 300; const p = Plan.contribution(x, 400, false, 0);
+      return into(p, "savings") === 0 && near(into(p, "bondfund"), 312.5, 1e-6) && near(into(p, "world"), 87.5, 1e-6) && near(total(p.lines), 400, 1e-6); })());
+  ok("what is bought is the plan's items alone: with no bought category and no account the money has nowhere to go, and the note says no category is bought", (() => {
+    const x = made(); x.categories.equities.buy = false; x.categories.bonds.buy = false; x.cash[0].in_plan = false;
+    const p = Plan.contribution(x, 400, false, 0);
+    return !p.lines.length && p.notes.join() === Texts.tr(x, "note_no_buy_categories");
+  })());
+  ok("an account with no target takes no part: with no bought category and only such an account in the plan the money has nowhere to go, and the note says that nothing in the plan takes part", (() => {
+    const x = made(); x.categories.equities.buy = false; x.categories.bonds.buy = false; x.cash[0].target_pct = 0;
+    const p = Plan.contribution(x, 400, false, 0);
+    return !p.lines.length && p.notes.join() === Texts.tr(x, "note_plan_nobody") && Texts.tr(x, "note_plan_nobody") !== Texts.tr(x, "note_no_buy_categories");
+  })());
+  ok("the account alone is enough: with no bought category the account takes the whole amount, and there is no note", (() => {
+    const x = made(); x.categories.equities.buy = false; x.categories.bonds.buy = false;
+    const p = Plan.contribution(x, 400, false, 0);
+    return p.lines.length === 1 && p.lines[0].kind === "cash" && near(p.lines[0].base, 400, 1e-6) && !p.notes.length;
+  })());
+
+  // the order: the emergency fund, the prepayment pot, then the plan
+  {
+    const x = made();
+    x.settings.emergency_target = 300; x.settings.prepay_share_pct = 25;
+    x.mortgage.amount = 100000;
+    x.cash.push({ id: "ef", name: "Fund", role: "emergency", currency: "EUR", amount: 0, in_plan: false, target_pct: 0 },
+      { id: "pot", name: "Pot", role: "prepay", currency: "EUR", amount: 0, in_plan: false, target_pct: 0 });
+    const p = Plan.contribution(x, 1000, true);
+    ok("the emergency fund comes first, then the prepayment pot from what is left, then the plan: the account of the plan, then the purchases",
+      p.lines.map(l => l.kind === "cash" ? l.account_id : l.kind).join() === "ef,pot,savings,buy,buy" && near(p.lines[0].base, 300, 1e-6) && near(p.lines[1].base, 175, 1e-6)
+      && near(total(p.lines), 1000, 1e-6), JSON.stringify(p.lines.map(l => [l.kind, l.account_id, l.base])));
+  }
+  {
+    // the account of the fund is in the plan too: the plan sees it as the fund has filled it
+    const x = Start.fresh("en", ["equities"]);
+    x.settings.emergency_target = 300; x.settings.prepay_share_pct = 0;
+    x.buckets.Equities.target_pct_in_category = 100;
+    x.assets.push(WalletFile.instrument({ id: "w", name: "W", category: "equities", bucket: "Equities", currency: "EUR", price: 10, opening_quantity: 60, target_in_bucket: 100 }));
+    Object.assign(x.categories.equities, { target_pct: 50, buy: true });
+    x.cash.push({ id: "ef", name: "Fund", role: "emergency", currency: "EUR", amount: 0, in_plan: true, target_pct: 50 });
+    const p = Plan.contribution(x, 700, true);
+    ok("an emergency account which is in the plan too is seen after the fund has filled it: 300 into the fund, then 350 more on the account and 50 on equities, which end level (650 each)",
+      p.lines.map(l => l.account_id ?? l.asset_id).join() === "ef,ef,w" && near(p.lines[0].base, 300, 1e-6) && near(p.lines[1].base, 350, 1e-6) && near(p.lines[2].base, 50, 1e-6)
+      && near(p.after_pct["account:ef"], 50, 1e-6) && near(p.after_pct.equities, 50, 1e-6), JSON.stringify(p.lines.map(l => [l.kind, l.account_id ?? l.asset_id, l.base])));
+  }
+
+  // recording
+  {
+    const x = made();
+    x.cash[0].currency = "PLN"; x.settings.fx = { PLN: 4 };
+    x.cash[0].amount = 400; // 100 euros
+    const p = Plan.contribution(x, 400, false, 0), line = p.lines.find(l => l.kind === "cash");
+    Plan.apply(x, p, "2026-11-20");
+    ok("recorded, the account's line goes on it in its own currency: 140 euros are 560 zloty, and the wallet opens",
+      near(line.base, 140, 1e-6) && near(Number(x.cash[0].amount), 400 + 560, 1e-6) && x.cash_log.at(-1).amount === 560 && opens(x) && x.transactions.length === 1);
+  }
+
+  // the purchases of one category
+  {
+    const x = made();
+    const p = Plan.purchases(x, "metals", 300);
+    ok("the purchases of a category outside the plan are bought whole, as the market view asks: 300 into the gold, no account takes a part",
+      p.lines.length === 1 && p.lines[0].kind === "buy" && p.lines[0].asset_id === "gold" && near(p.lines[0].base, 300, 1e-6) && !p.lines.some(l => l.kind === "cash"), JSON.stringify(p.lines));
+    const e = Plan.purchases(x, "equities", 300);
+    ok("and no account of the plan takes a part in the purchases of one which is in it either", e.lines.every(l => l.kind !== "cash") && near(total(e.lines), 300, 1e-6));
+    x.categories.metals.buy = false;
+    ok("a frozen category, in the plan or not, is bought nothing of", !Plan.purchases(x, "metals", 300).lines.length);
+    ok("the shares of the purchases of a category are of the category alone in the plan: gold is 100% of itself and the rest stands outside, counted as before",
+      Plan.purchases(made(), "metals", 300).before_pct.metals === 300 / 1000 * 100 && !has(Plan.purchases(made(), "metals", 300).before_pct, "account:savings"));
+    const before = JSON.stringify(x);
+    Plan.purchases(x, "equities", 100);
+    ok("the purchases of a category change nothing in the wallet, the plan's accounts and categories included", JSON.stringify(x) === before);
+  }
 }
 
 done();

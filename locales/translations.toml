@@ -1164,6 +1164,11 @@ en = "No category is marked for buying (Settings → targets)."
 pl = "Żadna kategoria nie jest oznaczona do kupowania (Ustawienia → cele)."
 pt = "Nenhuma categoria está marcada para compra (Definições → objetivos)."
 
+[note_plan_nobody]
+en = "Nothing in the plan takes part: no category is marked for buying and no account in the plan has a target (Settings → targets)."
+pl = "Nic w planie nie bierze udziału: żadna kategoria nie jest oznaczona do kupowania i żadne konto w planie nie ma celu (Ustawienia → cele)."
+pt = "Nada no plano participa: nenhuma categoria está marcada para compra e nenhuma conta do plano tem objetivo (Definições → objetivos)."
+
 [note_bucket_room]
 en = "“{bucket}” limit: you can add about {room} more without exceeding {limit}% of the category."
 pl = "Limit „{bucket}”: możesz tam dołożyć jeszcze ok. {room} bez przekroczenia {limit}% kategorii."
@@ -5033,3 +5038,18 @@ pt = "sexta-feira"
 en = "Saturday"
 pl = "sobota"
 pt = "sábado"
+
+[rec_acc_above_t]
+en = "Account {name}: {current}% of the plan ({diff} pp above target)"
+pl = "Konto {name}: {current}% planu ({diff} pp powyżej celu)"
+pt = "Conta {name}: {current}% do plano ({diff} pp acima do objetivo)"
+
+[rec_acc_below_t]
+en = "Account {name}: {current}% of the plan ({diff} pp below target)"
+pl = "Konto {name}: {current}% planu ({diff} pp poniżej celu)"
+pt = "Conta {name}: {current}% do plano ({diff} pp abaixo do objetivo)"
+
+[rec_acc_drift_x]
+en = "The contribution calculator treats the account like a category: new money goes where the plan is short."
+pl = "Kalkulator wpłaty traktuje konto jak kategorię: nowe pieniądze trafiają tam, gdzie planowi brakuje."
+pt = "A calculadora de reforço trata a conta como uma categoria: o dinheiro novo vai para onde o plano tem falta."
