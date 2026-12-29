@@ -789,6 +789,8 @@ module.exports = [
   ["ci: a walk stopped at its first failed check is counted as passed", ".checks/walk.cjs", ".then(() => h.counts())", ".then(() => ({ failed: 0 }))", { suite: "ci" }],
   ["ci: the checks of the end of a walk throw too, so a walk which had not failed before breaks off in its end", ".checks/walk.cjs", "    h.toTheEnd();\n", "", { suite: "ci" }],
   ["ci: a walk which breaks is taken for one which stopped at a failed check", ".checks/walk.cjs", "    if(!(e instanceof harness.Stopped)) throw e;\n", "", { suite: "ci" }],
+  ["ci: the verdict of a walk is counted before the walk has ended", ".checks/walk.cjs", "  try { await walk(h); }", "  try { walk(h); }", { suite: "ci" }],
+  ["ci: the name of a walk picks no part of a split one", ".checks/layer.cjs", "w === name || w.startsWith(name + \"-\")", "w === name", { suite: "ci" }],
   ["ci: the walk of a fault run is not told to stop", ".checks/layer.cjs", "...(stopFirst ? [\"--stop-first\"] : [])", "...[]", { suite: "ci" }],
   ["ci: the walk and the suites of a fault go to their end all the same", ".checks/layer.cjs", "const stopFirst = !entry.equivalent;", "const stopFirst = false;", { suite: "ci" }],
   ["ci: a fault said to change nothing stops at the first failure too", ".checks/layer.cjs", "const stopFirst = !entry.equivalent;", "const stopFirst = true;", { suite: "ci" }],

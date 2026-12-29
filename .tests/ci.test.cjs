@@ -17,7 +17,8 @@
 // its layer in each job. Each rule is shown to find the faults made up for it. The parts of the faults: together all of them, each
 // once, none twice, and a value which is no part refused before anything runs. The skipped faults of a run whose control failed are
 // told by name. A fault of a view ends its walk at the first failed check, and only that: the walks, the controls and a fault said to
-// change nothing go to the end, and a stopped walk is read as not passed. The suite runs nothing on GitHub: what the runner does is not here.
+// change nothing go to the end, a stopped walk is read as not passed, a check which fails in the last scene of a walk is in its verdict, and
+// the name of a walk picks its parts too. The suite runs nothing on GitHub: what the runner does is not here.
 // Run: tonka test fortress_wallet   (or: node .tests/ci.test.cjs)
 
 const fs = require("node:fs");
@@ -600,6 +601,12 @@ async function faultRuns() {
   ok("a suite told to stop ends at its first failed check with its count and exit code 1, so the layer reads it as not passed; a suite which is not told goes to its end",
     same(stoppedSuite, { code: 1, lines: ["  ok   one", "  FAIL two", "1 passed, 1 failed"] }) && same(wholeSuite, { code: 1, lines: ["  ok   one", "  FAIL two", "  FAIL three", "1 passed, 2 failed"] }),
     JSON.stringify([stoppedSuite, wholeSuite]));
+  const late = await played(async (h) => { h.check("one", true); await new Promise(r => setTimeout(r, 20)); h.check("the last scene", false); });
+  ok("a check which fails in the last scene of a walk, after what the scene waited for, is in its verdict: the runner counts when the walk has ended",
+    same(late.lines, ["ok   one", "FAIL the last scene", "ok   the console logged no error", "\n1 FAILED"]) && late.code === 1 && !late.verdict.good, JSON.stringify(late));
+  const made = ["base", "project-start", "project-steps", "projects"];
+  ok("the name of a walk picks that walk and the parts of a walk split into several, and no walk which only begins with the same letters",
+    same(layer.walksOf(made, "project"), ["project-start", "project-steps"]) && same(layer.walksOf(made, "base"), ["base"]) && same(layer.walksOf(made, "projects"), ["projects"]) && same(layer.walksOf(made, "proj"), []));
   const layerSource = fs.readFileSync(path.join(APP, ".checks", "layer.cjs"), "utf8");
   ok("the walks of the layer and the controls of a fault run are never told to stop: no call of walkOnce or suiteOnce passes it, and the search for one finds a made-up control which does",
     !stopsElsewhere(layerSource).length && stopsElsewhere("const r = await walkOnce(w.walk, w.lang, control, { stopFirst: true });").length === 1 && stopsElsewhere("await suiteOnce(tree, s, { stopFirst: true })").length === 1

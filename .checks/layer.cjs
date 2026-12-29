@@ -92,13 +92,16 @@ async function walkOnce(name, lang, tree = ROOT, { stopFirst = false } = {}) {
   return judge(await exec(walkArgs(name, lang, tree, stopFirst), { timeout: (WALK_LIMIT + 60) * 1000 }));
 }
 
+/** The walks a name picks of `all`: the walk of that very name and the parts of a walk split into several (`project` picks `project-steps` and the rest). */
+const walksOf = (all, name) => all.filter(w => w === name || w.startsWith(name + "-"));
+
 /**
- * Runs the walks, each in each language (or the one given).
+ * Runs the walks (all, or those a name picks), each in each language (or the one given).
  * @param {{name?: string, lang?: string, jobs: number, emit: function}} options
  */
 async function walks({ name, lang, jobs, emit }) {
   needBrowser();
-  const chosen = name ? walkNames().filter(w => w === name) : walkNames();
+  const chosen = name ? walksOf(walkNames(), name) : walkNames();
   if(!chosen.length) throw new Missing(`no such walk: ${name}; there are ${walkNames().join(", ")}`);
   const tasks = chosen.flatMap(w => (lang ? [lang] : LANGS).map(l => [w, l]));
   const t0 = Date.now();
@@ -327,4 +330,4 @@ async function breakages({ name, lang, jobs, shard, dry = false, emit }) {
 }
 
 module.exports = { walks, probes, breakages, breakageEntries, leaveOut, summaryLine, parseShard, shardOf, copied, Missing, needBrowser, walkNames, probeNames, seconds, LANGS,
-  walkArgs, suiteEnv, judge, noticedBy };
+  walkArgs, suiteEnv, judge, noticedBy, walksOf };
