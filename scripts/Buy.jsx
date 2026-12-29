@@ -6,7 +6,8 @@
 // found by a search (Search.jsx), or taken from those the wallet holds, or typed by hand, or, for metals, chosen from the list the app knows
 // (`Categories.metalList`, in the units the list gives); a paper found carries its symbol, its ticker for the broker's records and its currency,
 // so none of those is a field here. Nothing is asked of the network but at the click of "Search", "Get the price of that day" or "Get the rate";
-// what a click asks is `Online`'s, what is counted is `Purchases`', what is booked is the logic's, and a refusal is shown by `app.attempt`.
+// what a click asks is `Online`'s, what is counted is `Purchases`', what is booked is the logic's, and a refusal is shown by `app.attempt`. A browser which cannot
+// give a request a time limit (`Browser.can("rates")`) has neither the button of the price of a day nor that of the rate: a sentence says so, and the price and the rate are typed.
 
 /** The names of the days of the week, from Sunday, as the keys of their texts. */
 const _WEEKDAYS = ["weekday_sun", "weekday_mon", "weekday_tue", "weekday_wed", "weekday_thu", "weekday_fri", "weekday_sat"];
@@ -308,17 +309,19 @@ function _figureRows(b) {
   const { data, T, paper } = b;
   const held = b.mode === "held";
   const quoted = !held && paper ? _paperQuote(paper) : null;
+  const asks = Browser.can("rates"); // a browser which cannot give a request a time limit asks nothing here: the price and the rate are typed
   const unit = _unitOf(paper);
   const lacking = paper && !Rates.currencies(data).includes(paper.currency);
   return [
     formRow(T(held ? "buy_when_held" : "buy_when"), held ? b.since : b.date),
     formRow(unit ? T("buy_how_many_unit", { unit }) : T("buy_how_many"), b.qty),
     _gramNote(b),
-    quoted ? formNote(<row class="day-price" gap="sm" align="center">{b.dayButton}{b.dayLine}</row>) : null,
+    quoted ? formNote(asks ? <row class="day-price" gap="sm" align="center">{b.dayButton}{b.dayLine}</row> : <small tone="note">{T("buy_price_by_hand")}</small>) : null,
     formRow(T(held ? "buy_how_much_held" : "buy_how_much"), b.amount, b.currency, b.per),
     formNote(b.second),
-    lacking ? formRow(T("buy_rate_field", { currency: paper.currency }), b.rate, b.rateButton) : null,
-    lacking ? formNote(<small tone="note">{[T("buy_rate_help", { currency: paper.currency }), b.source && !held ? T("buy_rate_account") : null].filter(Boolean).join(" ")}</small>, b.rateLine) : null,
+    lacking ? formRow(T("buy_rate_field", { currency: paper.currency }), b.rate, asks ? b.rateButton : null) : null,
+    lacking ? formNote(<small tone="note">{[asks ? T("buy_rate_help", { currency: paper.currency }) : T("buy_rate_by_hand", { currency: paper.currency }),
+      asks ? null : T("browser_rates_unsupported"), b.source && !held ? T("buy_rate_account") : null].filter(Boolean).join(" ")}</small>, b.rateLine) : null,
   ].filter(Boolean);
 }
 

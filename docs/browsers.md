@@ -54,11 +54,11 @@ The versions are the lowest which have the thing, from the compatibility data of
 |---|---|
 | `files` | the file is saved by downloading a copy, as in a phone's browser; the row of **Data & privacy** says no |
 | `xtb` | the import panel (`Import.jsx`) has a note in place of the field for a file, and says where the import works: a newer browser, or `tools/import-xtb.cjs` |
-| `rates` | the **ECB rates** button is off, with a sentence which says why; the rates are typed |
-| `prices` | the price window says at once that downloading needs a newer browser, and its **Download** button is off; **ECB rates** is a matter of `rates` alone |
+| `rates` | the **ECB rates** button is off, with a sentence which says why; the rates are typed; the form of a purchase has no button of the price of a day or of the rate, a sentence says so, and both are typed |
+| `prices` | the price window says at once that downloading needs a newer browser, and its **Download** button is off, and the search for a paper is replaced by a sentence; **ECB rates** and the buttons of the form of a purchase are a matter of `rates` alone |
 | `remember` | **Data & privacy** says that the browser cannot remember a file |
 
-No extra is asked for by the wallet logic: it runs in Node, which has them all. A view asks `Browser.can` for what it draws, and no path calls what the check found missing.
+No extra is asked for by the wallet logic: it runs in Node, which has them all. A view asks `Browser.can` for what it draws, and no path calls what the check found missing: each view which asks the network (the search, the close of a day, a rate, the ECB rates, a download) asks it for what the question needs, the time limit of a request (`rates`), and for a download the means to stop it (`prices`), and `browser.test` fails for a view which does not.
 
 ## What the check does not look at
 
