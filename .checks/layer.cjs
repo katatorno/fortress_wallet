@@ -2,9 +2,10 @@
 //
 // The slow layer of checks, beside `tonka test`: what `tools/checks.cjs` runs. Walks (the page in a headless browser, one
 // process a walk and language), probes (random wallets held to a second count) and deliberate breakages (a copy of the
-// tree with one fault made, run against every suite or against the walk which is to notice it). Each function reports
-// its lines through `emit(status, name, details)` as they come, runs `jobs` of its processes at a time, and returns what
-// it counted. Everything it writes (the copies of the tree, the browser's profiles) goes to the temporary folder of the system.
+// tree with one fault made, run against every suite or against the walk which is to notice it, to the first check which
+// fails). Each function reports its lines through `emit(status, name, details)` as they come, runs `jobs` of its processes
+// at a time, and returns what it counted. Everything it writes (the copies of the tree, the browser's profiles) goes to the
+// temporary folder of the system.
 
 "use strict";
 const fs = require("node:fs");
@@ -24,6 +25,9 @@ const SLOW = ["prices", "tools", "build", "download", "online", "privacy", "reme
 const NOT_TRIED = ["checks"];
 // the one check of the suites which asks git, which a copy of the tree is no repository of
 const GIT_CHECK = /wallet files and their copies stay out of git/;
+// suites of a fault run which always go to their end: they write temporary files, which their `finally` takes away (a suite which ends at
+// a failed check skips it), and `tools` holds the check a copy fails whatever the fault, at which it would otherwise stop
+const WHOLE_SUITES = ["prices", "tools"];
 
 /** A thing the machine lacks for what was asked (a browser, the libraries): said in a sentence, not as a stack. */
 class Missing extends Error {}
@@ -70,14 +74,22 @@ function needBrowser() {
 
 // ---------------------------------------------------------------- walks
 
-/** One walk in one language, as a result: ok, how many checks, what failed. */
-async function walkOnce(name, lang, tree = ROOT) {
-  const r = await exec([path.join(__dirname, "walk.cjs"), name, "--lang", lang, "--app", tree, "--limit", String(WALK_LIMIT)], { timeout: (WALK_LIMIT + 60) * 1000 });
+/** The arguments of `walk.cjs` for one walk of a tree in one language; with `stopFirst` the walk ends at its first failed check. */
+const walkArgs = (name, lang, tree, stopFirst = false) =>
+  [path.join(__dirname, "walk.cjs"), name, "--lang", lang, "--app", tree, "--limit", String(WALK_LIMIT), ...(stopFirst ? ["--stop-first"] : [])];
+
+/** What a run of `walk.cjs` says (`{ code, out, ms, timedOut }`): good only where it ended with 0 and its last line is `all good`; how many checks passed, what failed. */
+function judge(r) {
   const good = r.code === 0 && lastLine(r.out) === "all good";
   const checks = (r.out.match(/^ok {2}/gm) || []).length;
   const bad = failLines(r.out);
   const broke = r.out.split("\n").filter(l => l.startsWith("THE WALK BROKE")).map(l => l.slice(0, 300));
   return { good, checks, details: [...bad, ...broke, ...(r.timedOut ? ["killed: it ran too long"] : [])], ms: r.ms, out: r.out };
+}
+
+/** One walk in one language, as a result (`judge`). */
+async function walkOnce(name, lang, tree = ROOT, { stopFirst = false } = {}) {
+  return judge(await exec(walkArgs(name, lang, tree, stopFirst), { timeout: (WALK_LIMIT + 60) * 1000 }));
 }
 
 /**
@@ -131,9 +143,13 @@ function copyTree(dest) {
 /** Removes a folder a browser may still hold for a moment. */
 const remove = (dir) => { try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 400 }); } catch(e) { /* left behind, in the temporary folder */ } };
 
+/** The environment of a suite of a tree: its own cache of prices and, with `stopFirst`, the word to end at the first failed check (not for `WHOLE_SUITES`). */
+const suiteEnv = (tree, suite, stopFirst = false) => ({ ...process.env, FORTRESS_PRICE_CACHE: path.join(tree, ".tests", ".run", "cache"),
+  FORTRESS_STOP_FIRST: stopFirst && !WHOLE_SUITES.includes(suite) ? "1" : undefined });
+
 /** One suite of a tree: whether it passed, and the lines which failed. */
-async function suiteOnce(tree, suite) {
-  const r = await exec([path.join(tree, ".tests", `${suite}.test.cjs`)], { cwd: tree, timeout: SUITE_LIMIT, env: { ...process.env, FORTRESS_PRICE_CACHE: path.join(tree, ".tests", ".run", "cache") } });
+async function suiteOnce(tree, suite, { stopFirst = false } = {}) {
+  const r = await exec([path.join(tree, ".tests", `${suite}.test.cjs`)], { cwd: tree, timeout: SUITE_LIMIT, env: suiteEnv(tree, suite, stopFirst) });
   const fails = failLines(r.out).filter(l => !GIT_CHECK.test(l));
   const crashed = !/[0-9]+ passed, [0-9]+ failed/.test(r.out);
   return { suite, good: !fails.length && !crashed, fails, crashed, timedOut: r.timedOut, tail: crashed ? r.out.trim().split("\n").slice(-3).join(" / ").slice(0, 200) : "" };
@@ -167,17 +183,22 @@ function make(tree, entry) {
   return lost;
 }
 
-/** What noticed a breakage, or null: the suites one after another to the first which fails, or the walk. */
-async function noticedBy(tree, entry, kind) {
+/**
+ * What noticed a breakage, or null: the suites one after another to the first which fails, or the walk (`runSuite` and `runWalk` are `suiteOnce`
+ * and `walkOnce` here). The first check which fails has noticed a fault, and its suite or walk ends there; a fault said to change nothing runs
+ * them whole, and they must pass.
+ */
+async function noticedBy(tree, entry, kind, { runSuite = suiteOnce, runWalk = walkOnce } = {}) {
+  const stopFirst = !entry.equivalent;
   if(kind === "logic" || entry.suite) {
     const order = kind === "logic" ? suiteOrder(tree, entry) : [entry.suite];
     for(const s of order) {
-      const r = await suiteOnce(tree, s);
+      const r = await runSuite(tree, s, { stopFirst });
       if(!r.good) return { by: `suite ${s}`, what: r.crashed ? `crashed (${r.tail})` : r.timedOut ? "hangs" : r.fails[0]?.slice(0, 120) };
     }
   }
   if(kind === "views" && entry.walk) {
-    const r = await walkOnce(entry.walk, entry.lang, tree);
+    const r = await runWalk(entry.walk, entry.lang, tree, { stopFirst });
     if(!r.good) return { by: `walk ${entry.walk}`, what: r.details[0]?.slice(0, 120) || "it did not end well" };
   }
   return null;
@@ -305,4 +326,5 @@ async function breakages({ name, lang, jobs, shard, dry = false, emit }) {
   return { ...tally, ms: Date.now() - t0 };
 }
 
-module.exports = { walks, probes, breakages, breakageEntries, leaveOut, summaryLine, parseShard, shardOf, copied, Missing, needBrowser, walkNames, probeNames, seconds, LANGS };
+module.exports = { walks, probes, breakages, breakageEntries, leaveOut, summaryLine, parseShard, shardOf, copied, Missing, needBrowser, walkNames, probeNames, seconds, LANGS,
+  walkArgs, suiteEnv, judge, noticedBy };

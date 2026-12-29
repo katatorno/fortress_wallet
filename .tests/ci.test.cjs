@@ -16,7 +16,8 @@
 // results where one is found), nothing which fails and goes on (no `continue-on-error`, no step run after a failure), and one command of
 // its layer in each job. Each rule is shown to find the faults made up for it. The parts of the faults: together all of them, each
 // once, none twice, and a value which is no part refused before anything runs. The skipped faults of a run whose control failed are
-// told by name. The suite runs nothing on GitHub: what the runner does is not here.
+// told by name. A fault of a view ends its walk at the first failed check, and only that: the walks, the controls and a fault said to
+// change nothing go to the end, and a stopped walk is read as not passed. The suite runs nothing on GitHub: what the runner does is not here.
 // Run: tonka test fortress_wallet   (or: node .tests/ci.test.cjs)
 
 const fs = require("node:fs");
@@ -532,6 +533,79 @@ ok("the summary of a layer says how many faults were not tried where there were 
 ok("what is not named is tried and nothing is said of it: another walk, another language, a fault with no walk, the suites for a fault of a view, a walk for a fault of the logic, and every fault where no control failed",
   noneOut.said.length === 0 && noneOut.skipped === 0 && same(noneOut.rest, entries) && same(suitesOut.rest, entries.slice(1)) && same(walkOut.rest, [aLogic, otherView, otherLang, noWalk]) && same(bothOut.rest, [otherView, otherLang, noWalk]));
 
+// ---------------------------------------------------------------- how the run of a fault ends
+// a fault of a view is noticed at the first check which fails, so its walk ends there (`--stop-first`); the walks of the layer, the controls and a fault said to change
+// nothing run to the end and show all that fails. Played on a made-up page: the checks are the harness's own, the runner is walk.cjs's, the verdict the layer's
+const harness = require(path.join(APP, ".checks", "harness.cjs"));
+const walker = require(path.join(APP, ".checks", "walk.cjs"));
+/** A walk on a made-up page whose end logs the errors `logged`: the exit code, the lines printed, what was done at the end, the verdict of the layer. */
+async function played(walk, { stopFirst = false, logged = [] } = {}) {
+  const lines = [], done = [];
+  const print = (line) => lines.push(line);
+  const tally = harness.checker({ stopFirst, print });
+  const h = { check: tally.check, counts: tally.counts, toTheEnd: tally.toTheEnd,
+    closeAll: async () => { done.push("closed"); },
+    finish: async () => { done.push("finished"); tally.check("the console logged no error", !logged.length); await h.closeAll(); return tally.counts(); } };
+  let code, broke = null;
+  try { code = await walker.run(walk, h, print); } catch(e) { broke = e.message; }
+  return { code, broke, lines, done, verdict: layer.judge({ code, out: lines.join("\n"), ms: 0, timedOut: false }) };
+}
+/** The calls of `walkOnce` and `suiteOnce` in a source of the layer which say when to stop: only the run of a fault (through `noticedBy`) may, the walks and the controls go to the end. */
+const stopsElsewhere = (src) => [...src.matchAll(/(?<!function )\b(?:walkOnce|suiteOnce)\(([^()]*)\)/g)].map(m => m[1]).filter(args => /stopFirst/.test(args));
+/** The lines a made-up suite of two failing checks prints and the code it ends with, run in Node with the environment given. */
+const madeUpSuite = (env) => {
+  const code = "const { ok, done } = require('./.tests/check.cjs'); ok('one', true); ok('two', false); ok('three', false); done();";
+  const r = spawnSync(process.execPath, ["-e", code], { cwd: APP, encoding: "utf8", timeout: 60000, env: { ...process.env, ...env } });
+  return { code: r.status, lines: r.stdout.replace(/\r/g, "").split("\n").filter(Boolean) };
+};
+
+async function faultRuns() {
+  const twoFail = async (h) => { h.check("one", true); h.check("two", false, "why"); h.check("three", false); };
+  const stopped = await played(twoFail, { stopFirst: true });
+  ok("a run of a fault ends at the first check which fails: the next is not made, the page is closed and its end is not asked, the verdict is 1 FAILED with exit code 1, and the layer reads it as not passed, by the failed check",
+    same(stopped.lines, ["ok   one", "FAIL two\n       why", "\n1 FAILED"]) && same(stopped.done, ["closed"]) && stopped.code === 1 && !stopped.verdict.good && same(stopped.verdict.details, ["FAIL two"]), JSON.stringify(stopped));
+  const whole = await played(twoFail);
+  ok("a walk which is not told to stop goes to its end, shows every check which fails and is finished as every walk, and the layer reads it as not passed",
+    same(whole.lines, ["ok   one", "FAIL two\n       why", "FAIL three", "ok   the console logged no error", "\n2 FAILED"]) && same(whole.done, ["finished", "closed"]) && whole.code === 1 && !whole.verdict.good, JSON.stringify(whole));
+  const lateError = await played(async (h) => { h.check("one", true); }, { stopFirst: true, logged: ["an error logged in the last scene"] });
+  ok("what only the end of a walk sees (an error logged in its last scene) is still seen where the walk stops at the first failure: the end is made, its checks do not throw, and the run fails",
+    same(lateError.lines, ["ok   one", "FAIL the console logged no error", "\n1 FAILED"]) && same(lateError.done, ["finished", "closed"]) && lateError.code === 1 && !lateError.verdict.good, JSON.stringify(lateError));
+  const clean = await played(async (h) => { h.check("one", true); }, { stopFirst: true });
+  ok("a walk in which nothing fails is all good with exit code 0, stopped or not, and the layer reads it as passed", clean.code === 0 && clean.verdict.good && clean.lines.at(-1) === "\nall good" && clean.verdict.checks === 2, JSON.stringify(clean));
+  const thrown = await played(async () => { throw new Error("a step which is not there"); }, { stopFirst: true });
+  ok("a walk which breaks (an error which is no failed check) is not taken for one which stopped: it goes to the caller, after the end of the walk",
+    thrown.broke === "a step which is not there" && same(thrown.done, ["finished", "closed"]) && thrown.code === undefined, JSON.stringify(thrown));
+  const args = (stopFirst) => layer.walkArgs("bonds", "pl", "a tree", stopFirst);
+  ok("the run of a walk is told to stop only when it is asked: --stop-first is the one difference",
+    args(true).at(-1) === "--stop-first" && !args(false).includes("--stop-first") && !layer.walkArgs("bonds", "pl", "a tree").includes("--stop-first") && same(args(true).slice(0, -1), args(false)));
+  const asked = [];
+  const answers = (good) => async (walk, lang, tree, options) => { asked.push([walk, lang, tree, options]); return { good, details: good ? [] : ["FAIL a check"] }; };
+  const entry = { walk: "bonds", lang: "pl", places: [{ file: "scripts/Bonds.jsx" }] };
+  const seenBy = await layer.noticedBy("a tree", entry, "views", { runWalk: answers(false) });
+  const unseen = await layer.noticedBy("a tree", { ...entry, equivalent: "it changes nothing at all" }, "views", { runWalk: answers(true) });
+  ok("a fault of a view is run with its walk in its language and told to stop at the first failure, a fault said to change nothing is not (its walk must pass whole), and a failed walk notices it by its first failed check",
+    same(asked, [["bonds", "pl", "a tree", { stopFirst: true }], ["bonds", "pl", "a tree", { stopFirst: false }]]) && same(seenBy, { by: "walk bonds", what: "FAIL a check" }) && unseen === null, JSON.stringify([asked, seenBy, unseen]));
+  const told = [];
+  const suites = (good) => async (tree, suite, options) => { told.push([suite, options.stopFirst]); return { good: good(suite), fails: ["FAIL a check"], crashed: false, timedOut: false }; };
+  const logic = { suite: "ci", places: [{ file: "scripts/core/base.js" }] };
+  const bySuite = await layer.noticedBy(APP, logic, "logic", { runSuite: suites(s => s !== "ci") });
+  const stops = told.splice(0);
+  const nothing = await layer.noticedBy(APP, { ...logic, equivalent: "it changes nothing at all" }, "logic", { runSuite: suites(() => true) });
+  ok("a fault of the logic is tried suite by suite, the one it names first, each told to stop at the first failure, a fault said to change nothing by every suite to its end",
+    same(stops, [["ci", true]]) && bySuite.by === "suite ci" && nothing === null && told.length > 30 && told.every(([, stop]) => stop === false), JSON.stringify([stops, bySuite, told.length]));
+  const env = (suite, stopFirst) => layer.suiteEnv("a tree", suite, stopFirst).FORTRESS_STOP_FIRST;
+  ok("the word to stop reaches a suite of a fault run alone, and never prices and tools, which write temporary files, or a control, which is told nothing",
+    env("ci", true) === "1" && env("gaps", true) === "1" && env("prices", true) === undefined && env("tools", true) === undefined && env("ci", false) === undefined && env("ci") === undefined);
+  const stoppedSuite = madeUpSuite({ FORTRESS_STOP_FIRST: "1" }), wholeSuite = madeUpSuite({ FORTRESS_STOP_FIRST: undefined });
+  ok("a suite told to stop ends at its first failed check with its count and exit code 1, so the layer reads it as not passed; a suite which is not told goes to its end",
+    same(stoppedSuite, { code: 1, lines: ["  ok   one", "  FAIL two", "1 passed, 1 failed"] }) && same(wholeSuite, { code: 1, lines: ["  ok   one", "  FAIL two", "  FAIL three", "1 passed, 2 failed"] }),
+    JSON.stringify([stoppedSuite, wholeSuite]));
+  const layerSource = fs.readFileSync(path.join(APP, ".checks", "layer.cjs"), "utf8");
+  ok("the walks of the layer and the controls of a fault run are never told to stop: no call of walkOnce or suiteOnce passes it, and the search for one finds a made-up control which does",
+    !stopsElsewhere(layerSource).length && stopsElsewhere("const r = await walkOnce(w.walk, w.lang, control, { stopFirst: true });").length === 1 && stopsElsewhere("await suiteOnce(tree, s, { stopFirst: true })").length === 1
+    && !stopsElsewhere("async function walkOnce(name, lang, tree = ROOT, { stopFirst = false } = {}) {}\nawait walkOnce(w, l);").length, stopsElsewhere(layerSource).join(" | "));
+}
+
 // ---------------------------------------------------------------- how the harness brings the page up
 // the first run of the slow layer on GitHub failed a control with "the app did not start again": a walk reloads the page many times, and a reload had one try of 25 seconds
 // where the first start had three. A browser cannot be had here, so the rule is read off the text of the harness: one function loads the page, up to ATTEMPTS times, and both the start and a reload go through it
@@ -574,4 +648,4 @@ ok("the copy of the tree for a breakage leaves out the folders of the tools (git
   === "scripts/a.js,.checks/layer.cjs,.tests/a.test.cjs,app.html"
   && layer.copied("") && layer.copied("scripts") && !layer.copied(".claude") && !layer.copied(".git"));
 
-done();
+faultRuns().then(done);
