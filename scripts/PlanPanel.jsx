@@ -9,6 +9,15 @@
 /** Whether the focus is to return to the button "Change" once the panel is drawn again: a save draws the whole view anew. */
 let _planFocusBack = false;
 
+/** Whether the panel is to be drawn as the table at once, which `openPlanEditor` asks for: the dashboard is drawn anew and the panel reads it. */
+let _planOpenNow = false;
+
+/** Goes to the dashboard and has its panel "My plan" open as the table of the plan (the way to it from the settings). */
+function openPlanEditor(app) {
+  _planOpenNow = true;
+  app.openView("dashboard");
+}
+
 /** A share as the panel writes it: a decimal only where there is one (75%, 66.7%). */
 const _planShare = (app, v) => I18N.percent(app.L, v, Math.round(v * 10) % 10 ? 1 : 0);
 
@@ -49,7 +58,7 @@ function _planShown(app, edit) {
   const bars = rows.length
     ? <TargetBars lang={app.L} currency={app.base} currentName={T("legend_current")} targetName={T("legend_target")} total={worth.value}
       rows={rows.map(r => ({ label: _planName(app, r) + (r.kind === "category" && !r.buy ? " 🔒" : ""), value: r.share, target: r.target,
-        cls: r.kind === "account" ? "cn" : catCls(r.id) }))} />
+        cls: planCls(r) }))} />
     : <Empty icon="donut_large" description={T("plan_empty")}>{change}</Empty>;
   const el = (
     <stack gap="md">
@@ -77,12 +86,12 @@ function _planRow(app, item, changed) {
     else { row.memory = row.target.value; row.target.value = ""; row.target.disabled = true; }
     changed();
   }} />;
-  row.target = <input class="cell-input cell-num" type="number" min="0" max="100" step="any" inputmode="decimal" aria-label={T("col_target_pct")} />;
+  row.target = <input class="cell-input cell-num" type="number" min="0" max="100" step="any" inputmode="decimal" aria-label={`${T("col_target_pct")}: ${_planName(app, item)}`} />;
   row.target.value = item.in_plan ? String(item.target_pct) : "";
   row.target.disabled = !item.in_plan;
   row.target.addEventListener("input", changed);
   row.buy = item.kind === "category" ? <Checkbox checked={item.buy} title={T("col_buy")} onChange={changed} /> : <span></span>;
-  if(item.kind === "category") row.buy.input.setAttribute("aria-label", T("col_buy"));
+  if(item.kind === "category") row.buy.input.setAttribute("aria-label", `${T("col_buy")}: ${_planName(app, item)}`);
   row.on.input.setAttribute("aria-label", `${T("col_in_plan")}: ${_planName(app, item)}`);
   row.today = <span class="plan-today"></span>;
   row.el = <div class="plan-edit-row">{row.on}{row.target}{row.buy}{row.today}</div>;
@@ -130,6 +139,7 @@ function _planForm(app, back) {
   const el = (
     <stack gap="sm" class="plan-edit">
       <small tone="note">{T("plan_edit_help")}</small>
+      <small tone="note">{T("plan_buy_help")}</small>
       <div class="plan-edit-row plan-edit-head">
         <span>{T("col_in_plan")}</span><span>{T("col_target_pct")}</span><span>{T("col_buy")}</span><span title={T("plan_today_help")}>{T("col_today")}</span>
       </div>
@@ -156,13 +166,19 @@ function planPanel(app) {
     if(focus) shown.change.focus();
     return shown;
   }
-  function edit() {
+  function open(later) {
     const form = _planForm(app, () => show(true));
     body.replaceChildren(form.el);
-    form.first.focus();
+    if(later) requestAnimationFrame(() => form.first.focus()); // the panel is not on the page yet
+    else form.first.focus();
   }
+  const edit = () => open(false);
   const shown = show(false);
-  if(_planFocusBack) {
+  if(_planOpenNow) {
+    _planOpenNow = false;
+    open(true);
+  }
+  else if(_planFocusBack) {
     _planFocusBack = false;
     requestAnimationFrame(() => shown.change.focus());
   }

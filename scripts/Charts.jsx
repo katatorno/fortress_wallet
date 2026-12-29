@@ -145,12 +145,13 @@ const TargetBars = ({ rows, total, lang, currency, currentName, targetName }) =>
 };
 
 /**
- * Vertical grouped bars (e.g. before/after) with optional target diamonds.
+ * Vertical grouped bars (e.g. before/after) with optional target diamonds, and a pale band behind each group which has a class in `tints`
+ * (one with none has no band), the legend naming that class once by `tintName`.
  * @param {{cats:string[], series:Array<{name:string, values:number[], cls:string}>,
- *   targets?:number[], targetName?:string, lang:string, currency?:string, suffix?:string}} props
+ *   targets?:number[], targetName?:string, tints?:Array<string|null>, tintName?:string, lang:string, currency?:string, suffix?:string}} props
  */
 const GroupedBars = (props) => _responsiveChart((W) => _GroupedBars(props, W));
-const _GroupedBars = ({ cats, series, targets, targetName, lang, currency, suffix = "%" }, W) => {
+const _GroupedBars = ({ cats, series, targets, targetName, tints, tintName, lang, currency, suffix = "%" }, W) => {
   const h = 240, left = 44, bottom = 28, top = 10, right = 8;
   const all = series.flatMap(s => s.values).concat(targets || []);
   const max = ChartMath.niceMax(Math.max(...all, 1));
@@ -163,7 +164,8 @@ const _GroupedBars = ({ cats, series, targets, targetName, lang, currency, suffi
   return (
     <stack gap="sm">
       <_ChartLegend items={[...series.map(s => ({ name: s.name, cls: s.cls })),
-        ...(targets ? [{ name: targetName, shape: "diamond" }] : [])]} />
+        ...(targets ? [{ name: targetName, shape: "diamond" }] : []),
+        ...(tints?.some(Boolean) ? [{ name: tintName, cls: [tints.find(Boolean), "pale"] }] : [])]} />
       <svg viewBox={`0 0 ${W} ${h}`} class="chart" role="img">
         {ticks.map(t => <g>
           <line x1={left} x2={W - right} y1={y(t)} y2={y(t)} class="chart-grid" />
@@ -173,6 +175,7 @@ const _GroupedBars = ({ cats, series, targets, targetName, lang, currency, suffi
           const gx = left + ci * groupW + (groupW - barW * series.length - 4 * (series.length - 1)) / 2;
           return (
             <g>
+              {tints?.[ci] ? <rect x={left + ci * groupW + 2} y={top} width={groupW - 4} height={h - top - bottom} rx="6" class={["chart-band", tints[ci]]} /> : null}
               {series.map((s, si) => (
                 <rect x={gx + si * (barW + 4)} y={y(s.values[ci])} width={barW}
                   height={Math.max(1, y(0) - y(s.values[ci]))} rx="4" class={s.cls}>

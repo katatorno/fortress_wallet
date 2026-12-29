@@ -89,19 +89,19 @@ fortress_wallet/
 │   │   └── online.js         # the outside services and their addresses: ECB rates, the downloads of the tool and the page, a search for a paper, the close of a day
 │   ├── ui/                   # TonkaUI kit (copy, never edited here)
 │   ├── App.jsx               # shell, navigation (a tab for each part the project keeps, and the plus at the bottom), file status, banners, the context a view is given (`commit`, `say`, `attempt`)
-│   ├── Dashboard.jsx         # the view of the dashboard, with its panel of the money to put in
-│   ├── PlanPanel.jsx         # the panel *My plan* of the dashboard: the plan of investing seen against its targets, and the table which changes it
+│   ├── Dashboard.jsx         # the view of the dashboard: the map of the portfolio (what the plan of investing holds, the accounts in a group of cash) and its panel of the money to put in
+│   ├── PlanPanel.jsx         # the panel *My plan* of the dashboard: the plan of investing seen against its targets, and the table which changes it (the settings open it through `openPlanEditor`)
 │   ├── Market.jsx            # the view of the equities
 │   ├── Category.jsx          # the view of any other category
 │   ├── Cash.jsx              # the view of the cash accounts (a tab only where the project keeps them)
 │   ├── Emergency.jsx         # the view of the emergency fund (a tab only where the project keeps it), put together of the panels of Fund.jsx
 │   ├── NewProject.jsx        # the view of a new project: its steps (one for each part the project keeps), put together of the panels the tabs use
 │   ├── Transactions.jsx      # the view of buying, selling (and where the money of a sale goes) and cash movements
-│   ├── Calculator.jsx        # the view of the contribution calculator
+│   ├── Calculator.jsx        # the view of the contribution calculator (the accounts of the plan among its lines and in its chart)
 │   ├── Mortgage.jsx          # the view of the home and the mortgage (a tab only where the project keeps them): the panels of Loan.jsx one under another
 │   ├── Loan.jsx              # the panels of the home and the mortgage, shared by that view and by the step of a new project
 │   ├── Recommendations.jsx   # the view of the hints and the notes
-│   ├── Settings.jsx          # the view of the settings
+│   ├── Settings.jsx          # the view of the settings: the categories of the project, its parts, the buckets and the budget, and the way to the plan
 │   ├── Privacy.jsx           # the view of data & privacy
 │   ├── Holdings.jsx          # the one table of the instruments of a category with no view of its own, and its save
 │   ├── Instruments.jsx       # the instrument table of the equities' and bonds' tabs and of the steps (it lists the buckets of other categories too where a tab says an instrument may move there), and the table of the equities' opening stock
@@ -120,8 +120,8 @@ fortress_wallet/
 │   ├── Plan.jsx              # a contribution plan as a table, its notes, the box of the emergency fund and the record, which the calculator and the dashboard share
 │   ├── FileDialog.jsx        # the Project window and the window of a first visit (with its welcome): example, new, open; save as, download a copy
 │   ├── PriceDialog.jsx       # the download of prices: the key, what is sent, the run, its result, the button which opens it, and the note under a chart with days of no quotes
-│   ├── Charts.jsx            # SVG charts, no library; the line chart writes amounts in the wallet's base currency, or as it is told, draws steps and breaks a line where a day has no value
-│   └── Widgets.jsx           # metric, editable table, expander, note, slider; how the known categories look
+│   ├── Charts.jsx            # SVG charts, no library; the line chart writes amounts in the wallet's base currency, or as it is told, draws steps and breaks a line where a day has no value; the grouped bars can put a pale band of a colour behind a group
+│   └── Widgets.jsx           # metric, editable table, expander, note, slider; how the known categories look, and the colour of the accounts of the plan
 ├── styles/
 │   ├── face/ ui/             # TonkaUI kit styles
 │   └── app.css               # app styles and chart colours
@@ -144,7 +144,7 @@ fortress_wallet/
 │   ├── layer.cjs             #   runs the walks, the probes and the breakages (or a part of them, `--shard K/N`), several at a time, and says what came of each
 │   ├── walks/                #   one walk a feature, each run in English, Polish and Portuguese
 │   │   ├── prices.cjs        #     the download of prices and rates, and the category which goes first in the price window
-│   │   ├── tabs.cjs          #     the tabs of the categories and the settings which take a category in or out, and the plus of the rail with what it offers, and a click of the mouse on every box of every tab
+│   │   ├── tabs.cjs          #     the tabs of the categories and the settings (a table of categories with no targets) which take a category in or out, and the plus of the rail with what it offers, and a click of the mouse on every box of every tab
 │   │   ├── invested.cjs      #     the purchase cost against the worth in every category, in steps, the money put in from outside on the dashboard, and the days with no worth
 │   │   ├── xtb.cjs           #     the XTB import in the page
 │   │   ├── project.cjs       #     a new project: the window, the steps, the save, the theme it keeps, the base currency chosen once (the zloty) and its list inactive after, the parts (the loan left out, the plus and its window, the settings, the import which brings the accounts in)
@@ -158,7 +158,7 @@ fortress_wallet/
 │   │   ├── transactions.cjs  #     a transaction in another currency: the form, the table, what was put in, the hint, the currency held, the money of a sale
 │   │   ├── buy.cjs           #     the form of a purchase with the mouse: the search, the choice, the figures, a purchase from an account in another currency, a refusal which keeps the fields, the price of a day, a currency the wallet lacks, a metal in grams, no key, every refusal in words, a late answer, what is held for long, the column of the quotes and its window, the money of a purchase in the transactions, the form on a phone
 │   │   ├── buykeys.cjs       #     the same purchase with the keyboard alone: Enter searches, the papers found are buttons, the cursor on the day, the arrows choose a currency and an account, Enter adds; the window of the quotes by keys, Escape
-│   │   ├── plan.cjs          #     the panel *My plan* of the dashboard: what it shows, its table (an account ticked, the gold not, the sum as typed, the levelling, the refusal, the save read back, the focus), an empty plan, a project with no accounts and no home, a phone of 390 px
+│   │   ├── plan.cjs          #     the panel *My plan* of the dashboard and what follows it: what it shows, its table (an account ticked, the gold not, the sum as typed, the levelling, the refusal, the buying, the names of its fields, the save read back, the focus), an empty plan, a project with no accounts and no home, a phone of 390 px, the map of the portfolio with the group of cash, the lines and the chart of an amount to put in, the way from the settings
 │   │   ├── loan.cjs          #     the loan with a fixed period: the line of the periods, the new figures, the refusals, the mark and the note in the chart, the fee which follows the day, the simulator, a narrow screen
 │   │   └── refusals.cjs      #     the colour of a refusal at every place which saves
 │   ├── probes/               #   random wallets from a seeded generator held to a second count written apart from the logic
@@ -256,7 +256,7 @@ A part the app knows is a row in `Parts` (`scripts/core/wallet/parts.js`: its id
 A category the app knows is a row in `Categories` (`scripts/core/wallet/categories.js`: its id, the key of its name, the target and the buying of a new file, whether it is sold, whether it has a unit (only the metals do, and a list of the metals the app knows, each with the units it is held in)) and a row in `CATEGORY_LOOKS` (`scripts/Widgets.jsx`: the icon of its tab, its colour class and, if it has a line in the history of the net worth, the colour of that). Besides them:
 
 - a key `cat_<id>` and a key `cat_help_<id>` (the line the plus and the first step say of it) in `locales/translations.toml`, in three languages;
-- the colour class in `styles/app.css`: its variable `--cN` and every rule the classes of the others have, the fill of a chart and the key of its legend (`.chart .cN, …`), the line of a series (`.s-cN`, and its place in the `.chart-line` rule) and the bar of the target chart (`.tbar-plot.cN`);
+- the colour class in `styles/app.css` (not one in use: `c7` is the colour of the cash accounts of the plan, `ACCOUNT_CLS` of `Widgets.jsx`): its variable `--cN` and every rule the classes of the others have, the fill of a chart and the key of its legend (`.chart .cN, …`), the line of a series (`.s-cN`, and its place in the `.chart-line` rule) and the bar of the target chart (`.tbar-plot.cN`);
 - the tests which list the categories: `core.test` (the list of known ones, which holds their order, targets and names) and every file `core.test` lists as naming one, which a new one may join with its reason.
 
 A category the app does not know can be in a wallet file all the same: it is named by its id and drawn grey.

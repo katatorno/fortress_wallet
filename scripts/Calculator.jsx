@@ -22,7 +22,7 @@ const CalculatorView = (app) => {
       <Panel title={T("chart_before_after")} icon="bar_chart">
         {items.length
           ? <GroupedBars lang={app.L} currency={app.base} cats={items.map(label)} targetName={T("legend_target")}
-            targets={items.map(a => a.target)}
+            targets={items.map(a => a.target)} tints={items.map(r => r.kind === "account" ? ACCOUNT_CLS : null)} tintName={T("cash")}
             series={[
               { name: T("legend_before"), cls: "c1", values: items.map(r => plan.before_pct[Valuation.planKey(r)] || 0) },
               { name: T("legend_after"), cls: "c2", values: items.map(r => plan.after_pct[Valuation.planKey(r)] || 0) },

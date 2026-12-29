@@ -302,6 +302,25 @@ ok("number formats", I18N.money("en", 12345.6) === "€12,346" && I18N.money("pl
     langs.every(l => !advice(l === "en" ? "Ask again tomorrow, or type the paper in by hand." : l === "pl" ? "Zapytaj jutro albo wpisz papier ręcznie." : "Pergunte amanhã, ou escreva o título à mão.", l)
       && !advice("Ask again tomorrow.", l)));
 }
+// the targets are set in the panel "My plan" of the dashboard, not in the settings: the texts which send somewhere say so, in every language
+{
+  const langs = ["en", "pl", "pt"];
+  const LITERAL = ["note_no_buy_categories", "note_plan_nobody"]; // written out whole in the file: they name the panel as plan_title reads in the language
+  const PLACEHOLDER = ["flash_category_added", "add_category_note"]; // take the name of the panel and of the tab as placeholders
+  const SENDS_TO_SETTINGS = /(Settings|Ustawienia|Defini..es)\s*(→|->)/;
+  const SENDS_TO_TARGETS = /(Settings|Ustawienia|Defini..es)\s*(→|->)\s*(targets|cele|objetivos)/i; // the buckets of the settings are still there to be sent to
+  const sendsToPanel = (text, l) => text.includes(strings.plan_title[l]) && !SENDS_TO_SETTINGS.test(text);
+  ok("the notes of a plan nobody takes part in name the panel My plan as it reads in their language, and none sends to the settings",
+    LITERAL.every(k => langs.every(l => sendsToPanel(strings[k][l], l))), LITERAL.join(", "));
+  ok("the texts of a category added take the name of the panel and of the dashboard tab, not of the settings tab",
+    PLACEHOLDER.every(k => langs.every(l => strings[k][l].includes("{plan}") && strings[k][l].includes("{dashboard}") && !strings[k][l].includes("{settings}"))));
+  ok("no text of the file sends to the targets of the settings, in any language",
+    !Object.keys(strings).filter(k => k !== I18N.META).some(k => langs.some(l => SENDS_TO_TARGETS.test(strings[k][l] || ""))));
+  ok("the search for a text which sends to the targets of the settings finds one in each language, and none which names the panel",
+    langs.every(l => SENDS_TO_TARGETS.test(l === "en" ? "(Settings → targets)" : l === "pl" ? "(Ustawienia → cele)" : "(Definições → objetivos)")
+      && sendsToPanel("(" + strings.plan_title[l] + ")", l)
+      && !sendsToPanel("(" + strings.tab_settings[l] + " → x)", l)));
+}
 ok("unknown language falls back to English", I18N.t("xx", "tab_dashboard") === strings.tab_dashboard.en);
 ok("nothing given counts as 0, a value that is no number shows as –", I18N.number("en", undefined) === "0"
   && I18N.money("pl", null).replace(/\s/g, " ") === "0 €" && I18N.money("en", NaN) === "–" && I18N.number("pl", "abc", 2) === "–"

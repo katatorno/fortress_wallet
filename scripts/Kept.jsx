@@ -84,7 +84,7 @@ function openAddToProject(app) {
   const addCategory = (category) => {
     let target = 0;
     if(app.attempt(() => { target = Settings.addCategory(data, category); })) {
-      done(T("flash_category_added", { category: Texts.categoryLabel(data, category), target, settings: T("tab_settings") }));
+      done(T("flash_category_added", { category: Texts.categoryLabel(data, category), target, plan: T("plan_title"), dashboard: T("tab_dashboard") }));
     }
   };
   const addPart = (id) => {
@@ -95,7 +95,7 @@ function openAddToProject(app) {
   body.replaceChildren(
     <small tone="note">{T("add_part_help")}</small>,
     ...(kinds.length ? [<strong>{T("new_kinds_heading")}</strong>, ...kinds,
-      <small tone="note">{T("add_category_note", { target: Settings.newTarget(data), settings: T("tab_settings") })}</small>] : []),
+      <small tone="note">{T("add_category_note", { target: Settings.newTarget(data), plan: T("plan_title"), dashboard: T("tab_dashboard") })}</small>] : []),
     ...(parts.length ? [<strong>{T("new_parts_heading")}</strong>, ...parts] : []),
   );
   modal.open();

@@ -413,6 +413,17 @@ const send = (d, rows, more = {}) => Settings.save(d, { ...more, categories: row
     return same(e.categories.bonds, { target_pct: 0, buy: false, in_plan: true }) && plan(e) === "equities:85,metals:15,bonds:0"
       && plan(f) === "equities:75,metals:15,bonds:10" && f.categories.bonds.buy === true;
   })());
+  ok("a category brought in by a save which gives no plan takes the whole 100 where no item of the plan has a target, so that the plan still adds up, and only the first of two does", (() => {
+    const bare = () => { const d = hand(); d.assets = d.assets.filter(a => a.category !== "bonds" && a.category !== "metals"); for(const c of ["bonds", "metals"]) { delete d.buckets[c]; delete d.categories[c]; } d.categories.equities.target_pct = 0; return d; };
+    const one = bare(), two = bare(), has = bare();
+    Settings.save(one, { categories: [{ category: "bonds", held: true }] });
+    Settings.save(two, { categories: [{ category: "bonds", held: true }, { category: "metals", held: true }] });
+    has.categories.equities.target_pct = 100;
+    Settings.save(has, { categories: [{ category: "bonds", held: true }] });
+    const given = bare();
+    Settings.save(given, { categories: [{ category: "bonds", held: true }], plan: [cat("equities", 100)] }); // the rows say it all: an item they leave out stays with a target of 0
+    return plan(one) === "equities:0,bonds:100" && plan(two) === "equities:0,bonds:100,metals:0" && plan(has) === "equities:100,bonds:0" && plan(given) === "equities:100,bonds:0";
+  })());
   ok("the set and the plan are one save: a plan which does not add up refuses it all, the category which was to come in does not come", refusal(d => Settings.save(d,
     { categories: [{ category: "bonds", held: true }], plan: [cat("bonds", 30)] }), () => { const d = noBonds(); delete d.buckets.bonds; delete d.categories.bonds; d.categories.equities.target_pct = 85; return d; }) === "err_category_sum");
 

@@ -1,21 +1,19 @@
 // scripts/Settings.jsx
 //
 // The budget and the thresholds (the fields of the emergency fund and of the loan only where the project keeps them), what the project keeps
-// (the panel of Kept.jsx, with a save of its own), the wallet's categories and their allocation targets (the plan of
-// investing: the table says which of them it holds, the save puts them into the plan as they are), buckets and language (the language and the budget's fields are Basics.jsx's, which the steps of
+// (the panel of Kept.jsx, with a save of its own), which categories the wallet has (the plan of investing, its targets and what is bought, is
+// set in the panel "My plan" of the dashboard, which a button here opens), buckets and language (the language and the budget's fields are Basics.jsx's, which the steps of
 // a new project show too). The rules of a save are in Settings.save: everything is checked
 // first, and a refused save changes nothing. A save which changed the set of categories
 // builds the app again, as each of them has a view.
 
-/** The table of the categories the wallet can have: which it has, their targets, which are bought. */
+/** The table of the categories the wallet can have: which it has. */
 function _categoryTable(app) {
   const { data, T } = app;
   return (
-    <EditGrid rows={Settings.categoryRows(data).map(r => ({ ...r, label: Texts.categoryLabel(data, r.category) }))} columns={[
+    <EditGrid rows={Settings.categoryRows(data).map(r => ({ category: r.category, held: r.held, label: Texts.categoryLabel(data, r.category) }))} columns={[
       { key: "label", label: T("col_category"), type: "readonly" },
       { key: "held", label: T("col_held"), type: "check" },
-      { key: "target_pct", label: T("col_target_pct"), type: "number", min: 0, max: 100, width: "5rem" },
-      { key: "buy", label: T("col_buy"), type: "check" },
     ]} />
   );
 }
@@ -43,15 +41,14 @@ function _bucketTable(app) {
 }
 
 /** Saves the fields and both tables through `Settings.save`; one which changed the categories builds the app again. */
-function _saveSettings(app, f, targets, buckets) {
+function _saveSettings(app, f, categoryTable, buckets) {
   const { data, T } = app;
   const categories = () => JSON.stringify(Object.keys(data.categories));
   const had = categories();
   const saved = app.attempt(() => {
     Settings.save(data, {
       settings: budgetSettings(app, f),
-      categories: targets.rows.map(r => ({ category: r.category, held: r.held })),
-      plan: targets.rows.filter(r => r.held).map(r => ({ kind: "category", id: r.category, in_plan: r.in_plan, target_pct: r.target_pct, buy: r.buy })),
+      categories: categoryTable.rows.map(r => ({ category: r.category, held: r.held })),
       buckets: buckets.rows.map(r => ({ old: r.old, name: r.bucket, category: r.category, share: r.target, limit: r.limit, delete: r.delete })),
     });
   });
@@ -61,7 +58,7 @@ function _saveSettings(app, f, targets, buckets) {
 const SettingsView = (app) => {
   const { T } = app;
   const f = settingsFields(app);
-  const targets = _categoryTable(app);
+  const categoryTable = _categoryTable(app);
   const buckets = _bucketTable(app);
   return (
     <stack gap="md">
@@ -73,11 +70,12 @@ const SettingsView = (app) => {
       </Panel>
       {budgetPanel(app, f)}
       {partsPanel(app)}
-      <Panel title={T("settings_targets_title")} icon="pie_chart">
+      <Panel title={T("settings_categories_title")} icon="pie_chart">
         <stack gap="sm">
-          {targets}
+          {categoryTable}
           <small tone="note">{T("settings_categories_help")}</small>
-          <small tone="note">{T("settings_targets_help")}</small>
+          <small tone="note">{T("settings_plan_help", { plan: T("plan_title") })}</small>
+          <row><Button icon="donut_large" onClick={() => openPlanEditor(app)}>{T("settings_plan_button")}</Button></row>
         </stack>
       </Panel>
       <Panel title={T("settings_buckets_title")} icon="category">
@@ -87,7 +85,7 @@ const SettingsView = (app) => {
           <small tone="note">{T("settings_buckets_rename_help")}</small>
         </stack>
       </Panel>
-      <row><Button variant="primary" icon="save" onClick={() => _saveSettings(app, f, targets, buckets)}>{T("btn_save_settings")}</Button></row>
+      <row><Button variant="primary" icon="save" onClick={() => _saveSettings(app, f, categoryTable, buckets)}>{T("btn_save_settings")}</Button></row>
     </stack>
   );
 };

@@ -31,8 +31,8 @@ const NAMES = ["fortress", "sandbox", "alpha", "beta", "gamma", "delta", "Bonds"
 function shape() {
   const cats = shuffle(KNOWN).filter(() => rnd() < 0.7);
   if(rnd() < 0.1) cats.splice(upTo(cats.length + 1), 0, "crypto");
-  const pool = shuffle(NAMES);
-  const s = { lang: pick(["en", "pl", "pt"]), categories: Object.fromEntries(cats.map(c => [c, { target_pct: upTo(101), buy: rnd() < 0.5 }])), buckets: {}, assets: [], transactions: [] };
+  const pool = shuffle(NAMES), flat = rnd() < 0.25; // a wallet in which no category has a target
+  const s = { lang: pick(["en", "pl", "pt"]), categories: Object.fromEntries(cats.map(c => [c, { target_pct: flat ? 0 : upTo(101), buy: rnd() < 0.5 }])), buckets: {}, assets: [], transactions: [] };
   for(const c of cats) {
     const n = pick([0, 1, 1, 2]);
     for(let k = 0; k < n; k++) {
@@ -55,7 +55,7 @@ const wallet = (core, s) => core.WalletFile.normalize(clone({ version: core.Wall
 /** A form of the settings view for that wallet: the budget values, the rows of categories, the bucket table. */
 function form(s) {
   const present = Object.keys(s.categories), lacking = KNOWN.filter(c => !present.includes(c));
-  const f = { old: rnd() < 0.25, noPlan: rnd() < 0.2 }; // `noPlan`: the rows say which categories stay or go, and nothing of targets
+  const f = { old: rnd() < 0.25, noPlan: rnd() < 0.35 }; // `noPlan`: the rows say which categories stay or go, and nothing of targets
   const b = rnd();
   if(b < 0.08) f.settings = { emergency_target: 1234, stale_days: 7.6 };
   else if(b < 0.13) f.settings = { emergency_target: -1 };
@@ -134,6 +134,8 @@ function counted(core, s, f) {
   const budget = saved(core, wallet(core, s), { settings: f.settings });
   if(budget) faults.push(budget.key);
   const targets = [], gone = [];
+  // with no plan in the form, the first category taken in has the whole 100 where nothing in the wallet's plan has a target (a category in the plan is one with `in_plan` not false)
+  let nobody = !Object.values(was).some(c => c.in_plan !== false && Number(c.target_pct || 0) > 0);
   for(const r of f.categories || []) {
     const there = has(d.categories, r.category);
     if(!there && r.held === false) continue;                                             // offered, not taken
@@ -163,7 +165,7 @@ function counted(core, s, f) {
   for(const c of gone) delete d.categories[c];
   for(const t of targets) {
     if(!f.noPlan) d.categories[t.category] = { in_plan: true, ...(d.categories[t.category] || {}), target_pct: t.target_pct, buy: t.buy };
-    else if(t.added) d.categories[t.category] = { in_plan: true, target_pct: 0, buy: DEFAULT_BUY[t.category] };
+    else if(t.added) { d.categories[t.category] = { in_plan: true, target_pct: nobody ? 100 : 0, buy: DEFAULT_BUY[t.category] }; nobody = false; }
   }
   // with no plan in the form, a category which goes with a target brings the rest back to 100
   if(f.noPlan && gone.some(c => Number(was[c].target_pct) > 0) && Object.keys(d.categories).length) {
@@ -248,6 +250,7 @@ for(let i = 0; i < RUNS; i++) {
       bump(seen, `saved: ${want.gone.length ? "took out " + want.gone.length : "took out none"}, ${want.added.length ? "took in " + want.added.length : "took in none"}`);
       for(const m of want.made) bump(how, `a category taken in: ${m}`);
       if(f.noPlan && want.gone.some(c => Number(s.categories[c].target_pct) > 0)) bump(seen, "saved: with no plan, a category with a target went and the rest was levelled");
+      if(f.noPlan && want.added.length) bump(seen, want.d.categories[want.added[0]].target_pct === 100 ? "saved: with no plan, the first category taken in took the whole 100" : "saved: with no plan, the first category taken in took 0");
     }
   }
 }
@@ -258,7 +261,7 @@ console.log("   the first bucket of a category taken in (by my count):"); list(h
 const min = Math.max(1, Math.floor(RUNS / 100));
 const lackRefused = thin(seen, ["refused: err_category_in_use", "refused: err_value_choice", "refused: err_category_sum"], min);
 const lackSaved = thin(seen, ["saved: took out none, took in none", "saved: took out 1, took in none", "saved: took out none, took in 1"], min);
-const lackLevel = thin(seen, ["saved: with no plan, a category with a target went and the rest was levelled"], min);
+const lackLevel = thin(seen, ["saved: with no plan, a category with a target went and the rest was levelled", "saved: with no plan, the first category taken in took the whole 100", "saved: with no plan, the first category taken in took 0"], min);
 const lackHow = thin(how, ["a category taken in: a bucket of its name", "a category taken in: it has a bucket of the same save's table"], min);
 const too = (lack) => (lack.length ? "; TOO FEW: " + lack.join(", ") : "");
 say(!off.count.length && accepted > RUNS / 8 && refused > RUNS / 8 && oldForms > RUNS / 10 && !lackRefused.length && !lackSaved.length && !lackLevel.length && !lackHow.length, `every form comes out as by my count: the fault which refuses it, or the wallet it leaves, the order of its categories and buckets too (${RUNS} forms compared: ${accepted} saved, ${refused} refused, ${oldForms} of them saying nothing of \`held\`${too([...lackRefused, ...lackSaved, ...lackLevel, ...lackHow])})` + show(off.count));

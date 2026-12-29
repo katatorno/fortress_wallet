@@ -2,7 +2,7 @@
 //
 // Net worth at a glance, in this order: the headline numbers, the net worth history (with a line for the metals, one for the bonds, one for the
 // home less its loan and a dashed one for what was put in), a row of "My plan" (the plan of investing against its targets, with the
-// button which changes it: `PlanPanel.jsx`) and of what the portfolio is made of (with a legend of the colours of its categories) and, last, the panel "I have money to put in" (what an amount would do, the plan of the
+// button which changes it: `PlanPanel.jsx`) and of what the plan holds of it (the categories in the plan and its accounts, with a legend of their colours) and, last, the panel "I have money to put in" (what an amount would do, the plan of the
 // calculator, with the way to it). The buckets' panels are in the tabs of their categories, not here. What belongs to a part the project does
 // not keep (`Parts.kept`) is not shown: the emergency fund, the home and the loan (with its line in the history), the other cash; the line of
 // the cash stays where the project keeps the cash accounts or the emergency fund, as the sum of both is what it draws.
@@ -57,19 +57,31 @@ function _investPanel(app) {
   );
 }
 
+/**
+ * "Portfolio composition": the map of what the plan holds. A group for each category in the plan, with the instruments of it for its tiles,
+ * and one group of cash, in the colour of the accounts, whose tiles are the accounts in the plan; nothing outside the plan is on it, and
+ * its legend names each group with its share.
+ */
+function _compositionPanel(app, summ) {
+  const { data, T } = app;
+  const rows = Valuation.planRows(data, summ.categories);
+  const accounts = rows.filter(r => r.kind === "account");
+  const groups = rows.filter(r => r.kind === "category").map(r => ({
+    label: Texts.categoryLabel(data, r.id), cls: catCls(r.id),
+    items: summ.positions.filter(p => p.category === r.id).map(p => ({ label: p.name, value: p.value_base })),
+  }));
+  if(accounts.length) groups.push({ label: T("cash"), cls: ACCOUNT_CLS, items: accounts.map(r => ({ label: Texts.accountLabel(data, r.id), value: r.value })) });
+  return (
+    <Panel title={T("chart_composition")} icon="grid_view" flex="1">
+      <Treemap lang={app.L} currency={app.base} groups={groups} />
+    </Panel>
+  );
+}
+
 const DashboardView = (app) => {
   const { data, T } = app;
   const summ = Valuation.summary(data);
   const metrics = _dashboardMetrics(app, summ);
-
-  const composition = (
-    <Panel title={T("chart_composition")} icon="grid_view" flex="1">
-      <Treemap lang={app.L} currency={app.base} groups={Object.keys(data.categories).map(c => ({
-        label: Texts.categoryLabel(data, c), cls: catCls(c),
-        items: summ.positions.filter(p => p.category === c).map(p => ({ label: p.name, value: p.value_base })),
-      }))} />
-    </Panel>
-  );
 
   // a day whose value could not be worked out (null) is left out of the lines
   const line = (key) => data.history.filter(h => h[key] != null).map(h => [h.date, h[key]]);
@@ -99,7 +111,7 @@ const DashboardView = (app) => {
     <stack gap="md">
       {metrics}
       {history}
-      <row gap="md" align="stretch">{planPanel(app)}{composition}</row>
+      <row gap="md" align="stretch">{planPanel(app)}{_compositionPanel(app, summ)}</row>
       {_investPanel(app)}
     </stack>
   );

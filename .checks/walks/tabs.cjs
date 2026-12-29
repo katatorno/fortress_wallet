@@ -24,12 +24,10 @@ module.exports = async function walk(h) {
     window.buyBuckets = () => { const r = buyRow(t('col_bucket')); return r ? [...r.querySelectorAll('select')[0].options].map(o => o.textContent) : null; };
     window.setIn = (el, v) => { el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); };
     window.columnOf = (grid, label) => [...grid.querySelectorAll('thead th')].findIndex(h => h.textContent.trim() === label);
-    window.catGrid = () => panelOf(t('settings_targets_title')).querySelector('.edit-grid');
+    window.catGrid = () => panelOf(t('settings_categories_title')).querySelector('.edit-grid');
     window.catRow = (label) => [...catGrid().querySelectorAll('tbody tr')].find(r => r.children[columnOf(catGrid(), t('col_category'))].textContent.trim() === label);
-    window.catRows = () => [...catGrid().querySelectorAll('tbody tr')].map(r => [r.children[columnOf(catGrid(), t('col_category'))].textContent.trim(), r.children[columnOf(catGrid(), t('${KEYS.inWallet}'))].querySelector('input').checked, r.children[columnOf(catGrid(), t('col_target_pct'))].querySelector('input').value]);
+    window.catRows = () => [...catGrid().querySelectorAll('tbody tr')].map(r => [r.children[columnOf(catGrid(), t('col_category'))].textContent.trim(), r.children[columnOf(catGrid(), t('${KEYS.inWallet}'))].querySelector('input').checked]);
     window.setHeld = (label, on) => { const box = catRow(label).children[columnOf(catGrid(), t('${KEYS.inWallet}'))].querySelector('input'); if(box.checked !== on) box.click(); return box.checked; };
-    window.setTarget = (label, v) => { const i = catRow(label).children[columnOf(catGrid(), t('col_target_pct'))].querySelector('input'); i.value = v; i.dispatchEvent(new Event('input', { bubbles: true })); };
-    window.setBuy = (label, on) => { const box = catRow(label).children[columnOf(catGrid(), t('col_buy'))].querySelector('input'); if(box.checked !== on) box.click(); return box.checked; };
     window.saveSettings = () => button(t('btn_save_settings')).click();
     window.saveInstruments = () => [...document.querySelectorAll('.view button')].find(b => b.textContent.trim().endsWith(t('btn_save_instruments'))).click();
     window.deleteInstruments = (names) => { const p = panelOf(t('instruments_title')); for(const r of p.querySelectorAll('.edit-grid tbody tr')) if(names.includes(r.querySelector('input').value)) { const boxes = r.querySelectorAll('input[type=checkbox]'); boxes[boxes.length - 1].click(); }
@@ -121,7 +119,7 @@ module.exports = async function walk(h) {
   await js(`openTab(${JSON.stringify(TXT.settings)})`); await quiet();
   see("B. the table of categories", await js("catRows()"));
   await shot("20-settings.png");
-  await js(`setHeld(${JSON.stringify(TXT.bonds)}, false); setTarget(${JSON.stringify(TXT.equities)}, 85); setTarget(${JSON.stringify(TXT.metals)}, 15); saveSettings()`); await quiet();
+  await js(`setHeld(${JSON.stringify(TXT.bonds)}, false); saveSettings()`); await quiet();
   const refusedB = await toastsNow("err");
   see("B. refused with", refusedB);
   check("taking out a category which holds an instrument is refused, in words which name it, and nothing changes", refusedB.length === 1 && refusedB[0].includes(TXT.bonds) && refusedB[0] !== KEYS.inUse
@@ -134,30 +132,26 @@ module.exports = async function walk(h) {
   await js(`(() => { const p = [...document.querySelectorAll('.view .panel')].find(p => p.querySelector('.panel-title')?.textContent.trim() === t('bonds_title'));
     for(const r of p.querySelectorAll('.edit-grid tbody tr')) r.querySelector('input[type=checkbox]').click(); p.querySelector('label.checkbox input').click(); button(t('btn_save_bonds'), p).click(); })()`); await quiet(); await clear();
   await js(`openTab(${JSON.stringify(TXT.settings)})`); await quiet();
-  await js(`setHeld(${JSON.stringify(TXT.bonds)}, false); setTarget(${JSON.stringify(TXT.equities)}, 85); setTarget(${JSON.stringify(TXT.metals)}, 15); saveSettings()`); await quiet();
+  await js(`setHeld(${JSON.stringify(TXT.bonds)}, false); saveSettings()`); await quiet();
   const afterC = JSON.parse(await wallet());
   see("C. said", await toastsNow("ok"));
   see("C. the rail", await js("rail()"));
   check("taken out: its tab is gone, the settings stay open, and the wallet has neither the category nor its bucket", JSON.stringify(await js("rail()")) === JSON.stringify([TXT.dashboard, TXT.market, TXT.metals, ...fixed, ...plusFor([1, 2])])
     && await js("heading()") === TXT.settings && JSON.stringify(Object.keys(afterC.categories)) === JSON.stringify(["equities", "metals"]) && !Object.values(afterC.buckets).some(b => b.category === "bonds")
-    && afterC.categories.equities.target_pct === 85 && afterC.categories.metals.target_pct === 15 && (await toastsNow("ok")).includes(TXT.saved), [await js("rail()"), afterC.categories, afterC.buckets]);
+    && afterC.categories.equities.target_pct === 83 && afterC.categories.metals.target_pct === 17 && (await toastsNow("ok")).includes(TXT.saved), [await js("rail()"), afterC.categories, afterC.buckets]); // the targets of the two left, 75 and 15, brought back to 100: 83 and 17 by the largest remainder
   check("the table offers it again, not ticked", JSON.stringify((await js("catRows()")).map(r => [r[0], r[1]])) === JSON.stringify([[TXT.equities, true], [TXT.metals, true], [TXT.bonds, false]]), await js("catRows()"));
   await clear();
-  // the buying of a category goes with the plan: switched in the table, it is switched in the wallet, and the targets stay
-  const buying = afterC.categories.metals.buy;
-  await js(`setBuy(${JSON.stringify(TXT.metals)}, ${!buying}); saveSettings()`); await quiet();
-  const afterBuy = JSON.parse(await wallet());
-  check("the buying of a category switched in the table is saved with the plan, and the targets stay", afterBuy.categories.metals.buy === !buying && afterBuy.categories.equities.buy === afterC.categories.equities.buy
-    && afterBuy.categories.equities.target_pct === 85 && afterBuy.categories.metals.target_pct === 15, [afterC.categories, afterBuy.categories]);
-  await js(`setBuy(${JSON.stringify(TXT.metals)}, ${buying}); saveSettings()`); await quiet(); await clear();
+  // the targets and the buying of a category are no longer set here: the table is the category and whether the wallet has it, and the plan is set in the panel "My plan" (walk `plan`)
+  check("the table of the categories in the settings has two columns, the category and whether it is in the wallet, and no field to type a number in: the targets are set in the plan", await js(`(() => { const g = catGrid(); return JSON.stringify([...g.querySelectorAll('thead th')].map(h => h.textContent.trim())) === JSON.stringify([t('col_category'), t('${KEYS.inWallet}')]) && !g.querySelector('input[type=number]'); })()`), await js("[...catGrid().querySelectorAll('thead th')].map(h => h.textContent.trim())"));
+  await clear();
 
   // ---- D. the metals go and the bonds come in one save; then the metals come back, last
   await js(`openTab(${JSON.stringify(TXT.metals)})`); await quiet();
   await js(`deleteInstruments(${JSON.stringify(example.assets.filter(a => a.category === "metals").map(a => a.name))})`); await quiet(); await clear();
   await js(`openTab(${JSON.stringify(TXT.settings)})`); await quiet();
-  await js(`setHeld(${JSON.stringify(TXT.metals)}, false); setHeld(${JSON.stringify(TXT.bonds)}, true); setTarget(${JSON.stringify(TXT.equities)}, 90); setTarget(${JSON.stringify(TXT.bonds)}, 10); saveSettings()`); await quiet(); await clear();
+  await js(`setHeld(${JSON.stringify(TXT.metals)}, false); setHeld(${JSON.stringify(TXT.bonds)}, true); saveSettings()`); await quiet(); await clear();
   const afterD1 = JSON.parse(await wallet());
-  await js(`setHeld(${JSON.stringify(TXT.metals)}, true); setTarget(${JSON.stringify(TXT.equities)}, 80); setTarget(${JSON.stringify(TXT.bonds)}, 10); setTarget(${JSON.stringify(TXT.metals)}, 10); saveSettings()`); await quiet(); await clear();
+  await js(`setHeld(${JSON.stringify(TXT.metals)}, true); saveSettings()`); await quiet(); await clear();
   const afterD = JSON.parse(await wallet());
   see("D. the rail", await js("rail()"));
   see("D. the categories and the buckets", [afterD.categories, afterD.buckets]);
@@ -225,9 +219,9 @@ module.exports = async function walk(h) {
   check("the settings list the wallet's categories ticked, in its order, then the others it may take in", drawn.every(x => JSON.stringify(x.settingsRows) === JSON.stringify([...x.set.map(c => [TXT[c], true]),
     ...["equities", "metals", "bonds"].filter(c => !x.set.includes(c)).map(c => [TXT[c], false])])), drawn.map(x => x.settingsRows));
   // a wallet without a category takes one in
-  await js(`setHeld(${JSON.stringify(TXT.metals)}, true); setTarget(${JSON.stringify(TXT.metals)}, 100); saveSettings()`); await quiet();
+  await js(`setHeld(${JSON.stringify(TXT.metals)}, true); saveSettings()`); await quiet();
   const last = JSON.parse(await wallet());
-  check("a wallet without a category takes one in: its tab is there, with a bucket of its name", JSON.stringify(Object.keys(last.categories)) === JSON.stringify(["metals"]) && JSON.stringify(last.buckets) === JSON.stringify({ [TXT.metals]: { category: "metals" } })
+  check("a wallet without a category takes one in: its tab is there, with a bucket of its name, in the plan with the whole 100 as its target (no other item has one)", JSON.stringify(Object.keys(last.categories)) === JSON.stringify(["metals"]) && last.categories.metals.target_pct === 100 && last.categories.metals.in_plan === true && JSON.stringify(last.buckets) === JSON.stringify({ [TXT.metals]: { category: "metals" } })
     && JSON.stringify(await js("rail()")) === JSON.stringify([TXT.dashboard, TXT.metals, ...fixed, ...plusFor([1])]), [last.categories, last.buckets, await js("rail()")]);
   await clear();
   check("none of it was sent to either service", inPhase("subsets").length === 0, inPhase("subsets").map(bare));

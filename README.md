@@ -33,17 +33,17 @@ A spreadsheet stopped being enough once a mortgage joined the portfolio. Fortres
 | View | What it does |
 |---|---|
 | **New project** | Leads you through starting a wallet in the page: what a project is, the basics, where your data lies, what it covers, instruments with their prices, accounts, the emergency fund, the loan, and at the end what the project holds and saving it. |
-| **Dashboard** | Shows net worth over time first (with your home and the money you put in from outside), then allocation against target and what the portfolio is made of, and, at the bottom, what an amount you have to put in would do. |
+| **Dashboard** | Shows net worth over time first (with your home and the money you put in from outside), then your plan of investing against its targets (*My plan*, which you change in place) beside what the portfolio is made of, and, at the bottom, what an amount you have to put in would do. |
 | **Market** | The tab of the shares and ETFs: a form which adds a paper found by its name, the purchase cost against what it is worth, buckets, prices, what to buy for an amount, the XTB import. |
 | **Precious metals** | The tab of every other category: one table of its instruments (gold and silver in troy ounces or in grams), the purchase cost against what it is worth, and exchange rates. |
 | **Bonds** | Polish retail treasury bonds worth what the rates you enter give, and bonds of any other kind at the price you type, with cost, gain and the details of each period. |
 | **Cash** | Cash accounts with their roles, currencies and balances, to open and to close. |
 | **Emergency fund** | A target and the monthly expenses, how much the fund holds, how many months it covers, and the accounts it lies in. |
 | **Transactions** | Buy, sell and adjust in any currency of the wallet (a purchase can be paid from an account, a sale can put its money on one), and cash deposits and withdrawals. |
-| **Contribution calculator** | Turns an amount into an emergency fund, a prepayment pot and purchases by target, and records the plan. |
+| **Contribution calculator** | Turns an amount into an emergency fund, a prepayment pot, money for the accounts of your plan and purchases by target, and records the plan. |
 | **Mortgage & home** | Payments, prepayments with a preview of their effect, a rate fixed for a period and another after it, charts of balance and interest, and a yearly prepayment simulator. |
 | **Recommendations** | Automatic hints about the emergency fund, drift, old prices and bond maturities, and your own strategy notes. |
-| **Settings** | Language, which categories and parts the project keeps and the targets, buckets and the budget. |
+| **Settings** | Language, which categories and parts the project keeps, buckets and the budget (the targets are set in *My plan* on the dashboard). |
 | **Project** | A window to open the example, begin a new project or open one, and to save a copy. |
 | **Data & privacy** | How the app works in plain words, what the browser remembers, and whom the page talks to. |
 
