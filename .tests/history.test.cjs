@@ -7,8 +7,9 @@
 // day and the price of an opening stock, an opening quantity bought after the last day, every instrument, what was put
 // in on each day of the history, a price paid in another currency counted at the rate of the day bought), the rate of a
 // day (the day, before, after, no currency stored, no day, today), what the worth was just before the moves of a day
-// (`before`) and what a day with no worth known would be worth with what has no quote at its cost (`estimate`), the ranges
-// (five and three years too) and axes of the charts, the months a time axis names, and how the ticks of an axis are written,
+// (`before`) and what a day with no worth known would be worth with what has no quote at its cost (`estimate`), a choice of
+// instruments (the sum and a line for each ticked, each counted as in the whole) and the change of their prices in per cent,
+// the ranges (five and three years too) and axes of the charts, the months a time axis names, and how the ticks of an axis are written,
 // by hand and on thousands of axes: each exact, no two alike.
 // Run: tonka test fortress_wallet   (or: node .tests/history.test.cjs)
 
@@ -839,6 +840,75 @@ const wallet = () => WalletFile.normalize({
   ok("what was put in and what it is worth are what they were before the fields were added: 10 and none, 21 and none, 21 and 24, and today 21 and 2 at the price entered, 198",
     bd.map(x => [x.date, x.invested, x.value].join()).join(";") === "2026-01-03,10,;2026-01-04,21,;2026-01-10,21,24;2026-01-20,21,198", bd);
   ok("costs are those of the replay still: the one instrument which is held costs what it cost", WalletHistory.costs(blind, "equities", TO).a.cost === 21);
+}
+
+// ---------------------------------------------------------------- a choice of instruments: the sum and the lines of those ticked, and the change of their prices
+{
+  const TO = "2026-01-10";
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  /** Three shares, a dollar worth 1/3 euro: `a` bought on the 5th at 10, `b` an opening quantity with no day and no price paid, `c` bought on the 8th; `more` adds transactions. */
+  const make = (more = [], assets = null) => {
+    const d = WalletFile.normalize({ version: WalletFile.FORMAT, settings: { fx: { USD: 3 } }, categories: { equities: { target_pct: 100, buy: true } },
+      buckets: { e: { category: "equities", target_pct_in_category: 100 } },
+      assets: (assets || [{ id: "a", opening_quantity: 3, price: 99, bought: "2026-01-05", paid: 10 }, { id: "b", opening_quantity: 2, price: 7 }, { id: "c", price: 8 }])
+        .map(a => ({ currency: "EUR", category: "equities", bucket: "e", name: a.id, ...a })),
+      transactions: (assets ? more : [["2026-01-08", "c", "buy", 4, 5], ...more]).map(([date, asset_id, type, quantity, price], i) => ({ id: `t${i}`, date, asset_id, type, quantity, price, fee: 0 })) });
+    if(!assets) for(const [id, day, close] of [["a", "2026-01-05", 12], ["a", "2026-01-08", 15], ["b", "2026-01-06", 20], ["c", "2026-01-08", 5], ["c", "2026-01-09", 6]]) WalletHistory.addPrice(d, id, day, null, close);
+    return d;
+  };
+  const of = (d, ids, to = TO) => WalletHistory.portfolio(d, "equities", to, ids);
+  const rows = (days) => days.map(x => [x.date, x.invested, x.value]);
+  const day = (days, date) => days.find(x => x.date === date);
+  const bare = (days) => days.map(({ each, ...rest }) => rest);
+  const d = make(), sold = make([["2026-01-09", "a", "sell", 3, 15], ["2026-01-09", "c", "buy", 1, 6]]);
+
+  ok("with every instrument ticked the days are those with no choice made, to the grosz and field by field, each line beside them", [d, sold].every(w => same(bare(of(w, ["a", "b", "c"])), WalletHistory.portfolio(w, "equities", TO)))
+    && !WalletHistory.portfolio(d, "equities", TO).some(x => "each" in x));
+  ok("the sum, what was put in and the estimate are of the instruments ticked alone: of a and b 36 and 40, no worth and 76 estimated on the 5th, 30 and 40 put in; of c none of it",
+    same(rows(of(d, ["a"])), [["2026-01-05", 30, 36], ["2026-01-06", 30, 36], ["2026-01-08", 30, 45], ["2026-01-09", 30, 45], ["2026-01-10", 30, 297]])
+    && same(rows(of(d, ["a", "b"])), [["2026-01-05", 70, null], ["2026-01-06", 70, 76], ["2026-01-08", 70, 85], ["2026-01-09", 70, 85], ["2026-01-10", 70, 311]])
+    && day(of(d, ["a", "b"]), "2026-01-05").estimate === 76 && !("estimate" in day(of(d, ["a"]), "2026-01-05")));
+  ok("an instrument not ticked has no line, and a line is the worth of one instrument on the day, 45 of a and 20 of c on the 8th",
+    same(day(of(d, ["a", "c"]), "2026-01-08").each, { a: { value: 45 }, c: { value: 20 } }) && same(day(of(d, ["c"]), "2026-01-08").each, { c: { value: 20 } })
+    && same(day(of(d, ["a", "c"]), "2026-01-05").each, { a: { value: 36 } }));
+  ok("an instrument whose worth is not known has a line with no value on that day, and the day has no sum",
+    same(day(of(d, ["a", "b"]), "2026-01-05").each, { a: { value: 36 }, b: { value: null } }) && day(of(d, ["a", "b"]), "2026-01-05").value === null);
+  const thirds = make([], [1, 2, 3].map(i => ({ id: `u${i}`, currency: "USD", opening_quantity: 1, price: 10, bought: "2026-01-05" })));
+  ok("each line is rounded to the grosz by itself and the sum is rounded once: three thirds of 10 are lines of 3.33 and a sum of 10, the difference within half a grosz a line",
+    same(Object.values(of(thirds, ["u1", "u2", "u3"]).at(-1).each), [{ value: 3.33 }, { value: 3.33 }, { value: 3.33 }]) && of(thirds, ["u1", "u2", "u3"]).at(-1).value === 10);
+  ok("an instrument is counted in a choice as in the whole: the opening quantity with no day enters on the category's first day and costs the 40 known then, though it is the one ticked, and a wallet of it alone has no history",
+    same(rows(of(d, ["b"])).slice(0, 2), [["2026-01-05", 40, null], ["2026-01-06", 40, 40]])
+    && !WalletHistory.portfolio(make([], [{ id: "b", opening_quantity: 2, price: 7 }]), "equities", TO).length);
+  ok("the history of a choice begins with its own first day, with nothing before it: c alone from the 8th; nothing ticked, or an id of no instrument, has no day",
+    same(rows(of(d, ["c"])), [["2026-01-08", 20, 20], ["2026-01-09", 20, 24], ["2026-01-10", 20, 32]]) && !("before" in of(d, ["c"])[0])
+    && !of(d, []).length && !of(d, ["nobody"]).length);
+  ok("`before` is of the days on which an instrument ticked moves: the purchase of c gives a and c one on the 8th, and a alone none",
+    day(of(d, ["a", "c"]), "2026-01-08").before === 45 && !("before" in day(of(d, ["a"]), "2026-01-08")));
+  const nine = day(of(sold, ["a", "b", "c"]), "2026-01-09");
+  ok("on the day a holding changes its line has the worth before the moves: a sold out stands at 0 after 45, c grows from 24 to 30, b which did not move has none",
+    same(nine.each, { a: { value: 0, before: 45 }, b: { value: 40 }, c: { value: 30, before: 24 } }) && nine.before === 109 && nine.value === 70);
+  ok("the day after it was sold out an instrument has no line any more, and a purchase of one not held before begins its line with no jump from nothing",
+    same(day(of(sold, ["a", "b", "c"]), "2026-01-10").each, { b: { value: 14 }, c: { value: 40 } }) && same(day(of(sold, ["b", "c"]), "2026-01-08").each, { b: { value: 40 }, c: { value: 20 } }));
+
+  const change = (w, ids, from = null) => WalletHistory.priceChanges(w, ids, from, TO);
+  ok("the price of each is its change in per cent since its first price stored, the last day at the current price; nothing of what was held is in it: a from 12 to 15 and 99 is 0, 25 and 725",
+    same(change(d, ["a"]), { lines: [{ id: "a", points: [["2026-01-05", 0], ["2026-01-08", 25], ["2026-01-10", 725]] }], missing: [] }));
+  ok("in a range the change is counted from the first day of it which has a price: from the 6th a begins at 15, 99 being 560 above it",
+    same(change(d, ["a"], "2026-01-06").lines[0].points, [["2026-01-08", 0], ["2026-01-10", 560]]));
+  ok("the lines are in the order of the ids, an id of no instrument left out, and each has its own days",
+    same(change(d, ["c", "nobody", "a"]).lines.map(l => [l.id, l.points.length]), [["c", 3], ["a", 3]]));
+  const dollar = make([], [{ id: "u", currency: "USD", price: 12 }]);
+  dollar.fx_history = { "2026-01-05": { USD: 1 }, "2026-01-08": { USD: 9 } };
+  for(const [date, close] of [["2026-01-05", 10], ["2026-01-08", 11]]) WalletHistory.addPrice(dollar, "u", date, null, close);
+  ok("the change is of the price in the instrument's own currency, whatever the rates did", same(change(dollar, ["u"]).lines[0].points, [["2026-01-05", 0], ["2026-01-08", 10], ["2026-01-10", 20]]));
+  const gaps = make([], [{ id: "x", price: 20 }, { id: "y", price: 5 }, { id: "z", price: 5 }]);
+  for(const [id, date, open, close] of [["x", "2026-01-05", null, 10], ["x", "2026-01-10", null, 50], ["y", "2026-01-02", null, 4]]) WalletHistory.addPrice(gaps, id, date, open, close);
+  ok("an instrument with no price stored in the range has no line and is named, whatever its current price: one with none at all and one whose prices are all older",
+    same(change(gaps, ["x", "y", "z"], "2026-01-05").missing, ["y", "z"]) && same(change(gaps, ["x", "y", "z"]).missing, ["z"]));
+  ok("a price stored for the last day gives way to the current one, as in the worth: 10 then 20, not 50", same(change(gaps, ["x"]).lines[0].points, [["2026-01-05", 0], ["2026-01-10", 100]]));
+  const nil = make([], [{ id: "n", price: 0 }]);
+  for(const [date, close] of [["2026-01-05", 10], ["2026-01-08", 15]]) WalletHistory.addPrice(nil, "n", date, null, close);
+  ok("a current price of 0 is no price: the line ends at the last one stored", same(change(nil, ["n"]).lines[0].points, [["2026-01-05", 0], ["2026-01-08", 50]]));
 }
 
 // ---------------------------------------------------------------- the history of the home and the days which are written

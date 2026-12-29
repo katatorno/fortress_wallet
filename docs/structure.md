@@ -67,7 +67,7 @@ fortress_wallet/
 │   │   │   ├── valuation.js  #   positions, worth in the base currency, net worth
 │   │   │   ├── plan.js       #   contribution calculator, recording its plan, every line checked
 │   │   │   ├── settings.js   #   the settings view's save, categories taken out and brought in (one alone, with the target it is given), the price service key
-│   │   │   ├── wallet-history.js # snapshots, stored prices (and what each was on a day), the rate of a day, the history, the purchase cost against what it is worth, the money put in from outside
+│   │   │   ├── wallet-history.js # snapshots, stored prices (and what each was on a day), the rate of a day, the history, the purchase cost against what it is worth (of everything or of a choice, with a line for each), the change of prices in per cent, the money put in from outside
 │   │   │   ├── price-history.js #  what is missing of prices and rates, what to ask, what is taken of answers (a price divided by the units of its quotation) and
 │   │   │   │                 #     remembered as asked, the symbol a ticker comes to
 │   │   │   ├── xtb.js        #   the records of an XTB export, its import into a wallet (a paper found by its symbol too) and the preview of it; a symbol as the broker's ticker
@@ -175,6 +175,7 @@ fortress_wallet/
 │   │   ├── project.cjs       #     a wallet begun from nothing: the categories, an account, a currency, the store, the prices of the last step, the newest close of an answer
 │   │   ├── base.cjs          #     a wallet in euros and the same amounts in another base currency: what it is worth, what it plans, what it advises, counted a second way
 │   │   ├── invested.cjs      #     the purchase cost against the worth, the opening stock, the days with no worth
+│   │   ├── papers.cjs        #     random choices of instruments: the sum and the line of each against a count apart, the lines adding up, the change of the prices; a tree before it gives the same history
 │   │   ├── contributed.cjs   #     the money put in from outside: a count of the moves of money, equal to the net worth where nothing is gained, and unmoved by prices and interest
 │   │   ├── home.cjs          #     the history day by day: the home on each day, the days written, the deed moved, the sale dated back
 │   │   ├── parts.cjs         #     the parts a project keeps: add, remove and keep in random sequences, what a part holds, the numbers which stay, a file of version 12
