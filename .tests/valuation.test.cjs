@@ -1,13 +1,16 @@
 // .tests/valuation.test.cjs
 //
 // Valuation in the base currency: the net worth, and the sums of an instrument whose category or bucket is called like
-// something every object has, or of a category or bucket with nothing in it.
+// something every object has, or of a category or bucket with nothing in it, and the plan of investing: its items (the categories
+// and the cash accounts in it), what stays outside it, and the plan as the allocation was before the plan could hold an account.
 //
 // In detail, what it holds: Valuation in the base currency and net worth (a wallet in zloty counted by hand too), on a day (a bond counted from its rates is worth what they
 // give that day); how the investments divide: the categories, the buckets of a category and the instruments of a bucket
 // against their targets (brought to 100, an instrument counted to the bucket it is in whatever its category, a bucket
 // with no targets, a target sum of 0); an instrument whose category or bucket is called like something every object has,
 // and a category or a bucket with nothing in it in the sums.
+// The plan of investing: its rows (the categories in it, then the accounts in it, each with value, share, target and buying), the same as the
+// allocation of old where no account is in it, and what is outside it (categories, accounts, the home) against the net worth.
 // Run: tonka test fortress_wallet   (or: node .tests/valuation.test.cjs)
 
 const { loadCore } = require("../tools/wallet.cjs");
@@ -104,24 +107,24 @@ const { example } = helpers(core);
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   const untargeted = (d) => d.assets.map(a => ({ ...a, target_in_bucket: 0 }));
   const d = wallet();
-  const all = Valuation.allocation(d);
-  ok("the allocation lists the wallet's categories in its order, with value, share of the investments, target and whether bought",
-    same(all.map(a => a.category), ["equities", "metals", "bonds"]) && same(all.map(a => a.buy), [true, false, false])
+  const all = Valuation.planRows(d);
+  ok("the plan lists the wallet's categories in its order, with value, share of the investments, target and whether bought",
+    same(all.map(a => a.id), ["equities", "metals", "bonds"]) && all.every(a => a.kind === "category") && same(all.map(a => a.buy), [true, false, false])
     && same(all.map(a => a.value), [50, 40, 0]) && near(all[0].share, 50 / 90 * 100, 1e-9) && near(all[1].share, 40 / 90 * 100, 1e-9)
     && all[2].share === 0 && same(all.map(a => a.target), [60, 40, 0]));
   const odd = wallet({ categories: { equities: { target_pct: 3, buy: true }, metals: { target_pct: 1, buy: true } } });
-  ok("the targets of the allocation are brought to 100 over their sum",
-    same(Valuation.allocation(odd).map(a => a.target), [75, 25]) && Valuation.allocation(odd).every(a => a.buy));
+  ok("the targets of the plan are brought to 100 over their sum",
+    same(Valuation.planRows(odd).map(a => a.target), [75, 25]) && Valuation.planRows(odd).every(a => a.buy));
   const flat = wallet({ categories: { equities: { target_pct: 0, buy: true }, metals: { target_pct: 0, buy: false } } });
   ok("and are 0 where they add up to 0, while the shares stay what they are",
-    same(Valuation.allocation(flat).map(a => a.target), [0, 0]) && near(Valuation.allocation(flat)[0].share, 50 / 90 * 100, 1e-9));
+    same(Valuation.planRows(flat).map(a => a.target), [0, 0]) && near(Valuation.planRows(flat)[0].share, 50 / 90 * 100, 1e-9));
   const bare = wallet({ categories: { equities: { target_pct: 100, buy: true } }, assets: [] });
   ok("a wallet with no instruments divides nothing: every value and share is 0, and one with no categories lists none",
-    same(Valuation.allocation(bare), [{ category: "equities", value: 0, share: 0, target: 100, buy: true }])
-    && !Valuation.allocation(wallet({ categories: {} })).length);
+    same(Valuation.planRows(bare), [{ kind: "category", id: "equities", value: 0, share: 0, target: 100, buy: true }])
+    && !Valuation.planRows(wallet({ categories: {} })).length);
   const given = { equities: 10, metals: 30, bonds: 0 };
   ok("sums given as the last argument stand in for the wallet's own",
-    same(Valuation.allocation(d, given).map(a => [a.value, a.share]), [[10, 25], [30, 75], [0, 0]]));
+    same(Valuation.planRows(d, given).map(a => [a.value, a.share]), [[10, 25], [30, 75], [0, 0]]));
 
   const shares = Valuation.bucketShares(d, "equities");
   ok("the buckets of a category come in the wallet's order, each with its value, its part of their total and its planned share",
@@ -165,15 +168,122 @@ const { example } = helpers(core);
       buckets: { b: { category: "equities", target_pct_in_category: 100 }, [name]: { category: name, target_pct_in_category: 100 } },
       assets: [{ id: "e", name: "E", category: "equities", bucket: "b", opening_quantity: 2, price: 10, target_in_bucket: 100 },
         { id: "x", name: "X", category: name, bucket: name, opening_quantity: 3, price: 10, target_in_bucket: 100 }] });
-    const rows = Valuation.allocation(strange), byName = Valuation.bucketShares(strange, name), members = Valuation.bucketMembers(strange, name);
+    const rows = Valuation.planRows(strange), byName = Valuation.bucketShares(strange, name), members = Valuation.bucketMembers(strange, name);
     // sums of an object with a prototype which lack the name: it is no value there, as it is none in the wallet's own
-    const lacking = [Valuation.allocation(strange, {}).map(r => r.value), Valuation.bucketShares(strange, name, {}).rows.map(r => r.value)];
+    const lacking = [Valuation.planRows(strange, {}).map(r => r.value), Valuation.bucketShares(strange, name, {}).rows.map(r => r.value)];
     ok(`a category and a bucket called ${name} are divided like any other`,
-      same(rows.map(r => [r.category, r.value, r.target]), [["equities", 20, 50], [name, 30, 50]]) && near(rows[1].share, 60, 1e-9)
+      same(rows.map(r => [r.id, r.value, r.target]), [["equities", 20, 50], [name, 30, 50]]) && near(rows[1].share, 60, 1e-9)
       && same(lacking, [[0, 0], [0]])
       && same(byName, { total: 30, rows: [{ bucket: name, value: 30, share: 100, target: 100 }] })
       && same(members, { targeted: true, total: 30, rows: [{ id: "x", name: "X", value: 30, share: 100, target: 100 }] }));
   }
+}
+
+// ---------------------------------------------------------------- the plan of investing
+{
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  /** Equities worth 50, metals 40, bonds 0; a euro account of 30, a zloty one of 90 (20 euros at 4.5) and one of -10 (a debt); the plan holds only the categories. */
+  const make = (more = {}) => WalletFile.normalize({ version: WalletFile.FORMAT, settings: { emergency_target: 0, fx: { PLN: 4.5 } },
+    categories: { equities: { target_pct: 60, buy: true }, metals: { target_pct: 40, buy: false }, bonds: { target_pct: 0, buy: false } },
+    buckets: { core: { category: "equities", target_pct_in_category: 100 }, gold: { category: "metals" }, none: { category: "bonds" } },
+    assets: [{ id: "a", name: "A", category: "equities", bucket: "core", opening_quantity: 5, price: 10 },
+      { id: "g", name: "G", category: "metals", bucket: "gold", opening_quantity: 2, price: 20 }],
+    cash: [{ id: "eur", name: "Euro", role: "other", currency: "EUR", amount: 30 }, { id: "zl", name: "Zloty", role: "emergency", currency: "PLN", amount: 90 },
+      { id: "dbt", name: "Debt", role: "other", currency: "EUR", amount: -10 }], ...more });
+  /** The account of an id put in the plan with a target, or taken out of it. */
+  const tick = (d, id, target) => { const a = d.cash.find(c => c.id === id); a.in_plan = target !== null; a.target_pct = target ?? 0; };
+  const kinds = (rows) => rows.map(r => `${r.kind}:${r.id}`).join();
+
+  const d = make();
+  ok("an account in the plan is a row after the categories, in the order of the list, with its value in the base currency, its share of the sum of the plan, its target brought to 100 over the targets, and never bought", (() => {
+    tick(d, "zl", 20); tick(d, "eur", 20); // listed as eur, zl, dbt: the order of the list, not of the ticks
+    const rows = Valuation.planRows(d);
+    return kinds(rows) === "category:equities,category:metals,category:bonds,account:eur,account:zl" && same(rows.map(r => r.value), [50, 40, 0, 30, 20])
+      && rows.every((r, i) => near(r.share, [50, 40, 0, 30, 20][i] / 140 * 100, 1e-9) && near(r.target, [60, 40, 0, 20, 20][i] / 140 * 100, 1e-9))
+      && same(rows.map(r => r.buy), [true, false, false, false, false]);
+  })());
+  ok("a category's share is of the sum of the plan, the accounts in it counted: 50 of 140, not of the 90 of the investments; the investments themselves are the same", (() => {
+    const s = Valuation.summary(d);
+    return near(Valuation.planRows(d)[0].share, 50 / 140 * 100, 1e-9) && s.investments === 90 && s.net_worth === 90 + 30 + 20 - 10;
+  })());
+  ok("an account with a negative balance counts as 0 in the plan, and takes nothing from the shares of the rest; outside the plan its balance is what it is", (() => {
+    const e = make(); tick(e, "dbt", 10); tick(e, "eur", 10);
+    const row = Valuation.planRows(e).find(r => r.id === "dbt");
+    const out = Valuation.outsidePlan(make()).find(r => r.id === "dbt");
+    return row.value === 0 && row.share === 0 && near(row.target, 10 / 120 * 100, 1e-9) && near(Valuation.planRows(e)[0].share, 50 / 120 * 100, 1e-9) && out.value === -10;
+  })());
+  ok("a category outside the plan has no row and is no part of the sum, and the investments still count it", (() => {
+    const e = make(); e.categories.metals.in_plan = false; e.categories.metals.target_pct = 0;
+    const rows = Valuation.planRows(e);
+    return kinds(rows) === "category:equities,category:bonds" && same(rows.map(r => r.value), [50, 0]) && near(rows[0].share, 100, 1e-9) && same(rows.map(r => r.target), [100, 0])
+      && Valuation.summary(e).investments === 90 && Valuation.summary(e).categories.metals === 40;
+  })());
+  ok("a plan with nothing in it has no row, and with no account the plan is what was counted for the categories; a wallet with no instrument in the plan shares 0", (() => {
+    const e = make(); for(const c of Object.values(e.categories)) { c.in_plan = false; c.target_pct = 0; }
+    const f = make({ assets: [] });
+    tick(f, "eur", 100);
+    return Valuation.planRows(e).length === 0 && same(Valuation.planRows(f).map(r => [r.kind, r.id, r.share]), [["category", "equities", 0], ["category", "metals", 0], ["category", "bonds", 0], ["account", "eur", 100]]);
+  })());
+  ok("sums given for the categories stand in for the wallet's own, and what an instrument names which the wallet lacks stands in the sum, in no row", (() => {
+    const e = make(); tick(e, "eur", 0);
+    const rows = Valuation.planRows(e, { equities: 10, metals: 30, bonds: 0, gems: 60 });
+    return same(rows.map(r => r.value), [10, 30, 0, 30]) && near(rows[0].share, 10 / 130 * 100, 1e-9) && near(rows[3].share, 30 / 130 * 100, 1e-9);
+  })());
+
+  // the old rule as a model of its own: every category in the plan and no account in it is the allocation the app counted before the plan
+  /** The rows the allocation gave: the wallet's categories in order, the share of the sum of every sum given, the target over the sum of the targets. */
+  const oldAllocation = (w, values) => {
+    const names = Object.keys(w.categories), total = Object.values(values).reduce((a, b) => a + b, 0);
+    const sum = names.reduce((a, c) => a + Number(w.categories[c].target_pct || 0), 0) || 1;
+    return names.map(c => ({ category: c, value: values[c] || 0, share: total ? (values[c] || 0) / total * 100 : 0, target: Number(w.categories[c].target_pct || 0) / sum * 100, buy: !!w.categories[c].buy }));
+  };
+  ok("with every category in the plan and no account in it the plan is the allocation as it was counted, to the last digit, on made-up wallets: any targets, any instruments, a category named by an instrument only, accounts out of the plan", (() => {
+    let seed = 12345; const rnd = () => (seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296;
+    const pick = (list) => list[Math.floor(rnd() * list.length)];
+    const wrong = [];
+    for(let n = 0; n < 300; n++) {
+      const names = ["equities", "metals", "bonds"].filter(() => rnd() < 0.8);
+      const categories = Object.fromEntries(names.map(c => [c, { target_pct: pick([0, 0, 10, 33.3, 25, 75, 100, Math.round(rnd() * 1000) / 10]), buy: rnd() < 0.5 }]));
+      const assets = Array.from({ length: Math.floor(rnd() * 5) }, (_, i) => ({ id: `i${i}`, name: `I${i}`, category: pick([...names, "gems", "equities"]), bucket: "b",
+        opening_quantity: Math.floor(rnd() * 9), price: Math.round(rnd() * 5000) / 100, currency: pick(["EUR", "USD", "PLN"]) }));
+      const w = WalletFile.normalize({ version: WalletFile.FORMAT, settings: { emergency_target: 0 }, categories, buckets: { b: { category: names[0] || "equities" } }, assets,
+        cash: [{ id: "x", name: "X", role: "other", currency: pick(["EUR", "PLN"]), amount: Math.round(rnd() * 100000) / 100 }] });
+      const mine = Valuation.planRows(w).map(({ kind, id, ...r }) => ({ category: id, ...r }));
+      if(!same(mine, oldAllocation(w, Valuation.categoryValues(w)))) wrong.push(JSON.stringify([categories, assets.map(a => a.category)]));
+    }
+    return !wrong.length;
+  })());
+
+  ok("what is outside the plan: the categories, the accounts and the home, in that order, each with its value in the base currency and its share of the whole net worth", (() => {
+    const e = make({ house: { purchase_price: 100, value: 100, deposit_paid: 0, deposit_date: null, deed_date: "2020-01-01" }, mortgage: { amount: 0 } });
+    e.categories.metals.in_plan = false; e.categories.metals.target_pct = 0; e.categories.equities.target_pct = 100;
+    tick(e, "eur", 0);
+    const out = Valuation.outsidePlan(e), net = Valuation.summary(e).net_worth;
+    return net === 90 + 30 + 20 - 10 + 100 && kinds(out) === "category:metals,account:zl,account:dbt,house:house" && same(out.map(r => r.value), [40, 20, -10, 100])
+      && out.every(r => near(r.share, r.value / net * 100, 1e-9));
+  })());
+  ok("the home is its equity, the value of the home less what is owed on it, and has a row where the project keeps the home (the loan), none where it does not", (() => {
+    const e = make({ house: { purchase_price: 100, value: 100, deposit_paid: 0, deposit_date: null, deed_date: "2020-01-01" }, mortgage: { amount: 30, rate_pct: 0, term_months: 12, first_payment_date: "2099-01-01" } });
+    const home = Valuation.outsidePlan(e).find(r => r.kind === "house");
+    const without = make({ parts: ["cash", "emergency"] });
+    return home.id === "house" && near(home.value, Valuation.summary(e).house.equity, 1e-9) && near(home.value, 70, 1e-9) && !Valuation.outsidePlan(without).some(r => r.kind === "house");
+  })());
+  ok("the share is not a number where the net worth is 0 or less: null for every row", [-10, 0].every(cash => {
+    const e = make({ assets: [], cash: [{ id: "z", name: "Z", role: "other", currency: "EUR", amount: cash }] });
+    const out = Valuation.outsidePlan(e);
+    return out.length >= 2 && out.every(r => r.share === null) && Valuation.summary(e).net_worth <= 0;
+  }));
+  ok("the plan and what is outside it hold the whole net worth, whatever is ticked, where no account of the plan owes and no instrument names a category the wallet lacks", (() => {
+    const bad = [];
+    for(let mask = 0; mask < 64; mask++) {
+      const e = make({ house: { purchase_price: 100, value: 100, deposit_paid: 0, deposit_date: null, deed_date: "2020-01-01" }, mortgage: { amount: 0 } });
+      ["equities", "metals", "bonds"].forEach((c, i) => { if(mask >> i & 1) { e.categories[c].in_plan = false; e.categories[c].target_pct = 0; } });
+      ["eur", "zl"].forEach((id, i) => { if(mask >> (3 + i) & 1) tick(e, id, 10); });
+      const total = Valuation.planRows(e).reduce((a, r) => a + r.value, 0) + Valuation.outsidePlan(e).reduce((a, r) => a + r.value, 0);
+      if(!near(total, Valuation.summary(e).net_worth, 1e-9)) bad.push(mask);
+    }
+    return !bad.length;
+  })());
 }
 
 // ---------------------------------------------------------------- a bond counted from the rates entered

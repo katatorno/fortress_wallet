@@ -17,7 +17,7 @@ const WalletFile = (() => {
    * Whenever the format changes: raise it, add the step to MIGRATIONS and update
    * .tests/format.test.cjs. A file without a version is version 1.
    */
-  const FORMAT = 19;
+  const FORMAT = 20;
 
   /** MIGRATIONS[n] turns a file of version n into version n + 1. */
   const MIGRATIONS = {
@@ -155,6 +155,17 @@ const WalletFile = (() => {
       }
       if(data.settings && typeof data.settings === "object") data.settings.price_api_key = "";
     },
+    // 20: what belongs to the plan of investing: every category (`in_plan`: true), as each had a target and was counted, and no cash account
+    // (`in_plan`: false, with a target of 0), as none was. The step's own, not `Categories`' or `Cash`': a later change of those does not
+    // change what an old file gives. The numbers of a wallet are what they were
+    19(data) {
+      for(const cat of Object.values(data.categories || {})) if(cat && typeof cat === "object") Base.setDefault(cat, "in_plan", true);
+      for(const acc of Array.isArray(data.cash) ? data.cash : []) {
+        if(!acc || typeof acc !== "object") continue;
+        Base.setDefault(acc, "in_plan", false);
+        Base.setDefault(acc, "target_pct", 0);
+      }
+    },
   };
 
   /** The version a wallet is of, without one 1; throws for one the app does not know. */
@@ -221,6 +232,7 @@ const WalletFile = (() => {
     Base.setDefault(s, "drift_alert_pp", 2);
     Base.setDefault(s, "stale_days", 14);
     Base.setDefault(data, "categories", Categories.defaults());
+    for(const cat of Object.values(data.categories)) Base.setDefault(cat, "in_plan", true); // whether the category belongs to the plan of investing
     Base.setDefault(data, "buckets", {});
     Base.setDefault(data, "assets", []);
     Base.setDefault(data, "transactions", []);
@@ -239,6 +251,8 @@ const WalletFile = (() => {
       Base.setDefault(c, "role", "other");
       Base.setDefault(c, "currency", "EUR");
       Base.setDefault(c, "amount", 0);
+      Base.setDefault(c, "in_plan", false); // whether the account belongs to the plan of investing
+      Base.setDefault(c, "target_pct", 0);  // its target in the plan: 0 outside it
     }
     // deleting and booking go by id: without one, an item could not be told from the others
     for(const x of [...data.transactions, ...data.cash, ...data.cash_log, ...data.mortgage.events]) {
@@ -296,6 +310,8 @@ const WalletFile = (() => {
       // a share: a number from 0 to 100
       share: (w, v) => (Base.isNumeric(v) && Number(v) >= 0 && Number(v) <= 100) || bad(w, "val_share"),
       date: (w, v) => (typeof v === "string" && Dates.isDate(v)) || bad(w, "val_date"),
+      // an item of the plan outside it: its target is 0 (or none), as nothing outside the plan is aimed at
+      aimless: (w, item) => item.in_plan !== false || !Number(item.target_pct) || bad(`${w}.target_pct`, "val_plan_off"),
       // two days written alone, without a time, the first no later than the second
       period: (w, v) => (Array.isArray(v) && v.length === 2 && Dates.isDay(v[0]) && Dates.isDay(v[1]) && v[0] <= v[1])
         || bad(w, "val_period"),
@@ -364,7 +380,11 @@ const WalletFile = (() => {
     c.text("strategy_notes", data.strategy_notes);
 
     c.keys("categories", data.categories);
-    for(const [k, cat] of Object.entries(data.categories)) c.maybe(c.positive)(`categories.${k}.target_pct`, cat.target_pct);
+    for(const [k, cat] of Object.entries(data.categories)) {
+      c.maybe(c.positive)(`categories.${k}.target_pct`, cat.target_pct);
+      c.maybe(c.choice([true, false]))(`categories.${k}.in_plan`, cat.in_plan); // a wallet in memory may lack the key: a category is then in the plan
+      c.aimless(`categories.${k}`, cat);
+    }
     c.keys("buckets", data.buckets);
     for(const [k, b] of Object.entries(data.buckets)) {
       c.text(`buckets.${k}.category`, b.category);
@@ -422,6 +442,9 @@ const WalletFile = (() => {
       c.choice(Cash.ROLES)(`${w}.role`, a.role);
       c.text(`${w}.currency`, a.currency);
       c.maybe(c.number)(`${w}.amount`, a.amount);
+      c.maybe(c.choice([true, false]))(`${w}.in_plan`, a.in_plan); // a wallet in memory may lack both keys: an account is then outside the plan
+      c.maybe(c.share)(`${w}.target_pct`, a.target_pct);
+      c.aimless(w, a);
     });
     _each(data.cash_log, "cash_log", (w, l) => {
       c.date(`${w}.date`, l.date);

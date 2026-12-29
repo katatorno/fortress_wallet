@@ -846,4 +846,8 @@ module.exports = [
   ["quotes: the window warns of prices put away for a paper which has none stored", QUOTES_JSX, "const kept = Object.hasOwn(data.prices, row.id) && Object.keys(data.prices[row.id]).length > 0;", "const kept = true;", { "walk": "buy" }],
   ["quotes: the window opened again says the quotes the wallet has, not the row's", QUOTES_JSX, "{T(\"quotes_now\", { quote: _rowQuote(app, row, category) })}", "{T(\"quotes_now\", { quote: _rowQuote(app, data.assets.find(a => a.id === row.id) ?? row, category) })}", { "walk": "buy" }],
   ["buy: the rate is asked of the currency of 'for how much', not of the paper", BUY_JSX, "Online.rateOf(paper.currency, {})", "Online.rateOf(b.currency.value, {})", { "walk": "buy" }],
+  ["settings: the plan of the table is left out of the save", SETTINGS_JSX, "      plan: targets.rows.filter(r => r.held).map(r => ({ kind: \"category\", id: r.category, in_plan: r.in_plan, target_pct: r.target_pct, buy: r.buy })),\n", "", { "walk": "tabs" }],
+  ["settings: the plan of the table has the categories which go too", SETTINGS_JSX, "plan: targets.rows.filter(r => r.held).map(", "plan: targets.rows.map(", { "walk": "tabs" }],
+  ["settings: the targets of the table are not sent to the plan", SETTINGS_JSX, "in_plan: r.in_plan, target_pct: r.target_pct, buy: r.buy }))", "in_plan: r.in_plan, target_pct: 0, buy: r.buy }))", { "walk": "tabs" }],
+  ["settings: the buying of the table is not sent to the plan", SETTINGS_JSX, "in_plan: r.in_plan, target_pct: r.target_pct, buy: r.buy }))", "in_plan: r.in_plan, target_pct: r.target_pct }))", { "walk": "tabs" }],
 ];

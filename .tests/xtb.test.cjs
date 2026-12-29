@@ -9,6 +9,7 @@
 // zip), the import (what it hands back, importing again, what an earlier import brought in), the preview (changes
 // nothing, says what the import does), every refusal (made before anything changes, with a text in every language), the
 // bucket of a new instrument and its choice, the currencies of the markets, the notes the price history reads.
+// The account of the broker, made outside the plan of investing and left as it is by another import.
 // Run: tonka test fortress_wallet   (or: node .tests/xtb.test.cjs)
 
 const { loadCore } = require("../tools/wallet.cjs");
@@ -240,6 +241,25 @@ const key = (r) => r?.key ?? r;
       && fund.assets.find(a => a.ticker === "LYQ2.DE").category === "equities" && fund.assets.find(a => a.ticker === "LYQ2.DE").bucket === "sandbox");
   }
 
+  // ---------------------------------------------------------------- the account of the broker and the plan of investing
+  {
+    const records = () => ({ ...bought("NEW.DE"), cash: [{ id: "9", type: "Deposit", ticker: "", date: "2026-01-04", amount: 50, comment: "" }] });
+    const made = equities();
+    Xtb.apply(made, records());
+    const account = () => made.cash.find(c => c.id === "xtb");
+    ok("the account an import makes is outside the plan of investing, with a target of 0, and the wallet opens", account().in_plan === false && account().target_pct === 0 && !WalletFile.check(made).length
+      && !core.Valuation.planRows(made).some(r => r.kind === "account"));
+    Object.assign(account(), { in_plan: true, target_pct: 100 });
+    made.categories.equities.target_pct = 0;
+    Xtb.apply(made, records());
+    ok("an import over an import leaves the account where the owner put it: in the plan, with its target, and the money it holds is what the export says", account().in_plan === true && account().target_pct === 100
+      && account().amount === 50 && made.cash.filter(c => c.id === "xtb").length === 1 && !WalletFile.check(made).length);
+    const outside = equities();
+    outside.cash.push({ id: "xtb", name: "XTB", role: "other", currency: "EUR", amount: 5, in_plan: false, target_pct: 0 });
+    Xtb.apply(outside, records());
+    ok("and one which the owner left outside stays outside it", outside.cash.find(c => c.id === "xtb").in_plan === false && outside.cash.find(c => c.id === "xtb").target_pct === 0);
+  }
+
   // ---------------------------------------------------------------- a refusal changes nothing
   {
     const eur = (more) => (d) => { d.cash.push({ id: "xtb", name: "XTB", role: "other", currency: "EUR", amount: 100, ...more }); };
@@ -454,7 +474,7 @@ const key = (r) => r?.key ?? r;
     const d = zloty();
     const imported = Xtb.apply(d, records);
     ok("an import into a wallet in zloty makes the account of the broker in euros, holding the 100 euros of the deposit, and the instruments in the currency of their markets",
-      same(d.cash, [{ id: "xtb", name: "XTB", role: "other", currency: "EUR", amount: 100 }]) && d.assets.map(a => a.currency).join() === "EUR,USD" && imported.cash === 100
+      same(d.cash, [{ id: "xtb", name: "XTB", role: "other", currency: "EUR", amount: 100, in_plan: false, target_pct: 0 }]) && d.assets.map(a => a.currency).join() === "EUR,USD" && imported.cash === 100
       && d.settings.base_currency === "PLN" && !WalletFile.check(d).length, JSON.stringify(d.cash));
     ok("what the import brings is counted in zloty by the rates: the account 100 EUR are 430 PLN, 3 shares at 12 EUR 154.80, one at 75 USD 75 / 1.09 * 4.3",
       (() => { const s = Valuation.summary(d); return Math.abs(s.cash_total - 430) < 1e-9 && Math.abs(s.investments - (36 * 4.3 + 75 / 1.09 * 4.3)) < 1e-9; })());

@@ -32,6 +32,23 @@ const Start = (() => {
   }
 
   /**
+   * The plan a wallet has once its categories are `chosen`, as the rows `Settings.savePlan` takes: the chosen categories in the plan
+   * (one which stays and is outside the plan stays outside it, with a target of 0) have the known shares of 100, bought as they were or,
+   * for one which comes in, as the app knows it. What else is in the plan (a category of the wallet's own, an account) is not in the rows:
+   * it stays as it is and is no part of the sum.
+   * @param {object} data
+   * @param {string[]} chosen  known categories in the app's order
+   * @returns {object[]}
+   */
+  function _plan(data, chosen) {
+    const known = Categories.defaults(), has = (id) => Object.hasOwn(data.categories, id);
+    const aimed = chosen.filter(id => !has(id) || data.categories[id].in_plan !== false);
+    const shares = _shares(aimed);
+    return chosen.map(id => ({ kind: "category", id, in_plan: aimed.includes(id), target_pct: aimed.includes(id) ? shares[aimed.indexOf(id)] : 0,
+      buy: has(id) ? data.categories[id].buy : known[id].buy }));
+  }
+
+  /**
    * The known categories of a list in the app's order, whatever the order of the list. Throws Rules.RuleError for
    * anything but a list, for a category the app does not know and for one given twice; the texts are in the language
    * of `data`.
@@ -71,12 +88,13 @@ const Start = (() => {
     const wanted = Parts.chosen(data, parts); // every refusal is met before anything changes
     const held = Categories.ids.filter(id => Object.hasOwn(data.categories, id));
     if(chosen.join() === held.join()) return Parts.keep(data, wanted);
-    const known = Categories.defaults(), shares = _shares(chosen);
-    Settings.save(data, { categories: [
-      ...held.filter(id => !chosen.includes(id)).map(category => ({ category, held: false })),
-      ...chosen.map((category, i) => ({ category, held: true, target_pct: shares[i],
-        buy: Object.hasOwn(data.categories, category) ? data.categories[category].buy : known[category].buy })),
-    ] });
+    Settings.save(data, {
+      categories: [
+        ...held.filter(id => !chosen.includes(id)).map(category => ({ category, held: false })),
+        ...chosen.map(category => ({ category, held: true })),
+      ],
+      plan: _plan(data, chosen),
+    });
     const own = data.categories;
     data.categories = Object.fromEntries([...chosen.map(id => [id, own[id]]),
       ...Object.entries(own).filter(([id]) => !Categories.ids.includes(id))]);

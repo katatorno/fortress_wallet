@@ -260,7 +260,7 @@ const Xtb = (() => {
     if(brings) Parts.add(work, "cash");
     let account = work.cash.find(c => c.id === ACCOUNT);
     if(!account) {
-      account = { id: ACCOUNT, name: "XTB", role: "other", currency: "EUR", amount: 0 };
+      account = { id: ACCOUNT, name: "XTB", role: "other", currency: "EUR", amount: 0, in_plan: false, target_pct: 0 }; // outside the plan of investing, as a new account is
       work.cash.push(account);
     }
     for(const c of x.cash) {

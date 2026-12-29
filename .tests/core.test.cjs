@@ -38,7 +38,7 @@ const { example } = helpers(loaded);
     "wallet/advice.js": ["Base", "Bonds", "Categories", "Dates", "Parts", "Rates", "Texts", "Mortgage", "Valuation"],
     "wallet/bonds.js": ["Base", "Buckets", "Dates", "Instruments", "Rates", "Rules", "Series", "Texts", "Transactions", "Valuation", "WalletHistory"],
     "wallet/buckets.js": ["Base", "Texts", "Rules"],
-    "wallet/cash.js": ["Base", "Dates", "Parts", "Rates", "Rules", "Texts"],
+    "wallet/cash.js": ["Base", "Dates", "Parts", "Rates", "Rules", "Settings", "Texts"],
     "wallet/categories.js": [],
     "wallet/holdings.js": ["Base", "Buckets", "Dates", "Instruments", "Rates", "Rules", "Series", "Texts", "Valuation", "WalletHistory"],
     "wallet/listings.js": [],
@@ -56,7 +56,7 @@ const { example } = helpers(loaded);
     "wallet/start.js": ["Categories", "I18N", "Parts", "PriceHistory", "Rates", "Rules", "Settings", "Texts", "Valuation", "WalletFile"],
     "wallet/texts.js": ["Categories", "I18N"],
     "wallet/transactions.js": ["Base", "Cash", "Dates", "Rates", "Rules", "Texts"],
-    "wallet/valuation.js": ["Dates", "Rates", "Cash", "Series", "Transactions", "Mortgage", "Buckets"],
+    "wallet/valuation.js": ["Dates", "Rates", "Cash", "Series", "Transactions", "Mortgage", "Buckets", "Parts", "Settings"],
     // I18N: the language of a wallet that names none
     "wallet/wallet-file.js": ["Base", "Categories", "Dates", "Texts", "Cash", "Mortgage", "Parts", "Rates", "Series", "Transactions", "Valuation", "I18N"],
     "wallet/wallet-history.js": ["Base", "Dates", "Parts", "Rates", "Series", "Transactions", "Valuation"],
@@ -444,9 +444,9 @@ const { example } = helpers(loaded);
 {
   const { Categories } = loaded;
   const fresh = WalletFile.normalize({ version: WalletFile.FORMAT }).categories;
-  ok("a file with no categories gets the three known ones, in their order, with their targets and which are bought",
-    JSON.stringify(fresh) === JSON.stringify({ equities: { target_pct: 75, buy: true }, metals: { target_pct: 15, buy: false },
-      bonds: { target_pct: 10, buy: false } }) && Categories.ids.join() === "equities,metals,bonds", JSON.stringify(fresh));
+  ok("a file with no categories gets the three known ones, in their order, with their targets, which are bought and in the plan of investing",
+    JSON.stringify(fresh) === JSON.stringify({ equities: { target_pct: 75, buy: true, in_plan: true }, metals: { target_pct: 15, buy: false, in_plan: true },
+      bonds: { target_pct: 10, buy: false, in_plan: true } }) && Categories.ids.join() === "equities,metals,bonds", JSON.stringify(fresh));
   ok("each one gets its own copy of them", Categories.defaults().equities !== Categories.defaults().equities
     && JSON.stringify(Categories.defaults()) === JSON.stringify(fresh));
   ok("only the equities are never sold: every other category is, one the app does not know too",

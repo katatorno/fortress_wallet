@@ -32,7 +32,7 @@ const Advice = (() => {
   /** Each category's share against its target. */
   function _categoryTargets({ data, summary }) {
     const s = data.settings;
-    return Valuation.allocation(data, summary.categories).flatMap(({ category: c, value, share, target: tgt, buy }) => {
+    return Valuation.planRows(data, summary.categories).filter(r => r.kind === "category").flatMap(({ id: c, value, share, target: tgt, buy }) => {
       const diff = share - tgt;
       const vars = { name: Texts.categoryLabel(data, c), current: Texts.num(data, share, 1), target: Texts.num(data, tgt) };
       if(!buy && diff > Number(s.drift_alert_pp)) {

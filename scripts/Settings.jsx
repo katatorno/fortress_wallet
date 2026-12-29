@@ -1,8 +1,8 @@
 // scripts/Settings.jsx
 //
 // The budget and the thresholds (the fields of the emergency fund and of the loan only where the project keeps them), what the project keeps
-// (the panel of Kept.jsx, with a save of its own), the wallet's categories and their allocation targets,
-// buckets and language (the language and the budget's fields are Basics.jsx's, which the steps of
+// (the panel of Kept.jsx, with a save of its own), the wallet's categories and their allocation targets (the plan of
+// investing: the table says which of them it holds, the save puts them into the plan as they are), buckets and language (the language and the budget's fields are Basics.jsx's, which the steps of
 // a new project show too). The rules of a save are in Settings.save: everything is checked
 // first, and a refused save changes nothing. A save which changed the set of categories
 // builds the app again, as each of them has a view.
@@ -50,7 +50,8 @@ function _saveSettings(app, f, targets, buckets) {
   const saved = app.attempt(() => {
     Settings.save(data, {
       settings: budgetSettings(app, f),
-      categories: targets.rows,
+      categories: targets.rows.map(r => ({ category: r.category, held: r.held })),
+      plan: targets.rows.filter(r => r.held).map(r => ({ kind: "category", id: r.category, in_plan: r.in_plan, target_pct: r.target_pct, buy: r.buy })),
       buckets: buckets.rows.map(r => ({ old: r.old, name: r.bucket, category: r.category, share: r.target, limit: r.limit, delete: r.delete })),
     });
   });

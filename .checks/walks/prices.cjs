@@ -282,8 +282,8 @@ module.exports = async function walk(h) {
     const w10 = JSON.parse(await wallet());
     const symbols10 = Object.fromEntries(w10.assets.map(a => [a.name, a.price_symbol]));
     see("10. symbols after the file of format 18 was opened", symbols10);
-    check("a file of format 18 opens as 19: the symbols are the new service's (NKE is NKE.US, GALP.LIS is GALP.LS, a symbol of no ending the app knows is emptied, the metals have those of their metal), nothing is remembered as asked, and the key is gone",
-      w10.version === 19 && symbols10.Nike === "NKE.US" && symbols10.GALP === "GALP.LS" && symbols10["Genuine Parts"] === "" && symbols10.Gold === "XAUUSD.FOREX" && symbols10.Silver === "XAGUSD.FOREX"
+    check("a file of format 18 opens as 20: the symbols are the new service's (NKE is NKE.US, GALP.LIS is GALP.LS, a symbol of no ending the app knows is emptied, the metals have those of their metal), nothing is remembered as asked, and the key is gone",
+      w10.version === 20 && symbols10.Nike === "NKE.US" && symbols10.GALP === "GALP.LS" && symbols10["Genuine Parts"] === "" && symbols10.Gold === "XAUUSD.FOREX" && symbols10.Silver === "XAGUSD.FOREX"
       && w10.assets.every(a => JSON.stringify(a.price_asked) === "{}") && w10.settings.price_api_key === "", [w10.version, symbols10, w10.settings.price_api_key]);
     await openWindow();
     const text10 = await js("dlgText()"), buttons10 = await js("dlgButtons()");

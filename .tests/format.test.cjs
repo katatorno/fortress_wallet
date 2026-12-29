@@ -17,6 +17,8 @@
 // them is refused for what is no list, no known part or a part twice, and a part out of the list may hold nothing: an account of a
 // role which needs it, the target and the expenses of the emergency fund too, each refusal naming the place and the part, in every
 // language; the budget a file lacks is given to a project which keeps the emergency fund and is 0 for one which does not).
+// The plan of investing in a file: a file of version 19 opens with every category in the plan and no account, and is worth what it was; the keys
+// `in_plan` and `target_pct` given on opening and refused for a value which is none or for a target outside the plan.
 // Run: tonka test fortress_wallet   (or: node .tests/format.test.cjs)
 
 const { readFileSync } = require("node:fs");
@@ -30,21 +32,21 @@ const example = () => WalletFile.parse(text);
 const { ok, done, near } = require("./check.cjs");
 
 // ---------------------------------------------------------------- the current format
-const VERSION = 19;
+const VERSION = 20;
 const words = (s) => s.split(" ");
 const SHAPE = {
   file: words("version settings categories parts buckets assets transactions cash cash_log house mortgage history strategy_notes "
     + "prices fx_history fx_asked"),
   settings: words("language theme price_api_key base_currency fx emergency_target monthly_expenses net_income "
     + "prepay_share_pct min_prepayment alt_safe_yield_pct drift_alert_pp stale_days"),
-  category: words("target_pct buy"),
+  category: words("target_pct buy in_plan"),
   bucket: words("category target_pct_in_category max_pct_in_category"),
   asset: words("id name ticker price_symbol price_asked category bucket currency opening_quantity bought paid price "
     + "target_in_bucket price_updated unit alert_price maturity bond_kind bond_rates paid_currency quote_units"),
   price_asked: words("days"),
   fx_asked: words("from to currencies"),
   transaction: words("id date asset_id type quantity price currency fee note"),
-  cash: words("id name role currency amount"),
+  cash: words("id name role currency amount in_plan target_pct"),
   cash_log: words("id date account_id amount note own"),
   house: words("purchase_price value deposit_paid deposit_date deed_date"),
   mortgage: words("amount rate_pct term_months first_payment_date bank_payment prepayment_fee_pct fixed_months variable_rate_pct variable_fee_pct default_mode events"),
@@ -618,6 +620,59 @@ ok("the example carries no price service key", JSON.parse(text).settings.price_a
         && WalletFile.parse(JSON.stringify({ version: 18, settings: {}, assets: [] })).settings.price_api_key === "";
     })());
   }
+  // a file of version 19: every category is in the plan of investing, no cash account is, and it is worth what it was
+  {
+    const raw19 = JSON.parse(text);
+    raw19.version = 19;
+    for(const cat of Object.values(raw19.categories)) delete cat.in_plan;
+    for(const acc of raw19.cash) { delete acc.in_plan; delete acc.target_pct; }
+    raw19.categories.metals.target_pct = 12.5; // targets which do not add up to 100 stay as they are
+    const opened = WalletFile.parse(JSON.stringify(raw19)), now = JSON.parse(text);
+    ok("a file of version 19 opens with every category in the plan and no cash account in it, with a target of 0 for each account, and the targets as they were",
+      opened.version === VERSION && Object.values(opened.categories).every(c => c.in_plan === true)
+      && opened.cash.length === 3 && opened.cash.every(a => a.in_plan === false && a.target_pct === 0)
+      && Object.entries(opened.categories).every(([k, c]) => c.target_pct === raw19.categories[k].target_pct && c.buy === raw19.categories[k].buy));
+    ok("and is otherwise what it was: nothing else changes, the investments and the net worth are the same, and the plan holds the three categories, no account",
+      (() => {
+        const same = WalletFile.parse(JSON.stringify(now));
+        const strip = (d) => { const c = JSON.parse(JSON.stringify(d)); for(const x of Object.values(c.categories)) delete x.in_plan; for(const a of c.cash) { delete a.in_plan; delete a.target_pct; } c.categories.metals.target_pct = 12.5; return JSON.stringify(c); };
+        const worth = (d) => { const s = Valuation.summary(d); return [s.investments, s.cash_total, s.net_worth]; };
+        return strip(opened) === strip(same) && JSON.stringify(worth(opened)) === JSON.stringify(worth(same))
+          && Valuation.planRows(opened).map(r => r.kind + ":" + r.id).join() === "category:equities,category:metals,category:bonds";
+      })());
+    ok("a file of version 19 which holds a category or an account of an odd kind is refused as it was, naming the place, and a file with no categories or accounts opens", (() => {
+      const odd = JSON.parse(JSON.stringify(raw19));
+      odd.categories.metals = 5;
+      let message = "";
+      try { WalletFile.parse(JSON.stringify(odd)); } catch(e) { message = e.message; }
+      const bare = WalletFile.parse(JSON.stringify({ version: 19 }));
+      return message.includes("categories.metals") && Object.values(bare.categories).every(c => c.in_plan === true) && bare.cash.length === 0;
+    })());
+    ok("a file of any older version goes through the step too: its categories come into the plan and its accounts stay out", [1, 9, 18, 19].every(version => {
+      const raw = JSON.parse(JSON.stringify(raw19));
+      raw.version = version;
+      const d = WalletFile.parse(JSON.stringify(raw));
+      return Object.values(d.categories).every(c => c.in_plan === true) && d.cash.every(a => a.in_plan === false && a.target_pct === 0);
+    }));
+    ok("a file with the keys of the plan is read as it stands: one category outside the plan with a target of 0 and an account in it with a target, and written back the same", (() => {
+      const raw = JSON.parse(text);
+      raw.categories.metals.in_plan = false;
+      raw.categories.metals.target_pct = 0;
+      raw.categories.equities.target_pct = 60;
+      raw.cash[0].in_plan = true;
+      raw.cash[0].target_pct = 25;
+      const d = WalletFile.parse(JSON.stringify(raw));
+      return d.categories.metals.in_plan === false && d.categories.metals.target_pct === 0 && d.cash[0].in_plan === true && d.cash[0].target_pct === 25
+        && JSON.parse(WalletFile.serialize(d)).cash[0].target_pct === 25 && JSON.parse(WalletFile.serialize(d)).categories.metals.in_plan === false;
+    })());
+    ok("a file without the keys of the plan, of the current version, gets the defaults: a category is in the plan, an account is not, with a target of 0", (() => {
+      const raw = JSON.parse(text);
+      for(const cat of Object.values(raw.categories)) delete cat.in_plan;
+      for(const acc of raw.cash) { delete acc.in_plan; delete acc.target_pct; }
+      const d = WalletFile.parse(JSON.stringify(raw));
+      return Object.values(d.categories).every(c => c.in_plan === true) && d.cash.every(a => a.in_plan === false && a.target_pct === 0);
+    })());
+  }
   ok("a file of version 12 or older goes through both steps: the list of cash and loan, then the emergency fund between them", [1, 6, 11, 12].every(version => {
     const raw = file13(["cash", "loan"], true);
     raw.version = version;
@@ -727,6 +782,13 @@ ok("the example carries no price service key", JSON.parse(text).settings.price_a
     ["a transaction on 30 February", (r) => { r.transactions = [{ id: "t", asset_id: "webg", type: "buy", quantity: 1, date: "2026-02-30" }]; }, "transactions[0].date"],
     ["a cash movement in a 13th month", (r) => { r.cash_log = [{ date: "2026-13-45", account_id: "home", amount: 1 }]; }, "cash_log[0].date"],
     ["a cash movement whose own is no yes or no", (r) => { r.cash_log = [{ id: "m", date: "2026-01-02", account_id: "home", amount: 1, note: "", own: "yes" }]; }, "cash_log[0].own"],
+    ["a category whose in_plan is no yes or no", (r) => { r.categories.metals.in_plan = "yes"; }, "categories.metals.in_plan"],
+    ["a cash account whose in_plan is no yes or no", (r) => { r.cash[0].in_plan = 1; }, "cash[0].in_plan"],
+    ["a category outside the plan with a target above 0", (r) => { r.categories.metals.in_plan = false; r.categories.metals.target_pct = 15; }, "categories.metals.target_pct"],
+    ["a cash account outside the plan with a target above 0", (r) => { r.cash[1].in_plan = false; r.cash[1].target_pct = 5; }, "cash[1].target_pct"],
+    ["a cash account with a target above 100", (r) => { r.cash[0].in_plan = true; r.cash[0].target_pct = 101; }, "cash[0].target_pct"],
+    ["a cash account with a target below 0", (r) => { r.cash[0].in_plan = true; r.cash[0].target_pct = -1; }, "cash[0].target_pct"],
+    ["a cash account with a target that is text", (r) => { r.cash[0].in_plan = true; r.cash[0].target_pct = "much"; }, "cash[0].target_pct"],
     ["a deed signed on 31 April", (r) => { r.house.deed_date = "2026-04-31"; }, "house.deed_date"],
     ["a fixed period which is no whole number of payments", (r) => { r.mortgage.fixed_months = 12.5; }, "mortgage.fixed_months"],
     ["a fixed period of 0 payments", (r) => { r.mortgage.fixed_months = 0; }, "mortgage.fixed_months"],

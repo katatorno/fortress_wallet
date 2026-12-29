@@ -9,6 +9,7 @@
 // day of maturity (on the day, the day after, sold, with no day), the hint of purchases with no stored rate near their
 // day (the seven days, the currency of an opening quantity with a price paid, a transaction, the oldest day and the
 // count).
+// The hints of the targets speak of the categories of the plan only: none of one outside it, none of an account in it.
 // Run: tonka test fortress_wallet   (or: node .tests/advice.test.cjs)
 
 const { readFileSync } = require("node:fs");
@@ -58,6 +59,19 @@ const sum = (d, bucket) => Buckets.targetSum(d.assets, bucket);
   ok("a category above its target is said to be above", has(titles(d), "rec_drift_above_t", { name: Texts.categoryLabel(d, "equities") })
     && !has(titles(d), "rec_drift_below_t", { name: Texts.categoryLabel(d, "equities") }));
   ok("one below its target is said to be below", has(titles(d), "rec_drift_below_t", { name: Texts.categoryLabel(d, "bonds") }));
+  // the plan of investing: what is outside it is not spoken of, and an account in it is no category
+  const spread = (planned) => wallet([{ id: "e", name: "E", category: "equities", bucket: "b", opening_quantity: 1, price: 100 }, { id: "n", name: "N", category: "bonds", bucket: "o", opening_quantity: 3, price: 100 }],
+    { equities: { target_pct: planned ? 50 : 100, buy: true }, bonds: planned ? { target_pct: 50, buy: true } : { target_pct: 0, buy: true, in_plan: false } });
+  const bondsName = Texts.categoryLabel(d, "bonds");
+  ok("a category outside the plan is not spoken of in the hints of the targets, however much it is worth: bonds worth three times the equities are above their target in the plan, and not mentioned outside it",
+    has(titles(spread(true)), "rec_drift_above_t", { name: bondsName }) && !titles(spread(false)).some(x => x.includes(bondsName))
+    && !has(titles(spread(false)), "rec_drift_below_t", { name: Texts.categoryLabel(d, "equities") }) && !has(titles(spread(false)), "rec_drift_above_t", { name: Texts.categoryLabel(d, "equities") }));
+  ok("an account in the plan is no category: the hints of the targets speak of the categories only, and never of the account", (() => {
+    const x = spread(true);
+    x.cash.push({ id: "brokerage", name: "Brokerage", role: "other", currency: "EUR", amount: 100, in_plan: true, target_pct: 20 });
+    const said = Advice.recommendations(x, "2026-11-25").map(r => r.title + " " + r.text);
+    return said.length > 0 && !said.some(s => s.includes("brokerage") || s.includes("Brokerage")) && Advice.recommendations(x, "2026-11-25").some(r => r.title.includes(bondsName));
+  })());
 
   const old = wallet([{ id: "e", name: "E", category: "equities", bucket: "b", opening_quantity: 1, price: 1, price_updated: "2026-10-01" }], both);
   ok("a price older than the limit is named", titles(old).includes(t("rec_stale_t", { count: 1 })));
