@@ -23,7 +23,9 @@
 // fixed form (the values in the order of the shape above, as a JSON array). The password is put through NFKC before it is
 // counted and used, and nothing is cut from it. A file is read as it says: its number of rounds, kinds and names decide;
 // a name, a version, a number of rounds below the least or above the most (or a field more or less than the shape has) which this
-// code does not know is the refusal "newer"; a bit gone wrong is the refusal "wrong". `docs/encryption.md` says why.
+// code does not know is the refusal "newer"; a text which is no JSON, or a field which is no canonical base64 of its length (all that is
+// seen with no password) is "damaged"; a tag which does not hold, a wrong password or code or a bit changed in a field which still reads
+// as base64 is "wrong", one sentence for them all, for none can tell which. `docs/encryption.md` says why.
 //
 // THE RING. What a person holds after opening or sealing is a ring: the DEK as a WebCrypto key which cannot be exported,
 // and the two wrappers as the file had them. It is an empty frozen object here and its contents live in a table of this
@@ -44,7 +46,7 @@ const Crypt = (() => {
   const SALT = 16, IV = 12, DEK = 32, TAG = 16, CODE = 20;
   const CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
   const BASE64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-  const BASE64_AT = Object.fromEntries([...BASE64].map((c, i) => [c, i]));
+  const PIECE = 3 * 8192; // bytes made base64 at a time: few enough for `fromCharCode.apply`, a multiple of three
   const AES = { name: "AES-GCM", length: 256 };
   const HKDF_INFO = "fortress-wallet-sealed recovery v1";
   const NOTHING = new Uint8Array(0);
@@ -54,6 +56,8 @@ const Crypt = (() => {
   const rule = (key, vars) => new Rules.RuleError(key, vars);
   /** The refusal for a wrong password or code, and for a file which a bit has changed in: one sentence, so that it tells a guesser nothing. */
   const wrong = () => rule("err_crypt_wrong");
+  /** The refusal for a file which is damaged where anyone can see it, with no password: no JSON, a letter or a length of a field which is not the shape's. */
+  const damaged = () => rule("err_crypt_damaged");
   /** The refusal for an envelope of a kind this code does not know. */
   const newer = () => rule("err_crypt_newer");
 
@@ -76,33 +80,29 @@ const Crypt = (() => {
     try { return new TextDecoder("utf-8", { fatal: true }).decode(bytes); }
     catch { throw wrong(); }
   }
-  /** Bytes as canonical base64 with its padding. */
+  /** Bytes as canonical base64 with its padding: `btoa` of the bytes as characters, in pieces of a multiple of three so that only the last has padding. */
   function toBase64(bytes) {
     const parts = [];
-    for(let i = 0; i < bytes.length; i += 3) {
-      const n = (bytes[i] << 16) | ((bytes[i + 1] ?? 0) << 8) | (bytes[i + 2] ?? 0);
-      const left = bytes.length - i;
-      parts.push(BASE64[n >> 18] + BASE64[(n >> 12) & 63] + (left > 1 ? BASE64[(n >> 6) & 63] : "=") + (left > 2 ? BASE64[n & 63] : "="));
-    }
+    for(let i = 0; i < bytes.length; i += PIECE) parts.push(btoa(String.fromCharCode.apply(null, bytes.subarray(i, i + PIECE))));
     return parts.join("");
   }
-  /** The bytes of canonical base64, `null` for any text which is not exactly what `toBase64` makes (a wrong letter, a wrong length, bits left over). */
+  /**
+   * The bytes of canonical base64, `null` for any text which is not exactly what `toBase64` makes: a wrong letter, a wrong length, padding
+   * anywhere but at the end, or bits left over in the last letter (they have to be zero, the one thing a second encoding would have shown).
+   */
   function fromBase64(text) {
     if(typeof text !== "string" || text.length % 4 || !/^[A-Za-z0-9+/]*={0,2}$/.test(text)) return null;
     const pad = text.endsWith("==") ? 2 : text.endsWith("=") ? 1 : 0;
-    const out = new Uint8Array(text.length / 4 * 3 - pad);
-    let at = 0;
-    for(let i = 0; i < text.length; i += 4) {
-      let n = 0;
-      for(let j = 0; j < 4; j++) n = (n << 6) | (text[i + j] === "=" ? 0 : BASE64_AT[text[i + j]]);
-      for(let k = 0; k < 3 && at < out.length; k++) out[at++] = (n >> (16 - 8 * k)) & 255;
-    }
-    return toBase64(out) === text ? out : null;
+    if(pad && BASE64.indexOf(text[text.length - pad - 1]) & (pad === 2 ? 15 : 3)) return null;
+    const binary = atob(text);
+    const out = new Uint8Array(binary.length);
+    for(let i = 0; i < out.length; i++) out[i] = binary.charCodeAt(i);
+    return out;
   }
   /** The bytes of a base64 field which has to be `size` long (`least` or more, with `size` negative), or the refusal of a damaged file. */
   function sized(text, size) {
     const bytes = fromBase64(text);
-    if(!bytes || (size < 0 ? bytes.length < -size : bytes.length !== size)) throw wrong();
+    if(!bytes || (size < 0 ? bytes.length < -size : bytes.length !== size)) throw damaged();
     return bytes;
   }
   /** The password as it is counted and used: NFKC, so the same letter from two keyboards makes the same key. */
@@ -281,25 +281,25 @@ const Crypt = (() => {
   }
   /**
    * The text of an envelope read, and checked down to the length of each field, before anything is derived from it. A text
-   * which is no JSON object, or a field which is no canonical base64 of its length, is the refusal "wrong"; a format, version,
-   * cipher, field or name this code does not know, or a number of rounds outside `floor` and the most, "newer".
-   * @returns {{keys: object[], iv: string, data: string}}
+   * which is no JSON object, or a field which is no canonical base64 of its length, is the refusal "damaged"; a format, version,
+   * cipher, field or name this code does not know, or a number of rounds outside `floor` and the most, "newer". All that is seen with
+   * no password; what only the key can tell (a tag which does not hold) is "wrong", and comes later, from the opening.
+   * @returns {{keys: object[], iv: string, data: string, bytes: {iv: Uint8Array, data: Uint8Array}}}  the fields as written, and the bytes of `iv` and `data` read once
    */
   function readEnvelope(text, floor) {
     let env;
     try { env = JSON.parse(String(text).replace(/^\uFEFF/, "")); }
-    catch { throw wrong(); }
-    if(!isObject(env)) throw wrong();
+    catch { throw damaged(); }
+    if(!isObject(env)) throw damaged();
     if(env.format !== FORMAT || env.version !== VERSION || env.cipher !== CIPHER || !sameNames(env, FIELDS)) throw newer();
     if(!Array.isArray(env.keys) || env.keys.length !== 2) throw newer();
     const keys = [readWrapper(env.keys[0], "password", floor), readWrapper(env.keys[1], "recovery", floor)];
-    sized(env.iv, IV);
-    sized(env.data, -TAG);
-    return { keys, iv: env.iv, data: env.data };
+    const bytes = { iv: sized(env.iv, IV), data: sized(env.data, -TAG) };
+    return { keys, iv: env.iv, data: env.data, bytes };
   }
   /** The text inside an envelope read, with the DEK `key` of a ring. */
   async function decryptData(env, key) {
-    return fromUtf8(await unlock(key, fromBase64(env.iv), contentAad(HEAD, env.keys, env.iv), fromBase64(env.data)));
+    return fromUtf8(await unlock(key, env.bytes.iv, contentAad(HEAD, env.keys, env.iv), env.bytes.data));
   }
 
   // ---------------------------------------------------------------- what is given
@@ -317,6 +317,18 @@ const Crypt = (() => {
       return isObject(env) && env.format === FORMAT;
     }
     catch { return new RegExp(`^\\uFEFF?\\s*\\{\\s*"format"\\s*:\\s*"${FORMAT}"`).test(text); }
+  }
+
+  /**
+   * Whether the envelope of a sealed file can be read by this code, before anyone is asked for a password: the reading `open` makes first
+   * (the same least number of rounds), and its refusals, "newer" for an envelope of a kind this code does not know and "damaged" for a text
+   * which is damaged. Nothing is derived or decrypted, so a file which passes can still be refused ("wrong") for a password which does not fit.
+   * @param {string} sealed
+   * @returns {true}
+   */
+  function check(sealed, inner) {
+    readEnvelope(sealed, floorOf(inner));
+    return true;
   }
 
   /**
@@ -368,7 +380,8 @@ const Crypt = (() => {
 
   /**
    * Opens a sealed file with a password or with the recovery code: the text of the wallet and a ring for the saves that follow. A wrong
-   * password or code and a damaged file are one refusal; an envelope of a kind this code does not know is the other.
+   * password or code and a file changed in its data are one refusal ("wrong"); an envelope of a kind this code does not know is "newer",
+   * and one which is damaged where anyone can see it (no JSON, a letter or a length of a field not the shape's), "damaged", before any key is made.
    * @param {string} sealed
    * @param {{password: string}|{recovery: string}} proof
    * @returns {Promise<{text: string, ring: object}>}
@@ -446,5 +459,5 @@ const Crypt = (() => {
     finally { dek.fill(0); }
   }
 
-  return { isSealed, requirePlain, passwordFault, newPassword, create, seal, open, reopen, change, prove };
+  return { isSealed, requirePlain, check, passwordFault, newPassword, create, seal, open, reopen, change, prove };
 })();

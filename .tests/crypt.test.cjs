@@ -33,12 +33,17 @@ const LANGS = ["en", "pl", "pt"];
 
 /** Whether something thrown is the refusal of a module, of this one or of another instance of it (as the class is named, which any instance's is). */
 const isRule = (e) => e?.constructor?.name === "RuleError" && typeof e.key === "string";
+/** The key of the refusal a function ends in, `null` when it does not, and a sentence for anything which is no refusal. */
+function refusedNow(fn) {
+  try { fn(); return null; }
+  catch(e) { return isRule(e) ? e.key : `not a refusal: ${e && e.stack || e}`; }
+}
 /** The key of the refusal an async function ends in, `null` when it does not, and a sentence for anything which is no refusal. */
 async function refused(fn) {
   try { await fn(); return null; }
   catch(e) { return isRule(e) ? e.key : `not a refusal: ${e && e.stack || e}`; }
 }
-const WRONG = "err_crypt_wrong", NEWER = "err_crypt_newer";
+const WRONG = "err_crypt_wrong", NEWER = "err_crypt_newer", DAMAGED = "err_crypt_damaged";
 
 (async () => {
   const made = await Crypt.create({ password: PW, again: PW, name: "wallet.json" }, FAST);
@@ -203,11 +208,11 @@ const WRONG = "err_crypt_wrong", NEWER = "err_crypt_newer";
   for(let bit = 0; bit < 14; bit++) roundsAnswers.add(await refused(() => Crypt.open(mutated(["keys", 0, "iterations"], (v) => v ^ (1 << bit)), { password: PW }, FAST)));
   ok("one bit changed in the number of rounds is a refusal, a wrong key (the sentence of a wrong password) or a number of a kind the code does not read, and never an opened file",
     [...roundsAnswers].every(a => a === WRONG || a === NEWER) && roundsAnswers.has(WRONG));
-  ok("a text of the envelope with a letter outside base64, one cut short and one with something added to it is the sentence of a damaged file", await (async () => {
+  ok("a text of the envelope with a letter outside base64, one cut short and one with something added to it is the sentence of a damaged file, said before any key is made", await (async () => {
     const field = ["keys", 0, "salt"];
     const texts = [mutated(field, (v) => "!" + v.slice(1)), mutated(field, (v) => v.slice(0, -4)), mutated(field, (v) => v + "AAAA"), mutated(["data"], (v) => v.slice(0, 8)),
       mutated(["iv"], (v) => v.replace(/.$/, "=")), mutated(["data"], () => 7), mutated(["keys", 0, "key"], () => null)];
-    return (await Promise.all(texts.map(t => refused(() => Crypt.open(t, { password: PW }, FAST))))).every(a => a === WRONG);
+    return (await Promise.all(texts.map(t => refused(() => Crypt.open(t, { password: PW }, FAST))))).every(a => a === DAMAGED) && texts.every(t => refusedNow(() => Crypt.check(t, FAST)) === DAMAGED);
   })());
 
   // ---------------------------------------------------------------- shapes an envelope may not have
@@ -229,6 +234,8 @@ const WRONG = "err_crypt_wrong", NEWER = "err_crypt_newer";
   for(const [what, texts] of Object.entries(shapes)) {
     const answers = await Promise.all(texts.map(t => refused(() => Crypt.open(t, { password: PW }, FAST))));
     ok(`${what} is the refusal of a kind the code does not know, with no exception of another kind`, answers.every(a => a === NEWER), answers.join(" "));
+    const asked = texts.map(t => refusedNow(() => Crypt.check(t, FAST)));
+    ok(`${what} is the same refusal when the envelope is only checked, with no password asked`, asked.every(a => a === NEWER), asked.join(" "));
   }
   ok("a number of rounds below what OWASP recommends is that refusal too, in a page which gives no inner cost, and one above 100,000,000 before any derivation (no time spent)", await (async () => {
     const started = Date.now();
@@ -238,7 +245,28 @@ const WRONG = "err_crypt_wrong", NEWER = "err_crypt_newer";
   })());
   ok("something which is no JSON, no object, a file cut off in the middle and an empty text are the sentence of a damaged file", await (async () => {
     const texts = ["", "not json at all", "[]", "null", "7", "{", sealed.slice(0, 200), sealed.slice(0, sealed.length - 5)];
-    return (await Promise.all(texts.map(t => refused(() => Crypt.open(t, { password: PW }, FAST))))).every(a => a === WRONG);
+    return (await Promise.all(texts.map(t => refused(() => Crypt.open(t, { password: PW }, FAST))))).every(a => a === DAMAGED)
+      && texts.every(t => refusedNow(() => Crypt.check(t, FAST)) === DAMAGED);
+  })());
+  ok("an envelope is checked with no password: a sealed file passes, a file with a bit changed in its data passes too (that is the password's to find), and a plain wallet is a kind the code does not know; a byte order mark in front is read as the opening reads it",
+    Crypt.check(smallText, FAST) === true && Crypt.check(mutated(["data"], (v) => flipBase64(v, 3)), FAST) === true
+    && refusedNow(() => Crypt.check(TEXT, FAST)) === NEWER && refusedNow(() => Crypt.check(smallText.replace(/^/, "\uFEFF"), FAST)) === null);
+  ok("the check has the least number of rounds of the opening: a file of 1000 rounds passes the check of a test and is a kind the code does not know to a page which gives no inner cost, for both",
+    refusedNow(() => Crypt.check(smallText)) === NEWER && await refused(() => Crypt.open(smallText, { password: PW })) === NEWER && refusedNow(() => Crypt.check(smallText, FAST)) === null);
+  ok("base64 which is not exactly what the module writes (bits left over in the last letter, with one padding sign or two) is refused, though the bytes it holds are the right ones", await (async () => {
+    const tried = [];
+    for(const at of FIELDS64) {
+      const value = at.reduce((o, k) => o[k], smallEnv), pad = value.endsWith("==") ? 2 : value.endsWith("=") ? 1 : 0;
+      if(!pad) continue;
+      const letter = value.length - pad - 1, alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+      for(let bits = 1; bits < (pad === 2 ? 16 : 4); bits++) {
+        const alias = value.slice(0, letter) + alphabet[alphabet.indexOf(value[letter]) | bits] + value.slice(letter + 1);
+        if(alias === value || !b64(alias).equals(b64(value))) continue; // Node reads the alias as the same bytes: only then is it the alias this is about
+        const text = mutated(at, () => alias);
+        tried.push(refusedNow(() => Crypt.check(text, FAST)) === DAMAGED && await refused(() => Crypt.open(text, { password: PW }, FAST)) === DAMAGED);
+      }
+    }
+    return tried.length >= 4 && tried.every(Boolean);
   })());
 
   // ---------------------------------------------------------------- the wrong password and the wrong code, the code as typed, the password's NFKC
@@ -337,7 +365,7 @@ const WRONG = "err_crypt_wrong", NEWER = "err_crypt_newer";
     return (await Crypt.open(await Crypt.seal(back.ring, SHORT), { password: PW2 }, FAST)).text === SHORT;
   })());
   ok("a file sealed with another key reopens to null, a damaged one and one of a kind not known are refusals, not null", await Crypt.reopen(made.ring, await Crypt.seal(other.ring, TEXT), FAST) === null
-    && await refused(() => Crypt.reopen(made.ring, "not json", FAST)) === WRONG && await refused(() => Crypt.reopen(made.ring, mutated(["version"], () => 9), FAST)) === NEWER
+    && await refused(() => Crypt.reopen(made.ring, "not json", FAST)) === DAMAGED && await refused(() => Crypt.reopen(made.ring, mutated(["version"], () => 9), FAST)) === NEWER
     && await Crypt.reopen(made.ring, mutated(["data"], (v) => flipBase64(v, 3)), FAST) === null);
   ok("a ring made by another module, or no ring, is no ring for any of the functions", (await Promise.all([{}, null, "ring", { key: 1 }].flatMap(r => [
     Crypt.seal(r, "x"), Crypt.reopen(r, sealed, FAST), Crypt.prove(r, { password: PW }), Crypt.change(r, { password: PW }, { password: PW2, again: PW2 }, FAST)]
@@ -374,6 +402,11 @@ const WRONG = "err_crypt_wrong", NEWER = "err_crypt_newer";
   await W.reopen(wOpened.ring, wText, FAST);
   const wChanged = await W.change(wOpened.ring, { recovery: wMade.recovery }, { password: PW2, again: PW2 }, FAST);
   await W.prove(wChanged, { password: PW2 });
+  const keysBefore = calls.deriveKey.length + calls.importKey.length;
+  const early = [await refused(() => W.open("not json", { password: PW }, FAST)), await refused(() => W.open(mutated(["data"], () => "!!"), { password: PW }, FAST)),
+    await refused(() => W.open(mutated(["version"], () => 9), { password: PW }, FAST)), await refused(() => W.open(mutated(["keys", 0, "salt"], (v) => v.slice(0, -4)), { recovery: wMade.recovery }, FAST))];
+  ok("a file damaged where anyone can see it, or of a kind not known, is refused before any key is imported or derived: the password and the code are not touched",
+    early.join() === [DAMAGED, DAMAGED, NEWER, DAMAGED].join() && calls.deriveKey.length + calls.importKey.length === keysBefore, early.join());
   ok("every key the module makes or imports is asked for as one which cannot be exported, and the keys it gets say so; nothing exports, wraps or generates a key",
     calls.importKey.length >= 8 && calls.deriveKey.length >= 5 && [...calls.importKey, ...calls.deriveKey].every(c => c.extractable === false)
     && calls.keys.every(k => k.extractable === false) && calls.other.length === 0);
@@ -490,10 +523,10 @@ const WRONG = "err_crypt_wrong", NEWER = "err_crypt_newer";
   ok("there were refusals of every sort among these, and none of them nor any text of theirs in the three languages holds the password, the code, or a part of either",
     caught.length === 10 && caught.every(isRule) && ![SECRET, SECRET.slice(0, 10), CODE, CODE_FLAT, CODE.slice(0, 10), PW].some(s => said.includes(s)));
   ok("every refusal the module makes has its text in the three languages, none of them a warning, and its placeholders are the same in the three",
-    ["err_crypt_wrong", "err_crypt_newer", "err_crypt_short", "err_crypt_repeat", "err_crypt_sequence", "err_crypt_name", "err_crypt_differ", "err_crypt_selfcheck", "err_crypt_unavailable", "err_crypt_tool"]
+    ["err_crypt_wrong", "err_crypt_damaged", "err_crypt_newer", "err_crypt_short", "err_crypt_repeat", "err_crypt_sequence", "err_crypt_name", "err_crypt_differ", "err_crypt_selfcheck", "err_crypt_unavailable", "err_crypt_tool"]
       .every(key => LANGS.every(l => I18N.t(l, key, { min: 16 }).length > 10 && !I18N.t(l, key, { min: 16 }).includes("{")) && Rules.level(key) === "err"));
-  ok("a wrong password or code or a damaged file and a file of a kind not known are two sentences, and they are not the same one in any language",
-    LANGS.every(l => I18N.t(l, WRONG) !== I18N.t(l, NEWER)));
+  ok("a wrong password or code, a file damaged where no one can tell, a file damaged where anyone can see it and a file of a kind not known are three sentences, and no two are the same in any language",
+    LANGS.every(l => new Set([WRONG, DAMAGED, NEWER].map(k => I18N.t(l, k))).size === 3));
   const html = readFileSync(path.join(APP, "app.html"), "utf8");
   const policy = html.match(/http-equiv="Content-Security-Policy"\s+content="([^"]*)"/)[1];
   ok("the page's policy has no 'wasm-unsafe-eval': the cost of a password is the WebCrypto's, not a library's", policy.includes("script-src 'self'") && !policy.includes("wasm-unsafe-eval"));
