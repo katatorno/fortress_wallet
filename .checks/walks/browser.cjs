@@ -13,6 +13,8 @@
 
 "use strict";
 
+const { BUY_PAGE } = require("../buy-page.cjs");
+
 module.exports = async function walk(h) {
   const { lang, js, send, waitFor, quiet, check, see, net, errors, errorWhere, state, clear, reload, base, KEY } = h;
   const q = JSON.stringify;
@@ -188,6 +190,33 @@ module.exports = async function walk(h) {
   const noLimitWindow = await priceWindow();
   check("the price window is off too", noLimitWindow.says === true && hasButton(noLimitWindow.buttons, await js("t('btn_prices_download')"), true), noLimitWindow);
   check("the table says no for the rates and the download", same(await table(), await expected([1, 1, 0, 0, 1])), await table());
+
+  // ---------------------------------------------------------------- 5b. the form of a purchase in the same browser
+  // gold in the tab of the metals is a paper with quotes: with a time limit its form has the button of the price of a day; without one a sentence stands there
+  state.phase = "browser-buy";
+  const loggedBefore = errors.length, netBefore = net.length;
+  await js(BUY_PAGE);
+  await tab("Texts.categoryLabel(Store.get(), 'metals')");
+  const noDay = await js(`({ button: !!buyBtn(t('btn_price_of_day')), says: buyP().textContent.includes(t('buy_price_by_hand')), cost: buyP().textContent.includes(t('search_cost', { perDay: 20 })) })`);
+  check("without AbortSignal.timeout the form of a purchase has no button of the price of a day: a sentence says the price is typed, and the cost of a question is not told", noDay.button === false && noDay.says === true && noDay.cost === false, noDay);
+  // the currency of the paper which the wallet lacks, as a paper found would have (the search is off here): the row of the rate, with its sentence and no button
+  await js("delete Store.get().settings.fx.USD; buyMode('buy_mode_held'); true"); await quiet();
+  await js("buyMode('buy_mode_bought'); true"); await quiet();
+  const noRate = await js(`({ row: buyState().labels.includes(t('buy_rate_field', { currency: 'USD' })), button: !!buyBtn(t('btn_rate_fetch')), text: buyP().textContent })`);
+  check("a currency the wallet lacks has its row for the rate, but no button to get it: the help says the rate is given, and the sentence of the rates says why", noRate.row === true && noRate.button === false
+    && noRate.text.includes(await js("t('buy_rate_by_hand', { currency: 'USD' })")) && noRate.text.includes(await js("t('browser_rates_unsupported')")) && !noRate.text.includes(await js("t('buy_rate_help', { currency: 'USD' })")), noRate);
+  check("the form of a purchase asked nothing of the network, and logged nothing", net.length === netBefore && errors.length === loggedBefore, [net.length - netBefore, errors.slice(loggedBefore)]);
+  // the price typed by hand: the purchase is made as ever (the wallet is read again, with the currency it has)
+  await app("delete AbortSignal.timeout;");
+  await js(BUY_PAGE);
+  await tab("Texts.categoryLabel(Store.get(), 'metals')");
+  const had = await js("Store.get().transactions.length");
+  await js("buyFill(t('buy_how_many'), ['1']); buyFill(t('buy_how_much'), ['2000']); true"); await quiet();
+  await js("buyBtn(t('btn_buy_add')).click()"); await quiet(); await clear();
+  const made = await js(`(() => { const d = Store.get(), x = d.transactions.at(-1); return { count: d.transactions.length, type: x?.type, asset: d.assets.find(a => a.id === x?.asset_id)?.ticker, quantity: x?.quantity, price: x?.price }; })()`);
+  check("a purchase with the price typed by hand is made all the same: one more transaction, one gold at 2000, and the form is empty again", made.count === had + 1 && made.type === "buy" && made.asset === "XAU" && made.quantity === 1 && made.price === 2000
+    && (await js("buyCtrls(t('buy_how_much'))[0].value")) === "", made);
+  check("that purchase asked nothing of the network either, and the console is clean", net.length === netBefore && errors.length === loggedBefore, [net.length - netBefore, errors.slice(loggedBefore)]);
 
   // ---------------------------------------------------------------- 6. without the file picker
   state.phase = "browser-files";

@@ -4371,9 +4371,9 @@ pl = "Pobieranie dzisiejszych kursów EBC"
 pt = "Obter as taxas do BCE de hoje"
 
 [browser_rates_means]
-en = "With no, the button for the ECB rates is off; type the rates in by hand."
-pl = "Przy „nie” przycisk kursów EBC jest wyłączony; wpisz kursy ręcznie."
-pt = "Com não, o botão das taxas do BCE está desligado; escreva as taxas à mão."
+en = "With no, the button for the ECB rates is off, and the form of a purchase has no button for the price of a day or for a rate; type them in by hand."
+pl = "Przy „nie” przycisk kursów EBC jest wyłączony, a formularz zakupu nie ma przycisku ceny z dnia ani kursu; wpisz je ręcznie."
+pt = "Com não, o botão das taxas do BCE está desligado e o formulário de compra não tem o botão do preço de um dia nem o de uma taxa; escreva-os à mão."
 
 [browser_prices_name]
 en = "Downloading prices, with a stop"
@@ -4381,9 +4381,9 @@ pl = "Pobieranie notowań z możliwością zatrzymania"
 pt = "Descarregar cotações, com paragem"
 
 [browser_prices_means]
-en = "With no, the price window cannot download; use a newer browser or tools/fetch-prices.cjs."
-pl = "Przy „nie” okno notowań niczego nie pobierze; użyj nowszej przeglądarki albo tools/fetch-prices.cjs."
-pt = "Com não, a janela das cotações não descarrega nada; use um navegador mais recente ou tools/fetch-prices.cjs."
+en = "With no, the price window cannot download and the search for a paper is off; use a newer browser or tools/fetch-prices.cjs, and type the paper in by hand."
+pl = "Przy „nie” okno notowań niczego nie pobierze, a wyszukiwanie papieru jest wyłączone; użyj nowszej przeglądarki albo tools/fetch-prices.cjs, a papier wpisz ręcznie."
+pt = "Com não, a janela das cotações não descarrega nada e a pesquisa de um título está desligada; use um navegador mais recente ou tools/fetch-prices.cjs, e escreva o título à mão."
 
 [browser_remember_name]
 en = "Remembering the file"
@@ -4674,6 +4674,11 @@ en = "Get the price of that day"
 pl = "Pobierz cenę z tego dnia"
 pt = "Obter o preço desse dia"
 
+[buy_price_by_hand]
+en = "This browser cannot give a request a time limit, so the price of that day cannot be fetched here; type the price in."
+pl = "Ta przeglądarka nie umie nałożyć na zapytanie limitu czasu, więc ceny z tego dnia nie da się tu pobrać; wpisz cenę ręcznie."
+pt = "Este navegador não consegue dar um limite de tempo a um pedido, por isso o preço desse dia não pode ser obtido aqui; escreva o preço à mão."
+
 [buy_price_day]
 en = "Close of {day} ({weekday})"
 pl = "Zamknięcie z {day} ({weekday})"
@@ -4783,6 +4788,11 @@ pt = "Taxa de {currency}"
 en = "The wallet does not count in {currency} yet: give today's rate, how many {currency} are 1 EUR, or get it."
 pl = "Portfel nie liczy jeszcze w {currency}: podaj dzisiejszy kurs, ile {currency} to 1 EUR, albo go pobierz."
 pt = "A carteira ainda não conta em {currency}: indique a taxa de hoje, quantas {currency} são 1 EUR, ou obtenha-a."
+
+[buy_rate_by_hand]
+en = "The wallet does not count in {currency} yet: give today's rate, how many {currency} are 1 EUR."
+pl = "Portfel nie liczy jeszcze w {currency}: podaj dzisiejszy kurs, ile {currency} to 1 EUR."
+pt = "A carteira ainda não conta em {currency}: indique a taxa de hoje, quantas {currency} são 1 EUR."
 
 [buy_rate_account]
 en = "The amount taken from the account is counted at this rate too."

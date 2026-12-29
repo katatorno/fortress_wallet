@@ -308,6 +308,31 @@ ok("every Browser.can in the page asks for an extra of the check, and every extr
 ok("the search for what the page asks the browser finds a call and a row of the table, and a key which is not asked for",
   asked({ "a.jsx": "if(Browser.can(\"xtb\")) a(); { key: \"files\", name: \"browser_files_name\" } { key: \"other\", name: \"x\" } Browser.can(other);" }).join() === "xtb,files");
 
+// what a question to the network needs of the browser: a request with a time limit (`rates`), and for a download which can be stopped (`prices`) the means to stop it as well
+const QUESTIONS = { search: "rates", closeOn: "rates", rateOf: "rates", fetchFx: "rates", fetchPrices: "prices", download: "prices" };
+/** The questions of `Online` which a view of `views` (`{ file: text }`) asks with no `Browser.can` in the file for what they need (`prices` holds `rates`, so it does for a question which needs the time limit alone). */
+function unguarded(views) {
+  return Object.entries(views).flatMap(([file, text]) => {
+    const { code, strings } = scan(text);
+    const keys = [...code.matchAll(/\bBrowser\.can\(\s*(["'])(\d+)\1\s*\)/g)].map(m => strings[Number(m[2])]);
+    const calls = [...new Set([...code.matchAll(/\bOnline\.(\w+)\s*\(/g)].map(m => m[1]).filter(name => Object.hasOwn(QUESTIONS, name)))];
+    return calls.filter(name => !keys.some(k => k === QUESTIONS[name] || (QUESTIONS[name] === "rates" && k === "prices")))
+      .map(name => `${file}: Online.${name} needs Browser.can("${QUESTIONS[name]}")`);
+  });
+}
+const viewFiles = Object.fromEntries(Object.entries(jsSources).filter(([file]) => /^scripts\/[^/]+\.jsx$/.test(file)));
+ok("every view which asks the network (a search, the close of a day, a rate, the ECB rates, a download) asks Browser.can for what that needs: the time limit of a request (rates), and for a download the means to stop it (prices)",
+  !unguarded(viewFiles).length, unguarded(viewFiles).join(" | "));
+const onlineText = read("scripts/core/online.js");
+const given = (/return \{ ([\w, ]+) \};\s*\}\)\(\);\s*$/.exec(onlineText)?.[1] ?? "").split(", ").filter(name => !["services", "proxy", "outline"].includes(name));
+ok("the list of questions which need the browser holds each question `Online` gives, and none which it does not give", given.length > 3 && given.slice().sort().join() === Object.keys(QUESTIONS).sort().join(), given.join(", "));
+ok("the search for a question asked unguarded finds a call with no Browser.can, one with a key which is not its own, and one which asks for the time limit where a stop is needed, and takes a call asked for, a call in a comment and one in a string for none",
+  has(unguarded({ "A.jsx": "Online.closeOn(a)" }), "A.jsx: Online.closeOn needs Browser.can(\"rates\")")
+  && has(unguarded({ "A.jsx": "if(Browser.can(\"xtb\")) Online.rateOf(a)" }), "Online.rateOf")
+  && has(unguarded({ "A.jsx": "if(Browser.can(\"rates\")) Online.fetchPrices(a)" }), "Online.fetchPrices needs Browser.can(\"prices\")")
+  && !unguarded({ "A.jsx": "if(Browser.can(\"rates\")) Online.closeOn(a); if(Browser.can(\"prices\")) { Online.search(a); Online.fetchPrices(a); }" }).length
+  && !unguarded({ "A.jsx": "// Online.closeOn(a)\nconst s = \"Online.rateOf(a)\"; Online.proxy();" }).length);
+
 // ---------------------------------------------------------------- the docs name what the check holds
 /** The faults of a table of the docs against the list: a thing with no row, a row of no thing, a level or a version which differs. */
 function tableProblems(doc, things) {
