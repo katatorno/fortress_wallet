@@ -316,6 +316,7 @@ ok("number formats", I18N.money("en", 12345.6) === "€12,346" && I18N.money("pl
     PLACEHOLDER.every(k => langs.every(l => strings[k][l].includes("{plan}") && strings[k][l].includes("{dashboard}") && !strings[k][l].includes("{settings}"))));
   ok("no text of the file sends to the targets of the settings, in any language",
     !Object.keys(strings).filter(k => k !== I18N.META).some(k => langs.some(l => SENDS_TO_TARGETS.test(strings[k][l] || ""))));
+  ok("the chart of the calculator is named for the plan in every language: its title holds the name of the panel My plan", langs.every(l => strings.chart_before_after[l].includes(strings.plan_title[l])));
   ok("the search for a text which sends to the targets of the settings finds one in each language, and none which names the panel",
     langs.every(l => SENDS_TO_TARGETS.test(l === "en" ? "(Settings → targets)" : l === "pl" ? "(Ustawienia → cele)" : "(Definições → objetivos)")
       && sendsToPanel("(" + strings.plan_title[l] + ")", l)

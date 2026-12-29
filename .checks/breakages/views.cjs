@@ -888,6 +888,7 @@ module.exports = [
   ["dashboard: the group of cash holds the accounts outside the plan too", DASHBOARD_JSX, "const accounts = rows.filter(r => r.kind === \"account\");", "const accounts = rows.filter(r => r.kind === \"account\").concat(Valuation.outsidePlan(data, summ).filter(o => o.kind === \"account\"));", { "walk": "plan" }],
   ["widgets: the accounts of the plan have the colour of the equities", WIDGETS_JSX, "const ACCOUNT_CLS = \"c7\";", "const ACCOUNT_CLS = \"c1\";", { "walk": "plan" }],
   ["widgets: the accounts of the plan have the grey of what has no colour", WIDGETS_JSX, "const ACCOUNT_CLS = \"c7\";", "const ACCOUNT_CLS = \"cn\";", { "walk": "plan" }],
+  ["calculator: the chart of the shares is named as the map of the portfolio", CALCULATOR_JSX, "<Panel title={T(\"chart_before_after\")} icon=\"bar_chart\">", "<Panel title={T(\"chart_composition\")} icon=\"bar_chart\">", { "walk": "plan" }],
   ["calculator: the chart has no band behind the accounts", CALCULATOR_JSX, "tints={items.map(r => r.kind === \"account\" ? ACCOUNT_CLS : null)}", "tints={items.map(r => null)}", { "walk": "plan" }],
   ["calculator: the band behind an account has the colour of the equities", CALCULATOR_JSX, "r.kind === \"account\" ? ACCOUNT_CLS : null)}", "r.kind === \"account\" ? \"c1\" : null)}", { "walk": "plan" }],
   ["calculator: the legend of the chart does not name the band", CALCULATOR_JSX, "tintName={T(\"cash\")}", "tintName={T(\"btn_save\")}", { "walk": "plan" }],
