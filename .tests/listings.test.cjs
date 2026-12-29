@@ -39,6 +39,12 @@ const BY_HAND = [["US", "US", "USD"], ["WAR", "PL", "PLN"], ["XETRA", "DE", "EUR
   ok("the exchange of a symbol is the code after its last dot, and a symbol of an exchange the table lacks, or of none, has none",
     Listings.exchangeOf("PKN.WAR")?.code === "WAR" && Listings.exchangeOf("A.B.US")?.code === "US" && Listings.exchangeOf("PKY.LSE") === null
     && ["PKN", "", ".", 5, null, undefined].every(v => Listings.exchangeOf(v) === null));
+  ok("a symbol in its parts: the code before the last dot, the ending after it and the exchange which has it, none where the table lacks it", (() => {
+    const a = Listings.parts("PKN.WAR"), b = Listings.parts("A.B.US"), c = Listings.parts("XAUUSD.FOREX");
+    return a.code === "PKN" && a.ending === "WAR" && a.exchange.code === "WAR" && b.code === "A.B" && b.ending === "US" && b.exchange.code === "US"
+      && c.code === "XAUUSD" && c.ending === "FOREX" && c.exchange === null;
+  })());
+  ok("a text with no dot, with nothing before it or after it, and what is no text, has no parts", ["PKN", "", ".", ".WAR", "PKN.", 5, null, undefined].every(v => Listings.parts(v) === null));
   const TICKERS = [["PKN.WAR", "PKN.PL"], ["WEBN.XETRA", "WEBN.DE"], ["NKE.US", "NKE.US"], ["GALP.LS", "GALP.PT"], ["PKY1.F", "PKY1.F"], ["NESN.SW", "NESN.CH"], ["OMV.VI", "OMV.AT"]];
   ok("a symbol is the ticker a broker writes: the code before the dot and the broker's ending", TICKERS.every(([symbol, ticker]) => Listings.brokerTicker(symbol) === ticker),
     TICKERS.map(([s]) => Listings.brokerTicker(s)).join());

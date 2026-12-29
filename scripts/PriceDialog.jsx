@@ -81,25 +81,20 @@ function _priceCame(app, { question, result, reason, message }) {
 /** A translated text with the values of its `{placeholders}` in bold; each part is set as text, never as HTML. */
 const _priceBold = (text, values) => text.split(/\{(\w+)\}/).map((part, i) => i % 2 ? <strong>{values[part]}</strong> : part);
 
-/** What a download would send, and to whom (`Online.outline`). */
+/** What a download would send, and to whom (`Online.outline`): a service nothing would go to is not named, and the rates say why they go. */
 function _priceSent(app, sent) {
   const { T } = app;
-  const { prices, rates } = Online.services;
   return (
     <Panel stripe color="wrn" icon="outbound" title={T("prices_sent_title")}>
       <stack gap="sm">
         {sent.prices || sent.rates
           ? [
-            <span>{sent.prices
-              ? _priceBold(T("prices_sent_prices"), { host: sent.prices.host, via: sent.prices.via, symbols: sent.prices.symbols.join(", "),
-                date: Dates.dayMonthYear(sent.prices.since) })
-              : _priceBold(T("prices_sent_no_prices"), { host: prices.host })}</span>,
-            <span>{sent.rates
-              ? _priceBold(T("prices_sent_rates"), { host: sent.rates.host, codes: sent.rates.currencies.join(", "),
-                date: Dates.dayMonthYear(sent.rates.since) })
-              : _priceBold(T("prices_sent_no_rates"), { host: rates.host })}</span>,
+            sent.prices ? <span>{_priceBold(T("prices_sent_prices"), { host: sent.prices.host, via: sent.prices.via,
+              symbols: sent.prices.symbols.join(", "), date: Dates.dayMonthYear(sent.prices.since) })}</span> : null,
+            sent.rates ? <span>{_priceBold(T("prices_sent_rates"), { host: sent.rates.host, codes: sent.rates.currencies.join(", "),
+              date: Dates.dayMonthYear(sent.rates.since) })}</span> : null,
             <span>{T("prices_sent_seen")}</span>,
-          ]
+          ].filter(Boolean)
           : <span>{T("prices_sent_nothing")}</span>}
         <strong>{T("prices_not_sent")}</strong>
       </stack>
@@ -323,7 +318,7 @@ function _priceRender(w) {
     return;
   }
   const found = PriceHistory.gaps(data, Dates.today(), w.first);
-  const sent = Online.outline(found.list);
+  const sent = Online.outline(found.list, Settings.keyOf(data));
   const keyed = !!Settings.shownKey(data);
   const ready = keyed && !w.changingKey;
   const can = Browser.can("prices"); // a browser which cannot stop a download, or give a request a time limit, starts none

@@ -182,6 +182,14 @@ const take = (s, d) => ({ question, rows, rates }) => {
       && metals.every(m => PriceHistory.series({ category: "equities", ticker: m.ticker, price_symbol: "" }) === null
         && same(PriceHistory.series({ category: "equities", ticker: m.ticker, price_symbol: "ABC.US" }), { symbol: "ABC.US", metal: false })),
       JSON.stringify(metals));
+    const gold = metals[0];
+    ok("a close is asked with the series of the paper and how many of its units the price covers: a gram of gold is a troy ounce's price over 31.1034768, an ounce, a share and a unit the metal lacks are 1",
+      same(PriceHistory.closeQuestion({ category: "metals", ticker: gold.ticker, unit: "g", price_symbol: "" }), { symbol: gold.service, metal: true, units: 31.1034768 })
+      && same(PriceHistory.closeQuestion({ category: "metals", ticker: gold.ticker, unit: "oz", price_symbol: "" }), { symbol: gold.service, metal: true, units: 1 })
+      && same(PriceHistory.closeQuestion({ category: "equities", ticker: "PKN.PL", unit: "pcs", price_symbol: "PKN.WAR" }), { symbol: "PKN.WAR", metal: false, units: 1 })
+      && same(PriceHistory.closeQuestion({ category: "metals", ticker: gold.ticker, unit: "kg", price_symbol: "" }), { symbol: gold.service, metal: true, units: 1 }));
+    ok("and none for a paper with no series: one typed by hand, or a metal of one's own", PriceHistory.closeQuestion({ category: "equities", ticker: "", unit: "pcs", price_symbol: "" }) === null
+      && PriceHistory.closeQuestion({ category: "metals", ticker: "XPT", unit: "oz", price_symbol: "" }) === null);
     const foreign = PriceHistory.questions(wallet(WalletFile, { fx: { "my savings": 2 } }), SINCE);
     ok("a wallet without a currency code has no rates question", foreign.length && !foreign.some(q => q.kind === "rates"),
       JSON.stringify(foreign.at(-1)));
@@ -961,13 +969,28 @@ const take = (s, d) => ({ question, rows, rates }) => {
     const { s, got } = await on("2026-11-16");
     ok("the close of a day is asked once, from ten days before it, with the key in a header, and is the close of that day: 83 (the session after it closed at 84, the one before at 82)",
       s.sent.length === 1 && s.sent[0].url === `${PROXY}/eod/PKN.WAR?from=2026-11-06` && same(s.sent[0].opts.headers, { "X-Price-Key": KEY }) && same(got, { close: 83, day: "2026-11-16" }), JSON.stringify([s.sent.map(r => r.url), got]));
-    ok("a day with no session (a Saturday) has the close of the session before it, and says which day it is from", same((await on("2026-11-14")).got, { close: 82, day: "2026-11-13" }));
-    ok("so does a day of a long weekend with the rows out of order: the last session before it, whatever the order of the rows", same((await on("2026-11-15", [...DAYS].reverse())).got, { close: 82, day: "2026-11-13" })
-      && same((await on("2026-11-15", [DAYS[2], DAYS[0], DAYS[4], DAYS[1], DAYS[3]])).got, { close: 82, day: "2026-11-13" }));
-    ok("a day which has no close yet (today, before the session is closed) is the last one known", same((await on("2026-11-18")).got, { close: 84, day: "2026-11-17" }));
-    ok("rows of days after it are left out, and a row with a close which is no price is no row: the one before it is taken", same((await on("2026-11-16", eod([["2026-11-16", 82, 0], ["2026-11-13", 81, 82], ["2026-11-17", 83, 84]]))).got, { close: 82, day: "2026-11-13" })
-      && same((await on("2026-11-16", eod([["2026-11-16", 82, "x"], ["2026-11-13", 81, -2], ["2026-11-12", 80, null], ["2026-11-10", 79, 80]]))).got, { close: 80, day: "2026-11-10" }));
-    ok("a row with a day which is none is no row, one with a time of day in it too", same((await on("2026-11-16", eod([["2026-11-31", 1, 99], ["soon", 1, 98], [null, 1, 97], ["2026-11-14T10:00:00", 1, 96], ["2026-11-13", 81, 82]]))).got, { close: 82, day: "2026-11-13" }));
+    ok("a day with no session (a Saturday) has the close of the session before it, and says which day it is from", same((await on("2026-11-14")).got, { close: 82, day: "2026-11-13", why: "weekend" }));
+    ok("so does a day of a long weekend with the rows out of order: the last session before it, whatever the order of the rows", same((await on("2026-11-15", [...DAYS].reverse())).got, { close: 82, day: "2026-11-13", why: "weekend" })
+      && same((await on("2026-11-15", [DAYS[2], DAYS[0], DAYS[4], DAYS[1], DAYS[3]])).got, { close: 82, day: "2026-11-13", why: "weekend" }));
+    ok("a row of a weekend is no close, as the history does not keep one: of a Saturday's and a Sunday's rows the Friday's is taken for a Sunday, for the Saturday and for the Monday before its session",
+      same((await on("2026-11-15", eod([["2026-11-14", 90, 91], ["2026-11-15", 92, 93], ["2026-11-13", 81, 82]]))).got, { close: 82, day: "2026-11-13", why: "weekend" })
+      && same((await on("2026-11-14", eod([["2026-11-14", 90, 91], ["2026-11-13", 81, 82]]))).got, { close: 82, day: "2026-11-13", why: "weekend" })
+      && same((await on("2026-11-16", eod([["2026-11-14", 90, 91], ["2026-11-13", 81, 82]]))).got, { close: 82, day: "2026-11-13", why: "no_session" })
+      && same((await on("2026-11-15", eod([["2026-11-14", 90, 91]]))).got, { refused: "none", first: null }));
+    ok("a day which has no close yet (today, before the session is closed) is the last one known", same((await on("2026-11-18", DAYS, { on: "2026-11-18" })).got, { close: 84, day: "2026-11-17", why: "not_yet" }));
+    ok("rows of days after it are left out, and a row with a close which is no price is no row: the one before it is taken", same((await on("2026-11-16", eod([["2026-11-16", 82, 0], ["2026-11-13", 81, 82], ["2026-11-17", 83, 84]]))).got, { close: 82, day: "2026-11-13", why: "no_session" })
+      && same((await on("2026-11-16", eod([["2026-11-16", 82, "x"], ["2026-11-13", 81, -2], ["2026-11-12", 80, null], ["2026-11-10", 79, 80]]))).got, { close: 80, day: "2026-11-10", why: "no_session" }));
+    ok("a row with a day which is none is no row, one with a time of day in it too", same((await on("2026-11-16", eod([["2026-11-31", 1, 99], ["soon", 1, 98], [null, 1, 97], ["2026-11-14T10:00:00", 1, 96], ["2026-11-13", 81, 82]]))).got, { close: 82, day: "2026-11-13", why: "no_session" }));
+    {
+      const gone = eod([["2026-11-13", 81, 82], ["2026-11-12", 80, 81]]), asked = async (day, today) => (await on(day, gone, { on: today })).got;
+      const week = { close: 82, day: "2026-11-13", why: "weekend" }, soon = { close: 82, day: "2026-11-13", why: "not_yet" }, none = { close: 82, day: "2026-11-13", why: "no_session" };
+      ok("a close of an earlier day says why: a Saturday or a Sunday had no session (today or not); today or yesterday, a weekday, may not be closed yet; an earlier weekday had no session",
+        same(await asked("2026-11-14", "2026-11-14"), week) && same(await asked("2026-11-15", "2026-11-16"), week)
+        && same(await asked("2026-11-16", "2026-11-16"), soon) && same(await asked("2026-11-16", "2026-11-17"), soon)
+        && same(await asked("2026-11-16", "2026-11-18"), none) && same(await asked("2026-11-16", "2026-12-29"), none),
+        JSON.stringify([await asked("2026-11-16", "2026-11-16"), await asked("2026-11-16", "2026-11-18"), await asked("2026-11-14", "2026-11-14")]));
+      ok("a close of the day asked says nothing of why, and a refusal gives no reason of that kind", !("why" in (await on("2026-11-13", gone, { on: "2026-11-13" })).got) && !("why" in (await on("2026-11-05", gone)).got));
+    }
     ok("a close as a text of a number is a price, the opening is not read", same((await on("2026-11-16", eod([["2026-11-16", "x", "83.5"]]))).got, { close: 83.5, day: "2026-11-16" }));
     const early = await on("2026-11-05");
     ok("where nothing is up to that day it is refused as `none`, with the first day the service has a close from: a free key reaches back a year only", same(early.got, { refused: "none", first: "2026-11-10" }), JSON.stringify(early.got));
@@ -976,7 +999,7 @@ const take = (s, d) => ({ question, rows, rates }) => {
     ok("the close of a metal held in grams is the ounce's in cents first, then divided by the units of the quotation: 3000.127 is 3000.13, over 31.1034768, kept to the millionth", gold.got.day === "2026-01-13" && gold.got.close === Math.round(3000.13 / 31.1034768 * 1e6) / 1e6, JSON.stringify(gold.got));
     const share = await on("2026-01-13", GOOD["TWO.US"], { units: 1 }, "TWO.US");
     ok("a share's close is not divided, whatever else it is given", same(share.got, { close: 21, day: "2026-01-13" }));
-    ok("a close which would be a price only above 1e12 or at 0 after the division is none: a row of such a close is no row", same((await on("2026-11-16", eod([["2026-11-16", 1, 1e13], ["2026-11-13", 1, 5]]))).got, { close: 5, day: "2026-11-13" }));
+    ok("a close which would be a price only above 1e12 or at 0 after the division is none: a row of such a close is no row", same((await on("2026-11-16", eod([["2026-11-16", 1, 1e13], ["2026-11-13", 1, 5]]))).got, { close: 5, day: "2026-11-13", why: "no_session" }));
     const never = service({});
     const bads = [];
     for(const [symbol, day] of [["x", "2026-11-16"], ["PKN WAR", "2026-11-16"], ["PKN.WAR&x=1", "2026-11-16"], ["", "2026-11-16"], [null, "2026-11-16"], ["PKN.WAR", "2026-13-01"], ["PKN.WAR", "soon"], ["PKN.WAR", ""], ["PKN.WAR", null], ["PKN.WAR", "2026-2-3"]]) {
@@ -1013,6 +1036,41 @@ const take = (s, d) => ({ question, rows, rates }) => {
     ok("a close is asked every time: nothing of it is kept", again.sent.length === 2);
   }
 
+  // -------------------------------------------------------------- the rate of one currency, asked once at a click
+  {
+    const RATE = { base: "EUR", date: "2026-12-26", rates: { USD: 1.17 } };
+    const s = service({ rates: RATE });
+    const got = await s.Online.rateOf("USD");
+    ok("the rate of a currency is asked once of the rate service, for one code, with no key, past the cache, with a signal to give it up",
+      same(got, { rate: 1.17, date: "2026-12-26" }) && s.sent.length === 1 && s.sent[0].url === "https://api.frankfurter.dev/v1/latest?base=EUR&symbols=USD"
+      && s.sent[0].key === undefined && Object.keys(s.sent[0].opts).sort().join() === "cache,signal" && s.sent[0].opts.cache === "no-store", JSON.stringify([got, s.sent]));
+    const texty = service({ rates: { rates: { USD: "1.17" } } });
+    ok("a rate written as a text is a number when it is given", same((await texty.Online.rateOf("USD")).rate, 1.17));
+    const nowhere = service({ rates: { rates: { USD: 1.17 } } });
+    ok("an answer with no date is of today", (await nowhere.Online.rateOf("USD")).date === nowhere.Dates.today());
+    const odd = [];
+    for(const code of ["EUR", "", "my savings", "usd", "US", "USDT1", undefined, 5]) {
+      const one = service({ rates: RATE });
+      const res = await one.Online.rateOf(code);
+      if(!same(res, { refused: "code" }) || one.sent.length) odd.push(String(code));
+    }
+    ok("a text which is no currency code, and the euro itself, is refused as `code` and nothing is asked", !odd.length, odd.join(" "));
+    const words = [];
+    for(const [name, answer, want] of [["no rate for the code", { base: "EUR", rates: { PLN: 4.2 } }, "service"], ["zero", { rates: { USD: 0 } }, "service"],
+      ["negative", { rates: { USD: -1.1 } }, "service"], ["text which is no number", { rates: { USD: "much" } }, "service"], ["not a number", { rates: { USD: null } }, "service"],
+      ["no rates at all", {}, "service"], ["a refusal of the service", refusal(500, "x"), "service"], ["a refused status with a good body", response(503, RATE), "service"], ["a failing network", () => { throw new Error("down"); }, "failed"]]) {
+      const one = service({ rates: answer });
+      const res = await one.Online.rateOf("USD");
+      if(!same(res, { refused: want }) || one.sent.length !== 1) words.push(`${name}: ${JSON.stringify(res)}`);
+    }
+    ok("an answer without a rate which may be taken is the service's failing, a network which fails is `failed`, each after one question", !words.length, words.join("; "));
+    const stop = new AbortController();
+    stop.abort();
+    const gone = service({ rates: (url, opts) => { if(opts.signal.aborted) throw new Error("aborted"); return { ok: true, status: 200, headers: { get: () => null }, json: async () => RATE }; } });
+    ok("one given up at a stop is `stopped`, the stop being joined to the question's own signal", same(await gone.Online.rateOf("USD", { signal: stop.signal }), { refused: "stopped" }));
+    ok("and the same question with no stop is answered", same(await gone.Online.rateOf("USD"), { rate: 1.17, date: "2026-12-26" }));
+  }
+
   // -------------------------------------------------------------- the whole way: a search, the close of the day, the purchase, the import
   // The broker's export is made up here; nothing is the owner's. Orlen of Warsaw: found by "orlen", bought on 1 December in zlotys from the home account in euros, imported as the broker writes it.
   {
@@ -1032,9 +1090,10 @@ const take = (s, d) => ({ question, rows, rates }) => {
       return a.price_symbol === "PKN.WAR" && a.ticker === "PKN.PL" && a.currency === "PLN" && !WalletFile.check(d).length;
     })());
     const x = { date: "2026-12-20", names: { "PKN.PL": "Orlen SA" }, closed: [], cash: [], lots: [{ id: "7", ticker: "PKN.PL", side: "BUY", volume: 3, openPrice: 75, openDate: "2026-12-01", price: 80 }] };
-    let refusedWith = null;
-    try { Xtb.apply(d, x); } catch(e) { refusedWith = e.key; }
+    let refusedWith = null, named = null;
+    try { Xtb.apply(d, x); } catch(e) { refusedWith = e.key; named = e.vars?.name; }
     ok("the broker's export of the same lot, imported over the purchase made by hand, is refused for the quantity it would count twice, as it is for any instrument, and nothing changes", refusedWith === "err_xtb_quantity" && d.assets.filter(a => a.price_symbol === "PKN.WAR").length === 1);
+    ok("and the refusal names the paper, so that the entry made by hand can be found", named === found.name, String(named));
     Transactions.remove(d, [d.transactions.at(-1).id]);
     const imported = Xtb.apply(d, x);
     ok("with the purchase of the same lot taken out, the import is of the one instrument: the paper which the search made, whose ticker is the broker's, none is added",

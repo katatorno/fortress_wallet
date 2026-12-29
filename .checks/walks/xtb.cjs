@@ -103,11 +103,11 @@ module.exports = async function walk(h) {
   check("1. the import is in the market's tab and in no other", JSON.stringify(where) === JSON.stringify([market]), where);
   await tab(market);
   const order = await js("order()");
-  const [tInstruments, tAdd, tRates] = [await T("instruments_title"), await T("add_instrument_title"), await T("fx_title")];
+  const [tInstruments, tRates] = [await T("instruments_title"), await T("fx_title")];
   see("1. the panels and folded sections of the market's tab", order);
   // its own folded section of the steps is the next heading inside it, so the exchange rates are two places after it
-  check("1. it stands under the instruments and the form of a new one, above the exchange rates, and is folded, with the section of the steps of the download as the first heading in it",
-    order.indexOf(tInstruments) >= 0 && order.indexOf(tAdd) > order.indexOf(tInstruments) && order.indexOf(title) === order.indexOf(tAdd) + 1
+  check("1. it stands under the instruments (the form of a new one is above them now, with the purchases), above the exchange rates, and is folded, with the section of the steps of the download as the first heading in it",
+    order.indexOf(tInstruments) >= 0 && order.indexOf(title) === order.indexOf(tInstruments) + 1
     && order.indexOf(await T("import_steps_title")) === order.indexOf(title) + 1 && order.indexOf(tRates) === order.indexOf(title) + 2
     && await js("imp().open === false"), order);
   await unfold();

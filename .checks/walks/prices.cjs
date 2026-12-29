@@ -14,8 +14,8 @@ module.exports = async function walk(h) {
   const KEY2 = "SECONDKEY5678ABCD";
   await js(`window.openTab = (label) => { const b = [...document.querySelectorAll('.sidebar button')].find(b => b.getAttribute('aria-label') === label); if(!b) return false; b.click(); return true; };
     window.rowOf = (name) => [...document.querySelectorAll('.view .edit-grid tbody tr')].find(r => r.querySelector('input')?.value === name);
-    window.typeSymbol = (name, text) => { const r = rowOf(name), g = r.closest('.edit-grid');
-      const i = r.children[[...g.querySelectorAll('thead th')].findIndex(x => x.textContent.trim() === t('col_price_symbol'))].querySelector('input'); i.value = text; i.dispatchEvent(new Event('input', { bubbles: true })); };
+    window.typeSymbol = (name, text) => { const r = rowOf(name); if(!r) return 'no row ' + name; r.querySelector('.quote-cell').click(); const d = dlg(); if(!d) return 'no window';
+      const i = d.querySelector('input[aria-label="' + t('quotes_symbol_field') + '"]'); if(!i) return 'no field'; i.value = text; i.dispatchEvent(new Event('input', { bubbles: true })); button(t('btn_use'), d).click(); return 'typed'; };
     window.saveInstruments = () => [...document.querySelectorAll('.view button')].find(b => b.textContent.trim().endsWith(t('btn_save_instruments'))).click();
     true`);
   const MARKET = await js("t('tab_market')");
@@ -86,13 +86,17 @@ module.exports = async function walk(h) {
   /** The words of what came of a question, of the logic's result for it. */
   const cameOf = async (r) => js(`t('prices_came_days', { count: ${r.taken}, first: Dates.dayMonthYear(${q(r.oldest)}), date: Dates.dayMonthYear(${q(r.newest)}) })`);
 
+  let typed = [];
   /** The key and three symbols into the example, through the window and the table. */
   async function setup() {
     await tab(MARKET); await clear();
     await js("button(t('btn_prices'), document.querySelector('.view')).click()"); await waitFor("!!dlg()"); await quiet();
     await js(`typeKey('${KEY}')`); await js("button(t('btn_save_key'), dlg()).click()"); await quiet(); await clear();
     await js("button(t('btn_close'), dlg()).click()"); await quiet();
-    await js("typeSymbol('Nike', 'nke.us')"); await js("typeSymbol('Genuine Parts', 'GPC.US')"); await js("typeSymbol('GALP', 'GALP.LS')"); await js("saveInstruments()"); await quiet(); await clear();
+    // one window after the other: the window of the one before has closed (a click in the one which is closing is no click of a person)
+    typed = [];
+    for(const [name, symbol] of [["Nike", "nke.us"], ["Genuine Parts", "GPC.US"], ["GALP", "GALP.LS"]]) { typed.push(await js(`typeSymbol(${q(name)}, ${q(symbol)})`)); await quiet(); }
+    await js("saveInstruments()"); await quiet(); await clear();
   }
 
   // ---- 0. every host name leads to the stand-in
@@ -108,7 +112,7 @@ module.exports = async function walk(h) {
   check("saving the key and the symbols sent nothing to either service", inPhase("setup").length === 0, inPhase("setup").map(bare));
   const text1 = await wallet();
   const w1 = JSON.parse(text1);
-  check("the symbols typed are kept as the service knows them: in capitals, one with its exchange", ["Nike", "Genuine Parts", "GALP"].map(n => w1.assets.find(a => a.name === n).price_symbol).join() === "NKE.US,GPC.US,GALP.LS" && w1.settings.price_api_key === KEY);
+  check("the symbols typed are kept as the service knows them: in capitals, one with its exchange", ["Nike", "Genuine Parts", "GALP"].map(n => w1.assets.find(a => a.name === n).price_symbol).join() === "NKE.US,GPC.US,GALP.LS" && w1.settings.price_api_key === KEY, [typed, ["Nike", "Genuine Parts", "GALP"].map(n => w1.assets.find(a => a.name === n).price_symbol)]);
 
   // ---- 2. the first download: every question, one after another, the key in a header
   await openWindow();
@@ -381,6 +385,38 @@ module.exports = async function walk(h) {
     check("after a download which left the gold and a share unanswered, the window lists the gold first, and still says whose prices go first",
       q(rowsLeft) === q(["Gold", "Genuine Parts"]) && textLeft.includes(await said(METALS)), [rowsLeft, textLeft.slice(0, 200)]);
     await closeWindow();
+  }
+
+  // ---- the panel "what will be sent, and where" names only a service something goes to; the rates say why they go; a key typed into a symbol is not counted
+  {
+    await open(text1);
+    const norm = (s) => s.replace(/\s+/g, " ");
+    const sentPanel = () => js("(() => { const p = [...dlg().querySelectorAll('.panel')].find(p => p.querySelector('.panel-title')?.textContent.trim() === t('prices_sent_title')); return p ? p.innerText : null; })()").then(x => x && norm(x));
+    const outlined = async (value) => {
+      await js(`window.__outline ||= Online.outline; Online.outline = () => (${q(value)}); true`);
+      await openWindow(); const text = await sentPanel(); await closeWindow();
+      await js("Online.outline = window.__outline; true");
+      return text;
+    };
+    const PRICES = { host: "eodhd.com", via: PROXY_HOST, symbols: ["NKE.US", "GALP.LS"], since: "2026-11-02" };
+    const RATES = { host: "api.frankfurter.dev", currencies: ["USD", "PLN"], since: "2026-11-02" };
+    const onlyPrices = await outlined({ prices: PRICES, rates: null }), onlyRates = await outlined({ prices: null, rates: RATES }), nothing = await outlined({ prices: null, rates: null });
+    const dmy = (day) => js(`Dates.dayMonthYear(${q(day)})`);
+    const nothingSaid = await js("t('prices_sent_nothing')");
+    const ratesSaid = await js(`t('prices_sent_rates', { host: 'api.frankfurter.dev', codes: 'USD, PLN', date: Dates.dayMonthYear('2026-11-02') })`);
+    const pricesSaid = await js(`t('prices_sent_prices', { host: 'eodhd.com', via: ${q(PROXY_HOST)}, symbols: 'NKE.US, GALP.LS', date: Dates.dayMonthYear('2026-11-02') })`);
+    check("where only prices would go the panel names the price service and its go-between and no other: not the rate service, and not a sentence that something is not sent",
+      onlyPrices.includes(norm(pricesSaid)) && !onlyPrices.includes("frankfurter") && !onlyPrices.includes(norm(ratesSaid)) && !onlyPrices.includes(norm(nothingSaid)), onlyPrices);
+    check("where only rates would go the panel says so in the words of the rates (to convert currencies, the codes and the first day) and names no price service",
+      onlyRates.includes(norm(ratesSaid)) && !onlyRates.includes("eodhd") && !onlyRates.includes(PROXY_HOST) && !onlyRates.includes(norm(nothingSaid)) && onlyRates.includes(await dmy("2026-11-02")), onlyRates);
+    check("where nothing would go the panel is one sentence which says so, and names no service", nothing.includes(norm(nothingSaid)) && !nothing.includes("eodhd") && !nothing.includes("frankfurter"), nothing);
+    // a key typed into the symbol of an instrument by mistake is not one of the symbols to be sent
+    // (a key which is a symbol itself, CODE.EXCHANGE, so that the rule of the symbols alone would let it through)
+    const KEY3 = "NKEKEY.US";
+    await js(`Settings.saveKey(Store.get(), ${q(KEY3)}); Store.get().assets.find(a => a.name === 'Nike').price_symbol = ${q(KEY3)}; true`);
+    await openWindow(); const keyed = await sentPanel(); await closeWindow();
+    check("a key typed into the symbol of an instrument is not among the symbols the panel says are sent, and the symbols which are sent are still there", !!keyed && keyed.includes("GALP.LS") && !keyed.includes(KEY3), keyed);
+    await js(`Settings.saveKey(Store.get(), ${q(KEY2)}); Store.get().assets.find(a => a.name === 'Nike').price_symbol = 'NKE.US'; true`);
   }
 
   // ---- Data & privacy names the go-between of app.ini as the one the page asks for prices, and the price service as the one it asks

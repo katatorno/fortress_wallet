@@ -249,7 +249,7 @@ const Xtb = (() => {
       const expected = held.reduce((s, l) => s + l.volume, 0);
       if(Math.abs(now - expected) > 1e-6) {
         const units = (n) => Texts.num(data, n, Math.abs(n - Math.round(n)) < 5e-5 ? 0 : 4);
-        throw new Rules.RuleError("err_xtb_quantity", { ticker, now: units(now), expected: units(expected) });
+        throw new Rules.RuleError("err_xtb_quantity", { name: asset.name, ticker, now: units(now), expected: units(expected) });
       }
       rows.push({ ticker, id, name: asset.name, added, category: asset.category, bucket: asset.bucket, currency: asset.currency,
         before, now: Math.round(now * 1e4) / 1e4, price: asset.price });

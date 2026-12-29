@@ -253,6 +253,8 @@ const targets = (d, bucket, given) => Object.fromEntries(
     && shown("12345678") === "••••5678" && shown("a".repeat(124) + "WXYZ") === "••••WXYZ");
   ok("without a key nothing is shown, and one too short to be saved is covered whole", shown("") === ""
     && shown(undefined) === "" && shown("abc") === "••••" && shown("abcdefg") === "••••");
+  ok("the key a click's question is sent with is the one saved, whole, and none where there is none", Settings.keyOf({ settings: { price_api_key: "SECRET0123456789WXYZ" } }) === "SECRET0123456789WXYZ"
+    && Settings.keyOf({ settings: { price_api_key: "" } }) === "" && Settings.keyOf({ settings: { price_api_key: null } }) === "" && Settings.keyOf({ settings: {} }) === "");
   ok("showing it changes nothing", (() => {
     const e = keyed(), before = JSON.stringify(e);
     return Settings.shownKey(e) === "••••.001" && JSON.stringify(e) === before;

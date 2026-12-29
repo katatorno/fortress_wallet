@@ -268,7 +268,7 @@ const key = (r) => r?.key ?? r;
       ["an account kept in another currency than euros", () => paid, inCurrency("PLN"), "err_xtb_account_currency", { currency: "PLN" }],
       ["an export without cash operations into such an account", () => bought("NEW.DE"), inCurrency("USD"), "err_xtb_account_currency", { currency: "USD" }],
       ["an instrument held in another currency than its market's", () => bought("NEW.DE"), dollars, "err_xtb_instrument_currency", { ticker: "NEW.DE", currency: "USD" }],
-      ["a quantity which is not the export's after the import", () => bought("NEW.DE"), traded, "err_xtb_quantity", { ticker: "NEW.DE" }],
+      ["a quantity which is not the export's after the import", () => bought("NEW.DE"), traded, "err_xtb_quantity", { ticker: "NEW.DE", name: "NEW.DE" }],
       ["a bucket of another category", () => bought("NEW.DE"), () => { const d = example(); return d; }, "err_xtb_bucket", { ticker: "NEW.DE", bucket: "metals" }, { "NEW.DE": "metals" }],
       ["a bucket which is none", () => bought("NEW.DE"), equities, "err_xtb_bucket", { ticker: "NEW.DE", bucket: "nowhere" }, { "NEW.DE": "nowhere" }],
       ["a bucket called like something every object has", () => bought("NEW.DE"), equities, "err_xtb_bucket", { ticker: "NEW.DE", bucket: "toString" }, { "NEW.DE": "toString" }],

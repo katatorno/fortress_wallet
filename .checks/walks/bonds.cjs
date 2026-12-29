@@ -89,7 +89,7 @@ module.exports = async function walk(h) {
   const o1 = await js("order()");
   const first = await js("(() => { const v = document.querySelector('.view'); const all = [...v.querySelectorAll('.panel, button, details')]; return all[0] === panel('bond_history_title', { currency: 'PLN' }); })()");
   see("1. the tab", o1);
-  const want1 = [tHist, null, await T("bonds_title"), await T("bond_details_title"), `${await T("add_bond_title")} (folded)`, `${await T("bond_other_title")} (folded)`, await T("instruments_title"), `${await T("add_instrument_title")} (folded)`, await T("fx_title"), `${await T("add_currency_title")} (folded)`];
+  const want1 = [tHist, null, await T("bonds_title"), await T("bond_details_title"), `${await T("add_bond_title")} (folded)`, `${await T("bond_other_title")} (folded)`, await T("instruments_title"), await T("fx_title"), `${await T("add_currency_title")} (folded)`];
   check("1. the tab is, from the top: what was put in and the worth (above everything, the way to the prices too), the bucket, one table of the bonds, their periods, the form of a new bond folded, and folded under their own heading the instruments which are no retail bonds, then the rates",
     first && o1.length === want1.length && want1.every((w, i) => w === null || w === o1[i]), [first, o1, want1]);
   const text1 = await js("document.querySelector('.view').innerText");
@@ -330,19 +330,19 @@ module.exports = async function walk(h) {
     && q(s11b.state.rows) === q([["1", dmy(RB), dmy(months(RB, 12)) + " ·", { input: "6" }, await amt(r2(5 * earnedR)), await amt(r2(5 * priceR))]]) && s11b.state.notes.length === 0, [s11b.state, s11b.row]);
 
   // ---------------------------------------------------------------- 12. what is no retail bond
-  const other = "fold('bond_other_title')", add = "fold('add_instrument_title')";
+  const other = "fold('bond_other_title')";
   await press(`${other}.querySelector(':scope > summary').click()`, 300);
-  const o12 = await js(`({ open: ${other}.open, text: ${other}.innerText.includes(t('bond_other_help', { category: Texts.categoryLabel(Store.get(), 'equities'), tab: t('tab_market') })), listed: gridNames(${other}.querySelector('.panel')), form: !!${add} && ${other}.contains(${add}) })`);
-  check("12. the folded part says what it is for and holds the instruments' table and form; none of the bonds with a kind is listed in it", o12.open && o12.text && o12.form && q(o12.listed) === "[]", o12);
-  await press(`${add}.querySelector(':scope > summary').click()`, 300);
-  await js(`fill(${add}, t('col_name'), ['Bond Fund'])`); await js(`fill(${add}, t('col_bucket'), [${q(BUCKET)}, 'EUR'])`); await js(`fill(${add}, t('field_opening_quantity'), ['4'])`); await js(`fill(${add}, t('field_unit_price'), ['50'])`);
-  await press(`button(t('btn_add'), ${add}).click()`);
-  const said12 = await toasts();
+  const o12 = await js(`({ open: ${other}.open, text: ${other}.innerText.includes(t('bond_other_help', { category: Texts.categoryLabel(Store.get(), 'equities'), tab: t('tab_market') })), listed: gridNames(${other}.querySelector('.panel')), form: !!${other}.querySelector('.buy') })`);
+  check("12. the folded part says what it is for and holds the instruments' table, and no form (a paper is bought in the shares' tab); none of the bonds with a kind is listed in it", o12.open && o12.text && !o12.form && q(o12.listed) === "[]", o12);
+  // the fold has no form of its own now: a bond fund in euros is put in by the logic, as the form of this fold did, and the tab drawn again
+  const said12 = [await js(`(() => { Instruments.add(Store.get(), { name: 'Bond Fund', bucket: ${q(BUCKET)}, currency: 'EUR', opening_quantity: 4, price: 50 }); return 'ok | added'; })()`)];
+  await tab(await T("tab_market")); await tab(BO);
+  await press(`${other}.querySelector(':scope > summary').click()`, 300);
   const s12 = await js(`({ bond: bond('Bond Fund'), row: rowState('Bond Fund'), blocks: blocks(), listed: gridNames(${other}.querySelector('.panel')), eur: hist('EUR'), tabOrder: order().slice(0, 2) })`);
   await press(`showBlock('Bond Fund', true)`, 400);
   const d12 = await js("blockState('Bond Fund')");
   see("12. an instrument with no kind", [said12, s12, d12]);
-  check("12. a bond fund in euros added by that form is among the bonds with no kind to choose (a dash: a kind is of a bond in zlotys), a price to type, and it is the one instrument the folded table lists",
+  check("12. a bond fund in euros put in by the logic (the fold has no form now) is among the bonds with no kind to choose (a dash: a kind is of a bond in zlotys), a price to type, and it is the one instrument the folded table lists",
     said12.length === 1 && said12[0].startsWith("ok | ") && s12.bond?.kind === null && s12.row[1] === "–" && Number(s12.row[4].input) === 50 && q(s12.listed) === q(["Bond Fund"]) && s12.blocks.includes("Bond Fund"), [said12, s12]);
   check("12. its details are one sentence: there are none, the kind and the day of purchase are missing; no field, no button", d12.on && q(d12.notes) === q([await T("bond_details_not_pln")]) && d12.rows.length === 0 && !d12.save, d12);
   check("12. its currency has a panel of its own at the top, which says there is no history yet as no day of purchase is known", !!s12.eur && s12.eur.empty !== null && s12.eur.empty.includes(await T("bond_history_empty")) && s12.tabOrder[0] === tHist && s12.tabOrder[1] === await T("bond_history_title", { currency: "EUR" }), [s12.eur, s12.tabOrder]);
@@ -512,11 +512,9 @@ module.exports = async function walk(h) {
   await press(`${hidden}.querySelector(':scope > summary').click()`, 300);
   const col15b = await js(`(() => { const s = ${bucketSelect(fundRow)}; return s ? { value: s.value, options: [...s.options].map(o => [o.value, o.textContent.trim()]) } : null; })()`);
   const wantOptions = [...BOB.map(b => [b, `${b} (${BO})`]), ...EQB.map(b => [b, `${b} (${EQC})`])];
-  const formOptions = await js(`[...ctrls(fold('add_instrument_title'), t('col_bucket'))[0].options].map(o => [o.value, o.textContent.trim()])`);
-  see("15b. the Bucket column of the folded table and the bucket of its form", [col15b, formOptions]);
+  see("15b. the Bucket column of the folded table", col15b);
   check("15b. in the folded table the Bucket column lists the buckets of the bonds and then those of the equities, each with its category in brackets, the instrument's own chosen",
     EQB.length >= 2 && !!col15b && col15b.value === BUCKET && q(col15b.options) === q(wantOptions), [col15b, wantOptions]);
-  check("15b. the form of a new instrument in the same folded part offers the buckets of the bonds alone, with no category named", q(formOptions) === q(BOB.map(b => [b, b])), formOptions);
   const sum15b = await js("(() => { const s = Valuation.summary(Store.get()); return { eq: s.categories.equities, bo: s.categories.bonds, net: s.net_worth }; })()");
   const target = EQB[EQB.length - 1];
   await js(`setVal(${bucketSelect(fundRow)}, ${q(target)})`);
@@ -552,11 +550,10 @@ module.exports = async function walk(h) {
   await quiet();
   await tab(BO);
   await press(`${hidden}.querySelector(':scope > summary').click()`, 300);
-  const o15c = await js(`(() => { const r = gridRow(${hiddenGrid}, 'Plain pa'); const s = r && [...r.querySelectorAll('select')].find(x => [...x.options].some(o => o.value === ${q(BUCKET)})); return { names: gridNames(${hiddenGrid}), options: s ? [...s.options].map(o => [o.value, o.textContent.trim()]) : null,
-    form: [...ctrls(fold('add_instrument_title'), t('col_bucket'))[0].options].map(o => [o.value, o.textContent.trim()]) }; })()`);
+  const o15c = await js(`(() => { const r = gridRow(${hiddenGrid}, 'Plain pa'); const s = r && [...r.querySelectorAll('select')].find(x => [...x.options].some(o => o.value === ${q(BUCKET)})); return { names: gridNames(${hiddenGrid}), options: s ? [...s.options].map(o => [o.value, o.textContent.trim()]) : null }; })()`);
   see("15b. a project with no shares: the folded table", o15c);
-  check("15b. in a project which keeps no shares the Bucket column of the folded table lists the buckets of the bonds alone with no category named, and so does the form: no way to move an instrument out of the bonds",
-    o15c.names.includes("Plain pa") && q(o15c.options) === q(BOB.map(b => [b, b])) && q(o15c.form) === q(BOB.map(b => [b, b])), o15c);
+  check("15b. in a project which keeps no shares the Bucket column of the folded table lists the buckets of the bonds alone with no category named: no way to move an instrument out of the bonds",
+    o15c.names.includes("Plain pa") && q(o15c.options) === q(BOB.map(b => [b, b])), o15c);
   await js(`${hidden}.scrollIntoView({ block: 'start' })`); await quiet();
   await shot(`bonds40b-no-shares-${LG}.png`);
 

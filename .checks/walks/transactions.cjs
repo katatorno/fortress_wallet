@@ -326,5 +326,24 @@ module.exports = async function walk(h) {
   await tab(TRANSACTIONS);
   check("8. a project which keeps neither the cash accounts nor the emergency fund has no such row, even for a sale; with its parts back it is there again", noRow && await js("!!proceedsRow()"));
 
+  // ---------------------------------------------------------------- 9. the money of a purchase
+  // 2 units of the world share bought at 10 dollars on DAY (2 dollars to the euro: 10 euros), paid from the first account: it holds 10 euros less, the log has the movement,
+  // and the message says which account paid and what it has left
+  await tab(TRANSACTIONS);
+  const before9 = (await file()).cash.find(c => c.id === CASH[0].id).amount, log0_9 = (await file()).cash_log.length;
+  await js("pick('webg')");
+  await js(`setVal(ctrls(form(), t('field_date'))[0], ${q(DAY)})`);
+  await js("setVal(ctrls(form(), t('field_quantity_tx'))[0], '2')");
+  await js("(() => { const [amount, select] = priceControls(); setVal(amount, '10'); setVal(select, 'USD'); })()");
+  await js(`setVal(rowIn(form(), t('field_source')).querySelector('select'), ${q(CASH[0].id)})`);
+  await mouseClick(add);
+  const msg9 = await toasts(), file9 = await file(), pay9 = file9.cash.find(c => c.id === CASH[0].id);
+  see("9. a purchase from an account", { msg9, pay9: pay9.amount, was: before9 });
+  check("9. a purchase from an account takes its amount from that account (2 at 10 dollars, at 2 dollars to the euro: 10 euros) and the log has the movement",
+    pay9.amount === Math.round((before9 - 10) * 100) / 100 && file9.cash_log.length === log0_9 + 1 && file9.cash_log.at(-1).account_id === CASH[0].id && file9.cash_log.at(-1).amount === -10, [before9, pay9.amount, file9.cash_log.at(-1)]);
+  check("9. the message says it was a purchase, which account paid, how much it took and what it has left",
+    msg9.length === 1 && msg9[0] === "ok | " + await T("flash_transaction", { type: await T("tx_buy"), name: WEBG.name, quantity: "2" }) + ". "
+      + await T("flash_buy_from", { account: CASH[0].name, taken: await js("Texts.amount(Store.get(), 10, 'EUR')"), left: await js(`Texts.amount(Store.get(), ${pay9.amount}, 'EUR')`) }), msg9);
+
   check("nothing of this was sent to either service", net.filter(x => x.phase !== "probe").length === 0, net.filter(x => x.phase !== "probe").map(bare));
 };

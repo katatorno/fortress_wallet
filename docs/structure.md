@@ -103,7 +103,10 @@ fortress_wallet/
 │   ├── Settings.jsx          # the view of the settings
 │   ├── Privacy.jsx           # the view of data & privacy
 │   ├── Holdings.jsx          # the one table of the instruments of a category with no view of its own, and its save
-│   ├── Instruments.jsx       # the instrument table and the add form of the equities' and bonds' tabs (the form of the others too, and of the steps; the table lists the buckets of other categories too where a tab says an instrument may move there), and the table of the equities' opening stock
+│   ├── Instruments.jsx       # the instrument table of the equities' and bonds' tabs and of the steps (it lists the buckets of other categories too where a tab says an instrument may move there), and the table of the equities' opening stock
+│   ├── Buy.jsx               # the form which adds a paper: "I bought" (a purchase in one step) and "Held for long" (the opening stock), in the tabs and in the steps, and the choice of where the money of a purchase comes from
+│   ├── Search.jsx            # the search of a paper at a click, the list of what it found, a quote in a few words and the sentence of each refusal of a question
+│   ├── Quotes.jsx            # the column "Quotes" of the tables of instruments, and the window in which an instrument's quotes are changed
 │   ├── Buckets.jsx           # a category's buckets: their shares and the instruments' targets, and the editors of both
 │   ├── Bonds.jsx             # the panels of the bonds' tab: what they cost and are worth, their table, their periods, the form of a new bond (its types from the logic)
 │   ├── Portfolio.jsx         # what a category's instruments cost against what they are worth, over time
@@ -134,6 +137,7 @@ fortress_wallet/
 │   ├── .cache/               #   Babel and `jsx.js`, which the page takes from the network in development mode (`--fetch-libs` fetches them; git ignores it)
 │   ├── harness.cjs           #   what a walk stands on: the page served on 127.0.0.1, a headless Edge or Chrome over the DevTools protocol, both services stood in for
 │   ├── world.cjs             #   the world of the walks: today, the sessions before it, the made-up answers of the two services
+│   ├── buy-page.cjs          #   what the walks of the form of a purchase ask of the page, written once: its panel, its rows by their labels, its toggle, its search, the papers found
 │   ├── walk.cjs              #   one walk in one language, in a process of its own
 │   ├── probe.cjs             #   what a random probe stands on: its options, a generator with a seed, the lines it prints
 │   ├── layer.cjs             #   runs the walks, the probes and the breakages (or a part of them, `--shard K/N`), several at a time, and says what came of each
@@ -151,6 +155,8 @@ fortress_wallet/
 │   │   ├── removals.cjs      #     an account closed and a currency removed, with the refusals
 │   │   ├── browser.cjs       #     a browser which lacks a thing: the message in place of the app, the panels drawn without an extra, the table of Data & privacy
 │   │   ├── transactions.cjs  #     a transaction in another currency: the form, the table, what was put in, the hint, the currency held, the money of a sale
+│   │   ├── buy.cjs           #     the form of a purchase with the mouse: the search, the choice, the figures, a purchase from an account in another currency, a refusal which keeps the fields, the price of a day, a currency the wallet lacks, a metal in grams, no key, every refusal in words, a late answer, what is held for long, the column of the quotes and its window, the money of a purchase in the transactions, the form on a phone
+│   │   ├── buykeys.cjs       #     the same purchase with the keyboard alone: Enter searches, the papers found are buttons, the cursor on the day, the arrows choose a currency and an account, Enter adds; the window of the quotes by keys, Escape
 │   │   ├── loan.cjs          #     the loan with a fixed period: the line of the periods, the new figures, the refusals, the mark and the note in the chart, the fee which follows the day, the simulator, a narrow screen
 │   │   └── refusals.cjs      #     the colour of a refusal at every place which saves
 │   ├── probes/               #   random wallets from a seeded generator held to a second count written apart from the logic

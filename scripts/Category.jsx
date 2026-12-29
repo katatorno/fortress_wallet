@@ -1,16 +1,16 @@
 // scripts/Category.jsx
 //
 // The view of a category other than equities: under the way to the price window what was put in vs what
-// it is worth (Portfolio.jsx), its one table of instruments (Holdings.jsx), the form adding one (Instruments.jsx) and, folded
+// it is worth (Portfolio.jsx), the form adding a paper (Buy.jsx), its one table of instruments (Holdings.jsx) and, folded
 // under one heading, the panels of its buckets, then the exchange rates. The bonds' tab is
 // another: first, above all, for each currency what the bonds put in and are worth, then the table of the bonds, their
 // periods and the form of a new bond (Bonds.jsx); the instruments with no kind of series are folded under a heading of their own,
-// with a table whose bucket column can move one to the equities (an ETF of bonds is a share).
+// with a table whose bucket column can move one to the equities (an ETF of bonds is a share); a paper is added to the shares, not here.
 
 /**
  * The tab of the bonds: the history of each currency, the way to the price window, the buckets which hold something,
  * the table of the bonds, their periods, the form of a new bond, and, folded, the instruments of the category which have
- * no kind of series: their table also offers the buckets of the equities, to move one there, and their form adds to the bonds alone.
+ * no kind of series: their table also offers the buckets of the equities, to move one there.
  * @param {object} app
  * @param {string} category
  * @returns {Element}
@@ -32,7 +32,7 @@ function _bondsTab(app, category) {
       <Expander title={T("bond_other_title")} icon="table_rows">
         <stack gap="md">
           <small tone="note">{T("bond_other_help", { category: Texts.categoryLabel(data, shares), tab: T("tab_market") })}</small>
-          {instrumentPanels(app, [category], (p) => Series.known(p).kind === null, [shares])}
+          {instrumentTable(app, [category], (p) => Series.known(p).kind === null, [shares])}
         </stack>
       </Expander>
       {ratesPanel(app)}
@@ -52,9 +52,9 @@ const CategoryView = (app, category) => {
   return (
     <stack gap="md">
       {pricesButton(app, category)}
+      {buyPanel(app, [category])}
       {portfolioPanel(app, category)}
       {holdingsPanel(app, category)}
-      {addInstrumentPanel(app, [category])}
       {held.length
         ? <Expander title={T("bucket_panels_title")} icon="balance">
           <stack gap="md">{held.map(b => <BucketPanel app={app} positions={pos} bucket={b} footer={targetEditor(app, b)} />)}</stack>

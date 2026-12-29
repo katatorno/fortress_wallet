@@ -69,8 +69,10 @@ const Note = ({ level = "info", title, children }) => {
 
 /**
  * Editable table. Each row is edited as a draft copy; read the result from `.rows`.
- * Column types: text | number | date | select | check | readonly; a column's type may be a
- * function of the row, for a cell which is read-only in one row and typed in another.
+ * Column types: text | number | date | select | check | readonly | custom; a column's type may be a
+ * function of the row, for a cell which is read-only in one row and typed in another. A `custom`
+ * cell is what the column's `render(draft, change)` gives: `change(changes)` puts values into the draft
+ * and draws the cell again (a button which opens a window and takes its choice back into the row).
  *
  * @param {object} props
  * @param {Array<{key:string, label:string, type?:string|((row:object)=>string), options?:Array<[string,string]>,
@@ -87,6 +89,12 @@ const EditGrid = ({ columns, rows, newRow, addLabel = "+" }) => {
   function cell(col, draft) {
     const v = draft[col.key];
     const type = (typeof col.type === "function" ? col.type(draft) : col.type) || "text";
+    if(type === "custom") {
+      const holder = <td></td>;
+      const draw = () => holder.replaceChildren(col.render(draft, (changes) => { Object.assign(draft, changes); draw(); }));
+      draw();
+      return holder;
+    }
     if(type === "readonly") {
       const cell = <td class="cell-ro" text={col.align}>{col.fmt ? col.fmt(v, draft) : (v ?? "")}</td>;
       if(col.wrap) { cell.style.whiteSpace = "normal"; cell.style.width = col.wrap; } // a text which may break to this width

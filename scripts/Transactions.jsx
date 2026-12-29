@@ -1,7 +1,8 @@
 // scripts/Transactions.jsx
 //
 // Buy / sell / adjust, with the price in the currency it was paid in (the instrument's by default) and, for a sale, where the money goes
-// (an account of the project, or nowhere: out of the wealth), cash deposits and
+// (an account of the project, or nowhere: out of the wealth), for a purchase where the money comes from (an account, or from outside
+// the app, which touches none: `sourceSelect` of Buy.jsx, in the place the sale's row has), cash deposits and
 // withdrawals, and both histories (the form of a cash movement where the project keeps the cash accounts or the emergency fund,
 // `Parts.kept`, the log of them where there is a movement). Deleting a transaction undoes it: quantity = opening quantity +
 // transactions.
@@ -45,8 +46,19 @@ function _transactionForm(app, pos, byId) {
       {formNote(<small tone="note">{T("proceeds_help")}</small>)}
     </stack>
   );
+  const source = sourceSelect(app);
+  // the row of the money of a purchase, in the same place, for a purchase only
+  const sourceRows = source && (
+    <stack gap="sm">
+      {formRow(T("field_source"), source)}
+      {formNote(<small tone="note">{T("source_help")}</small>)}
+    </stack>
+  );
   const type = (
-    <Toggle value="buy" onChange={(kind) => { if(proceedsRows) proceedsRows.hidden = kind !== "sell"; }}>
+    <Toggle value="buy" onChange={(kind) => {
+      if(proceedsRows) proceedsRows.hidden = kind !== "sell";
+      if(sourceRows) sourceRows.hidden = kind !== "buy";
+    }}>
       {Transactions.TYPES.map(t => <ToggleBtn value={t} label={Texts.txLabel(data, t)} />)}
     </Toggle>
   );
@@ -66,20 +78,24 @@ function _transactionForm(app, pos, byId) {
         {formRow(T("field_unit_price"), price, currency)}
         {formRow(T("field_fee_base"), fee)}
         {proceedsRows}
+        {sourceRows}
         {formRow("", updatePrice)}
         {formRow(T("field_note"), note)}
         <row><Button variant="primary" icon="add" onClick={() => {
           const aid = instrument.value;
           const q = qty.value;
           const to = proceeds && type.value === "sell" ? proceeds.value : null; // the account of the sale's money; none: nowhere
+          const from = source && type.value === "buy" ? source.value || null : null; // the account a purchase is paid from; none: from outside the app
           let booked = 0;
           if(!app.attempt(() => {
             booked = Transactions.record(data, { assetId: aid, type: type.value, quantity: q, price: price.value, fee: fee.value, date: date.value,
-              note: note.value, updatePrice: updatePrice.checked, currency: currency.value, proceeds: to });
+              note: note.value, updatePrice: updatePrice.checked, currency: currency.value, proceeds: to, source: from });
           })) return;
           const said = T("flash_transaction", { type: Texts.txLabel(data, type.value), name: byId[aid].name, quantity: String(q) });
-          const account = booked ? data.cash.find(c => c.id === to) : null;
-          app.commit(account ? `${said}. ${T("flash_transaction_proceeds", { account: account.name, amount: Texts.amount(data, booked, account.currency || "EUR") })}` : said);
+          const account = booked ? data.cash.find(c => c.id === (to ?? from)) : null;
+          const paid = account && from ? T("flash_buy_from", { account: account.name, taken: Texts.amount(data, -booked, account.currency || "EUR"),
+            left: Texts.amount(data, account.amount, account.currency || "EUR") }) : null;
+          app.commit(account ? `${said}. ${paid ?? T("flash_transaction_proceeds", { account: account.name, amount: Texts.amount(data, booked, account.currency || "EUR") })}` : said);
         }}>{T("btn_add_transaction")}</Button></row>
       </stack>
     </Panel>

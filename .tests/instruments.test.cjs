@@ -197,6 +197,9 @@ const targets = (d, bucket, given) => Object.fromEntries(
   }
   ok("a text that is no symbol refuses the table", ["SWX:WEBG", "A B", "A".repeat(21), "A&apikey=x", "ĄB", 12, {}]
     .every(price_symbol => why({ webg: { price_symbol } }) === "err_price_symbol"));
+  ok("a price symbol typed is checked before the table is saved as the save checks it: trimmed and in capitals, an empty one is none, a text which is no symbol is refused naming the row",
+    Instruments.checkSymbol("  nke.us ", "Nike") === "NKE.US" && Instruments.checkSymbol("", "Nike") === "" && Instruments.checkSymbol(null, "Nike") === ""
+    && ["ORLEN SA", "SWX:WEBG", "A&apikey=x", 12, {}].every(v => { try { Instruments.checkSymbol(v, "Nike"); return false; } catch(e) { return e.key === "err_price_symbol" && e.vars.name === "Nike"; } }));
   let named = null;
   try { Instruments.save(example(), rows(example(), { webg: { name: " First ", price_symbol: "A B" } })); }
   catch(e) { named = e.vars; }

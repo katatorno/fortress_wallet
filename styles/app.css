@@ -69,6 +69,37 @@ select.cell-input { min-width: 8.5rem; border-color: var(--border); cursor: poin
 .select.select-fit { flex: 0 1 auto; min-width: 0; max-width: 100%; text-overflow: ellipsis; }
 .cell-check { width: 1rem; height: 1rem; accent-color: var(--accent); }
 
+/* ---------------------------------------------------------------- the purchase form: the list of papers a search found, the paper chosen, the quote of a row */
+.found-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-xs); }
+.found {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--space-sm); width: 100%; min-height: 40px;
+  padding: var(--space-xs) var(--space-md); text-align: left; font: inherit; color: var(--text);
+  background: var(--surface); border: var(--bw) solid var(--border); border-radius: var(--radius); cursor: pointer;
+}
+.found:hover:not(:disabled), .found:focus-visible { border-color: var(--accent); background: var(--surface2); outline: none; }
+.found:disabled { cursor: not-allowed; opacity: 0.7; }
+.found-name { overflow-wrap: anywhere; }
+.found-meta { color: var(--text2); font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
+.found-kind { display: inline-flex; gap: var(--space-xs); }
+.found-why { flex-basis: 100%; }
+.paper-line { overflow-wrap: anywhere; }
+/* the button of the price of a day and its line (the cost of a question, then the day the price is of): side by side, the line under the button where there is no room */
+.day-price > small { flex: 1 1 12rem; min-width: 0; text-align: left; }
+/* the quote of a row of a table: a button which reads as a cell and opens the window of the quotes */
+.quote-cell {
+  display: inline-block; max-width: 100%; min-height: 28px; padding: 3px 8px; text-align: left; font: inherit; color: var(--text);
+  background: transparent; border: var(--bw) solid var(--border); border-radius: var(--radius-sm); cursor: pointer; white-space: nowrap;
+}
+.quote-cell:hover, .quote-cell:focus-visible { border-color: var(--accent); background: var(--surface2); outline: none; }
+/* on a phone the buttons and the controls of the form are tall enough for a finger, and nothing runs out of the panel */
+@media (max-width: 720px) {
+  .buy, .quote-window, .buy :is(.btn, .toggle, .select, .input-group).sm, .quote-window :is(.btn, .toggle, .select, .input-group).sm { --ctrl-h: 40px; }
+  .buy .input-group { flex: 1 1 10rem; min-width: 0; }
+  .buy .select { max-width: 100%; }
+  .buy small, .buy .paper-line { overflow-wrap: anywhere; }
+  .quote-cell { min-height: 40px; }
+}
+
 /* ---------------------------------------------------------------- slider */
 .slider { width: min(18rem, 60vw); accent-color: var(--accent); }
 .slider-value { min-width: 3.5ch; font-variant-numeric: tabular-nums; }

@@ -44,6 +44,19 @@ const Listings = (() => {
   }
 
   /**
+   * A symbol in its parts, for showing it: the code of the paper (before its last dot), the ending after it and the exchange of the table
+   * which has that ending (null where the table lacks it); null for a text with no dot and for one with nothing on either side of it.
+   * @param {*} symbol
+   * @returns {?{code:string, ending:string, exchange:?object}}
+   */
+  function parts(symbol) {
+    if(typeof symbol !== "string") return null;
+    const dot = symbol.lastIndexOf(".");
+    if(dot < 1 || dot === symbol.length - 1) return null;
+    return { code: symbol.slice(0, dot), ending: symbol.slice(dot + 1), exchange: byCode(symbol.slice(dot + 1)) };
+  }
+
+  /**
    * The ticker as a broker writes it, of a symbol: the code before the dot and the exchange's ending of the broker (`PKN.WAR` is
    * `PKN.PL`, `WEBN.XETRA` is `WEBN.DE`, `NKE.US` is `NKE.US`); the symbol itself where the broker has no ending for the exchange
    * (`PKY1.F`); an empty text for a symbol of an exchange the table lacks, and for what is no symbol.
@@ -69,5 +82,5 @@ const Listings = (() => {
     return exchange ? `${ticker.slice(0, dot).toUpperCase()}.${exchange.code}` : "";
   }
 
-  return { rows, byCode, byBroker, byMarket, exchangeOf, brokerTicker, symbolOfBroker };
+  return { rows, byCode, byBroker, byMarket, exchangeOf, parts, brokerTicker, symbolOfBroker };
 })();

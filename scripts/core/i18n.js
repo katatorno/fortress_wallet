@@ -117,6 +117,17 @@ const I18N = (() => {
     return sign + int + (frac ? dp + frac : "");
   }
 
+  /**
+   * How many places after the mark a number needs, from `min` to `max`: its own, with no zero at the end it can do without (a quantity of 2 needs 0 and of
+   * 0.5 needs 1; a price of 25 needs 2 and of 0.1234 needs 4, a figure of more places than `max` is cut there). No number needs `min`.
+   */
+  function places(x, min = 0, max = 4) {
+    const v = Math.abs(Number(x));
+    if(!Number.isFinite(v)) return min;
+    const own = (v.toFixed(max).split(".")[1] || "").replace(/0+$/, "").length;
+    return Math.max(min, own);
+  }
+
   // how the currencies a wallet counts in are written: the sign of each in a language (the code where the language has no sign of its own for it), and
   // the languages which write it before the number ("€1,234") and not after it ("1 234 €")
   const SIGNS = { EUR: { en: "€", pl: "€", pt: "€" }, USD: { en: "$", pl: "USD", pt: "USD" }, PLN: { en: "zł", pl: "zł", pt: "zł" } };
@@ -143,5 +154,5 @@ const I18N = (() => {
   /** A number as a percentage in the language's way. */
   const percent = (lang, x, dec = 1) => number(lang, x, dec) + "%";
 
-  return { DEFAULT, META, parseToml, load, use, languages, t, placeholders, number, sign, money, percent };
+  return { DEFAULT, META, parseToml, load, use, languages, t, placeholders, number, places, sign, money, percent };
 })();

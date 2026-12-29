@@ -152,6 +152,10 @@ ok("the search for a text named as a key finds one which is none: asked for, in 
     plus("new_keep_help").every(Boolean) && /\badd_part_title\b/.test(sources["scripts/App.jsx"]));
 }
 
+ok("the places a number needs are its own between the least and the most asked, no zero at the end it can do without, and no number needs the least",
+  [[2, 0, 4, 0], [0.5, 0, 4, 1], [2.25, 0, 4, 2], [0.1234, 0, 4, 4], [25, 2, 4, 2], [0.5, 2, 4, 2], [0.125, 2, 4, 3], [0.1234, 2, 4, 4], [12.34567, 2, 4, 4], [0.00004, 2, 4, 2], [-0.5, 0, 4, 1], ["3.50", 0, 4, 1], [16.6666666667, 2, 4, 4]]
+    .every(([x, min, max, want]) => I18N.places(x, min, max) === want)
+  && [NaN, "x", Infinity, undefined].every(x => I18N.places(x, 2, 4) === 2) && I18N.places(0.25) === 2 && I18N.places(1e21, 0, 4) === 0);
 ok("number formats", I18N.money("en", 12345.6) === "€12,346" && I18N.money("pl", 12345.6) === "12 346 €"
   && I18N.money("pt", -1500.5, 2) === "-1 500,50 €");
 {
@@ -187,8 +191,8 @@ ok("number formats", I18N.money("en", 12345.6) === "€12,346" && I18N.money("pl
   const moved = "flash_instrument_moved";
   ok("the sentence which says where an instrument went has its name and its category in every language, and is no warning (no prefix warn_)",
     langs.every(l => !!strings[moved]?.[l]) && same(moved, ["category", "name"]) && !moved.startsWith("warn_"));
-  ok("its key stands beside flash_instrument_added and flash_instruments_saved, and is a prefix of no key of the file and has none for a prefix",
-    ["flash_instrument_added", "flash_instruments_saved"].every(k => !!strings[k])
+  ok("its key stands beside flash_instruments_saved, and is a prefix of no key of the file and has none for a prefix",
+    ["flash_instruments_saved"].every(k => !!strings[k])
     && !Object.keys(strings).some(k => k !== moved && (k.startsWith(moved) || moved.startsWith(k))));
   ok("the help of the folded panel of the bonds' tab names the category and the tab an instrument moves to, in every language, and its title has no place to fill",
     same("bond_other_help", ["category", "tab"]) && same("bond_other_title", []));
@@ -284,6 +288,19 @@ ok("number formats", I18N.money("en", 12345.6) === "€12,346" && I18N.money("pl
   ok("the refusals of the fixed period are errors with their places: the whole number, the term the period may not pass, and the rate which needs the period; none is a warning",
     holds("err_value_whole", ["field"]) && holds("err_fixed_over_term", ["fixed", "term"]) && holds("err_variable_needs_fixed", [])
     && ["err_value_whole", "err_fixed_over_term", "err_variable_needs_fixed", "val_fixed", "val_needs_fixed"].every(k => !/^warn_/.test(k)));
+}
+// the advice of a refusal of the go-between: the same words serve the search and the price of a day, so it says to type it in by hand, not to type a paper in
+{
+  const langs = ["en", "pl", "pt"];
+  const KEYS = ["ask_refused_limit", "ask_refused_key", "ask_refused_plan", "ask_refused_symbol", "ask_refused_unsent"];
+  const HAND = { en: "by hand", pl: "ręcznie", pt: "à mão" };
+  const OLD = { en: /type (the|a) paper|paper (in )?by hand/i, pl: /papier ręcznie|wpisz papier/i, pt: /título à mão|escreva o título/i };
+  const advice = (text, l) => text.includes(HAND[l]) && !OLD[l].test(text);
+  ok("a refusal of the go-between advises to type it in by hand, in every language, and not to type a paper in: the same words serve the search and the price of a day",
+    KEYS.every(k => langs.every(l => advice(strings[k][l], l))));
+  ok("the search for the old advice finds one which tells to type the paper by hand in each language, and one with no advice at all",
+    langs.every(l => !advice(l === "en" ? "Ask again tomorrow, or type the paper in by hand." : l === "pl" ? "Zapytaj jutro albo wpisz papier ręcznie." : "Pergunte amanhã, ou escreva o título à mão.", l)
+      && !advice("Ask again tomorrow.", l)));
 }
 ok("unknown language falls back to English", I18N.t("xx", "tab_dashboard") === strings.tab_dashboard.en);
 ok("nothing given counts as 0, a value that is no number shows as –", I18N.number("en", undefined) === "0"

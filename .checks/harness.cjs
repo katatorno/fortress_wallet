@@ -190,6 +190,8 @@ async function open({ app = APP, lang = "en", scratch = os.tmpdir(), keepProject
       if(u.pathname === "/__probe") { mine.given = "probe"; return reply(404, { "Content-Type": "application/json", ...cors }, "{}"); }
       const how = state.respond(u, net.filter(x => x.phase === state.phase && x.given !== "probe").length, mine) || {};
       mine.given = `HTTP ${how.status || 200}`;
+      // an answer held back for `how.wait` milliseconds: a walk which looks at what the page does while it waits, and after a late one
+      if(how.wait) await sleep(how.wait);
       // what the go-between lets the page read of its answers: the wait it asks for, with a refusal for asking too fast (`how.headers`)
       return reply(how.status || 200, { "Content-Type": "application/json", ...cors, "Access-Control-Expose-Headers": "Retry-After", ...(how.headers || {}) }, JSON.stringify(how.body ?? W.bodyFor(u)));
     }

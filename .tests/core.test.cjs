@@ -479,9 +479,9 @@ const { example } = helpers(loaded);
   ok("a metal is found by its ticker as the list writes it, a copy, and none for another ticker or for the name of an object's part",
     Categories.metal("XAG").service === "XAGUSD.FOREX" && Categories.metal("XAG") !== Categories.metal("XAG")
     && ["XPT", "xau", "toString", "__proto__", "", undefined, null, 5].every(t => Categories.metal(t) === undefined));
-  ok("the metals and the choice of one's own are named in the three languages",
-    [["en", "Gold", "Silver", "Other (type your own)"], ["pl", "Złoto", "Srebro", "Inny (wpisz sam)"], ["pt", "Ouro", "Prata", "Outro (escreva)"]]
-      .every(([l, gold, silver, other]) => I18N.t(l, "metal_gold") === gold && I18N.t(l, "metal_silver") === silver && I18N.t(l, "metal_other") === other));
+  ok("the metals are named in the three languages",
+    [["en", "Gold", "Silver"], ["pl", "Złoto", "Srebro"], ["pt", "Ouro", "Prata"]]
+      .every(([l, gold, silver]) => I18N.t(l, "metal_gold") === gold && I18N.t(l, "metal_silver") === silver));
   const d = example();
   const named = (language, category) => { d.settings.language = language; return Texts.categoryLabel(d, category); };
   ok("a known category is named in the wallet's language, any other by its id",

@@ -162,5 +162,12 @@ const Settings = (() => {
     return key && COVER + (key.length >= 8 ? key.slice(-4) : "");
   }
 
-  return { save, addCategory, newTarget, categoryRows, saveKey, shownKey };
+  /**
+   * The key as a question of one click is sent with it (`Online.search`, `Online.closeOn`) and as the window of the prices asks
+   * what would go out (`Online.outline`): the one saved, "" without one. Shown nowhere: `shownKey` is what is shown.
+   * @returns {string}
+   */
+  const keyOf = (data) => typeof data.settings.price_api_key === "string" ? data.settings.price_api_key : "";
+
+  return { save, addCategory, newTarget, categoryRows, saveKey, shownKey, keyOf };
 })();

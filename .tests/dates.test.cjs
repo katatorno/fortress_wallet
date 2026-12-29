@@ -11,6 +11,14 @@ const core = loadCore();
 const { Cash, Dates, I18N, Instruments, Mortgage, Plan, Transactions, run } = core;
 const { example, refusal } = helpers(core);
 
+// ---------------------------------------------------------------- the weekday of a day
+{
+  ok("the weekday of a day is 0 for Sunday to 6 for Saturday: Sunday 28 December 2026, Friday the 26th, Monday the 29th, and a leap day, Tuesday 29 February 2028",
+    Dates.weekday("2026-12-28") === 1 && Dates.weekday("2026-12-27") === 0 && Dates.weekday("2026-12-26") === 6 && Dates.weekday("2026-12-25") === 5
+    && Dates.weekday("2028-02-29") === 2 && Dates.weekday("1970-01-01") === 4 && Dates.weekday("2026-01-01") === 4);
+  ok("what is no day has none", ["2026-02-30", "soon", "", null, undefined, 5, "2026-12-28T10:00"].every(v => Dates.weekday(v) === null));
+}
+
 // ---------------------------------------------------------------- dates of the calendar
 {
   ok("a date is one the calendar has, a time after it allowed",

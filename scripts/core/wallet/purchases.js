@@ -28,6 +28,13 @@ const Purchases = (() => {
     return Number((given / Number(quantity)).toPrecision(12));
   }
 
+  /** A paper's symbol and currency as a purchase reads them: trimmed and in capitals; a symbol not given stays undefined (it is the ticker's). */
+  function _normal(paper) {
+    const symbol = paper.symbol === undefined ? undefined : paper.symbol === null ? "" : String(paper.symbol).trim().toUpperCase();
+    const currency = typeof paper.currency === "string" ? paper.currency.trim().toUpperCase() : paper.currency;
+    return { symbol, currency };
+  }
+
   /**
    * The instrument of a new paper which the wallet has already (a paper is not held twice): of a metal of the list, the one
    * instrument of its category with its ticker, its unit and its currency (gold held in grams and gold held in ounces are two,
@@ -40,6 +47,12 @@ const Purchases = (() => {
       ? data.assets.filter(a => a.category === category && a.ticker === ticker && a.unit === String(paper.unit || "pcs") && a.currency === currency)
       : symbol ? data.assets.filter(a => a.category === category && a.price_symbol === symbol && a.currency === currency) : [];
     return same.length === 1 ? same[0] : undefined;
+  }
+
+  /** The instrument a new paper is in a category: the one the wallet holds already (`_held`), the paper being read as a purchase reads it. */
+  function _same(data, category, paper) {
+    const { symbol, currency } = _normal(paper);
+    return _held(data, category, paper, symbol ?? PriceHistory.symbolFor(paper.ticker), currency);
   }
 
   /**
@@ -59,9 +72,8 @@ const Purchases = (() => {
     if(!paper || typeof paper !== "object") throw new Rules.RuleError("err_value_choice", { field: Texts.tr(data, "field_instrument") });
     const category = data.buckets[paper.bucket]?.category;
     if(!category) throw new Rules.RuleError("warn_bucket_required");
-    const symbol = paper.symbol === undefined ? undefined : paper.symbol === null ? "" : String(paper.symbol).trim().toUpperCase();
-    const currency = typeof paper.currency === "string" ? paper.currency.trim().toUpperCase() : paper.currency;
-    const same = _held(data, category, paper, symbol ?? PriceHistory.symbolFor(paper.ticker), currency);
+    const { symbol, currency } = _normal(paper);
+    const same = _same(data, category, paper);
     if(same) return { asset: same, added: false, currency: null, buckets: [] };
     let made = null;
     if(!Rates.currencies(data).includes(currency)) {
@@ -111,5 +123,77 @@ const Purchases = (() => {
     return _steps(data, spec, today);
   }
 
-  return { record };
+  /**
+   * What a form shows while it is filled: of a quantity and of a price (of one unit) or an amount (for all) the other, counted as the purchase
+   * counts them (`_price`: an amount over the quantity, and a price times it, to twelve significant digits). Null while the quantity or both
+   * are missing, one is no number or not above 0, or both the price and the amount are given.
+   * @param {{quantity:any, price?:any, amount?:any}} spec
+   * @returns {?{price:number, amount:number}}
+   */
+  function figures({ quantity, price, amount }) {
+    const given = (v) => Base.isNumeric(v) && Number(v) > 0 ? Number(v) : null;
+    const q = given(quantity), p = given(price), a = given(amount);
+    if(q === null || (p === null) === (a === null)) return null;
+    return p !== null ? { price: p, amount: Number((p * q).toPrecision(12)) } : { price: Number((a / q).toPrecision(12)), amount: a };
+  }
+
+  /**
+   * The instrument a paper is in the wallet already, for a form which says so before the paper is booked: of the id of one the wallet holds,
+   * that one; of a new paper `{name, ticker, symbol, currency, unit}`, the one `record` and `hold` take instead of making another, among
+   * the instruments of `categories` (a paper is not held twice); undefined where it would be a new instrument.
+   * @param {object} data
+   * @param {string|object} paper
+   * @param {string[]} categories
+   * @returns {object|undefined}
+   */
+  function existing(data, paper, categories) {
+    if(typeof paper === "string") return data.assets.find(a => a.id === paper);
+    if(!paper || typeof paper !== "object") return undefined;
+    for(const category of categories) {
+      const same = _same(data, category, paper);
+      if(same) return same;
+    }
+    return undefined;
+  }
+
+  /** Whether an instrument has a quantity (the one it began with, or a transaction): `hold` refuses it, what more of it is bought is a purchase. */
+  const holds = (data, asset) => Number(asset.opening_quantity || 0) > 0 || data.transactions.some(t => t.asset_id === asset.id);
+
+  /** The steps of `hold`, on the wallet they are given. */
+  function _holding(data, spec, today) {
+    const { paper, quantity, rate, current } = spec;
+    const name = _named(data, paper);
+    if(!Base.isNumeric(quantity) || !Number(quantity)) throw new Rules.RuleError("warn_quantity_zero");
+    if(Number(quantity) < 0) throw new Rules.RuleError("warn_quantity_positive");
+    const bought = Rules.pastDay(data, spec.bought, "col_bought", today, name) || null;
+    const paid = Base.isBlank(spec.price) && Base.isBlank(spec.amount) ? null : _price(data, spec);
+    const unit = _paper(data, paper, rate, today);
+    const asset = unit.asset;
+    if(holds(data, asset)) throw new Rules.RuleError("warn_hold_already", { name: asset.name });
+    asset.opening_quantity = Number(quantity);
+    Object.assign(asset, { bought, paid });
+    if(unit.added && !Base.isBlank(current)) asset.price = Rules.number(data, current, "field_unit_price", 0);
+    return { assetId: asset.id, name: asset.name, added: unit.added, currency: unit.currency, buckets: unit.buckets, quantity: Number(quantity), paid, day: bought };
+  }
+
+  /**
+   * Records what the owner has held for long: a paper as in `record`, `quantity` of it as the opening stock of the instrument (no
+   * transaction, no account touched), the day it was bought (`bought`, empty is none, not after `on`) and what was paid for a unit of it
+   * (exactly one of `price`, of one unit, and `amount`, for all, above 0 and in the paper's own currency; none given is none) as the
+   * opening table keeps them (`Instruments.saveOpening`). `current` is the price of a unit now, for an instrument which is made here (what a
+   * search found last); a new paper in a currency the wallet lacks needs `rate`, as in `record`. A paper the wallet holds already,
+   * with a quantity or a transaction, is refused (`warn_hold_already`): what more of it is bought is a purchase, what is wrong of it is
+   * changed in the table. A refusal leaves the wallet as it was, to the byte.
+   * @param {object} data
+   * @param {{paper:(string|object), quantity:any, bought?:string, price?:any, amount?:any, rate?:any, current?:any}} spec
+   * @param {?string} [on]  the day which is today
+   * @returns {{assetId:string, name:string, added:boolean, currency:?string, buckets:string[], quantity:number, paid:?number, day:?string}}
+   */
+  function hold(data, spec, on = null) {
+    const today = Rules.date(data, on, "field_date") || Dates.today();
+    _holding(JSON.parse(JSON.stringify(data)), spec, today);
+    return _holding(data, spec, today);
+  }
+
+  return { record, hold, figures, existing, holds };
 })();
