@@ -110,7 +110,7 @@ fortress_wallet/
 │   ├── Quotes.jsx            # the column "Quotes" of the tables of instruments, and the window in which an instrument's quotes are changed
 │   ├── Buckets.jsx           # a category's buckets: their shares and the instruments' targets, and the editors of both
 │   ├── Bonds.jsx             # the panels of the bonds' tab: what they cost and are worth, their table, their periods, the form of a new bond (its types from the logic)
-│   ├── Portfolio.jsx         # what a category's instruments cost against what they are worth, over time
+│   ├── Portfolio.jsx         # what the instruments of a category cost against what they are worth, over time: the choice of those drawn, the line of each in its colour, and the change of their prices
 │   ├── Import.jsx            # the import of an XTB export: the steps of the download, the field for the file, the preview, the button
 │   ├── Rates.jsx             # the exchange rates panel, at the bottom of every category's tab, with the way to remove a currency, and the form of a new currency
 │   ├── Fund.jsx              # the panels of the emergency fund (where it stands, its target and monthly expenses with a save of their own, its accounts and the form of a new one): of its tab and of its step
@@ -120,7 +120,7 @@ fortress_wallet/
 │   ├── Plan.jsx              # a contribution plan as a table, its notes, the box of the emergency fund and the record, which the calculator and the dashboard share
 │   ├── FileDialog.jsx        # the Project window and the window of a first visit (with its welcome): example, new, open; save as, download a copy
 │   ├── PriceDialog.jsx       # the download of prices: the key, what is sent, the run, its result, the button which opens it, and the note under a chart with days of no quotes
-│   ├── Charts.jsx            # SVG charts, no library; the line chart writes amounts in the wallet's base currency, or as it is told, draws steps and breaks a line where a day has no value; the grouped bars can put a pale band of a colour behind a group; a chart of a history has its ranges, and where asked a legend of buttons which hide its lines
+│   ├── Charts.jsx            # SVG charts, no library; the line chart writes amounts in the wallet's base currency, or as it is told, draws steps and breaks a line where a day has no value; the grouped bars can put a pale band of a colour behind a group; a chart of a history has its ranges, where asked a legend of buttons which hide its lines (with *All* and *None*, and a dimmed one for what is no longer held), and an axis in per cent
 │   └── Widgets.jsx           # metric, editable table, expander, note, slider; how the known categories look, and the colour of the accounts of the plan
 ├── styles/
 │   ├── face/ ui/             # TonkaUI kit styles
@@ -158,6 +158,7 @@ fortress_wallet/
 │   │   ├── bonds.cjs         #     the bonds' tab: kinds, rates, the form, the chart (steps, days with no worth), a click of the mouse on Show details
 │   │   ├── dashboard.cjs     #     the order of the dashboard's panels, the line of the home in its history, the legend of the composition, the panel of the money to put in, the buckets no longer on it, the record and the way to the calculator
 │   │   ├── legend.cjs        #     the legend of the history of the net worth: a line hidden with the mouse and with the keys, every line hidden, the choice kept over a range, a tab and a language and not over a reload, the narrow screen in both themes
+│   │   ├── papers.cjs        #     the choice of the instruments in the shares' and the metals' tabs: the buttons and their colours, the lines and the numbers of those chosen, one sold, days with no quote, the change of the prices, the keys, both widths and themes
 │   │   ├── holdings.cjs      #     the one table of a category
 │   │   ├── categories.cjs    #     a wallet with more in it: the axes of the charts, the poorer bonds' tab (and what the details of a bond lack), the one table in all its cases, the steps of a new project
 │   │   ├── removals.cjs      #     an account closed and a currency removed, with the refusals
@@ -236,7 +237,7 @@ fortress_wallet/
     ├── privacy.test.cjs      #   a lint of the sources, and the page's policy
     ├── tools.test.cjs        #   the copies the tools keep, the import tool end to end, the date `fetch-prices` starts from
     ├── translations.test.cjs #   the keys, their languages, and their use in the code
-    ├── views.test.cjs        #   what can be read off the text of the views
+    ├── views.test.cjs        #   what can be read off the text of the views, and the ten colours of the lines of single papers off the styles
     └── build.test.cjs        #   the built index.html
 ```
 

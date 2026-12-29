@@ -56,6 +56,7 @@ Every view in full: [docs/features.md](docs/features.md).
 - **A column *Quotes*** in the tables of papers says what the prices of each are asked for (*PKN · Warsaw*); a click on it changes that.
 - **My plan** on the dashboard is the plan of your investing: which categories and cash accounts belong to it, a target for each, brought to 100%. The map of the portfolio, the calculator and the hints follow it. The Settings no longer hold the targets.
 - **The legend of the net worth history is clickable**: a click hides a line and shows it again.
+- **A chart of single papers** in the tabs of the shares and of the metals: each paper has a line of its own and a button which hides it, the sum and the numbers count those left, and a switch shows the change of their prices in per cent.
 - **The file format is 20** (it was 18 in 2.1). An older file opens and is raised to it. A file saved by 2.2 can no longer be opened by 2.1, so keep a copy of your file before you save it with the new version.
 
 ## New in 2.1

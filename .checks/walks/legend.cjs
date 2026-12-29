@@ -50,6 +50,10 @@ module.exports = async function walk(h) {
   const count = Object.keys(start.pressed).length;
   check("1. the legend of the history is buttons, one a line, each pressed and named as the line was, every line drawn, and there is no other legend in the panel",
     count >= 5 && start.plain === 0 && Object.values(start.pressed).every(x => x === "true") && start.drawn.lines.length === count && [names.worth, names.investments, names.cash].every(n => n in start.pressed), start);
+  const signs = await js(`(() => ({ buttons: [...hist().querySelectorAll('.chart-toggles button .chart-swatch line')].map(l => [...l.classList].find(c => c.startsWith('s-')) + (l.classList.contains('chart-dash') ? ' dashed' : '')),
+    lines: [...hist().querySelectorAll('svg.chart path.chart-line')].map(l => [...l.classList].find(c => c.startsWith('s-')) + (l.classList.contains('chart-dash') ? ' dashed' : '')) }))()`);
+  check("1. each button has the sign of its own line, in the order of the lines: its colour, and dashed for the dashed line of what was put in",
+    q(signs.buttons) === q(signs.lines) && new Set(signs.lines).size === count && signs.lines.filter(x => x.endsWith(" dashed")).length === 1, signs);
   await shot(`legend-all-${h.lang}.png`);
 
   // ---------------------------------------------------------------- 2. a line hidden with the mouse, and shown again

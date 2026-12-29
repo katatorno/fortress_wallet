@@ -307,6 +307,56 @@ en = "Net worth history"
 pl = "Historia majątku"
 pt = "Evolução do património"
 
+[btn_show_all]
+en = "All"
+pl = "Wszystkie"
+pt = "Todos"
+
+[btn_show_none]
+en = "None"
+pl = "Żadne"
+pt = "Nenhum"
+
+[legend_sum]
+en = "Sum"
+pl = "Suma"
+pt = "Soma"
+
+[chart_price_change]
+en = "Price change"
+pl = "Zmiana ceny"
+pt = "Variação do preço"
+
+[paper_chosen]
+en = "Instruments chosen: {count} of {total}."
+pl = "Wybrane instrumenty: {count} z {total}."
+pt = "Instrumentos escolhidos: {count} de {total}."
+
+[paper_not_held]
+en = "Not held now"
+pl = "Dziś nie ma w portfelu"
+pt = "Não detido agora"
+
+[paper_none_chosen]
+en = "No instrument is chosen. The buttons above choose them."
+pl = "Nie wybrano żadnego instrumentu. Wybierają je przyciski powyżej."
+pt = "Nenhum instrumento escolhido. Os botões acima escolhem-nos."
+
+[paper_no_history]
+en = "Nothing of what is chosen has been held yet, so there is no worth to draw."
+pl = "Z wybranych nic jeszcze nie było w portfelu, więc nie ma wartości do narysowania."
+pt = "Nada do escolhido esteve ainda na carteira, por isso não há valor a desenhar."
+
+[paper_no_price]
+en = "No stored price in this range for: {names}."
+pl = "Brak zapisanej ceny w tym zakresie: {names}."
+pt = "Sem preço guardado neste intervalo para: {names}."
+
+[paper_split_note]
+en = "A split of shares shows here as a sudden drop of the price."
+pl = "Podział akcji widać tu jako nagły spadek ceny."
+pt = "Uma divisão de ações aparece aqui como uma queda brusca do preço."
+
 [chart_all_hidden]
 en = "Every line is hidden. The buttons above show them again."
 pl = "Wszystkie linie są ukryte. Przyciski powyżej pokazują je z powrotem."
