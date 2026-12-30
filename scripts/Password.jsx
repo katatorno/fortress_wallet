@@ -173,6 +173,7 @@ function _newPassword(app, { onEnter, label = app.T("seal_pw_label") }) {
   let generated = "";
   const field = (label, enter) => {
     const input = <PasswordInput placeholder={label} onChange={() => forget()} onEnter={enter} />;
+    translateEye(T, input);
     input.input.setAttribute("aria-label", label);
     return input;
   };
@@ -207,16 +208,23 @@ function _newPassword(app, { onEnter, label = app.T("seal_pw_label") }) {
  * @param {object} app
  * @param {string} label  the name of the field for the password
  * @param {() => void} onEnter
+ * @param {boolean} [withCode]  the box ticked from the start
  * @returns {{node: Element, slot: Element, focus: Element, proof: () => object, drop: () => void}}  `proof` is `{ password }` or `{ recovery }`
  */
-function _proof(app, label, onEnter) {
+function _proof(app, label, onEnter, withCode = false) {
   const { T } = app;
   const slot = <div aria-live="polite"></div>;
-  const name = <strong>{label}</strong>;
-  const field = <PasswordInput placeholder={label} onEnter={onEnter} />;
-  field.input.setAttribute("aria-label", label);
-  let code = false;
-  const tick = <Checkbox label={T("seal_use_code")} onChange={(on) => { code = on; name.textContent = on ? T("seal_code_title") : label; field.placeholder = name.textContent; slot.replaceChildren(); }} />;
+  const name = <strong></strong>;
+  const field = <PasswordInput onEnter={onEnter} />;
+  translateEye(T, field);
+  let code = withCode;
+  const named = () => {
+    name.textContent = code ? T("seal_code_title") : label;
+    field.placeholder = name.textContent;
+    field.input.setAttribute("aria-label", name.textContent);
+  };
+  named();
+  const tick = <Checkbox checked={withCode} label={T("seal_use_code")} onChange={(on) => { code = on; named(); slot.replaceChildren(); }} />;
   const node = <stack gap="xs">{name}{field}{tick}{slot}</stack>;
   return { node, slot, focus: field, proof: () => code ? { recovery: field.value } : { password: field.value }, drop: () => { field.value = ""; slot.replaceChildren(); } };
 }
@@ -311,7 +319,6 @@ function _enableConfirm(ctx) {
       if(result.refusal) _refused(app, slot, result.refusal);
       else if(result.how === "failed" || result.how === "moved") _say(slot, "err", _failure(app, result));
       else {
-        session.done = true;
         session.ring = null;
         session.recovery = "";
         typed.value = "";
@@ -328,10 +335,10 @@ function _enableConfirm(ctx) {
 
 /** The window which switches the encryption on. */
 function _openEnable(app) {
-  const ctx = { app, opened: _place(), session: { ring: null, recovery: "", done: false }, forward: null, win: null, fields: null };
+  const ctx = { app, opened: _place(), session: { ring: null, recovery: "" }, forward: null, win: null, fields: null };
   ctx.fields = _newPassword(app, { onEnter: () => ctx.forward() });
   ctx.win = _window(app, app.T("seal_on_title"), {
-    ask: () => !!ctx.session.ring && !ctx.session.done,
+    ask: () => !!ctx.session.ring, // the ring is let go once the file is written: nothing is left to lose then
     onEnd: () => { ctx.session.ring = null; ctx.session.recovery = ""; ctx.fields.drop(); },
   });
   _enablePassword(ctx);
@@ -339,12 +346,12 @@ function _openEnable(app) {
 
 // ---------------------------------------------------------------- changing the password, switching the encryption off
 
-/** The window which changes the password: the proof of the old one (or the code), and the new one twice. */
-function _openChange(app) {
+/** The window which changes the password: the proof of the old one (or the code, the box ticked from the start with `withCode`), and the new one twice. */
+function _openChange(app, withCode = false) {
   const { T } = app;
   const opened = _place(), old = Store.ring();
   let go = () => {};
-  const proof = _proof(app, T("seal_old_label"), () => go());
+  const proof = _proof(app, T("seal_old_label"), () => go(), withCode);
   const fields = _newPassword(app, { onEnter: () => go(), label: T("seal_new_label") });
   const win = _window(app, T("seal_change_title"), { onEnd: () => { proof.drop(); fields.drop(); } });
   go = async () => {
@@ -395,6 +402,16 @@ function _openOff(app) {
   };
   win.show([<span>{T("seal_off_help")}</span>, proof.node], proof.focus);
   win.buttons(_leaveButton(app, win, T("btn_cancel")), <Button variant="danger" icon="lock_open" onClick={() => go()}>{T("seal_btn_off")}</Button>);
+}
+
+/**
+ * The window which changes the password, for another view (the message of a file opened with its recovery code): it opens only
+ * where the open file is sealed. With `withCode` the box of the recovery code is ticked.
+ * @param {object} app
+ * @param {{withCode?: boolean}} [how]
+ */
+function openPasswordChange(app, { withCode = false } = {}) {
+  if(_sealState(Store.state()) === "on") _openChange(app, withCode);
 }
 
 // ---------------------------------------------------------------- the panel

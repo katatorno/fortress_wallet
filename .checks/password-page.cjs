@@ -35,7 +35,7 @@ async function passwordKit(h) {
     LocalFile.permit = async () => true;
     LocalFile.stamp = async () => stampOf();
     LocalFile.write = async (h, text) => { if(disk.during) { const during = disk.during; disk.during = null; await during(); } if(disk.gate) { disk.waiting = true; await disk.gate; disk.waiting = false; } if(disk.fail) throw new Error('disk full'); disk.text = text; disk.modified++; disk.writes++; return stampOf(); };
-    LocalFile.download = (text, name, type) => { disk.downloads.push({ text, name, type }); };
+    LocalFile.download = (text, name, type) => { if(disk.failDownload) throw new Error('the browser blocked the download'); disk.downloads.push({ text, name, type }); };
     window.clipFails = false; window.clip = null;
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (text) => { if(clipFails) throw new Error('refused'); window.clip = text; } } });
     window.openFile = async (name, handle) => {
@@ -56,6 +56,7 @@ async function passwordKit(h) {
     window.answer = (yes) => { const a = document.querySelector('.alert.show[role=alertdialog]'); a.querySelector(yes ? '.alert-confirm' : '.alert-close').click(); };
     window.idle = () => { const d = dlg(); return !!d && ![...d.querySelectorAll('.modal-foot button, .modal-head button')].some(b => b.disabled); };
     window.gone = () => ![...document.querySelectorAll('.modal')].some(m => m.isConnected);
+    window.eyes = () => [...dlg().querySelectorAll('.input-group-btn')].map(b => b.getAttribute('data-tooltip'));
     window.leaks = (secrets) => {
       const hay = [document.documentElement.outerHTML, ...[...document.querySelectorAll('input,textarea')].map(i => i.value), JSON.stringify({ ...localStorage }), JSON.stringify({ ...sessionStorage }), document.cookie].join('\\n');
       return secrets.filter(s => s && hay.includes(s));
