@@ -14,7 +14,7 @@ fortress_wallet/
 ├── docs/                     # what the README leaves out, a file a subject; the first sentence of each says what it holds
 │   ├── features.md           #   every view of the app and what it does
 │   ├── privacy.md            #   where the wallet lives, what the browser remembers, how the page is kept safe
-│   ├── encryption.md         #   the wallet file sealed with a password: what it protects, the envelope, the algorithms and why, the recovery code
+│   ├── encryption.md         #   the wallet file sealed with a password: switching it on, opening it and changing the password as one clicks them, what it protects, the envelope, the algorithms and why, the recovery code
 │   ├── browsers.md           #   what the page needs of a browser, the check which finds it out, and what is drawn without an extra
 │   ├── new-project.md        #   a project begun in the page, step by step, and the logic under it
 │   ├── prices.md             #   the XTB import and the prices: in the page and from the command line

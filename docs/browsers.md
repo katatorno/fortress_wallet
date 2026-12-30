@@ -60,7 +60,7 @@ The versions are the lowest which have the thing, from the compatibility data of
 | `rates` | the **ECB rates** button is off, with a sentence which says why; the rates are typed; the form of a purchase has no button of the price of a day or of the rate, a sentence says so, and both are typed |
 | `prices` | the price window says at once that downloading needs a newer browser, and its **Download** button is off, and the search for a paper is replaced by a sentence; **ECB rates** and the buttons of the form of a purchase are a matter of `rates` alone |
 | `remember` | **Data & privacy** says that the browser cannot remember a file |
-| `crypto` | an encrypted file is refused with a sentence, and the wallet which was open stays open; **Data & privacy** says no |
+| `crypto` | an encrypted file is refused with a sentence, and the wallet which was open stays open; the panel *File password* of **Data & privacy** says that this browser cannot encrypt a file and has no button, and the row *Encrypting the file* of its table says no |
 
 No extra is asked for by the wallet logic: it runs in Node, which has them all. A view asks `Browser.can` for what it draws, and no path calls what the check found missing: each view which asks the network (the search, the close of a day, a rate, the ECB rates, a download) asks it for what the question needs, the time limit of a request (`rates`), and for a download the means to stop it (`prices`), and `browser.test` fails for a view which does not.
 

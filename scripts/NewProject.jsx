@@ -88,7 +88,7 @@ function _helloBasics(app) {
   );
 }
 
-/** The third frame, a frame of its own: where the data lies, what leaves the device and when, and that the file is not encrypted. */
+/** The third frame, a frame of its own: where the data lies, what leaves the device and when, and that the file is not encrypted until a password is set for it. */
 function _helloPrivacy(app) {
   const { T } = app;
   return (
