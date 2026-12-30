@@ -246,13 +246,13 @@ module.exports = async function walk(h) {
   const twoDone = await js("window.results");
   check("7. two askings at once are one window, which answers the later: the earlier is told it was given up and changes nothing",
     two.boxes === 1 && two.results.length === 1 && two.results[0][0] === "first" && two.results[0][1] === false && twoDone.length === 2 && twoDone[1][1] === true, [two, twoDone]);
-  await js("(() => { window.realOpen = Crypt.open; Crypt.open = (...a) => new Promise(r => { window.release = r; }).then(() => realOpen(...a)); window.results = []; Store.openLocal().then(r => results.push(['first', r])); return true; })()");
+  await js("(() => { window.realOpen = Crypt.open; Crypt.open = (...a) => new Promise(r => { window.release = r; }).then(() => realOpen(...a)).finally(() => { window.tried = true; }); window.results = []; Store.openLocal().then(r => results.push(['first', r])); return true; })()");
   await asked(); await quiet(400);
   await type(PW); await enter(); // the first is being tried when the second asking comes
   await js("(() => { Store.openLocal().then(r => results.push(['second', r])); return true; })()");
   await waitFor("results.length === 1", 10000); await quiet(300);
   await js("Crypt.open = window.realOpen; window.release(); true");
-  await quiet(1500);
+  await waitFor("window.tried === true", 60000); await quiet(600); // the answer itself, however long the key takes on a busy computer
   const late = await js("({ box: !!box(), results: window.results, value: fields()[0]?.value })");
   check("7. an answer to the earlier asking which comes after the later took its place neither closes nor answers that one",
     late.box && late.results.length === 1 && late.value === "", late);
