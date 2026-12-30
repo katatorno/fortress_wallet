@@ -4,7 +4,7 @@ What a wallet file holds, key by key, and the steps of changing the format.
 
 ## The wallet file
 
-Plain JSON that you can read, diff and back up (a file sealed with a password is another thing, an envelope and no wallet, and its number does not change this one: [encryption.md](encryption.md)). Keep your own file outside the project folder (see [Security](privacy.md#security)).
+Plain JSON that you can read, diff and back up, as long as the file is not encrypted (a file encrypted with a password is another thing, an envelope and no wallet: the wallet inside it is as this page says, and the number of the format does not change: [encryption.md](encryption.md)). Keep your own file outside the project folder (see [Security](privacy.md#security)).
 
 A file whose values the app cannot use (text where a number belongs, a negative price, an exchange rate of 0, a date the calendar does not have, an id such as `__proto__`) is refused, with the places to correct named; nothing in it is repaired without you. A date is written `YYYY-MM-DD`; a time after it is allowed.
 

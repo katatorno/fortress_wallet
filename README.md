@@ -2,7 +2,7 @@
 
 **Fortress Wallet** is a personal net-worth tracker that runs entirely in your browser. It covers an investment portfolio (ETFs, stocks, precious metals, bonds), cash, a home and a mortgage with prepayments.
 
-Your wallet is one JSON file that lives **on your device** and never touches a server. The interface is available in **English, Polish and Portuguese**.
+Your wallet is one JSON file that lives **on your device** and never touches a server; you can encrypt it with a password. The interface is available in **English, Polish and Portuguese**.
 
 Built with [TonkaJSX](https://github.com/Xaeian/TonkaJSX) and its TonkaUI kit: no bundler, no modules, a single static `index.html` when built.
 
@@ -26,7 +26,7 @@ A spreadsheet stopped being enough once a mortgage joined the portfolio. Fortres
 - tracks **net worth** including the home and the outstanding mortgage,
 - counts in **one currency you choose once** when you begin a project (the euro, the dollar or the zloty), with the others converted at the ECB's rates,
 - shows **what a prepayment is really worth** after the fee, and compares shortening the term with lowering the payment,
-- keeps **your data yours**: the page is static files, and the wallet is a file you open from your own device.
+- keeps **your data yours**: the page is static files, and the wallet is a file you open from your own device, which you can lock with a password.
 
 ## Features
 
@@ -45,9 +45,18 @@ A spreadsheet stopped being enough once a mortgage joined the portfolio. Fortres
 | **Recommendations** | Automatic hints about the emergency fund, drift, old prices and bond maturities, and your own strategy notes. |
 | **Settings** | Language, which categories and parts the project keeps, buckets and the budget (the targets are set in *My plan* on the dashboard). |
 | **Project** | A window to open the example, begin a new project or open one, and to save a copy. |
-| **Data & privacy** | How the app works in plain words, what the browser remembers, and whom the page talks to. |
+| **Data & privacy** | How the app works in plain words, the password of the file, what the browser remembers, and whom the page talks to. |
 
 Every view in full: [docs/features.md](docs/features.md).
+
+## New in 2.3
+
+- **The file can be encrypted with a password.** In **Data & privacy**, the panel *File password* takes three steps: a password (or one the page makes for you), a **recovery code** shown once, and its last two groups typed back. After that nobody reads the file without the password or the code.
+- **An encrypted file opens in a small window** which asks for the password: from the *Project* window, from the remembered file and at the start of the page. A link in it takes the recovery code in place of the password. A padlock beside the name of the file says that it is encrypted.
+- **The password can be changed and the encryption turned off**, in the same panel, by giving the password or the recovery code. After a file is opened with the code the page proposes a new password.
+- **Keep an unencrypted copy until the encrypted file works.** Keep one before you first encrypt, open the encrypted file once with the password and once with the recovery code, and only then delete the old copies, which stay plain text. A lost password with a lost code is a lost file.
+- **The tools in `tools/` refuse an encrypted file** with a sentence: turn the encryption off in the app first.
+- **The file format is still 20.** The wallet inside is as before, and a version older than 2.3 cannot open an encrypted file. No library, no new server and no change of the page's security policy came with it. More in [docs/encryption.md](docs/encryption.md).
 
 ## New in 2.2
 
@@ -77,7 +86,7 @@ Your wallet is a `.json` file on your own device. Open it with **Project → Ope
 
 In Chrome and Edge on a computer the app saves back into that file after every change. In other browsers, such as Firefox, Safari and phones, you download the updated file.
 
-The file holds everything: your money, your settings and the price service key. It is not encrypted.
+The file holds everything: your money, your settings and the price service key. It is plain text, which anyone who gets the file can read, until you encrypt it with a password in **Data & privacy** (see *New in 2.3*).
 
 If the file changes on the disk while it is open here, the app does not write over it. It tells you and lets you choose.
 
@@ -94,7 +103,8 @@ More in [docs/privacy.md](docs/privacy.md).
 - **Who the page talks to.** Its own server, and two outside services after a click: the exchange rate service (`api.frankfurter.dev`) and a go-between which asks the price service (EODHD) for it (`fortress-prices.tomaszmeyer.com`). The security policy names these three; the browser enforces it.
 - **What the policy cannot do.** It makes leaking harder. It cannot protect against someone who controls the server, because they control the page and its policy.
 - **What the services get.** The rate service: your currencies' three-letter codes. The go-between: your key and a symbol per question (in a search, your text); it keeps nothing. Neither gets quantities, amounts, transactions or the file. The price window shows it before you click **Download**.
-- **Your price service key** stays in your wallet file, which is not encrypted. The page shows it covered but for its last four characters. It goes in a header of each price question, so the browser's developer tools show it while they are open.
+- **Your price service key** stays in your wallet file, which is plain text unless you encrypt it with a password. The page shows it covered but for its last four characters. It goes in a header of each price question, so the browser's developer tools show it while they are open.
+- **The password of the file** is never stored, sent or logged: it lives in its field and in the memory of the tab while the file is open. The recovery code is shown once and kept nowhere.
 - **Links in your notes** work only towards web pages and e-mail addresses.
 - **Give the app an address of its own**, such as `wallet.example.com` and not `example.com/wallet`. Browser storage and file permissions belong to the whole address, so every page of a shared one has them.
 - **Build with `-i -f`**, so that no code or font is fetched from elsewhere. **Data & privacy** lists every server the page has fetched from.
@@ -156,7 +166,7 @@ Any static hosting works: your own server, Cloudflare, GitHub Pages. Serve it ov
 | [docs/features.md](docs/features.md) | Every view of the app and what it does, in full. |
 | [docs/browsers.md](docs/browsers.md) | What the page needs of a browser, how it checks, and what it does where something is missing. |
 | [docs/privacy.md](docs/privacy.md) | Where your data lives, what the browser remembers, and how the page is kept safe. |
-| [docs/encryption.md](docs/encryption.md) | Sealing the wallet file with a password: what it protects, the recovery code, the algorithms. |
+| [docs/encryption.md](docs/encryption.md) | Encrypting the wallet file with a password: how to switch it on and open it, what it protects, the recovery code, the algorithms. |
 | [docs/new-project.md](docs/new-project.md) | How a project is begun in the page, step by step, and the logic under it. |
 | [docs/prices.md](docs/prices.md) | The XTB import and the prices: how they come into a wallet, in the page and from the command line. |
 | [docs/calculations.md](docs/calculations.md) | How the app counts: cash, the calculator, the mortgage, bonds, costs and charts. |
