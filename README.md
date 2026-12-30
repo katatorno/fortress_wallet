@@ -115,7 +115,7 @@ npm install
 npm link                      # the `tonka` command works everywhere now
 
 # put this project inside the TonkaJSX workspace
-git clone https://github.com/<your-username>/fortress_wallet.git
+git clone https://github.com/katatorno/fortress_wallet.git
 
 tonka serve fortress_wallet   # http://localhost:3000
 ```
