@@ -24,12 +24,16 @@
 // gave (`unlockWith`), with the wallet open till then staying open. Sealing takes a
 // moment, so a way out takes the text, the ring, the handle and the stamp of one
 // moment, and what has become of the wallet meanwhile is looked at before writing.
+// The password may stand on the screen for long while the page goes on saving, so an
+// opening of the file the page is writing waits for the write, and a file which is not
+// as it was read is read once more, with the ring already held.
 //
 // Nothing of the wallet is kept in the browser: it lives in this page's memory
 // and in your file. What may be remembered between visits is in remember.js.
 
 const Store = (() => {
   const AUTOSAVE_MS = 800;
+  const READS = 5;            // the most readings of one file at an opening, where it is never as it was read
 
   let data = null;
   let accepted = "";          // the wallet as last accepted, in the text of a file
@@ -44,6 +48,7 @@ const Store = (() => {
   let timer = null;
   let rev = 0, savedRev = 0;  // the count of changes; the count the file holds
   let queue = Promise.resolve();
+  let writes = 0, writing = null;  // the writes into a file begun, and the one under way (`{ handle, done }`)
   const subs = new Set();
 
   // ------------------------------------------------------------ state
@@ -116,6 +121,7 @@ const Store = (() => {
    */
   async function _unseal(name, sealed, held) {
     if(!Browser.can("crypto")) throw new Rules.RuleError("err_crypt_unavailable");
+    Crypt.check(sealed); // an envelope which no password could open is refused before anyone is asked for one
     const kept = held ? await Crypt.reopen(held, sealed) : null;
     if(kept) return kept;
     if(!unlock) throw new Rules.RuleError("err_file_locked");
@@ -124,23 +130,43 @@ const Store = (() => {
     return given ? opened : null;
   }
 
+  /** Whether two handles are of one file: the picker gives a new handle for a file it gave before. */
+  const _sameFile = async (a, b) => !!a && !!b && (a === b || !!(await a.isSameEntry?.(b)));
+
+  /**
+   * The file read once more where it may not be as it was read: a write of the page into it, under way, is waited for, and then
+   * its stamp is looked at. Null where what was read holds, or the browser does not let the file be read again.
+   */
+  async function _readAgain(f) {
+    if(!f.handle) return null;
+    if(writing && await _sameFile(writing.handle, f.handle)) await writing.done;
+    return LocalFile.sameStamp(await LocalFile.stamp(f.handle), f.stamp) ? null : LocalFile.reopen(f.handle, false);
+  }
+
   /**
    * Opens what was read of a file, sealed or plain. A refusal leaves the open wallet as it was, and so do a person who gives up
-   * the password and an opening which another, begun after it, has overtaken.
+   * the password and an opening which another, begun after it, has overtaken. What is opened is what the file holds: it is
+   * read again where it was written since, and looked at again where a write began while it was looked at.
    * @returns {Promise<boolean>} opened
    */
   async function _openFile(f, held = null) {
     const turn = ++asked;
-    let text = f.text, next = null;
-    if(Crypt.isSealed(text)) {
-      const got = await _unseal(f.name, text, held);
-      if(!got) return false;
-      ({ text, ring: next } = got);
+    for(let read = 1; ; read++) {
+      let text = f.text, next = null;
+      if(Crypt.isSealed(text)) {
+        const got = await _unseal(f.name, text, held);
+        if(!got) return false;
+        ({ text, ring: next } = got);
+      }
+      const wallet = WalletFile.parse(text), begun = writes;
+      const again = read < READS ? await _readAgain(f) : null;
+      if(turn !== asked) return false;
+      if(!again && (writes === begun || read >= READS)) {
+        _open(wallet, { kind: "local", name: f.name }, f.handle, f.stamp || null, false, next);
+        return true;
+      }
+      [f, held] = [again || f, next];
     }
-    const wallet = WalletFile.parse(text);
-    if(turn !== asked) return false;
-    _open(wallet, { kind: "local", name: f.name }, f.handle, f.stamp || null, false, next);
-    return true;
   }
 
   /**
@@ -263,6 +289,15 @@ const Store = (() => {
   /** What goes out for it: the text, sealed where the wallet is. A refusal of the sealing is thrown, and nothing has gone out. */
   const _out = async (now) => now.ring ? Crypt.seal(now.ring, now.text) : now.text;
 
+  /** A write into a file, known to the store while it is under way: an opening of that very file waits for it. */
+  async function _write(h, text) {
+    writes += 1;
+    const write = LocalFile.write(h, text);
+    writing = { handle: h, done: write.then(() => {}, () => {}) };
+    try { return await write; }
+    finally { writing = null; }
+  }
+
   async function _save({ force = false } = {}) {
     if(!canSaveInPlace()) { if(unsaved()) _setStatus("dirty"); return false; }
     if(!unsaved() && status === "saved") return true;
@@ -276,12 +311,13 @@ const Store = (() => {
       }
       const text = await _out(now);
       const changed = !force && now.stamp && !LocalFile.sameStamp(await LocalFile.stamp(h), now.stamp);
-      if(h === handle && opens !== now.opens) return false; // the file was read again meanwhile: the page holds what it has now
+      // the file was read again meanwhile (here, or by a handle the picker gave for it anew): the page holds what it has now
+      if(opens !== now.opens && await _sameFile(h, handle)) return false;
       if(changed) {
         if(h === handle) _setStatus("conflict");
         return false;
       }
-      const written = await LocalFile.write(h, text);
+      const written = await _write(h, text);
       if(h !== handle || opens !== now.opens) return false; // another wallet was opened meanwhile
       if(!written) { _setStatus("error", new Error("No permission to write the file")); return false; }
       stamp = written;
@@ -322,9 +358,16 @@ const Store = (() => {
   async function saveAsLocal() {
     clearTimeout(timer);
     const now = _now();
-    const res = await LocalFile.saveAs(await _out(now), now.name);
+    let res = null;
+    try { res = await LocalFile.saveAs(await _out(now), now.name); }
+    finally { if(!res && unsaved()) _schedule(); } // given up, or refused: what was to be saved is to be saved still
     if(!res) return false;
-    if(opens !== now.opens) return true; // another wallet was opened meanwhile: the file made is not its file
+    if(res.handle) writes += 1; // a file written: an opening which looked at it just before looks again
+    if(opens !== now.opens) { // another wallet was opened meanwhile: the file made is not its file
+      // unless it is the very one it was read from: written over since, which the page has to say
+      if(await _sameFile(res.handle, handle) && !LocalFile.sameStamp(res.stamp, stamp)) _setStatus("conflict");
+      return true;
+    }
     if(res.handle) {
       source = { kind: "local", name: res.name };
       handle = res.handle;

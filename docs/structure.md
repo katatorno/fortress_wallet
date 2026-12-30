@@ -121,6 +121,7 @@ fortress_wallet/
 │   ├── Kept.jsx              # what the project keeps: the tick of each part (of the first step and of the settings), the settings' panel for it, and the window of the plus
 │   ├── Plan.jsx              # a contribution plan as a table, its notes, the box of the emergency fund and the record, which the calculator and the dashboard share
 │   ├── FileDialog.jsx        # the Project window and the window of a first visit (with its welcome): example, new, open; save as, download a copy
+│   ├── Unlock.jsx            # the window which asks for the password of a sealed file, or its recovery code (what the store is given by unlockWith)
 │   ├── PriceDialog.jsx       # the download of prices: the key, what is sent, the run, its result, the button which opens it, and the note under a chart with days of no quotes
 │   ├── Charts.jsx            # SVG charts, no library; the line chart writes amounts in the wallet's base currency, or as it is told, draws steps and breaks a line where a day has no value; the grouped bars can put a pale band of a colour behind a group; a chart of a history has its ranges, where asked a legend of buttons which hide its lines (with *All* and *None*, and a dimmed one for what is no longer held), and an axis in per cent
 │   └── Widgets.jsx           # metric, editable table, expander, note, slider; how the known categories look, and the colour of the accounts of the plan
@@ -150,6 +151,7 @@ fortress_wallet/
 │   │   ├── tabs.cjs          #     the tabs of the categories and the settings (a table of categories with no targets) which take a category in or out, and the plus of the rail with what it offers, and a click of the mouse on every box of every tab
 │   │   ├── invested.cjs      #     the purchase cost against the worth in every category, in steps, the money put in from outside on the dashboard, and the days with no worth
 │   │   ├── xtb.cjs           #     the XTB import in the page
+│   │   ├── sealed.cjs        #     a sealed file opened in the page: the password window, wrong and right, the recovery code, giving up, the start of the page, the padlock, saving after
 │   │   ├── project-start.cjs #     a new project (part): the window of a first visit, the window Project, the base currency chosen once (the zloty) and its list inactive after, the emergency fund alone
 │   │   ├── project-steps.cjs #     a new project (part): the first step and its theme, the steps to the end, back to the first, a copy downloaded, saved as a file and written by itself after
 │   │   ├── project-again.cjs #     a new project (part): a second project over a saved one, New project and Open the example over unsaved changes, the folded forms in the tabs, saved by a download, a sealed project

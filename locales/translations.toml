@@ -2451,6 +2451,61 @@ en = "The example data is not encrypted: open a project of your own, or begin a 
 pl = "Danych przykładowych się nie szyfruje: otwórz swój projekt albo załóż nowy."
 pt = "Os dados de exemplo não são cifrados: abra um projeto seu ou comece um novo."
 
+[unlock_title]
+en = "Password of {name}"
+pl = "Hasło do pliku {name}"
+pt = "Palavra-passe de {name}"
+
+[unlock_password]
+en = "Password"
+pl = "Hasło"
+pt = "Palavra-passe"
+
+[unlock_code]
+en = "Recovery code"
+pl = "Kod zapasowy"
+pt = "Código de recuperação"
+
+[unlock_open]
+en = "Open"
+pl = "Otwórz"
+pt = "Abrir"
+
+[unlock_opening]
+en = "Opening…"
+pl = "Otwieram…"
+pt = "A abrir…"
+
+[unlock_use_code]
+en = "I forgot the password, I have the recovery code"
+pl = "Nie pamiętam hasła, mam kod zapasowy"
+pt = "Esqueci-me da palavra-passe, tenho o código de recuperação"
+
+[unlock_use_password]
+en = "I have the password"
+pl = "Mam hasło"
+pt = "Tenho a palavra-passe"
+
+[unlock_show]
+en = "Show"
+pl = "Pokaż"
+pt = "Mostrar"
+
+[unlock_hide]
+en = "Hide"
+pl = "Ukryj"
+pt = "Ocultar"
+
+[unlock_opened_code]
+en = "The file was opened with the recovery code. If the password is lost, set a new one in Data & privacy."
+pl = "Plik otwarto kodem zapasowym. Jeśli hasło przepadło, ustaw nowe w „Dane i prywatność”."
+pt = "O ficheiro foi aberto com o código de recuperação. Se a palavra-passe se perdeu, defina uma nova em «Dados e privacidade»."
+
+[sealed_badge]
+en = "File encrypted with a password"
+pl = "Plik zaszyfrowany hasłem"
+pt = "Ficheiro cifrado com palavra-passe"
+
 [btn_open_remembered]
 en = "Open {name}"
 pl = "Otwórz {name}"

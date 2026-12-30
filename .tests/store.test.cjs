@@ -6,8 +6,9 @@
 // wallet would not open with them, one change of every place in a wallet: what
 // is accepted opens again, and a wallet made in the page which is in no file yet
 // (Store.openNew), and a file sealed with a password: opened, read again, saved,
-// switched on and off, and what happens meanwhile. The disk, the browser's permission,
-// the file picker and the timers are stood in for, the WebCrypto is the real one.
+// switched on and off, what happens meanwhile, and a file opened while the page writes
+// it. The disk, the browser's permission, the file picker and the timers are stood in
+// for, the WebCrypto is the real one.
 //
 // In detail, what it holds: Saving: the autosave, changes during a save, a file changed elsewhere, downloads; a change
 // the wallet would not open with, or one that throws, is refused and undone; a project made in the page, in no file yet
@@ -15,6 +16,7 @@
 // the page cannot write, or given up). A sealed file: asked for by name and tried while the wallet stays open; given up,
 // wrong, unsupported or in a browser without WebCrypto it changes nothing; read again with the ring held; every way out
 // is an envelope, a refusal of the sealing leaves the file as it was, and a late answer or a late write never reaches another wallet.
+// An opening of the file being written waits for the write and reads it again; one of another file waits for nothing.
 // Run: tonka test fortress_wallet   (or: node .tests/store.test.cjs)
 
 const { readFileSync } = require("node:fs");
@@ -26,37 +28,56 @@ const EXAMPLE = readFileSync(path.join(APP, "data", "wallet.example.json"), "utf
 const { ok, done } = require("./check.cjs");
 
 
-/** A disk holding one file, a browser that may refuse, and timers run by hand. */
+/** A disk holding a file and a second one, a browser that may refuse, and timers run by hand. */
 function world({ withHandle = true } = {}) {
-  const file = { text: EXAMPLE, modified: 1 };
-  const stampNow = () => ({ modified: file.modified, size: file.text.length });
-  const handle = withHandle ? { name: "w.json" } : null;
-  const w = { file, writes: [], downloads: [], permitted: true, hold: null, timers: new Map(), picker: "file", saved: [], logged: [] };
+  const file = { text: EXAMPLE, modified: 1 }, other = { text: EXAMPLE, modified: 1 };
+  const otherHandle = { name: "x.json" };
+  const diskOf = (h) => h === otherHandle ? other : file;
+  /** A handle of the first file: the picker gives a new one for a file it gave before. */
+  const handleOfFile = () => ({ name: "w.json", isSameEntry: async (o) => !!o && diskOf(o) === file });
+  const stampOf = (f) => ({ modified: f.modified, size: f.text.length });
+  const stampNow = () => stampOf(file);
+  const handle = withHandle ? handleOfFile() : null;
+  const readAs = (h) => ({ name: h?.name || "w.json", text: diskOf(h).text, handle: h, stamp: h ? stampOf(diskOf(h)) : null });
+  const w = { file, other, otherHandle, twin: handleOfFile, picks: null, writes: [], downloads: [], permitted: true, hold: null, timers: new Map(), picker: "file", saved: [], logged: [],
+    holdPermit: null, holdStamp: null, holdSaving: null, looks: 0, restless: false };
+  /** Waits where a check holds the next step of this kind, and that one only. */
+  const pause = async (name) => {
+    const held = w[name];
+    w[name] = null;
+    if(held) await held;
+  };
   let id = 0;
   const LocalFile = {
     sameStamp: (a, b) => !!a && !!b && a.modified === b.modified && a.size === b.size,
-    open: async () => ({ name: "w.json", text: file.text, handle, stamp: handle ? stampNow() : null }),
-    reopen: async () => ({ name: "w.json", text: file.text, handle, stamp: stampNow() }),
-    permit: async () => w.permitted,
-    stamp: async () => stampNow(),
+    open: async () => { const h = w.picks || handle; w.picks = null; return readAs(h); }, // `picks`: the handle the picker gives next
+    reopen: async (h) => { await w.onRead?.(); return readAs(h?.name ? h : handle); },
+    permit: async () => { await pause("holdPermit"); return w.permitted; },
+    stamp: async (h) => {
+      const now = stampOf(diskOf(h)); // what was seen when the look began
+      await pause("holdStamp");
+      if(w.restless && ++w.looks > 30) throw new Error("looked at for ever");
+      return w.restless ? { ...now, modified: now.modified + w.looks } : now;
+    },
     write: async (h, text) => {
-      const held = w.hold;
-      w.hold = null; // only the next write waits
-      if(held) await held;
+      await pause("hold");
       if(!w.permitted) return null;
       w.writes.push(text);
-      file.text = text;
-      file.modified += 1;
-      return stampNow();
+      diskOf(h).text = text;
+      diskOf(h).modified += 1;
+      return stampOf(diskOf(h));
     },
     download: (text) => w.downloads.push(text),
-    // "Save as": the picker makes a file ("file"), is closed with no choice ("cancel") or is none, so that a download is made ("download")
+    // "Save as": the picker makes a file ("file"), is closed with no choice ("cancel") or is none, so that a download is made ("download");
+    // with "same" the person chooses the file which is there
     saveAs: async (text, suggested) => {
+      await pause("holdSaving");
       w.saved.push({ text, suggested });
       if(w.picker === "cancel") return null;
       if(w.picker === "download") return { name: suggested || "fortress-wallet.json", handle: null, stamp: null };
       file.text = text;
       file.modified += 1;
+      if(w.picker === "same") return { name: "w.json", handle: handleOfFile(), stamp: stampNow() };
       return { name: "chosen.json", handle: { name: "chosen.json" }, stamp: stampNow() };
     },
   };
@@ -108,8 +129,19 @@ function world({ withHandle = true } = {}) {
   w.holdWrites = () => { let release; w.hold = new Promise(r => { release = r; }); return () => release(); };
   /** Holds the next sealing, and that one only, until `release()`. */
   w.holdSealing = () => { let release; w.holdEncrypt = new Promise(r => { release = r; }); return () => release(); };
+  /** Holds the next asking for the permission to write, or the next look at a file's stamp, until `release()`. */
+  w.holdPermission = () => { let release; w.holdPermit = new Promise(r => { release = r; }); return () => release(); };
+  w.holdLooking = () => { let release; w.holdStamp = new Promise(r => { release = r; }); return () => release(); };
+  /** Holds the next "Save as" in its picker until `release()`. */
+  w.holdSaveAs = () => { let release; w.holdSaving = new Promise(r => { release = r; }); return () => release(); };
   return w;
 }
+/** Waits until `done()` holds, for what takes real time (a key being made); false where it never does. */
+const until = async (done) => {
+  for(let i = 0; i < 1000 && !done(); i++) await new Promise(r => setTimeout(r, 5));
+  return !!done();
+};
+const moment = () => new Promise(r => setTimeout(r, 30));
 const notes = (text) => JSON.parse(text).strategy_notes;
 const change = (w, note) => { w.Store.get().strategy_notes = note; return w.Store.changed(); };
 
@@ -599,6 +631,11 @@ function places(value, at = []) {
     w.can.FortressCaps = undefined;
     w.file.text = SEALED_NEWER;
     ok("an envelope of a kind the page does not know is refused, and the wallet stays open", await refusedBy(() => w.Store.openLocal()) === "err_crypt_newer" && same(openNow(w), before));
+    ok("and no password is asked for it", !asked.length);
+    for(const [what, text] of [["with a field damaged", JSON.stringify({ ...JSON.parse(SEALED), data: "!!!!" }, null, 1)], ["cut short", SEALED.slice(0, SEALED.length - 40)]]) {
+      w.file.text = text;
+      ok(`a sealed file ${what} is refused as damaged with no password asked, and the wallet stays open`, await refusedBy(() => w.Store.openLocal()) === "err_crypt_damaged" && !asked.length && same(openNow(w), before));
+    }
     w.file.text = SEALED_NO_WALLET;
     ok("a sealed text which is no wallet is refused as a plain file is, and the wallet stays open", (await refusedBy(() => w.Store.openLocal())).length > 0 && same(openNow(w), before));
   }
@@ -669,6 +706,7 @@ function places(value, at = []) {
       && w.Store.state().status === "error" && w.Store.state().error.key === "err_crypt_selfcheck" && w.Store.unsaved());
     ok("so a download is refused and nothing goes out", await refusedBy(() => w.Store.download()) === "err_crypt_selfcheck" && !w.downloads.length && w.Store.unsaved());
     ok("so is \"Save as\", which makes no file", await refusedBy(() => w.Store.saveAsLocal()) === "err_crypt_selfcheck" && !w.saved.length);
+    ok("and leaves the autosave due", w.timers.size === 1);
     w.corrupt = false;
     ok("and the next save writes it", await w.Store.save() === true && await inside(w.file.text) === "not written" && !w.Store.unsaved());
   }
@@ -766,10 +804,14 @@ function places(value, at = []) {
     const release = w.holdWrites(); // the sealing is done: the write itself waits
     const saving = w.tick();
     while(w.hold !== null) await new Promise(r => setImmediate(r));
-    await w.Store.reloadFromDisk();
+    let back = false;
+    const again = w.Store.reloadFromDisk().then((done) => { back = true; return done; });
+    await moment();
+    const early = back;
     release();
+    ok("a file read again while the old wallet is being written waits for the write, and holds what was written, saved", await again === true && !early
+      && notes(w.WalletFile.serialize(w.Store.get())) === "one" && !w.Store.unsaved() && w.Store.state().status === "saved");
     await saving;
-    ok("a file read again while the old wallet is being written is not marked by the write under way", !w.Store.unsaved() && w.Store.state().status === "saved");
   }
   {
     const { w, release, saving } = await sealing();
@@ -805,6 +847,162 @@ function places(value, at = []) {
     release();
     ok("a wallet opened while the old one is being saved as a file does not become that file", await out === true && await inside(w.saved[0].text) === "one"
       && w.Store.state().source.kind === "new" && w.Store.unsaved() && !w.Store.state().sealed);
+  }
+
+  // ---------------------------------------------------------- opening what the page is writing
+  /** The sealed wallet of the first file open, with what was asked for its password. */
+  const openSealed = async () => {
+    const w = await sealedOnDisk(), asked = [];
+    w.Store.unlockWith(types(PW, asked));
+    await w.Store.openLocal();
+    return { w, asked };
+  };
+  const held = (w) => notes(w.WalletFile.serialize(w.Store.get()));
+  {
+    const { w, asked } = await openSealed();
+    change(w, "one");
+    const release = w.holdWrites();
+    const saving = w.tick();
+    await until(() => w.hold === null);
+    w.picks = w.twin();
+    let back = false;
+    const opening = w.Store.openLocal().then((done) => { back = true; return done; });
+    await until(() => asked.length === 2);
+    await moment();
+    const early = back;
+    release();
+    ok("a sealed file picked again while the page is writing it is waited for, and opened with what was written, with one question",
+      await opening === true && !early && asked.length === 2 && held(w) === "one" && w.Store.state().status === "saved" && !w.Store.unsaved());
+    await saving;
+    change(w, "two");
+    await w.tick();
+    ok("and the next save writes into it, by the new handle", await inside(w.file.text) === "two" && w.Store.state().status === "saved");
+  }
+  {
+    const { w, asked } = await openSealed();
+    change(w, "one"); // a save is due, and runs while the password is asked for
+    w.picks = w.twin();
+    w.Store.unlockWith(async ({ name, attempt }) => { asked.push(name); await w.tick(); await attempt({ password: PW }); return true; });
+    ok("a file the page saves while its password is asked for is read again before it is opened, with no second question",
+      await w.Store.openLocal() === true && asked.length === 2 && w.writes.length === 1 && held(w) === "one" && !w.Store.unsaved() && w.Store.state().status === "saved");
+  }
+  {
+    const { w } = await openSealed();
+    w.picks = w.twin();
+    const look = w.holdLooking();
+    const opening = w.Store.openLocal();
+    await until(() => w.holdStamp === null); // the opening looks at the file, and then a save begins to write it
+    change(w, "one");
+    const release = w.holdWrites();
+    const saving = w.tick();
+    await until(() => w.hold === null);
+    look();
+    await moment();
+    release();
+    ok("a write which begins while the file is looked at is waited for too", await opening === true && held(w) === "one" && w.Store.state().status === "saved");
+    await saving;
+  }
+  {
+    const w = world();
+    await w.Store.openLocal();
+    change(w, "one");
+    const release = w.holdWrites();
+    const saving = w.tick();
+    await until(() => w.hold === null);
+    w.other.text = withNote("the other file");
+    w.picks = w.otherHandle;
+    let back = false;
+    w.Store.openLocal().then(() => { back = true; });
+    ok("another file is opened at once while the one open is being written", await until(() => back) && held(w) === "the other file");
+    release();
+    await saving;
+    ok("and the write goes into its own file, the page keeping the other", notes(w.file.text) === "one" && w.other.text === withNote("the other file")
+      && w.Store.state().source.name === "x.json" && w.Store.state().status === "saved");
+  }
+  {
+    const { w, release, saving } = await sealing();
+    const text = w.file.text;
+    w.picks = w.twin();
+    const opened = await w.Store.openLocal();
+    release();
+    await saving;
+    ok("a save still sealing when its file is picked again writes nothing, by the new handle as by the old: the page holds what the file does",
+      opened === true && !w.writes.length && w.file.text === text && held(w) === "sealed one" && !w.Store.unsaved() && w.Store.state().status === "saved");
+  }
+  {
+    const { w } = await openSealed();
+    change(w, "one");
+    const release = w.holdPermission();
+    const saving = w.tick();
+    await until(() => w.holdPermit === null);
+    w.other.text = SEALED_OTHER;
+    w.picks = w.otherHandle;
+    w.Store.unlockWith(types(PW2, []));
+    await w.Store.openLocal();
+    release();
+    await saving;
+    ok("a save waiting for the permission writes its own file with its own password, not the one of the file opened meanwhile",
+      await inside(w.file.text).catch((e) => e.key) === "one" && w.other.text === SEALED_OTHER && held(w) === "sealed two" && w.Store.state().status === "saved");
+  }
+  {
+    const w = await sealedOnDisk(), asked = [];
+    w.Store.unlockWith(types(PW, asked));
+    w.restless = true; // the stamp is never the one which was read
+    const opened = await w.Store.openLocal().catch((e) => e.message);
+    ok("a file which is never as it was read is opened all the same after a few readings, with one question", opened === true && asked.length === 1 && w.looks < 10, `${opened} ${w.looks}`);
+  }
+  {
+    const { w } = await openSealed();
+    w.restless = true; // never as read: the last reading is opened as it is
+    let calls = 0, release, saving;
+    w.onRead = async () => {
+      if(++calls !== 5) return; // the file read for the last time: a save of the page begins to write it
+      w.restless = false;
+      change(w, "one");
+      release = w.holdWrites();
+      saving = w.tick();
+      await until(() => w.hold === null);
+    };
+    const opened = await w.Store.reloadFromDisk();
+    release?.();
+    await saving;
+    ok("a write which begins during the last reading of a file which keeps changing is not counted for the wallet opened",
+      opened === true && !!release && w.writes.length === 1 && !w.Store.unsaved() && w.Store.state().status === "saved", `${calls} ${w.Store.state().status}`);
+  }
+  {
+    const w = world();
+    await w.Store.openLocal();
+    change(w, "one");
+    w.picker = "same";
+    const release = w.holdSaveAs();
+    const out = w.Store.saveAsLocal();
+    await w.Store.reloadFromDisk(); // the page reads the file again while the picker is open
+    release();
+    ok("a Save as which writes over the file the page has read again meanwhile is told as a change of the file, and nothing is called saved",
+      await out === true && notes(w.file.text) === "one" && held(w) === notes(EXAMPLE) && w.Store.state().status === "conflict", w.Store.state().status);
+  }
+  {
+    const w = world();
+    await w.Store.openLocal();
+    change(w, "one");
+    w.picker = "same";
+    w.picks = w.twin();
+    const look = w.holdLooking();
+    const opening = w.Store.openLocal();
+    await until(() => w.holdStamp === null); // the opening has looked, and then "Save as" writes the file
+    await w.Store.saveAsLocal();
+    look();
+    ok("a file written by \"Save as\" just after it was looked at is looked at again and opened with what is in it",
+      await opening === true && held(w) === "one" && w.Store.state().status === "saved" && !w.Store.unsaved(), held(w));
+  }
+  {
+    const w = world();
+    await w.Store.openLocal();
+    change(w, "one");
+    w.picker = "cancel";
+    ok("a Save as which is given up leaves the autosave due", await w.Store.saveAsLocal() === false && w.timers.size === 1);
+    await w.tick();
+    ok("which writes the change", notes(w.file.text) === "one" && !w.Store.unsaved());
   }
 
   // ---------------------------------------------------------- the check itself

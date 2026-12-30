@@ -37,6 +37,9 @@
 .view-title { font-size: var(--text-xl); margin: 0 0 var(--space-md); }
 .banner-slot:not(:empty) { margin-bottom: var(--space-md); }
 .status-badge { cursor: pointer; max-width: 42ch; }
+/* the padlock of a file sealed with a password, and the sentence which refuses a password in the window which asks for it */
+.sealed-lock { color: var(--text3); }
+.unlock-error { color: var(--err); font-size: var(--text-sm); }
 
 /* ---------------------------------------------------------------- metrics */
 .metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); gap: var(--space-sm); }
