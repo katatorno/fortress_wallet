@@ -3,7 +3,8 @@
 // Start-up: load the texts, open the remembered wallet file or the example data,
 // then draw the app. Language and theme come from the open wallet; for the
 // example they follow the browser and the system. A page which remembers no project
-// opens the "Project" window over the example, once; nothing is kept for that.
+// opens the "Project" window over the example, once; nothing is kept for that. A remembered
+// file which is sealed asks for its password over the empty start page (Unlock.jsx).
 
 async function boot() {
   document.body.replaceChildren(<div class="boot"><Spinner /></div>);
@@ -17,6 +18,11 @@ async function boot() {
 
   let lang = (navigator.language || I18N.DEFAULT).slice(0, 2);
   if(!(lang in I18N.languages())) lang = I18N.DEFAULT;
+  // a sealed file asks for its password by one window, also the remembered one opened here, before there is an app
+  Store.unlockWith((request) => {
+    document.querySelector(".boot")?.replaceChildren(); // the page waits for the person now, not for a load
+    return askPassword(request, lang);
+  });
   let problem = null, known = null;
   try {
     // the remembered file opens by itself when the browser already lets us in

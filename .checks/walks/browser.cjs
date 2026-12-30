@@ -243,6 +243,7 @@ module.exports = async function walk(h) {
   const refusedSealed = await js("[...document.querySelectorAll('.alert')].filter(shown).filter(a => !a.querySelector('.alert-confirm')).map(a => a.getAttribute('color') + ' | ' + a.querySelector('.alert-msg').textContent)");
   check("a sealed file opened in it is refused in one sentence of the page, and the wallet which was shown stays", refusedSealed.length === 1 && refusedSealed[0] === "err | " + await js("t('err_crypt_unavailable')")
     && await js("WalletFile.serialize(Store.get())") === heldBefore && await js("Store.state().source.kind") === "example", refusedSealed);
+  check("and no window asks for a password which the browser could not use", !(await js("!!document.querySelector('.modal.unlock')")));
   await clear();
 
   // ---------------------------------------------------------------- back to a full browser

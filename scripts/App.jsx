@@ -175,6 +175,9 @@ async function _openRemembered(app, handle) {
   catch(e) { Alert.err(T("err_remembered", { name: handle.name, error: problemText(T, e) })); }
 }
 
+/** The padlock beside the name of a file sealed with a password. */
+const _padlock = (T) => <Icon name="lock" class="sealed-lock" role="img" aria-label={T("sealed_badge")} title={T("sealed_badge")} />;
+
 /**
  * The banner above the view for the state of the file `st`: a conflict, a failure, the example, a download to make; or null. The
  * download to make is not said over the steps of a new project (the open view, `_appView`, is theirs while the project is in no file): the
@@ -186,6 +189,7 @@ function _fileBanner(app, st) {
   if(st.status === "conflict") {
     return <Note level="err" title={T("banner_conflict", { name: st.source.name })}>
       <row gap="sm">
+        {st.sealed ? _padlock(T) : null}
         {btn("refresh", T("btn_reload_disk"), () => _reloadFromDisk(app), "primary")}
         {btn("save", T("btn_overwrite"), () => _overwrite(app))}
         {btn("save_as", T("btn_save_as"), () => openFileDialog(app))}
@@ -221,23 +225,25 @@ function _fileBanner(app, st) {
 
 /**
  * The status of the file in the top bar and the footer, and its banner in `banner`.
- * @returns {{badge:Element, saveBtn:Element, update:(st:object) => void}} `update` shows the state `st`
+ * @returns {{badge:Element, lock:Element, saveBtn:Element, update:(st:object) => void}} `update` shows the state `st`
  */
 function _fileStatus(app, banner, footerSource) {
   const { T } = app;
   const badge = <Badge variant="tint" icon="description" class="status-badge" onClick={() => openFileDialog(app)}></Badge>;
+  const lock = _padlock(T);
   const saveBtn = <Button variant="primary" icon="save" hidden onClick={() => _saveNow(app)}>{T("btn_save_now")}</Button>;
   function update(st) {
     const color = { saved: "ok", dirty: "wrn", saving: "inf", conflict: "err", error: "err" }[st.status];
     badge.color = color;
     badge.text = `${app.sourceText(st)} · ${T(STATUS_KEYS[st.status])}`;
     badge.title = T("btn_file");
+    lock.hidden = !st.sealed;
     saveBtn.hidden = !st.unsaved || st.status === "saving" || st.status === "conflict";
     footerSource.textContent = app.sourceText(st);
     const b = _fileBanner(app, st);
     banner.replaceChildren(...(b ? [b] : []));
   }
-  return { badge, saveBtn, update };
+  return { badge, lock, saveBtn, update };
 }
 
 // ---------------------------------------------------------------- language and theme
@@ -357,6 +363,7 @@ const App = () => {
           <TopbarLogo img="fortress.svg" alt="">Fortress Wallet</TopbarLogo>
           <spacer />
           {status.badge}
+          {status.lock}
           {status.saveBtn}
           <Button icon="folder_open" onClick={() => openFileDialog(app)}>{T("btn_file")}</Button>
           <inline fold gap="xs">{_languageSwitch(app)}{theme.button}</inline>
