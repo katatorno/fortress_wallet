@@ -1,8 +1,8 @@
 // scripts/Privacy.jsx
 //
 // "Data & privacy": how the app works in plain words, remembering the wallet file,
-// everything the browser holds right now with a button that removes it, what to be
-// aware of and whom the page talks to. Written for the page as served by a server.
+// the password of the file (`Password.jsx`), everything the browser holds right now with a button that removes it,
+// what to be aware of and whom the page talks to. Written for the page as served by a server.
 
 /** A ruled table of texts; the cells may be elements. */
 const _factTable = (head, rows) => (
@@ -140,7 +140,7 @@ const _browserPanel = (T) => (
 /** What to be aware of. */
 const _bewarePanel = (T) => (
   <Panel title={T("privacy_beware_title")} icon="warning">
-    {_list([T("privacy_beware_plain"), T("privacy_beware_server"), T("privacy_beware_permission"),
+    {_list([T(Store.state().sealed ? "privacy_beware_sealed" : "privacy_beware_plain"), T("privacy_beware_server"), T("privacy_beware_permission"),
       T("privacy_beware_origin", { address: location.origin }),
       T("privacy_beware_policy", { rates: Online.services.rates.host, prices: Online.proxy().host || "-" }),
       T("privacy_beware_links"), T("privacy_beware_cookies"), T("privacy_beware_lost")])}
@@ -171,5 +171,5 @@ const PrivacyView = (app) => {
     const inv = await Remember.inventory();
     live.replaceChildren(await _filePanel(app, inv.file), _storedPanel(app, inv));
   })().catch(e => live.replaceChildren(<Note level="err">{T("err_storage", { error: e.message })}</Note>));
-  return <stack gap="md">{_howPanel(T)}{_browserPanel(T)}{live}{_bewarePanel(T)}{_talksPanel(T)}</stack>;
+  return <stack gap="md">{_howPanel(T)}{passwordPanel(app)}{_browserPanel(T)}{live}{_bewarePanel(T)}{_talksPanel(T)}</stack>;
 };

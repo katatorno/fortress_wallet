@@ -2251,6 +2251,235 @@ en = "The browser may remember one thing only, a link to the file, and only if y
 pl = "Przeglądarka może zapamiętać tylko jedno: skrót do pliku, i tylko jeśli to włączysz poniżej."
 pt = "O navegador só pode memorizar uma coisa, uma ligação ao ficheiro, e apenas se a ativar abaixo."
 
+# -----------------------------------------------------------------------------
+#  Data & privacy: the password of the wallet file (Password.jsx)
+# -----------------------------------------------------------------------------
+
+[seal_title]
+en = "File password"
+pl = "Hasło do pliku"
+pt = "Palavra-passe do ficheiro"
+
+[seal_state_off]
+en = "This file is plain text: anyone who gets the file can read it."
+pl = "Ten plik jest zwykłym tekstem: kto go zdobędzie, może go przeczytać."
+pt = "Este ficheiro é texto simples: quem o obtiver pode lê-lo."
+
+[seal_state_on]
+en = "This file is encrypted with a password. Without the password or the recovery code nobody can open it, you included."
+pl = "Ten plik jest zaszyfrowany hasłem. Bez hasła albo kodu zapasowego nikt go nie otworzy, także Ty."
+pt = "Este ficheiro está cifrado com uma palavra-passe. Sem a palavra-passe ou o código de recuperação ninguém o abre, nem o próprio."
+
+[seal_state_example]
+en = "The example wallet is not encrypted: it holds nothing of yours."
+pl = "Portfela przykładowego się nie szyfruje: nie ma w nim niczego Twojego."
+pt = "A carteira de exemplo não se cifra: não tem nada seu."
+
+[seal_state_new]
+en = "This project is not in a file yet. Save it as a file first, then it can be encrypted."
+pl = "Ten projekt nie jest jeszcze w pliku. Najpierw zapisz go jako plik, potem będzie można go zaszyfrować."
+pt = "Este projeto ainda não está num ficheiro. Guarde-o primeiro como ficheiro; depois pode cifrá-lo."
+
+[seal_state_no_crypto]
+en = "This browser cannot encrypt a file here (the page has to come from https or from this computer itself)."
+pl = "Ta przeglądarka nie potrafi tu zaszyfrować pliku (strona musi pochodzić z https albo z samego komputera)."
+pt = "Este navegador não consegue cifrar aqui um ficheiro (a página tem de vir de https ou do próprio computador)."
+
+[seal_btn_on]
+en = "Encrypt the file with a password"
+pl = "Zaszyfruj plik hasłem"
+pt = "Cifrar o ficheiro com palavra-passe"
+
+[seal_btn_change]
+en = "Change password"
+pl = "Zmień hasło"
+pt = "Mudar a palavra-passe"
+
+[seal_btn_off]
+en = "Turn encryption off"
+pl = "Wyłącz szyfrowanie"
+pt = "Desligar a cifragem"
+
+[seal_change_note]
+en = "If someone may have learned the old password, turn the encryption off and on again instead: that makes a new key."
+pl = "Jeśli ktoś mógł poznać stare hasło, wyłącz szyfrowanie i włącz je od nowa: powstaje wtedy nowy klucz."
+pt = "Se alguém puder ter descoberto a palavra-passe antiga, desligue a cifragem e volte a ligá-la: assim nasce uma chave nova."
+
+[seal_on_title]
+en = "Encrypt the file"
+pl = "Szyfrowanie pliku"
+pt = "Cifrar o ficheiro"
+
+[seal_pw_label]
+en = "Password"
+pl = "Hasło"
+pt = "Palavra-passe"
+
+[seal_pw_again]
+en = "Password again"
+pl = "Hasło jeszcze raz"
+pt = "Palavra-passe outra vez"
+
+[seal_pw_generate]
+en = "Generate a password"
+pl = "Wygeneruj hasło"
+pt = "Gerar palavra-passe"
+
+[seal_pw_advice]
+en = "Best is a generated password, or 5 to 6 random words, kept in a password manager."
+pl = "Najlepsze jest wygenerowane hasło albo 5–6 przypadkowych słów, zapisane w menedżerze haseł."
+pt = "O melhor é uma palavra-passe gerada, ou 5 a 6 palavras aleatórias, guardada num gestor de palavras-passe."
+
+[seal_pw_generated]
+en = "The generated password, put in both fields (copy it into your password manager now):"
+pl = "Wygenerowane hasło, wpisane w oba pola (skopiuj je teraz do menedżera haseł):"
+pt = "A palavra-passe gerada, escrita nos dois campos (copie-a agora para o seu gestor de palavras-passe):"
+
+[seal_copy]
+en = "Copy"
+pl = "Kopiuj"
+pt = "Copiar"
+
+[seal_copy_failed]
+en = "The browser refused to copy. Select the text and copy it by hand."
+pl = "Przeglądarka odmówiła kopiowania. Zaznacz tekst i skopiuj go ręcznie."
+pt = "O navegador recusou copiar. Selecione o texto e copie-o à mão."
+
+[seal_working]
+en = "Working out the key…"
+pl = "Liczenie klucza…"
+pt = "A calcular a chave…"
+
+[seal_code_title]
+en = "Recovery code"
+pl = "Kod zapasowy"
+pt = "Código de recuperação"
+
+[seal_code_help]
+en = "This is the only way into the file without the password. Save it away from this computer. We will not show it a second time."
+pl = "To jedyna droga do pliku bez hasła. Zapisz go poza tym komputerem. Drugi raz go nie pokażemy."
+pt = "É o único caminho para o ficheiro sem a palavra-passe. Guarde-o fora deste computador. Não o mostraremos uma segunda vez."
+
+[seal_code_download]
+en = "Download as a text file"
+pl = "Pobierz jako plik tekstowy"
+pt = "Descarregar como ficheiro de texto"
+
+[seal_code_filetext]
+en = "Fortress Wallet: the recovery code of the file {name}\n\n{code}\n\nIt opens the file without its password. Keep this away from the computer which holds the file: whoever has both can read the wallet."
+pl = "Fortress Wallet: kod zapasowy pliku {name}\n\n{code}\n\nOtwiera plik bez hasła. Trzymaj go z dala od komputera, na którym jest plik: kto ma jedno i drugie, może przeczytać portfel."
+pt = "Fortress Wallet: o código de recuperação do ficheiro {name}\n\n{code}\n\nAbre o ficheiro sem a palavra-passe. Guarde-o longe do computador que tem o ficheiro: quem tiver os dois pode ler a carteira."
+
+[seal_confirm_help]
+en = "Type the last two groups of the code, to show that it is written down."
+pl = "Przepisz dwie ostatnie grupy kodu, żeby pokazać, że jest zapisany."
+pt = "Escreva os dois últimos grupos do código, para mostrar que está guardado."
+
+[seal_confirm_label]
+en = "The last two groups"
+pl = "Dwie ostatnie grupy"
+pt = "Os dois últimos grupos"
+
+[seal_confirm_wrong]
+en = "That is not the end of the code. Go back, look at the code again and retype the last two groups."
+pl = "To nie jest koniec kodu. Wróć, spójrz na kod jeszcze raz i przepisz dwie ostatnie grupy."
+pt = "Isso não é o fim do código. Volte, veja o código outra vez e escreva de novo os dois últimos grupos."
+
+[seal_btn_encrypt]
+en = "Encrypt"
+pl = "Zaszyfruj"
+pt = "Cifrar"
+
+[seal_ask_cancel]
+en = "Close the window? Nothing has been encrypted, and the code shown here will not be shown again."
+pl = "Zamknąć okno? Nic nie zostało zaszyfrowane, a pokazanego tu kodu już nie zobaczysz."
+pt = "Fechar a janela? Nada foi cifrado, e o código aqui mostrado não será mostrado de novo."
+
+[seal_overwrite_help]
+en = "The file on this computer will be overwritten with an encrypted one."
+pl = "Plik na tym komputerze zostanie nadpisany zaszyfrowanym."
+pt = "O ficheiro neste computador será substituído por um cifrado."
+
+[seal_btn_plain_copy]
+en = "Download a plain copy, just in case"
+pl = "Pobierz zwykłą kopię na wszelki wypadek"
+pt = "Descarregar uma cópia normal, por precaução"
+
+[seal_plain_copy_done]
+en = "Copy downloaded."
+pl = "Kopia pobrana."
+pt = "Cópia descarregada."
+
+[seal_done]
+en = "The file is encrypted. Open it once now with the password and once with the recovery code. When both work, delete the unencrypted copies."
+pl = "Plik jest zaszyfrowany. Otwórz go teraz raz hasłem i raz kodem zapasowym. Gdy oba działają, usuń kopie niezaszyfrowane."
+pt = "O ficheiro está cifrado. Abra-o agora uma vez com a palavra-passe e outra com o código de recuperação. Quando ambos funcionarem, apague as cópias não cifradas."
+
+[seal_done_download]
+en = "The encrypted file has been downloaded. From now on that file is the right one: open it with the password, and replace the old copy with it."
+pl = "Zaszyfrowany plik został pobrany. Od teraz ten plik jest właściwy: otwieraj go hasłem i zastąp nim starą kopię."
+pt = "O ficheiro cifrado foi descarregado. A partir de agora esse é o ficheiro certo: abra-o com a palavra-passe e substitua por ele a cópia antiga."
+
+[seal_failed]
+en = "The file could not be written, so nothing was changed: the file is as it was. {reason}"
+pl = "Nie udało się zapisać pliku, więc nic nie zostało zmienione: plik jest taki, jaki był. {reason}"
+pt = "Não foi possível escrever o ficheiro, por isso nada foi alterado: o ficheiro está como estava. {reason}"
+
+[seal_moved]
+en = "Another file was opened meanwhile, so nothing was changed."
+pl = "W międzyczasie otwarto inny plik, więc nic nie zostało zmienione."
+pt = "Entretanto foi aberto outro ficheiro, por isso nada foi alterado."
+
+[seal_moved_late]
+en = "Another file was opened while the first one was being saved. The wallet open now was not touched. Open the first file again to see what state it is in."
+pl = "W trakcie zapisu otwarto inny plik. Otwarty teraz portfel nie został zmieniony. Otwórz pierwszy plik jeszcze raz, żeby sprawdzić, w jakim jest stanie."
+pt = "Foi aberto outro ficheiro durante a gravação. A carteira aberta agora não foi alterada. Abra o primeiro ficheiro outra vez para ver em que estado está."
+
+[seal_change_title]
+en = "Change the password"
+pl = "Zmiana hasła"
+pt = "Mudar a palavra-passe"
+
+[seal_old_label]
+en = "Current password"
+pl = "Obecne hasło"
+pt = "Palavra-passe atual"
+
+[seal_new_label]
+en = "New password"
+pl = "Nowe hasło"
+pt = "Palavra-passe nova"
+
+[seal_use_code]
+en = "Use the recovery code instead"
+pl = "Użyj kodu zapasowego"
+pt = "Usar o código de recuperação"
+
+[seal_changed]
+en = "The password is changed. The recovery code stays the same."
+pl = "Hasło zostało zmienione. Kod zapasowy jest ten sam."
+pt = "A palavra-passe foi mudada. O código de recuperação é o mesmo."
+
+[seal_off_title]
+en = "Turn encryption off"
+pl = "Wyłączanie szyfrowania"
+pt = "Desligar a cifragem"
+
+[seal_off_help]
+en = "The file will be plain text again: anyone who gets it can read it. Prove that it is you, with the password or the recovery code."
+pl = "Plik będzie znów zwykłym tekstem: kto go zdobędzie, może go przeczytać. Potwierdź hasłem albo kodem zapasowym."
+pt = "O ficheiro voltará a ser texto simples: quem o obtiver pode lê-lo. Confirme com a palavra-passe ou com o código de recuperação."
+
+[seal_off_done]
+en = "Encryption is off. The file is plain text again."
+pl = "Szyfrowanie jest wyłączone. Plik jest znów zwykłym tekstem."
+pt = "A cifragem está desligada. O ficheiro voltou a ser texto simples."
+
+[privacy_beware_sealed]
+en = "The wallet file is encrypted with your password, an API key in it too. While you work, the page holds it open in memory, and any older copy of the file which you made before the encryption is still plain text."
+pl = "Plik portfela jest zaszyfrowany Twoim hasłem, razem z kluczem API. Gdy pracujesz, strona trzyma go otwartego w pamięci, a każda starsza kopia pliku sprzed szyfrowania jest nadal zwykłym tekstem."
+pt = "O ficheiro da carteira está cifrado com a sua palavra-passe, incluindo a chave de API. Enquanto trabalha, a página tem-no aberto na memória, e qualquer cópia mais antiga do ficheiro, feita antes da cifragem, continua a ser texto simples."
+
 [privacy_file_title]
 en = "Remember my wallet file"
 pl = "Pamiętanie pliku portfela"
@@ -2517,9 +2746,9 @@ pl = "O czym warto wiedzieć"
 pt = "Bom saber"
 
 [privacy_beware_plain]
-en = "The wallet file is not encrypted. Anyone with access to your computer can read it, an API key in it included."
-pl = "Plik portfela nie jest zaszyfrowany. Kto ma dostęp do komputera, może go przeczytać razem z kluczem API."
-pt = "O ficheiro da carteira não está cifrado. Quem tiver acesso ao computador pode lê-lo, incluindo a chave de API."
+en = "Unless you switch on the file password (the panel above), the wallet file is not encrypted. Anyone with access to your computer can read it, an API key in it included."
+pl = "Dopóki nie włączysz hasła do pliku (panel wyżej), plik portfela nie jest zaszyfrowany. Kto ma dostęp do komputera, może go przeczytać razem z kluczem API."
+pt = "Enquanto não ligar a palavra-passe do ficheiro (o painel acima), o ficheiro da carteira não está cifrado. Quem tiver acesso ao computador pode lê-lo, incluindo a chave de API."
 
 [privacy_beware_origin]
 en = "The browser grants access to a whole address, {address}, not to one folder of it. Every page at that address shares it."
@@ -4345,9 +4574,9 @@ pl = "Kursy walut i ceny pochodzą z zewnętrznych serwisów i tylko wtedy, gdy 
 pt = "As taxas de câmbio e os preços vêm de serviços externos, e só quando os pede. Os serviços recebem os códigos das moedas e os símbolos dos instrumentos, o serviço de preços também a chave, nunca um montante."
 
 [new_privacy_open]
-en = "The file is not encrypted: whoever has it can read it, and the API key too, if you add one."
-pl = "Plik nie jest zaszyfrowany: kto go ma, może go przeczytać, razem z kluczem API, jeśli go dodasz."
-pt = "O ficheiro não está cifrado: quem o tiver pode lê-lo, e à chave de API também, se a acrescentar."
+en = "Until you set a password for it (in Data & privacy), the file is not encrypted: whoever has it can read it, and the API key too, if you add one."
+pl = "Dopóki nie ustawisz do niego hasła (w „Dane i prywatność”), plik nie jest zaszyfrowany: kto go ma, może go przeczytać, razem z kluczem API, jeśli go dodasz."
+pt = "Enquanto não lhe definir uma palavra-passe (em Dados e privacidade), o ficheiro não está cifrado: quem o tiver pode lê-lo, e à chave de API também, se a acrescentar."
 
 [new_keep_title]
 en = "What do you own?"
