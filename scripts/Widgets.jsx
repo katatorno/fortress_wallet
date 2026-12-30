@@ -3,7 +3,8 @@
 // Small building blocks shared by the views: a headline number, an editable table,
 // a collapsible section, a coloured note and a slider, and what several views look up:
 // how the known categories look, how each level of a message looks, the key of the
-// text of each state of the file and the sentence of a failure with a file.
+// text of each state of the file and the sentence of a failure with a file; and the
+// eye of a password field told in the page's language.
 
 /**
  * How the known categories look: the icon of their tab, their colour class in the charts
@@ -183,6 +184,14 @@ function liveNote(grid, text) {
 
 /** `<option>`s from [value, label] pairs. */
 const options = (pairs) => pairs.map(([value, label]) => <option value={value}>{label}</option>);
+
+/** The eye of a password field told in the page's language: the kit writes "Show" and "Hide". */
+function translateEye(T, field) {
+  const eye = field.querySelector(".input-group-btn");
+  const tip = () => { eye.title = T(eye.name === "visibility" ? "eye_hide" : "eye_show"); };
+  eye.addEventListener("click", tip);
+  tip();
+}
 
 /** A native range slider with its value shown beside it. */
 const Slider = ({ min = 0, max = 100, step = 1, value, suffix = "", onChange }) => {

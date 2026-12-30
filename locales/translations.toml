@@ -2715,12 +2715,12 @@ en = "I have the password"
 pl = "Mam hasło"
 pt = "Tenho a palavra-passe"
 
-[unlock_show]
+[eye_show]
 en = "Show"
 pl = "Pokaż"
 pt = "Mostrar"
 
-[unlock_hide]
+[eye_hide]
 en = "Hide"
 pl = "Ukryj"
 pt = "Ocultar"
@@ -2729,6 +2729,11 @@ pt = "Ocultar"
 en = "The file was opened with the recovery code. If the password is lost, set a new one in Data & privacy."
 pl = "Plik otwarto kodem zapasowym. Jeśli hasło przepadło, ustaw nowe w „Dane i prywatność”."
 pt = "O ficheiro foi aberto com o código de recuperação. Se a palavra-passe se perdeu, defina uma nova em «Dados e privacidade»."
+
+[unlock_new_password]
+en = "Set a new password"
+pl = "Ustaw nowe hasło"
+pt = "Definir nova palavra-passe"
 
 [sealed_badge]
 en = "File encrypted with a password"

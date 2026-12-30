@@ -26,6 +26,7 @@ module.exports = async function walk(h) {
   // ---------------------------------------------------------------- 7. changing the password
   await change(); await dlgOpen();
   check("7. the window of the change has the old password and the new one twice, and a box for the recovery code", await js("fields().length") === 3 && (await js("dlgText()")).includes(await T("seal_use_code")));
+  check("7. the eye of each of the three fields is told in the page's language", same(await js("eyes()"), [await T("eye_show"), await T("eye_show"), await T("eye_show")]), await js("eyes()"));
   await shot(`password-${lang}-7-change.png`);
   await js("window.ringBefore = Store.ring(); true");
   await type(0, PW3 + "?"); await type(1, PW2); await type(2, PW2);
@@ -37,6 +38,9 @@ module.exports = async function walk(h) {
   await press(await T("seal_btn_change"));
   check("7. a new password which is too short is told beside the new fields, and the old field says nothing", (await js("notesIn(2)")).includes((await R("err_crypt_short")).trim()) && (await js("notesIn(0)")).length === 0
     && (await state()).writes === writesAfterOn);
+  await type(1, NAME); await type(2, NAME);
+  await press(await T("seal_btn_change"));
+  check("7. a new password which is the name of the file is refused beside the new fields too", (await js("notesIn(2)")).includes((await R("err_crypt_name")).trim()) && (await state()).writes === writesAfterOn, await notes());
   await type(1, PW2); await type(2, PW2);
   await js("disk.fail = true; true");
   await press(await T("seal_btn_change"));
@@ -55,7 +59,8 @@ module.exports = async function walk(h) {
   // by the code
   await change(); await dlgOpen();
   await js("dlg().querySelector('.checkbox input, input[type=checkbox]').click()"); await quiet(200);
-  check("7. with the box ticked the first field is asked for the recovery code", (await js("dlgText()")).includes(await T("seal_code_title")));
+  check("7. with the box ticked the first field is asked for the recovery code, and is named so to a screen reader too",
+    (await js("dlgText()")).includes(await T("seal_code_title")) && await js("fields()[0].getAttribute('aria-label')") === await T("seal_code_title"), await js("fields()[0].getAttribute('aria-label')"));
   await type(0, "AAAA-AAAA-AAAA-AAAA-AAAA-AAAA-AAAA-AAAA"); await type(1, PW3); await type(2, PW3);
   await press(await T("seal_btn_change"));
   check("7. a wrong code is refused beside its field in the one sentence", (await notes()).includes((await R("err_crypt_wrong")).trim()));

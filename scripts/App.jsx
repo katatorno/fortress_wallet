@@ -32,6 +32,9 @@ function mountApp(options = {}) {
   if(options.projectWindow === true) openFileDialog(_appCurrent, { first: true });
 }
 
+/** The context of the app on the page, for what is not a part of it: the button of a message which stays over its views. */
+const mountedApp = () => _appCurrent;
+
 // ---------------------------------------------------------------- the views
 
 /** A category's view: the equities' is the market, any other goes by its name. */

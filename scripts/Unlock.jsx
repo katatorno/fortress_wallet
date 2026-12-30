@@ -18,13 +18,10 @@ const _unlockText = (language) => (key, vars) => Store.get() ? Texts.tr(Store.ge
  */
 const _keepEnter = (e) => { if(e.key === "Enter") e.preventDefault(); };
 
-/** The field of the password, its eye told in the page's language: the kit writes "Show" and "Hide". */
+/** The field of the password, its eye told in the page's language. */
 function _passwordField(T, onEnter) {
   const field = <PasswordInput onEnter={onEnter} onKeyDown={_keepEnter} />;
-  const eye = field.querySelector(".input-group-btn");
-  const tip = () => { eye.title = T(eye.name === "visibility" ? "unlock_hide" : "unlock_show"); };
-  eye.addEventListener("click", tip);
-  tip();
+  translateEye(T, field);
   field.input.setAttribute("aria-label", T("unlock_password"));
   return field;
 }
@@ -48,8 +45,23 @@ function _tellOfCode(T, name) {
   _unlockTell = Store.onChange((st) => {
     if(st.data === before) return; // the wallet open till now
     _forgetTold();
-    if(st.sealed && st.source.name === name) setTimeout(() => Alert.inf(T("unlock_opened_code"), 10000), 0); // after the app is built again
+    if(st.sealed && st.source.name === name) setTimeout(() => _sayOfCode(T), 0); // after the app is built again
   });
+}
+
+/**
+ * The message of a file opened with the recovery code, with the button which opens the window that sets a new password. It stands until
+ * it is dismissed, and is taken away when another wallet is open or this one has no password any more.
+ */
+function _sayOfCode(T) {
+  const { source } = Store.state();
+  const button = <Button size="sm" icon="key" onClick={() => { take(); openPasswordChange(mountedApp(), { withCode: true }); }}>{T("unlock_new_password")}</Button>;
+  const stop = Store.onChange((st) => { if(st.source !== source || !st.sealed) take(); });
+  function take() {
+    stop();
+    button.closest(".alert")?.querySelector(".alert-close").click(); // a message has no other way to be taken away
+  }
+  Alert.inf(<stack gap="xs"><span>{T("unlock_opened_code")}</span><row>{button}</row></stack>, 0);
 }
 
 /** Takes back a message of the recovery code which is still waiting for its wallet. */

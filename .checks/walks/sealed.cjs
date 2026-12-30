@@ -5,7 +5,8 @@
 // remembers them by its own code; only the file picker is stood in. The window asks by the file's name, the field has the focus, a
 // wrong password is said under it and leaves the field as typed and selected, "Opening…" stands while the key is made, the recovery
 // code takes the place of the password by the link and back, Escape and the close button give up and leave the wallet as it was to
-// the byte, a click beside the window does not, two askings are one window, the padlock stands beside the name of a sealed file, the
+// the byte, a click beside the window does not, two askings are one window, the message of a file opened with the code stands with a
+// button which opens the change of the password, the padlock stands beside the name of a sealed file, the
 // next save is an envelope, a file read again asks only for another key, the start of a page which remembers a sealed file asks
 // over the empty page (and giving up shows the example with the button of that file), and the passwords are nowhere once the window
 // is closed. Real mouse clicks and keys; at 1300 px, and the window also at 390 px, in both themes.
@@ -15,7 +16,7 @@
 const { loadCore } = require("../../tools/wallet.cjs");
 
 module.exports = async function walk(h) {
-  const { lang, core, js, send, waitFor, quiet, check, see, mouseClick, resize, shot, base } = h;
+  const { lang, core, js, send, sleep, waitFor, quiet, check, see, mouseClick, resize, shot, base } = h;
   const q = JSON.stringify;
   const TX = (key, vars) => core.I18N.t(lang, key, vars);
 
@@ -23,6 +24,7 @@ module.exports = async function walk(h) {
   const { Crypt, WalletFile } = loadCore();
   const COST = { iterations: 220000 };
   const PW = "made-up pass phrase of the walk", PW2 = "another made-up phrase of the walk", BAD = "not the password at all";
+  const PW_NEW = "a phrase set after the recovery code";
   const example = require("node:fs").readFileSync(require("node:path").join(h.app, "data", "wallet.example.json"), "utf8");
   const wallet = (note) => { const d = WalletFile.parse(example); d.strategy_notes = note; d.settings.language = lang; return WalletFile.serialize(d); };
   const one = await Crypt.create({ password: PW, again: PW, name: "mine.json" }, COST);
@@ -37,6 +39,7 @@ module.exports = async function walk(h) {
   /** The helpers of the walk, put in the page (again after each load of it). */
   const helpers = () => js(`window.box = () => [...document.querySelectorAll('.modal.unlock')].filter(m => !m.hidden && m.isConnected && m.opened).at(-1) ?? null;
     window.boxes = () => [...document.querySelectorAll('.modal.unlock')].filter(m => m.opened).length;
+    window.dlg ??= () => [...document.querySelectorAll('.modal')].find(m => !m.hidden && m.isConnected); // the harness's, after a load of the walk's own
     window.fields = () => box() ? [...box().querySelectorAll('input')].filter(i => i.getBoundingClientRect().height > 0) : [];
     window.within = (scope, text) => scope ? [...scope.querySelectorAll('button')].find(b => b.textContent.trim().endsWith(text)) : null;
     window.wrongLine = () => { const w = box()?.querySelector('.unlock-error'); return w && !w.hidden ? w.textContent : null; };
@@ -58,6 +61,9 @@ module.exports = async function walk(h) {
   const asked = () => waitFor("!!box()", 30000);
   const topButton = `[...document.querySelectorAll('header button, .topbar button')].find(b => b.textContent.trim().endsWith(${q(TX("btn_file"))}))`;
   const projectButton = (label) => `within(dlg(), ${q(label)})`;
+  const setNew = `within(document.querySelector('.alerts'), ${q(TX("unlock_new_password"))})`;
+  /** Whether a line of `toastList` is the message of a file opened with the recovery code, its button in it. */
+  const told = (line) => line.startsWith("inf | " + TX("unlock_opened_code")) && line.endsWith(TX("unlock_new_password"));
   /** The Project window opened and its "Open a project" clicked; with a sealed file picked the password window follows. */
   const openFile = async () => {
     await mouseClick(topButton); await waitFor("!!dlg()", 5000); await quiet(400);
@@ -130,7 +136,7 @@ module.exports = async function walk(h) {
   const eye0 = await tipAt();
   await mouseClick(eye); const eye1 = await tipAt();
   await mouseClick(eye); const eye2 = await tipAt();
-  check("5. the eye of the field is told in the page's language, shows the password and hides it", eye0.tip === TX("unlock_show") && eye0.masked && eye1.tip === TX("unlock_hide") && !eye1.masked && eye2.tip === TX("unlock_show") && eye2.masked, [eye0, eye1, eye2]);
+  check("5. the eye of the field is told in the page's language, shows the password and hides it", eye0.tip === TX("eye_show") && eye0.masked && eye1.tip === TX("eye_hide") && !eye1.masked && eye2.tip === TX("eye_show") && eye2.masked, [eye0, eye1, eye2]);
   await type("half a password");
   await mouseClick(`within(box(), ${q(TX("unlock_use_code"))})`);
   const code = await js(`({ fields: fields().length, value: fields()[0].value, focus: document.activeElement === fields()[0], off: fields()[0].getAttribute('autocomplete'), spell: fields()[0].getAttribute('spellcheck'), label: box().querySelector('[tone="meta"]').textContent,
@@ -150,8 +156,49 @@ module.exports = async function walk(h) {
   const byCode = await js("({ now: now(), toasts: toastList(), boxes: boxes(), project: !!dlg() })");
   see("5. opened with the code", byCode);
   check("5. the recovery code, typed in small letters with spaces, opens the file, and then a message says it was opened by the code and where a new password is set",
-    byCode.now.note === "sealed one" && byCode.now.sealed && byCode.toasts.includes("inf | " + TX("unlock_opened_code")), byCode);
+    byCode.now.note === "sealed one" && byCode.now.sealed && byCode.toasts.some(told), byCode);
   check("5. the Enter which sends the code goes to the window alone: no second window asks and the window Project is closed", byCode.boxes === 0 && !byCode.project, byCode);
+  await shot(`sealed-told-${lang}.png`);
+  await resize(390, 900); await quiet(500);
+  const narrow = await js("(() => { const r = document.querySelector('.alerts .alert').getBoundingClientRect(); return { left: r.left, right: r.right, page: document.documentElement.scrollWidth }; })()");
+  check("5. at 390 px the message with its button fits the width", narrow.left >= 0 && narrow.right <= 390 && narrow.page <= 390, narrow);
+  await shot(`sealed-told-phone-${lang}.png`);
+  await resize(1300); await quiet(500);
+  await sleep(11000);
+  check("5. the message stands with its button until it is dismissed: it is still there after eleven seconds", (await js("toastList()")).some(told), await js("toastList()"));
+  await mouseClick(setNew); await waitFor("!!dlg()", 8000); await quiet(600);
+  const change = await js(`(() => { const field = dlg().querySelector('input:not([type=checkbox])'); return { title: dlg().querySelector('.modal-title').textContent, ticked: dlg().querySelector('input[type=checkbox]').checked,
+    label: field.getAttribute('aria-label'), focus: document.activeElement === field, toasts: toastList() }; })()`);
+  check("5. its button takes the message away and opens the window which changes the password, the box of the recovery code ticked and the cursor in its field",
+    change.title === TX("seal_change_title") && change.ticked && change.label === TX("seal_code_title") && change.focus && !change.toasts.some(told), change);
+  await type(CODE_TYPED);
+  await js(`(() => { for(const i of [...dlg().querySelectorAll('input:not([type=checkbox])')].slice(1)) { i.value = ${q(PW_NEW)}; i.dispatchEvent(new Event('input', { bubbles: true })); } return true; })()`);
+  await mouseClick(`within(dlg(), ${q(TX("seal_btn_change"))})`);
+  await waitFor(`dlg().textContent.includes(${q(TX("seal_changed"))})`, 30000); await quiet(500);
+  check("5. and in it the code which opened the file sets a new password", await js(`(async () => (await Crypt.open(await fileText('mine.json'), { password: ${q(PW_NEW)} })).text.includes('sealed one'))()`));
+  await mouseClick(`within(dlg(), ${q(TX("btn_close"))})`); await waitFor("!dlg()", 5000); await quiet(500);
+  /** The file sealed as at first and opened with its recovery code, which leaves the message standing. */
+  const openByCode = async () => {
+    await js(`put('mine.json', ${q(SEALED)})`);
+    await openFile(); await asked(); await quiet(300);
+    await mouseClick(`within(box(), ${q(TX("unlock_use_code"))})`);
+    await type(CODE_TYPED); await enter(); await opened(); await quiet(600);
+  };
+  await openByCode();
+  const was = (await js("toastList()")).some(told);
+  await js(`put('second.json', ${q(SEALED_OTHER)})`);
+  await js("pick('second.json')");
+  await openFile(); await asked(); await quiet(300); await type(PW2); await enter(); await opened(); await quiet(800);
+  const elsewhere = await js("({ name: now().name, toasts: toastList() })");
+  check("5. another wallet opened takes the message away, one with a password too: the message would not be true of it", was && elsewhere.name === "second.json" && !elsewhere.toasts.some(told), [was, elsewhere]);
+  await js("pick('mine.json')");
+  await openByCode();
+  const standing = (await js("toastList()")).some(told);
+  await js("(() => { Store.unseal(); mountApp(); return true; })()"); await quiet(500);
+  check("5. and so does taking the password off the file", standing && !(await js("toastList()")).some(told), await js("toastList()"));
+  await js("(() => { openPasswordChange(mountedApp(), { withCode: true }); return true; })()"); await quiet(500);
+  check("5. on a file with no password the window of the change does not open", !(await js("!!dlg()")));
+  await waitFor("Store.state().status === 'saved'", 10000); await quiet(500);
   await js("Alert.clear()"); await quiet(500);
   await js(`put('mine.json', ${q(SEALED_NO_WALLET)})`);
   await openFile(); await asked(); await quiet(300);
@@ -296,7 +343,10 @@ module.exports = async function walk(h) {
   await waitFor("!!document.querySelector('.shell')", 30000); await quiet(1000);
   await helpers();
   const startCode = await js("({ now: now(), toasts: toastList(), locks: locks() })");
-  check("9. with the recovery code at the start the file is opened and the app says so once it is up", startCode.now.note === "sealed one" && startCode.locks === 1 && startCode.toasts.includes("inf | " + TX("unlock_opened_code")), startCode);
+  check("9. with the recovery code at the start the file is opened and the app says so once it is up", startCode.now.note === "sealed one" && startCode.locks === 1 && startCode.toasts.some(told), startCode);
+  await mouseClick(setNew); await waitFor("!!dlg()", 8000); await quiet(600);
+  check("9. and the button of that message opens the change of the password there too, in the app which came up after it", await js("dlg()?.querySelector('input[type=checkbox]').checked === true"));
+  await escape(); await waitFor("!dlg()", 5000); await quiet(400);
   await load();
   await type(PW); await enter();
   await waitFor("!!document.querySelector('.shell')", 30000); await quiet(1000);

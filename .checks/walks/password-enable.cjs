@@ -4,7 +4,8 @@
 // steps which switch the encryption on, the refusals of the logic at the field they belong to, the generated password, the code shown once,
 // closing the window at each step (a question at the second and the third, none at the first, nothing changed whichever way it closes, nothing
 // left of a secret), a wrong code typed back, a save which fails (the wallet goes back to plain and the file is as it was), another wallet
-// opened under the window, and the file written, read by Node's own copy of the logic with the password and with the code.
+// opened under the window, the clipboard cleared a minute after a copy, and the file written, read by Node's own copy of the logic
+// with the password and with the code.
 // Passwords and codes are made up. What the parts stand on is `.checks/password-page.cjs`.
 
 "use strict";
@@ -17,6 +18,15 @@ module.exports = async function walk(h) {
   const q = JSON.stringify;
   const kit = await passwordKit(h);
   const { lang, NAME, PW1, PW2, PW3, plain, PAGE, open, onPanel, tab, idle, press, T, dlgOpen, notes, type, state, sealed, diskText, same, R, closeAnswer, waitGone, FAILED, GENERATE, tail, panelText, panelButtons, beware, change, off, sealNow, another, duringSave, otherIntact, pressKey, enable } = kit;
+
+  /** From now on what the page sets to happen in a minute is held, not timed: the taking back of the clipboard is such a thing. */
+  const holdTheMinute = () => js("window.realTimer = window.setTimeout; window.minute = []; window.setTimeout = (fn, ms, ...rest) => ms === 60000 ? minute.push(fn) : realTimer(fn, ms, ...rest); true");
+  /** What was held is made to happen now, with the page said to have the focus (it takes nothing back without), and the clipboard is what is left. */
+  const afterTheMinute = async () => {
+    await js("(async () => { window.setTimeout = realTimer; document.hasFocus = () => true; for(const fn of minute) await fn(); delete document.hasFocus; return true; })()");
+    await quiet(300);
+    return js("window.clip");
+  };
 
   // ---------------------------------------------------------------- 1. the panel: where it stands, what it says, in which states
   await open(plain());
@@ -34,6 +44,7 @@ module.exports = async function walk(h) {
   await onPanel("seal_btn_on");
   check("2. the button opens the window of the first step, with two fields for the password, the button which makes one, and the advice", await dlgOpen()
     && (await js("fields().length")) === 2 && (await js("dlgText()")).includes(await T("seal_pw_advice")) && (await js("dlgButtons()")).some(b => b.endsWith(GENERATE)), await js("dlgButtons()"));
+  check("2. the eye of each password field is told in the page's language", same(await js("eyes()"), [await T("eye_show"), await T("eye_show")]), await js("eyes()"));
   check("2. the first field has the cursor, and nothing of the step is a field of a form a browser would offer to keep", await waitFor("document.activeElement === fields()[0]", 3000, 50)
     && await js("fields().every(f => f.getAttribute('autocomplete') === 'off')"));
   const refusals = [
@@ -61,8 +72,10 @@ module.exports = async function walk(h) {
     /^([0-9a-hj-km-np-qr-tv-z]{5}-){3}[0-9a-hj-km-np-qr-tv-z]{5}$/.test(generated) && (await js("fields().every(f => f.value === document.querySelector('.modal .seal-secret').textContent)"))
       && (await js("dlgText()")).includes(await T("seal_pw_generated")) && await js("shown(document.querySelector('.modal .seal-secret'))"));
   await shot(`password-${lang}-1b-generated.png`);
+  await holdTheMinute();
   await js("press(t('seal_copy'))"); await quiet(200);
   check("3. 'Copy' puts the generated password into the clipboard", await js("window.clip") === generated);
+  check("3. and a minute later the page takes it back out of the clipboard", await afterTheMinute() === "");
   await js("window.clipFails = true; window.clip = null; press(t('seal_copy'))"); await quiet(300);
   check("3. where the browser refuses to copy a warning says so, and the password is there to be selected by hand", (await js("toasts('wrn')")).includes(await T("seal_copy_failed"))
     && await js("getComputedStyle(document.querySelector('.modal .seal-secret')).userSelect") === "all");
@@ -72,11 +85,14 @@ module.exports = async function walk(h) {
   await type(0, PW1); await type(1, PW1);
 
   // ---------------------------------------------------------------- 4. step two: the code, and closing the window
-  const t0 = Date.now();
-  await js("window.firstFields = fields(); true");
+  await js("window.firstFields = fields(); window.realCreate = Crypt.create; Crypt.create = (...a) => new Promise(r => { window.release = r; }).then(() => realCreate(...a)); fields()[1].focus(); true");
   await js(`press(${q(await T("btn_next"))})`);
   const working = await js("({ off: [...dlg().querySelectorAll('.modal-foot button, .modal-head button')].every(b => b.disabled), said: noteTexts() })");
   check("4. while the key is made the buttons of the window are off and it says that it is working", working.off && working.said.includes(await T("seal_working")), working);
+  await pressKey("Escape", "Escape", 27); await quiet(300);
+  check("4. Escape while the key is made neither closes the window nor asks anything", await js("!!dlg()") && (await js("asking().length")) === 0);
+  const t0 = Date.now();
+  await js("Crypt.create = window.realCreate; window.release(); true");
   await waitFor("!!dlg()?.querySelector('.seal-code')", 30000, 100);
   const code1 = await js("codeNow()");
   see("the first step took", `${Date.now() - t0} ms`);
@@ -90,8 +106,10 @@ module.exports = async function walk(h) {
   await js("press(t('seal_code_download'))");
   const filed = await js("disk.downloads.at(-1)");
   check("4. 'Download as a text file' gives a text file of its own name with the code in it", filed?.name === "fortress-wallet-recovery-code.txt" && filed.type === "text/plain" && filed.text.includes(code1) && filed.text.includes(NAME));
+  await holdTheMinute();
   await js("press(t('seal_copy'))"); await quiet(200);
   check("4. 'Copy' puts the code into the clipboard", await js("window.clip") === code1);
+  check("4. and a minute later the page takes it back out of the clipboard too", await afterTheMinute() === "");
 
   // closing at the second step: the cross, Escape and Cancel each ask first; 'no' leaves the window; 'yes' closes it and drops everything
   await h.mouseClick("cross()");
@@ -195,11 +213,13 @@ module.exports = async function walk(h) {
   const onDisk = await diskText();
   check("6. the window says that the file is encrypted, with the sentence about the old copy, only once the file is written", done.includes(await T("seal_done")) && sealed(onDisk) && (await state()).sealed && (await state()).ring);
   await shot(`password-${lang}-5-done.png`);
+  const done1 = await js("dlgText()");
   const opened = await Crypt.open(onDisk, { password: PW1 }).then(r => r.text, () => null);
   const viaCode = await Crypt.open(onDisk, { recovery: code3 }).then(r => r.text, () => null);
   const expected = await js("WalletFile.serialize(Store.get())");
   check("6. the file on the disk is an envelope which Node's own copy of the logic opens with the password and with the code, to the very text of the wallet", opened === expected && viaCode === expected && !onDisk.includes("\"assets\""));
-  await js("press(t('btn_close'))"); await waitGone();
+  await h.mouseClick("cross()"); await quiet(300);
+  check("6. the cross of the finished window closes it with no question: nothing is left to lose", (await js("asking().length")) === 0 && await waitGone() && done1 !== "");
   check("6. closing the finished window leaves no password and no code in the page, the stores or the cookies", (await js(`leaks(${q([PW1, code3, code3.replace(/-/g, "")])}).length`)) === 0);
   check("6. the panel now says that the file is encrypted and offers to change the password and to turn the encryption off, with the advice under the first", (await panelText()).includes(await T("seal_state_on"))
     && (await panelButtons()).length === 2 && (await panelButtons())[0].endsWith(await T("seal_btn_change")) && (await panelButtons())[1].endsWith(await T("seal_btn_off")) && (await panelText()).includes(await T("seal_change_note")), await panelButtons());

@@ -3,6 +3,7 @@
 // A part of the walk `password`: the example, a project in no file yet, a browser without WebCrypto and a file the page cannot write into (the
 // encrypted file is downloaded at once), the window at 1300 and at 390 px in both themes, the keys (the cursor, Tab, Enter, Escape), and no password
 // and no code left in the page, the stores or the cookies.
+// A download which the browser blocks is told as a failure.
 // Passwords and codes are made up. What the parts stand on is `.checks/password-page.cjs`.
 
 "use strict";
@@ -26,6 +27,13 @@ module.exports = async function walk(h) {
   check("9. a browser without WebCrypto gets the one sentence of it and no button", (await panelText()).includes(await T("seal_state_no_crypto")) && (await panelButtons()).length === 0);
   await shot(`password-${lang}-9b-no-crypto.png`);
   await open(plain(), { handle: false }); await tab();
+  await js("disk.failDownload = true; true");
+  await enable(PW1, { close: false });
+  const blocked = { notes: await notes(), text: await js("dlgText()"), state: await state() };
+  check("9. a download of the encrypted file which the browser blocks is said at the step, the window does not say that the file is encrypted, and the Store is plain again",
+    blocked.notes.some(n => n.startsWith(FAILED)) && !blocked.text.includes(await T("seal_done_download")) && !blocked.state.sealed && !blocked.state.ring, blocked);
+  await h.mouseClick("cross()"); await closeAnswer(true); await waitGone();
+  await js("disk.failDownload = false; true");
   let at3 = null;
   await enable(PW1, { close: false, atConfirm: async () => { at3 = { text: await js("dlgText()"), copy: await js(`!!button(${q(await T("seal_btn_plain_copy"))}, dlg())`) }; } });
   check("9. for a file the page cannot write into the third step has no sentence of overwriting and no button of a plain copy: the old file stays where it is", !!at3 && !at3.text.includes(await T("seal_overwrite_help")) && at3.copy === false, at3);
