@@ -114,9 +114,9 @@ const LocalFile = (() => {
     return { name, handle: null, stamp: null };
   }
 
-  /** Downloads the text as a file of this name, the default name for none or an empty one. */
-  function download(text, name) {
-    const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+  /** Downloads the text as a file of this name, the default name for none or an empty one, of the type `type` (JSON, a wallet, unless a text is given). */
+  function download(text, name, type = "application/json") {
+    const url = URL.createObjectURL(new Blob([text], { type }));
     const a = document.createElement("a");
     a.href = url;
     a.download = name || DEFAULT_NAME;
